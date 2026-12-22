@@ -11,7 +11,7 @@ export const testimonials = [
     author: "Tobi Lutke",
     username: "tobi",
     postedAt: "2025-10-30T13:42:28Z",
-    avatar: assetUrl("anarlog/blog/testimonials/tobi.jpg"),
+    avatar: assetUrl("grail/blog/testimonials/tobi.jpg"),
     url: "https://x.com/tobi/status/1983892259230699921",
   },
   {
@@ -20,7 +20,7 @@ export const testimonials = [
     author: "Anand Chowdhary",
     username: "AnandChowdhary",
     postedAt: "2025-12-08T10:44:01Z",
-    avatar: assetUrl("anarlog/blog/testimonials/anand.jpg"),
+    avatar: assetUrl("grail/blog/testimonials/anand.jpg"),
     url: "https://x.com/AnandChowdhary/status/1997980479698723119",
   },
   {
@@ -30,7 +30,7 @@ export const testimonials = [
     author: "James Koshigoe",
     username: "JamesKoshigoe",
     postedAt: "2026-02-20T02:45:13Z",
-    avatar: assetUrl("anarlog/blog/testimonials/james-k.jpg"),
+    avatar: assetUrl("grail/blog/testimonials/james-k.jpg"),
     url: "https://x.com/JamesKoshigoe/status/2024676687980671195",
   },
   {
@@ -39,7 +39,7 @@ export const testimonials = [
     author: "James LePage",
     username: "jameswlepage",
     postedAt: "2026-04-11T01:44:47Z",
-    avatar: assetUrl("anarlog/blog/testimonials/james-l.jpg"),
+    avatar: assetUrl("grail/blog/testimonials/james-l.jpg"),
     url: "https://x.com/jameswlepage/status/2042780872693166169",
   },
 ];

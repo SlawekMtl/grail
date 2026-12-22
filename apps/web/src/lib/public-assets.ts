@@ -1,6 +1,6 @@
 import { PUBLIC_ASSET_ORIGIN as ASSET_ORIGIN } from "./asset-url.ts";
 
-export const PUBLIC_ASSET_ORIGIN = `${ASSET_ORIGIN}/anarlog`;
+export const PUBLIC_ASSET_ORIGIN = `${ASSET_ORIGIN}/grail`;
 
 const REQUEST_HEADERS = [
   "range",

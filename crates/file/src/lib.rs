@@ -7,7 +7,7 @@ pub use remote::*;
 pub use types::*;
 
 use {
-    anlg_download_interface::DownloadProgress,
+    grail_download_interface::DownloadProgress,
     futures_util::{StreamExt, TryStreamExt, stream::FuturesUnordered},
     reqwest::StatusCode,
     std::{

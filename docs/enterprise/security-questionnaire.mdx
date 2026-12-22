@@ -22,7 +22,7 @@ Use these factual answers directly in SIG Lite, CAIQ, VSAQ, or custom vendor sec
 
 | Question | Response |
 | --- | --- |
-| **Where does canonical meeting data live?** | On each user's device in local SQLite (`~/Library/Application Support/anarlog/app.db` on macOS, `%APPDATA%\anarlog\app.db` on Windows, `~/.local/share/anarlog/app.db` on Linux). Nothing is sent to Fastrepl unless a cloud feature is enabled. |
+| **Where does canonical meeting data live?** | On each user's device in local SQLite (`~/Library/Application Support/grail/app.db` on macOS, `%APPDATA%\grail\app.db` on Windows, `~/.local/share/grail/app.db` on Linux). Nothing is sent to Fastrepl unless a cloud feature is enabled. |
 | **Where do Fastrepl-operated cloud services run?** | Currently in the **United States** (accounts, optional E2EE Cloud Sync ciphertext storage, shared notes, and managed AI gateways). Fastrepl does not offer a certified EU cloud SKU today. |
 | **What goes to the Cloud Sync server when sync is enabled?** | Synced notes, transcripts, and attachments are encrypted on-device before upload. Fastrepl's sync servers store **ciphertext** plus operational metadata only: account ID, workspace ID, record timestamps, sizes, and device names — never plaintext titles, notes, or transcripts. |
 | **Can an organization block all Fastrepl cloud storage and telemetry?** | **Yes.** Deploy `managed_settings.json` with `cloud_sync_enabled: false`, `telemetry_consent: false`, and `crash_reporting_consent: false`. Grail enforces these locks fail-closed at startup with SQLite triggers. |

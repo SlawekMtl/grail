@@ -4,7 +4,7 @@ import test from "node:test";
 import { MobileSyncController } from "./controller.ts";
 
 const session = {
-  apiUrl: "https://api.anarlog.test",
+  apiUrl: "https://api.grail.test",
   accessToken: "access-token",
   accountUserId: "user-123",
 };

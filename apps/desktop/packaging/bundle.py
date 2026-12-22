@@ -34,33 +34,33 @@ CONFIG_DIR = PACKAGING / "config"
 REPO = PACKAGING.parents[2]
 MEETING_HELPERS_DIR = REPO / "target/meeting-helpers"
 
-APP_STORE_IDENTIFIER = "com.hyprnote.desktop"
-MEETING_CAPTURE_BIN = "anarlog-meeting-capture"
-MEETING_CAPTURE_LEGACY_BIN = "binaries/anarlog-meeting-capture"
+APP_STORE_IDENTIFIER = "com.grail.desktop"
+MEETING_CAPTURE_BIN = "grail-meeting-capture"
+MEETING_CAPTURE_LEGACY_BIN = "binaries/grail-meeting-capture"
 MEETING_EXTENSION_RESOURCE = "browser-meeting-extension"
 MEETING_EXTENSION_CONFIG = "browser-meeting-extension/native-host.json"
 CAMERA_HELPER_SRC = "Grail Camera.app"
 CAMERA_HELPER_DEST = "Helpers/Grail Camera.app"
-CAMERA_HELPER_EXECUTABLE = "Contents/MacOS/anarlog-camera"
+CAMERA_HELPER_EXECUTABLE = "Contents/MacOS/grail-camera"
 
 MEETING_NATIVE_HOSTS = {
-    "com.hyprnote.stable": "so.anarlog.browser_meeting",
-    "com.hyprnote.nightly": "so.anarlog.nightly.browser_meeting",
-    "com.hyprnote.staging": "so.anarlog.staging.browser_meeting",
-    "com.hyprnote.dev": "so.anarlog.dev.browser_meeting",
+    "com.grail.stable": "com.grail.browser_meeting",
+    "com.grail.nightly": "com.grail.nightly.browser_meeting",
+    "com.grail.staging": "com.grail.staging.browser_meeting",
+    "com.grail.dev": "com.grail.dev.browser_meeting",
 }
 
 EXTERNAL_BIN = {
     "macos": [
         "binaries/char-chrome-native-host",
-        "resources/cli/anarlog-cli",
+        "resources/cli/grail-cli",
     ],
     "linux": [
         "binaries/char-chrome-native-host",
-        "resources/cli/anarlog-cli",
+        "resources/cli/grail-cli",
     ],
     "windows": [
-        "resources/cli/anarlog-cli",
+        "resources/cli/grail-cli",
     ],
 }
 
@@ -503,7 +503,7 @@ def notarize_macos_app(app: Path, env: dict):
         r"Timeout reached|timed out while waiting",
         re.IGNORECASE,
     )
-    with tempfile.TemporaryDirectory(prefix="anarlog-notarize-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="grail-notarize-") as tmp:
         archive = Path(tmp) / f"{app.name}.zip"
         subprocess.run(
             ["ditto", "-c", "-k", "--keepParent", str(app), str(archive)],
@@ -635,7 +635,7 @@ def create_macos_dmg(
     bg_rel = dmg_config.get("background")
     bg_src = (Path(packaging_dir) / bg_rel).resolve() if bg_rel else None
 
-    with tempfile.TemporaryDirectory(prefix="anarlog-dmg-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="grail-dmg-") as tmp:
         tmp_path = Path(tmp)
         stage = tmp_path / "stage"
         stage.mkdir()
@@ -1046,7 +1046,7 @@ def find_or_fetch_appimagetool(arch: str, env=None) -> Path:
     if found:
         return Path(found)
     cache_home = Path(run_env.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    cached = cache_home / "anarlog" / f"appimagetool-{arch}.AppImage"
+    cached = cache_home / "grail" / f"appimagetool-{arch}.AppImage"
     if cached.is_file() and cached.stat().st_size > 0:
         cached.chmod(cached.stat().st_mode | 0o755)
         return cached
@@ -1085,7 +1085,7 @@ def bundle_linux(
         for stale in deb_dir.glob(f"{glob.escape(product)}_*.deb*"):
             stale.unlink(missing_ok=True)
         deb_path = deb_dir / f"{product}_{args.version}_{deb_arch}.deb"
-        with tempfile.TemporaryDirectory(prefix="anarlog-deb-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="grail-deb-") as tmp:
             stage = Path(tmp) / "pkg"
             stage_linux_root(
                 stage,
@@ -1383,7 +1383,7 @@ def bundle_windows(
                 icon_path = candidate
                 break
 
-    with tempfile.TemporaryDirectory(prefix="anarlog-nsis-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="grail-nsis-") as tmp:
         tmp_path = Path(tmp)
         stage = tmp_path / "stage"
         stage.mkdir()
@@ -1481,7 +1481,7 @@ def check_binary(binary, expected, args, checks, extra_env=None):
     env = {
         key: value
         for key, value in os.environ.items()
-        if key not in ("ANARLOG_NATIVE_RESOURCES", "APPDIR", "APPIMAGE")
+        if key not in ("GRAIL_NATIVE_RESOURCES", "APPDIR", "APPIMAGE")
     }
     if extra_env:
         env.update(extra_env)

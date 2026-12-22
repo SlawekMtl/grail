@@ -41,20 +41,20 @@ On Debian, Ubuntu, or a compatible distribution, add Grail's signed repository t
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://anarlog.so/apt/anarlog-archive-keyring.asc \
-  | sudo tee /etc/apt/keyrings/anarlog.asc > /dev/null
-sudo chmod a+r /etc/apt/keyrings/anarlog.asc
+curl -fsSL https://anarlog.so/apt/grail-archive-keyring.asc \
+  | sudo tee /etc/apt/keyrings/grail.asc > /dev/null
+sudo chmod a+r /etc/apt/keyrings/grail.asc
 
-sudo tee /etc/apt/sources.list.d/anarlog.sources > /dev/null <<'EOF'
+sudo tee /etc/apt/sources.list.d/grail.sources > /dev/null <<'EOF'
 Types: deb
 URIs: https://anarlog.so/apt
 Suites: stable
 Components: main
-Signed-By: /etc/apt/keyrings/anarlog.asc
+Signed-By: /etc/apt/keyrings/grail.asc
 EOF
 
 sudo apt update
-sudo apt install anarlog
+sudo apt install grail
 ```
 
 APT verifies the repository metadata with the dedicated Grail archive key. New stable releases become available through the normal `apt upgrade` flow.
@@ -64,7 +64,7 @@ APT verifies the repository metadata with the dedicated Grail archive key. New s
 To install a downloaded package directly:
 
 ```bash
-sudo apt install ./anarlog-*.deb
+sudo apt install ./grail-*.deb
 ```
 
 ### AppImage
@@ -72,19 +72,19 @@ sudo apt install ./anarlog-*.deb
 For an AppImage, make it executable and open it:
 
 ```bash
-chmod +x ./anarlog-*.AppImage
-./anarlog-*.AppImage
+chmod +x ./grail-*.AppImage
+./grail-*.AppImage
 ```
 
 Grail draws its window with Vulkan, or with EGL and OpenGL when no Vulkan driver is installed. The DEB recommends `libvulkan1` and `mesa-vulkan-drivers`; with the AppImage, install your distribution's Vulkan driver if the window stays black.
 
 ### Arch Linux
 
-Build the maintained `anarlog-bin` package with `makepkg`:
+Build the maintained `grail-bin` package with `makepkg`:
 
 ```bash
 git clone https://github.com/fastrepl/anarlog.git
-cd anarlog/packaging/aur/anarlog-bin
+cd grail/packaging/aur/anarlog-bin
 makepkg -si
 ```
 
@@ -115,5 +115,5 @@ that change. Your data is not modified by the older app.
   or recovery key to resolve a version mismatch; see [Cloud sync troubleshooting](/sync).
 </Warning>
 
-If you installed the bundled CLI from Nightly, its command is `anarlog-nightly`;
-`anarlog` uses stable.
+If you installed the bundled CLI from Nightly, its command is `grail-nightly`;
+`grail` uses stable.

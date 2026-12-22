@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/tanstackstart-react";
 import type { ErrorEvent, SeverityLevel } from "@sentry/tanstackstart-react";
 
-import { isUserError, isUserErrorEvent } from "@anlg/user-error";
+import { isUserError, isUserErrorEvent } from "@grail/user-error";
 
 import {
   readCookieConsent,
@@ -58,9 +58,9 @@ function normalizeOperationalError(error: unknown, operation: string): Error {
 }
 
 const SAFE_TAGS = new Set([
-  "anarlog.error.stage",
-  "anarlog.operation",
-  "anarlog.surface",
+  "grail.error.stage",
+  "grail.operation",
+  "grail.surface",
   "error.code",
   "error.type",
   "http.response.status_code",
@@ -204,26 +204,26 @@ export function captureOperationalError(
 
   return Sentry.withScope((scope) => {
     scope.setLevel(level);
-    scope.setTag("anarlog.operation", operation);
+    scope.setTag("grail.operation", operation);
     scope.setTag("error.type", metadata.type);
     if (metadata.code) scope.setTag("error.code", metadata.code);
     if (metadata.stage) {
-      scope.setTag("anarlog.error.stage", metadata.stage);
+      scope.setTag("grail.error.stage", metadata.stage);
     }
     if (metadata.status) {
       scope.setTag("http.response.status_code", metadata.status);
     }
     scope.setTag(
-      "anarlog.surface",
+      "grail.surface",
       typeof window === "undefined" ? "web_server" : "web",
     );
     for (const [key, value] of Object.entries(tags ?? {})) {
       if (value !== null) {
-        scope.setTag(`anarlog.${key}`, value);
+        scope.setTag(`grail.${key}`, value);
       }
     }
     if (context) {
-      scope.setContext("anarlog.operation", context);
+      scope.setContext("grail.operation", context);
     }
     return Sentry.captureException(exception);
   });

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anlg_e2ee::{OpenedField, WorkspaceKey, WorkspaceKeyring};
+use grail_e2ee::{OpenedField, WorkspaceKey, WorkspaceKeyring};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool, Transaction};
 
 use super::replica_storage::{
@@ -1184,7 +1184,7 @@ fn validate_witness_payload(
     revision: i64,
     writer_id: &str,
 ) -> E2eeReplicaResult<()> {
-    if anlg_e2ee::payload_hash(payload) != payload_hash {
+    if grail_e2ee::payload_hash(payload) != payload_hash {
         return Err(E2eeReplicaError::RollbackDetected);
     }
     let field = key.open_field(workspace_id, record_id, payload)?;
@@ -1200,7 +1200,7 @@ fn validate_witness_payload_with_keyring(
     revision: i64,
     writer_id: &str,
 ) -> E2eeReplicaResult<()> {
-    if anlg_e2ee::payload_hash(payload) != payload_hash {
+    if grail_e2ee::payload_hash(payload) != payload_hash {
         return Err(E2eeReplicaError::RollbackDetected);
     }
     let field = keyring.open_field(workspace_id, record_id, payload)?;
@@ -1217,7 +1217,7 @@ pub(super) fn validate_opened_witness_field(
     if !E2EE_DOMAIN_TABLES.contains(&field.table.as_str())
         || i64::try_from(field.revision).ok() != Some(revision)
         || field.writer_id != writer_id
-        || anlg_e2ee::payload_hash(payload) != payload_hash
+        || grail_e2ee::payload_hash(payload) != payload_hash
     {
         return Err(E2eeReplicaError::RollbackDetected);
     }

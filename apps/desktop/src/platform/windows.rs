@@ -1029,7 +1029,7 @@ mod linux {
         }
 
         #[test]
-        #[ignore = "Requires a live X11 display; https://linear.app/fastrepl-inc/issue/ANLG-320"]
+        #[ignore = "Requires a live X11 display; https://linear.app/fastrepl-inc/issue/GRAIL-320"]
         fn close_to_tray_unmaps_and_reopens_the_same_x11_window() {
             use x11rb::protocol::xproto::{CreateWindowAux, MapState, WindowClass};
 
@@ -1617,7 +1617,7 @@ mod macos {
         appkit::{CGPoint, CGRect, CGSize},
     };
 
-    const FLOATING_GLASS_BACKDROP_ID: &CStr = c"AnarlogFloatingGlassBackdrop";
+    const FLOATING_GLASS_BACKDROP_ID: &CStr = c"GrailFloatingGlassBackdrop";
     const NS_APPEARANCE_AQUA: &CStr = c"NSAppearanceNameAqua";
     const NS_APPEARANCE_DARK_AQUA: &CStr = c"NSAppearanceNameDarkAqua";
     const NS_GLASS_STYLE_REGULAR: isize = 0;
@@ -2424,7 +2424,7 @@ mod tests {
 
         static PANEL_CLASS: OnceLock<usize> = OnceLock::new();
         let class = *PANEL_CLASS.get_or_init(|| {
-            let mut decl = ClassBuilder::new(c"AnarlogFloatingPanelProbe", class!(NSObject))
+            let mut decl = ClassBuilder::new(c"GrailFloatingPanelProbe", class!(NSObject))
                 .expect("unique Objective-C test class");
             decl.add_ivar::<*mut c_void>(c"probe");
             unsafe {
@@ -2783,7 +2783,7 @@ mod tests {
 
         static CLASSES: OnceLock<(usize, usize, usize)> = OnceLock::new();
         let (super_cls_ptr, glass_cls_ptr, native_cls_ptr) = *CLASSES.get_or_init(|| {
-            let mut super_decl = ClassBuilder::new(c"AnarlogGlassSuperviewProbe", class!(NSObject))
+            let mut super_decl = ClassBuilder::new(c"GrailGlassSuperviewProbe", class!(NSObject))
                 .expect("unique superview test class");
             super_decl.add_ivar::<*mut c_void>(c"probe");
             unsafe {
@@ -2813,7 +2813,7 @@ mod tests {
             }
             let super_cls = super_decl.register() as *const AnyClass as usize;
 
-            let mut glass_decl = ClassBuilder::new(c"AnarlogGlassViewProbe", class!(NSObject))
+            let mut glass_decl = ClassBuilder::new(c"GrailGlassViewProbe", class!(NSObject))
                 .expect("unique glass view test class");
             glass_decl.add_ivar::<*mut c_void>(c"probe");
             unsafe {
@@ -2893,7 +2893,7 @@ mod tests {
             }
             let glass_cls = glass_decl.register() as *const AnyClass as usize;
 
-            let mut native_decl = ClassBuilder::new(c"AnarlogNativeViewProbe", class!(NSObject))
+            let mut native_decl = ClassBuilder::new(c"GrailNativeViewProbe", class!(NSObject))
                 .expect("unique native view test class");
             unsafe {
                 native_decl.add_method(

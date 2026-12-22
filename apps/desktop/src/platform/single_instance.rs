@@ -120,7 +120,7 @@ mod transport {
 
     fn name(digest: &str) -> String {
         let user = nix::unistd::geteuid().as_raw();
-        format!("anarlog-gpui-{user}-{digest}")
+        format!("grail-gpui-{user}-{digest}")
     }
 
     pub fn address(digest: &str) -> io::Result<SocketAddr> {
@@ -212,7 +212,7 @@ mod transport {
     }
 
     pub async fn claim(digest: &str, urls: &[String]) -> io::Result<Option<Listener>> {
-        let name = format!(r"\\.\pipe\anarlog-gpui-{digest}");
+        let name = format!(r"\\.\pipe\grail-gpui-{digest}");
         let deadline = Instant::now() + super::TIMEOUT;
         loop {
             match ServerOptions::new()
@@ -331,7 +331,7 @@ mod tests {
         .unwrap();
         assert!(running.is_some());
 
-        let link = "anarlog-staging://auth/callback?code=test";
+        let link = "grail-staging://auth/callback?code=test";
         let later = claim(&profile.path().join("."), &[link.into()], |_| {
             panic!("the running instance serves the profile")
         })
@@ -362,7 +362,7 @@ mod tests {
         .unwrap();
         assert!(running.is_some());
 
-        let link = "anarlog-staging://auth/callback?code=test";
+        let link = "grail-staging://auth/callback?code=test";
         let callback = claim(&profile, &[link.into()], |_| {
             panic!("the first launch serves the profile it created")
         })
@@ -419,7 +419,7 @@ mod tests {
             claimed
         };
 
-        let link = "anarlog-staging://auth/callback?code=test".to_string();
+        let link = "grail-staging://auth/callback?code=test".to_string();
         assert!(
             claim_after_read("links", &[link]).is_err(),
             "a link the exiting instance may have opened is not opened again"

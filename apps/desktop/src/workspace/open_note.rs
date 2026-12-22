@@ -565,7 +565,7 @@ fn stored_markdown(body: &str, format: &str) -> String {
     }
     serde_json::from_str::<Value>(trimmed)
         .ok()
-        .and_then(|doc| anlg_tiptap::tiptap_json_to_md(&doc).ok())
+        .and_then(|doc| grail_tiptap::tiptap_json_to_md(&doc).ok())
         .map(|markdown| markdown.trim().to_owned())
         .unwrap_or_default()
 }
@@ -627,7 +627,7 @@ fn confirm_published_summary_id(
     let local_body_raw = primary["body"].as_str()?;
     let local_doc: Value = match primary["body_format"].as_str().unwrap_or_default() {
         "prosemirror_json" => serde_json::from_str(local_body_raw).ok()?,
-        "markdown" => anlg_tiptap::md_to_tiptap_json(local_body_raw).ok()?,
+        "markdown" => grail_tiptap::md_to_tiptap_json(local_body_raw).ok()?,
         _ => return None,
     };
     let local_attachments: Vec<SessionShareAttachment> = attachment_rows
@@ -1388,7 +1388,7 @@ impl NoteView {
                 let session = session_id.clone();
                 cx.subscribe(&editor, move |this, _, event: &EditorEvent, cx| {
                     if let EditorEvent::Saved(snapshot) = event {
-                        if session.0.as_ref() != "anarlog-onboarding-demo-v1"
+                        if session.0.as_ref() != "grail-onboarding-demo-v1"
                             && this.details.is_welcome == Some(false)
                             && snapshot_has_content(snapshot)
                             && this.edited_notes.insert(session.clone())
@@ -1835,7 +1835,7 @@ impl NoteView {
                 event["description"].as_str().unwrap_or_default()
             ),
             participants: event["participants"].as_array().map_or(0, Vec::len),
-            is_welcome: Some(event["tracking_id"].as_str() == Some("anarlog-onboarding-demo-v1")),
+            is_welcome: Some(event["tracking_id"].as_str() == Some("grail-onboarding-demo-v1")),
             lock_row: self.details.lock_row,
             home: home::Home::parse(row["home"].as_str()),
             event_ended: row["event_json"]
@@ -4506,7 +4506,7 @@ mod tests {
             ),
         ] {
             let document = match body_format {
-                "markdown" => anlg_tiptap::md_to_tiptap_json(&body).unwrap(),
+                "markdown" => grail_tiptap::md_to_tiptap_json(&body).unwrap(),
                 _ => serde_json::from_str(&body).unwrap(),
             };
             assert_eq!(
@@ -4891,19 +4891,19 @@ mod tests {
         use crate::meeting::{capture::CaptureService, playback::Playback};
 
         struct Vault(PathBuf);
-        impl anlg_storage::StorageRuntime for Vault {
-            fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        impl grail_storage::StorageRuntime for Vault {
+            fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
 
-            fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
         }
 
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(Vault(directory.into())),
             Arc::new(|_| Box::pin(async { Err(desktop_runtime::ServiceError::Closed) })),
         )
@@ -6244,7 +6244,7 @@ mod tests {
                 Some(renamed)
             );
             let markdown =
-                anlg_tiptap::md_to_tiptap_json(&stored_body(&fixture.runtime, "markdown")).unwrap();
+                grail_tiptap::md_to_tiptap_json(&stored_body(&fixture.runtime, "markdown")).unwrap();
             assert_eq!(
                 first_line_title(&markdown.to_string()).as_deref(),
                 Some(renamed)
@@ -6828,7 +6828,7 @@ mod tests {
                 api: server.uri().parse().unwrap(),
                 web: server.uri().parse().unwrap(),
                 anon_key: "fixture-anon".into(),
-                callback: "anarlog-dev://auth/callback".parse().unwrap(),
+                callback: "grail-dev://auth/callback".parse().unwrap(),
                 secrets: SecretNames::Sandbox("fixture".into()),
                 device_fingerprint: "fixture-device".into(),
                 device_name: "Fixture device".into(),
@@ -7049,7 +7049,7 @@ mod tests {
                 api: server.uri().parse().unwrap(),
                 web: server.uri().parse().unwrap(),
                 anon_key: "fixture-anon".into(),
-                callback: "anarlog-dev://auth/callback".parse().unwrap(),
+                callback: "grail-dev://auth/callback".parse().unwrap(),
                 secrets: SecretNames::Sandbox("fixture".into()),
                 device_fingerprint: "fixture-device".into(),
                 device_name: "Fixture device".into(),

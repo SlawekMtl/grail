@@ -40,10 +40,10 @@ mod tests {
             |identifier, key: String| crate::secure_store::account(identifier, SECRET_SCOPE, &key);
 
         for (identifier, prefix) in [
-            ("com.hyprnote.stable", ""),
-            ("com.hyprnote.nightly", ""),
-            ("com.hyprnote.staging", ""),
-            ("com.hyprnote.dev", "v2:"),
+            ("com.grail.stable", ""),
+            ("com.grail.nightly", ""),
+            ("com.grail.staging", ""),
+            ("com.grail.dev", "v2:"),
         ] {
             assert_eq!(
                 account(identifier, recovery_key_name(user).unwrap()),

@@ -1,4 +1,4 @@
-const FLOW_STORAGE_KEY = "anarlog.auth-flow-context";
+const FLOW_STORAGE_KEY = "grail.auth-flow-context";
 
 export function rememberAuthFlowContext(
   context: {
@@ -27,7 +27,7 @@ export function forgetAuthFlowContext() {
 }
 
 export function redirectRootAuthReturn(now = Date.now()) {
-  const storageKey = "anarlog.auth-flow-context";
+  const storageKey = "grail.auth-flow-context";
   const maxAgeMs = 15 * 60_000;
   const location = window.location;
   if (location.pathname !== "/") return false;
@@ -80,7 +80,7 @@ export function redirectRootAuthReturn(now = Date.now()) {
   const flow = params.get("flow") === "desktop" ? "desktop" : "web";
   retry.set("flow", flow);
   const scheme = params.get("scheme");
-  if (scheme || flow === "desktop") retry.set("scheme", scheme || "anarlog");
+  if (scheme || flow === "desktop") retry.set("scheme", scheme || "grail");
   for (const key of ["desktop_state", "code_challenge", "redirect"]) {
     const value = params.get(key);
     if (value) retry.set(key, value);

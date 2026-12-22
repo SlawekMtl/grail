@@ -33,7 +33,7 @@ let telemetryGeneration = 0;
 
 declare global {
   interface Window {
-    __anarlogWebOtelSdk?: BrowserTelemetrySdk;
+    __grailWebOtelSdk?: BrowserTelemetrySdk;
   }
 }
 
@@ -198,7 +198,7 @@ export async function bootstrapBrowserTelemetry(options?: {
 
   const endpoint = options?.endpoint ?? env.VITE_OTEL_EXPORTER_OTLP_ENDPOINT;
 
-  if (!endpoint || window.__anarlogWebOtelSdk) {
+  if (!endpoint || window.__grailWebOtelSdk) {
     return;
   }
 
@@ -210,7 +210,7 @@ export async function bootstrapBrowserTelemetry(options?: {
   if (
     generation !== telemetryGeneration ||
     !canStartBrowserTelemetry() ||
-    window.__anarlogWebOtelSdk
+    window.__grailWebOtelSdk
   ) {
     return;
   }
@@ -240,7 +240,7 @@ export async function bootstrapBrowserTelemetry(options?: {
       "deployment.environment":
         options?.deploymentEnvironment ??
         (import.meta.env.DEV ? "development" : "production"),
-      "service.namespace": "anarlog",
+      "service.namespace": "grail",
     },
     sampleRate: env.VITE_OTEL_SAMPLE_RATE,
     serviceName: "web",
@@ -249,16 +249,16 @@ export async function bootstrapBrowserTelemetry(options?: {
   });
 
   sdk.start();
-  window.__anarlogWebOtelSdk = sdk;
+  window.__grailWebOtelSdk = sdk;
 }
 
 export function stopBrowserTelemetry() {
   telemetryGeneration += 1;
-  if (typeof window === "undefined" || !window.__anarlogWebOtelSdk) {
+  if (typeof window === "undefined" || !window.__grailWebOtelSdk) {
     return;
   }
 
-  const sdk = window.__anarlogWebOtelSdk;
-  window.__anarlogWebOtelSdk = undefined;
+  const sdk = window.__grailWebOtelSdk;
+  window.__grailWebOtelSdk = undefined;
   void sdk.shutdown().catch(() => {});
 }

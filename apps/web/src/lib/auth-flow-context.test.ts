@@ -30,12 +30,12 @@ test("generic sign-in links can still reuse an authenticated browser session", (
 test("restores desktop recovery context from the encoded Supabase redirect", () => {
   const context = resolveAuthFlowContext({
     redirectTo:
-      "https://anarlog.so/callback/auth?flow=desktop&scheme=anarlog-staging&redirect=%2Fshare%2Finvite%2Fabc%2F&desktop_state=8d58e770-3a95-41ba-bfa1-ec03633a3a55",
+      "https://anarlog.so/callback/auth?flow=desktop&scheme=grail-staging&redirect=%2Fshare%2Finvite%2Fabc%2F&desktop_state=8d58e770-3a95-41ba-bfa1-ec03633a3a55",
   });
 
   assert.deepEqual(context, {
     flow: "desktop",
-    scheme: "anarlog-staging",
+    scheme: "grail-staging",
     redirect: "/share/invite/abc/",
     desktop_state: "8d58e770-3a95-41ba-bfa1-ec03633a3a55",
   });
@@ -48,14 +48,14 @@ test("replaces a retired desktop scheme with the canonical Grail scheme", () => 
       redirectTo:
         "https://anarlog.so/callback/auth?flow=desktop&scheme=hyprnote",
     }),
-    { flow: "desktop", scheme: "anarlog" },
+    { flow: "desktop", scheme: "grail" },
   );
 });
 
 test("defaults new desktop flows to the canonical Grail scheme", () => {
   assert.deepEqual(resolveAuthFlowContext({ flow: "desktop" }), {
     flow: "desktop",
-    scheme: "anarlog",
+    scheme: "grail",
   });
 });
 
@@ -82,8 +82,8 @@ test("explicit route context takes precedence over template redirect context", (
       flow: "web",
       redirect: "/app/account/",
       redirectTo:
-        "https://anarlog.so/callback/auth?flow=desktop&scheme=anarlog-staging",
+        "https://anarlog.so/callback/auth?flow=desktop&scheme=grail-staging",
     }),
-    { flow: "web", scheme: "anarlog-staging", redirect: "/app/account/" },
+    { flow: "web", scheme: "grail-staging", redirect: "/app/account/" },
   );
 });

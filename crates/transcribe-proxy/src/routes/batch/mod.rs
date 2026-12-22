@@ -4,7 +4,7 @@ mod sync;
 use std::io;
 use std::path::Path;
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Json,
     body::{Body, Bytes},
@@ -18,9 +18,9 @@ use owhisper_client::normalize_listen_params;
 use owhisper_interface::ListenParams;
 use tokio::io::AsyncWriteExt;
 
-use anlg_audio_mime::content_type_to_extension;
+use grail_audio_mime::content_type_to_extension;
 
-use crate::anarlog_routing::should_use_anarlog_routing;
+use crate::grail_routing::should_use_grail_routing;
 use crate::query_params::QueryParams;
 
 use super::{AppState, MAX_BATCH_AUDIO_BODY_BYTES, MAX_BATCH_CALLBACK_BODY_BYTES};
@@ -38,8 +38,8 @@ pub async fn handler(
                 "async transcription stores audio in the US and is not available in the EU region",
             );
         }
-        if !should_use_anarlog_routing(params.get_first("provider")) {
-            return super::eu_unavailable_response(super::EU_ANARLOG_ROUTING_ONLY);
+        if !should_use_grail_routing(params.get_first("provider")) {
+            return super::eu_unavailable_response(super::EU_GRAIL_ROUTING_ONLY);
         }
     }
 
@@ -84,10 +84,10 @@ pub async fn handler(
     }
 
     let provider_param = params.get_first("provider").map(|s| s.to_string());
-    let use_anarlog_routing = should_use_anarlog_routing(provider_param.as_deref());
+    let use_grail_routing = should_use_grail_routing(provider_param.as_deref());
 
-    if use_anarlog_routing {
-        return sync::handle_anarlog_batch(
+    if use_grail_routing {
+        return sync::handle_grail_batch(
             &state,
             &params,
             listen_params,
@@ -105,9 +105,9 @@ pub async fn handler(
     };
 
     tracing::info!(
-        anarlog.stt.provider.name = ?selected.provider(),
-        anarlog.file.mime_type = %content_type,
-        anarlog.payload.size_bytes = %audio.len(),
+        grail.stt.provider.name = ?selected.provider(),
+        grail.file.mime_type = %content_type,
+        grail.payload.size_bytes = %audio.len(),
         "batch_transcription_request_received"
     );
 
@@ -123,7 +123,7 @@ pub async fn handler(
             if !e.is_user_error() {
                 tracing::error!(
                     error.type = e.kind(),
-                    anarlog.stt.provider.name = ?selected.provider(),
+                    grail.stt.provider.name = ?selected.provider(),
                     "batch_transcription_failed"
                 );
             }
@@ -342,7 +342,7 @@ async fn write_body_to_temp_file_with_limit(
 mod tests {
     use super::*;
     use crate::query_params::QueryValue;
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     #[test]
     fn build_listen_params_normalizes_languages_speakers_and_audio_format() {

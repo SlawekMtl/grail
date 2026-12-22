@@ -1,5 +1,5 @@
-use anlg_nango::OwnedNangoProxy;
-use anlg_zoom::{
+use grail_nango::OwnedNangoProxy;
+use grail_zoom::{
     RecordingMeeting, TranscriptSegment, ZoomClient, meeting_has_content, meeting_json, parse_vtt,
 };
 use chrono::{Duration, Utc};
@@ -23,7 +23,7 @@ pub struct ZoomImportResult {
 }
 
 pub async fn import_meetings(
-    client: &ZoomClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &ZoomClient<grail_nango::OwnedNangoHttpClient>,
     proxy: &OwnedNangoProxy,
     known_meeting_ids: &[String],
 ) -> Result<ZoomImportResult, String> {

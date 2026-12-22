@@ -60,12 +60,12 @@ struct ProfileStorage {
     vault: PathBuf,
 }
 
-impl anlg_storage::StorageRuntime for ProfileStorage {
-    fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+impl grail_storage::StorageRuntime for ProfileStorage {
+    fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(self.root.clone())
     }
 
-    fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(self.vault.clone())
     }
 }
@@ -126,7 +126,7 @@ pub struct ApplicationView {
     instruction: Entity<instruction::Instruction>,
     services: Option<MeetingServices>,
     native: Option<NativeServices>,
-    storage_channel: Option<anlg_desktop_identity::Channel>,
+    storage_channel: Option<grail_desktop_identity::Channel>,
     storage_root: PathBuf,
     editor_vault: PathBuf,
     writers_paused: bool,
@@ -557,8 +557,8 @@ impl ApplicationView {
                     (Vec::new(), Some(error))
                 }
             };
-            let (audio, resolver): (Arc<dyn anlg_audio::AudioProvider>, _) = (
-                Arc::new(anlg_audio_actual::ActualAudio),
+            let (audio, resolver): (Arc<dyn grail_audio::AudioProvider>, _) = (
+                Arc::new(grail_audio_actual::ActualAudio),
                 native.providers.start_resolver(),
             );
             #[cfg(debug_assertions)]
@@ -3129,7 +3129,7 @@ mod attachment_pause_tests {
         };
         assert!(import_result.is_err());
 
-        let attachments_dir = anlg_fs_sync_core::FsSyncCore::new(vault)
+        let attachments_dir = grail_fs_sync_core::FsSyncCore::new(vault)
             .resolve_session_dir(session_id.0.as_ref())
             .unwrap()
             .join("attachments");
@@ -3256,7 +3256,7 @@ mod attachment_pause_tests {
             "post-copy pause cancellation must remove the staged vault file"
         );
 
-        let attachments_dir = anlg_fs_sync_core::FsSyncCore::new(vault)
+        let attachments_dir = grail_fs_sync_core::FsSyncCore::new(vault)
             .resolve_session_dir(session_id.0.as_ref())
             .unwrap()
             .join("attachments");
@@ -4113,12 +4113,12 @@ mod attachment_pause_tests {
                         .map_err(|_| desktop_runtime::ServiceError::Closed)?;
                 }
                 Ok(crate::meeting::capture::CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -4141,7 +4141,7 @@ mod attachment_pause_tests {
         });
         let capture = CaptureService::spawn(
             app.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(ProfileStorage {
                 root: app._profile.path().to_path_buf(),
                 vault: app.vault.clone(),
@@ -4948,12 +4948,12 @@ mod attachment_pause_tests {
         let resolver: crate::meeting::capture::StartResolver = Arc::new(|session| {
             Box::pin(async move {
                 Ok(crate::meeting::capture::CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -4978,7 +4978,7 @@ mod attachment_pause_tests {
         });
         let capture = CaptureService::spawn(
             app.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(ProfileStorage {
                 root: app._profile.path().to_path_buf(),
                 vault: app.vault.clone(),
@@ -5127,7 +5127,7 @@ mod attachment_pause_tests {
         };
         let capture = CaptureService::spawn(
             app.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(ProfileStorage {
                 root: app._profile.path().to_path_buf(),
                 vault: app.vault.clone(),

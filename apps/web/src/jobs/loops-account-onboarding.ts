@@ -52,7 +52,7 @@ export default async () => {
         apiKey,
         email: event.email,
         userId: event.user_id,
-        eventName: "anarlogAccountConfirmed",
+        eventName: "grailAccountConfirmed",
         firstName: event.first_name,
         idempotencyKey: `account-onboarding:${event.id}`,
       });

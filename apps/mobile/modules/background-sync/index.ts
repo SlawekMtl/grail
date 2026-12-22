@@ -1,1 +1,1 @@
-export { default } from "./src/AnarlogBackgroundSyncModule";
+export { default } from "./src/GrailBackgroundSyncModule";

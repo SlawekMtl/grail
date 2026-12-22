@@ -1,7 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { fetch } from "expo/fetch";
 
-import { verifyProviderCredentials } from "@anlg/provider-validation";
+import { verifyProviderCredentials } from "@grail/provider-validation";
 
 import {
   decodeJwtPayload,
@@ -32,7 +32,7 @@ import {
 import { listSubscriptionModels } from "./subscription-oauth";
 
 const secureOptions: SecureStore.SecureStoreOptions = {
-  keychainService: "so.anarlog.mobile.providers",
+  keychainService: "com.grail.mobile.providers",
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 
@@ -123,7 +123,7 @@ export async function readProviderStatus(
     readProviderKey(accountId, kind, provider),
   ]);
   let hasKey = false;
-  let isConfigured = provider === "anarlog";
+  let isConfigured = provider === "grail";
   let verificationError: string | undefined;
   try {
     validateProviderApiKey(apiKey ?? "");
@@ -261,14 +261,14 @@ export async function resolveProvider(kind: ProviderKind) {
   const session = auth?.data.session;
   const saved = await readProviderConfig(session?.user.id ?? null, kind);
   const hasPro = Boolean(
-    saved.provider === "anarlog" &&
+    saved.provider === "grail" &&
     session?.access_token &&
     deriveBillingInfo(decodeJwtPayload(session.access_token)).isPro,
   );
   const config =
     kind === "stt"
       ? activeTranscriptionConfig(saved, {
-          canUseAnarlog: hasPro || !supabase,
+          canUseGrail: hasPro || !supabase,
           onDeviceAvailable: isOnDeviceTranscriptionAvailable(),
         })
       : saved;
@@ -293,7 +293,7 @@ export async function resolveProvider(kind: ProviderKind) {
       accountId: credential.accountId,
     };
   }
-  if (config.provider === "anarlog") {
+  if (config.provider === "grail") {
     if (session?.access_token) {
       if (!hasPro) throw new ProRequiredError();
       return { ...config, apiKey: session.access_token };

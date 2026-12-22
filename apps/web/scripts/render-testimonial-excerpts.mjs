@@ -29,7 +29,7 @@ const TEXT_X = 64;
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(webDir, "public/images/testimonials");
 const workDir = resolve(
-  process.env.XEET_WORK_DIR ?? join(homedir(), ".cache/anarlog-xeet"),
+  process.env.XEET_WORK_DIR ?? join(homedir(), ".cache/grail-xeet"),
 );
 const sourceDir = join(workDir, XEET_COMMIT);
 const vendorDir = join(workDir, "open-vendor");

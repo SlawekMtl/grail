@@ -1,5 +1,5 @@
-import { CheckCircle, XCircle } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { CheckCircle, XCircle } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import type { PlanFeature } from "./tiers";
 

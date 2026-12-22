@@ -11,7 +11,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::analytics::MockAnalytics;
 
-const EXPECTED_ANARLOG_USER_AGENT: &str = "Grail";
+const EXPECTED_GRAIL_USER_AGENT: &str = "Grail";
 
 impl MockAnalytics {
     pub async fn get_single_event(&self) -> GenerationEvent {
@@ -70,7 +70,7 @@ impl TestHarness {
             .and(path("/"))
             .and(header("Authorization", "Bearer test-api-key"))
             .and(header("Content-Type", "application/json"))
-            .and(header("User-Agent", EXPECTED_ANARLOG_USER_AGENT))
+            .and(header("User-Agent", EXPECTED_GRAIL_USER_AGENT))
             .respond_with(
                 ResponseTemplate::new(200)
                     .set_body_json(&response)
@@ -90,7 +90,7 @@ impl TestHarness {
         Mock::given(method("POST"))
             .and(path("/"))
             .and(header("Authorization", "Bearer test-api-key"))
-            .and(header("User-Agent", EXPECTED_ANARLOG_USER_AGENT))
+            .and(header("User-Agent", EXPECTED_GRAIL_USER_AGENT))
             .respond_with(
                 ResponseTemplate::new(200)
                     .set_body_string(&stream_response)
@@ -105,7 +105,7 @@ impl TestHarness {
         Mock::given(method("POST"))
             .and(path("/"))
             .and(header("Authorization", "Bearer test-api-key"))
-            .and(header("User-Agent", EXPECTED_ANARLOG_USER_AGENT))
+            .and(header("User-Agent", EXPECTED_GRAIL_USER_AGENT))
             .respond_with(
                 ResponseTemplate::new(status)
                     .set_body_json(&response)

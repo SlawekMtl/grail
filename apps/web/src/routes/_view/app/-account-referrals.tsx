@@ -4,7 +4,7 @@ import { useRef } from "react";
 import {
   referralSupportUrl,
   type ReferralSummary,
-} from "@anlg/supabase/referrals";
+} from "@grail/supabase/referrals";
 
 import { getReferralInvites } from "@/functions/referrals";
 import { useMountEffect } from "@/hooks/useMountEffect";

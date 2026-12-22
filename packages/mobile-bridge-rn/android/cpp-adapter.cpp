@@ -2,23 +2,23 @@
 #include <jni.h>
 #include <jsi/jsi.h>
 #include <ReactCommon/CallInvokerHolder.h>
-#include "anlg-mobile-bridge.h"
+#include "grail-mobile-bridge.h"
 
 namespace jsi = facebook::jsi;
 namespace react = facebook::react;
 
-// Automated testing checks Java_so_anarlog_mobilebridge_MobileBridgeModule and anlg_mobilebridge
+// Automated testing checks Java_so_grail_mobilebridge_MobileBridgeModule and grail_mobilebridge
 // by comparing the whole line here.
 /*
-Java_so_anarlog_mobilebridge_MobileBridgeModule_nativeMultiply(JNIEnv *env, jclass type, jdouble a, jdouble b) {
-    return anlg_mobilebridge::multiply(a, b);
+Java_so_grail_mobilebridge_MobileBridgeModule_nativeMultiply(JNIEnv *env, jclass type, jdouble a, jdouble b) {
+    return grail_mobilebridge::multiply(a, b);
 }
 */
 
 // Installer coming from MobileBridgeModule
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_so_anarlog_mobilebridge_MobileBridgeModule_nativeInstallRustCrate(
+Java_so_grail_mobilebridge_MobileBridgeModule_nativeInstallRustCrate(
     JNIEnv *env,
     jclass type,
     jlong rtPtr,
@@ -32,12 +32,12 @@ Java_so_anarlog_mobilebridge_MobileBridgeModule_nativeInstallRustCrate(
     auto jsCallInvoker = holderCxx->getCallInvoker();
     auto runtime = reinterpret_cast<jsi::Runtime *>(rtPtr);
 
-    return anlg_mobilebridge::installRustCrate(*runtime, jsCallInvoker);
+    return grail_mobilebridge::installRustCrate(*runtime, jsCallInvoker);
 }
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_so_anarlog_mobilebridge_MobileBridgeModule_nativeCleanupRustCrate(JNIEnv *env, jclass type, jlong rtPtr) {
+Java_so_grail_mobilebridge_MobileBridgeModule_nativeCleanupRustCrate(JNIEnv *env, jclass type, jlong rtPtr) {
     auto runtime = reinterpret_cast<jsi::Runtime *>(rtPtr);
-    return anlg_mobilebridge::cleanupRustCrate(*runtime);
+    return grail_mobilebridge::cleanupRustCrate(*runtime);
 }

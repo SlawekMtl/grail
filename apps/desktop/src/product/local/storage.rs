@@ -58,7 +58,7 @@ impl PreparedMove {
         }
         let files = inventory(&source, cancel)?;
         let stage = tempfile::Builder::new()
-            .prefix(".anarlog-copy-")
+            .prefix(".grail-copy-")
             .tempdir_in(
                 destination
                     .parent()
@@ -157,7 +157,7 @@ impl PreparedMove {
             return Err(failure(error));
         }
         let value = serde_json::to_string(&self.destination).map_err(failure)?;
-        if let Err(error) = anlg_storage::fs::atomic_write(pointer, &value) {
+        if let Err(error) = grail_storage::fs::atomic_write(pointer, &value) {
             fs::rename(&self.destination, &self.staged).map_err(failure)?;
             fs::create_dir(&self.destination).map_err(failure)?;
             return Err(failure(error));
@@ -190,7 +190,7 @@ impl CommittedMove {
         }
         match self.previous {
             Some(previous) => {
-                anlg_storage::fs::atomic_write(&self.pointer, &previous).map_err(failure)
+                grail_storage::fs::atomic_write(&self.pointer, &previous).map_err(failure)
             }
             None => fs::remove_file(&self.pointer).map_err(failure),
         }

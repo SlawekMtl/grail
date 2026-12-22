@@ -152,7 +152,7 @@ mod tests {
                 requesting_actor_id: "actor-a".to_string(),
                 session_id: "session-a".to_string(),
                 session_title: "Weekly sync".to_string(),
-                provider: CaptureProviderKind::Anarlog,
+                provider: CaptureProviderKind::Grail,
                 meeting: MeetingReference {
                     platform: MeetingPlatform::GoogleMeet,
                     url: "https://meet.google.com/abc-defg-hij".to_string(),

@@ -4,13 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-analytics = { workspace = true }
-anlg-api-auth = { workspace = true }
-anlg-api-env = { workspace = true }
-anlg-api-error = { workspace = true }
-anlg-loops = { workspace = true }
-anlg-observability = { workspace = true }
-anlg-supabase-storage = { workspace = true }
+grail-analytics = { workspace = true }
+grail-api-auth = { workspace = true }
+grail-api-env = { workspace = true }
+grail-api-error = { workspace = true }
+grail-loops = { workspace = true }
+grail-observability = { workspace = true }
+grail-supabase-storage = { workspace = true }
 
 utoipa = { workspace = true }
 

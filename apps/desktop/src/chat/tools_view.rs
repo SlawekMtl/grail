@@ -1226,7 +1226,7 @@ impl ChatView {
                 let _ = this.update(cx, |this, cx| match result {
                     Ok(Some(proposal)) if proposal.kind.as_ref() == proposals::SUMMARY => {
                         let markdown = |text: &str| -> Option<Version> {
-                            let body = anlg_tiptap::md_to_tiptap_json(text).ok()?.to_string();
+                            let body = grail_tiptap::md_to_tiptap_json(text).ok()?.to_string();
                             Some((body.into(), "prosemirror_json".into()))
                         };
                         if let (Some(before), Some(after)) =

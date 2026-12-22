@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use anlg_db_execute::TransactionStatement;
+use grail_db_execute::TransactionStatement;
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use gpui::{
     ClipboardItem, Context, Div, Entity, Focusable, FontWeight, Render, SharedString, Stateful,
@@ -186,14 +186,14 @@ async fn paid_defaults(services: &ProviderServices) -> Result<(Vec<TransactionSt
     let stt = unmanaged("stt") && preferences.text("current_stt_provider").is_empty();
     if stt {
         values.extend([
-            ("current_stt_provider", "anarlog"),
+            ("current_stt_provider", "grail"),
             ("current_stt_model", "cloud"),
         ]);
     }
     let llm = unmanaged("llm") && uses_hosted_llm(services, &preferences).await;
     if llm {
         values.extend([
-            ("current_llm_provider", "anarlog"),
+            ("current_llm_provider", "grail"),
             ("current_llm_model", "Auto"),
         ]);
     }
@@ -1577,7 +1577,7 @@ impl ProviderView {
 
     fn download_percent(&self, model: &str) -> Option<u8> {
         match self.on_device.as_ref()?.stt_downloads.get(model)? {
-            anlg_model_downloader::DownloadStatus::Downloading(percent) => Some(*percent),
+            grail_model_downloader::DownloadStatus::Downloading(percent) => Some(*percent),
             _ => None,
         }
     }
@@ -1627,7 +1627,7 @@ impl ProviderView {
             .as_ref()
             .and_then(|status| status.stt_downloads.get(&model))
         {
-            Some(anlg_model_downloader::DownloadStatus::Failed(error)) => Some(error.clone()),
+            Some(grail_model_downloader::DownloadStatus::Failed(error)) => Some(error.clone()),
             _ => None,
         };
         let pick = cx.default_global::<TranscriptionPicks>().0;
@@ -1659,12 +1659,12 @@ impl ProviderView {
                 let status = on_device().await;
                 let installed = status.installed_stt_models.contains(&model);
                 let failed = match status.stt_downloads.get(&model) {
-                    Some(anlg_model_downloader::DownloadStatus::Failed(error))
+                    Some(grail_model_downloader::DownloadStatus::Failed(error))
                         if earlier_failure.as_ref() != Some(error) =>
                     {
                         Some(error.clone())
                     }
-                    Some(anlg_model_downloader::DownloadStatus::Downloading(_)) => {
+                    Some(grail_model_downloader::DownloadStatus::Downloading(_)) => {
                         earlier_failure = None;
                         idle = 0;
                         None
@@ -1964,7 +1964,7 @@ impl ProviderView {
     }
 
     fn discovery_base(&self, provider: &str) -> String {
-        if provider == "anarlog" {
+        if provider == "grail" {
             return self.services.api_url.clone();
         }
         let kind = litellm::connection_kind(self.kind, provider);
@@ -1992,7 +1992,7 @@ impl ProviderView {
             })
             .cloned()
             .unwrap_or_default();
-        let cloud_paid = provider == "anarlog" && super::account::is_paid(cx);
+        let cloud_paid = provider == "grail" && super::account::is_paid(cx);
         let secret_rev = self
             .secret_revisions
             .get(&(kind, provider.to_owned()))
@@ -2138,7 +2138,7 @@ impl ProviderView {
             .runtime
             .abandonable_service(move |runtime_services| async move {
                 let (api_key, cloud_token, reauth_reason, retryable_failure) = if provider_for_task
-                    == "anarlog"
+                    == "grail"
                 {
                     let token = (services.cloud)()
                         .await
@@ -2289,7 +2289,7 @@ impl ProviderView {
                 entries
                     .into_iter()
                     .map(|entry| {
-                        let disabled_reason = if provider == "anarlog"
+                        let disabled_reason = if provider == "grail"
                             && entry.id == "cloud"
                             && !super::account::is_paid(cx)
                         {
@@ -5813,7 +5813,7 @@ impl ProviderView {
     fn effort_applies(&self, provider: &str) -> bool {
         self.kind == ProviderKind::Llm
             && !provider.is_empty()
-            && !matches!(provider, "anarlog" | "apple_foundation")
+            && !matches!(provider, "grail" | "apple_foundation")
     }
 
     fn model_efforts(&self, provider: &str, model: &str) -> Vec<(&'static str, &'static str)> {
@@ -5846,7 +5846,7 @@ impl ProviderView {
     }
 
     fn allows_manual(&self, provider: &str, cx: &gpui::App) -> bool {
-        (self.kind == ProviderKind::Llm && !matches!(provider, "anarlog" | "apple_foundation"))
+        (self.kind == ProviderKind::Llm && !matches!(provider, "grail" | "apple_foundation"))
             || self.needs_model_id(provider, cx)
     }
 
@@ -5875,7 +5875,7 @@ impl ProviderView {
                     return false;
                 }
                 if info.built_in {
-                    info.id == "anarlog"
+                    info.id == "grail"
                         || self.provider_unavailable_reason(self.kind, info).is_none()
                 } else if info.subscription {
                     self.subscription_visible_in_menu(info.id, &current)
@@ -5980,7 +5980,7 @@ impl ProviderView {
     }
 
     fn model_source(&self, info: &ProviderInfo, cx: &gpui::App) -> SharedString {
-        let source = if info.id == "anarlog" {
+        let source = if info.id == "grail" {
             "Cloud"
         } else if info.subscription {
             "Subscription"
@@ -6259,7 +6259,7 @@ impl ProviderView {
         self.picker_groups(cx)
             .into_iter()
             .flat_map(|(info, models, _)| {
-                let locked = self.kind == ProviderKind::Llm && info.id == "anarlog" && !paid;
+                let locked = self.kind == ProviderKind::Llm && info.id == "grail" && !paid;
                 models
                     .into_iter()
                     .filter(move |(model, _, disabled)| {
@@ -6382,9 +6382,9 @@ impl ProviderView {
         let mut highlighted_index = None;
         for (index, (info, models, manual)) in groups.into_iter().enumerate() {
             let provider = info.id;
-            let locked = self.kind == ProviderKind::Llm && provider == "anarlog" && !paid;
+            let locked = self.kind == ProviderKind::Llm && provider == "grail" && !paid;
             let source = self.model_source(info, cx);
-            let shared_source = provider != "anarlog"
+            let shared_source = provider != "grail"
                 && !info.subscription
                 && !info.built_in
                 && !info.needs_api_key;
@@ -6441,7 +6441,7 @@ impl ProviderView {
                     highlighted_index = Some(items.len());
                 }
                 let pro =
-                    provider == "anarlog" && (self.kind == ProviderKind::Llm || model == "cloud");
+                    provider == "grail" && (self.kind == ProviderKind::Llm || model == "cloud");
                 let efforts = offered && !self.model_efforts(provider, &model).is_empty();
                 let option = SharedString::from(format!("model-option-{provider}:{model}"));
                 let effort_id = SharedString::from(format!("model-effort-{provider}:{model}"));
@@ -8182,7 +8182,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn turning_paid_saves_anarlog_for_missing_and_unusable_choices(cx: &mut TestAppContext) {
+    fn turning_paid_saves_grail_for_missing_and_unusable_choices(cx: &mut TestAppContext) {
         let fixture = fixture(cx);
         futures::executor::block_on(
             fixture
@@ -8213,9 +8213,9 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert_eq!(fixture.setting("current_stt_provider").unwrap(), "anarlog");
+        assert_eq!(fixture.setting("current_stt_provider").unwrap(), "grail");
         assert_eq!(fixture.setting("current_stt_model").unwrap(), "cloud");
-        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "anarlog");
+        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "grail");
         assert_eq!(fixture.setting("current_llm_model").unwrap(), "Auto");
         fixture.shutdown();
     }
@@ -8329,7 +8329,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn an_eu_account_is_asked_before_paid_defaults_switch_it_to_anarlog_cloud(
+    fn an_eu_account_is_asked_before_paid_defaults_switch_it_to_grail_cloud(
         cx: &mut TestAppContext,
     ) {
         use super::super::processing::{DEVICE_AVAILABLE, ProcessingRegion, Question, choose};
@@ -8363,8 +8363,8 @@ mod tests {
         assert_eq!(fixture.setting("current_stt_provider"), None);
         assert_eq!(fixture.setting("current_llm_provider"), None);
         assert!(matches!(answer(ProcessingRegion::Us), Paid::Done));
-        assert_eq!(fixture.setting("current_stt_provider").unwrap(), "anarlog");
-        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "anarlog");
+        assert_eq!(fixture.setting("current_stt_provider").unwrap(), "grail");
+        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "grail");
         fixture.shutdown();
     }
 
@@ -9374,7 +9374,7 @@ mod tests {
                 .receive(),
         )
         .unwrap();
-        assert_eq!(fixture.setting("current_stt_provider").unwrap(), "anarlog");
+        assert_eq!(fixture.setting("current_stt_provider").unwrap(), "grail");
         assert_eq!(fixture.setting("current_llm_provider").unwrap(), "");
         assert_eq!(fixture.setting("current_llm_model"), None);
         fixture.shutdown();
@@ -9414,18 +9414,18 @@ mod tests {
     }
 
     #[gpui::test]
-    fn picking_anarlog_saves_its_hosted_model(cx: &mut TestAppContext) {
+    fn picking_grail_saves_its_hosted_model(cx: &mut TestAppContext) {
         let fixture = fixture(cx);
-        fixture.pick("anarlog", cx);
+        fixture.pick("grail", cx);
         assert_eq!(fixture.setting("current_stt_model").unwrap(), "cloud");
         fixture.pick("deepgram", cx);
         set_paid(cx);
-        fixture.pick("anarlog", cx);
+        fixture.pick("grail", cx);
         assert_eq!(fixture.setting("current_stt_model").unwrap(), "cloud");
         fixture
             .view
             .update(cx, |view, cx| view.select_kind(ProviderKind::Llm, cx));
-        fixture.pick("anarlog", cx);
+        fixture.pick("grail", cx);
         assert_eq!(fixture.setting("current_llm_model").unwrap(), "Auto");
         fixture.shutdown();
     }
@@ -9480,10 +9480,10 @@ mod tests {
             .view
             .update(cx, |view, cx| view.select_kind(ProviderKind::Llm, cx));
         fixture.settle(cx);
-        fixture.pick("anarlog", cx);
-        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "anarlog");
+        fixture.pick("grail", cx);
+        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "grail");
         fixture.pick("apple_foundation", cx);
-        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "anarlog");
+        assert_eq!(fixture.setting("current_llm_provider").unwrap(), "grail");
         fixture.view.read_with(cx, |view, _| {
             assert!(
                 view.status.contains("Enable Apple Intelligence"),
@@ -9515,7 +9515,7 @@ mod tests {
 
     #[gpui::test]
     fn picking_an_undownloaded_model_downloads_it_then_uses_it(cx: &mut TestAppContext) {
-        use anlg_model_downloader::DownloadStatus;
+        use grail_model_downloader::DownloadStatus;
 
         let fixture = fixture(cx);
         fixture.pick("deepgram", cx);
@@ -9614,7 +9614,7 @@ mod tests {
         let mut status = fixture.on_device.lock().unwrap().clone();
         status.stt_downloads.insert(
             "soniqo-parakeet-batch".into(),
-            anlg_model_downloader::DownloadStatus::Downloading(30),
+            grail_model_downloader::DownloadStatus::Downloading(30),
         );
         fixture.set_on_device(status, cx);
         let requested = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -9637,7 +9637,7 @@ mod tests {
 
     #[gpui::test]
     fn a_retry_after_a_failed_download_is_saved_once_it_finishes(cx: &mut TestAppContext) {
-        use anlg_model_downloader::DownloadStatus;
+        use grail_model_downloader::DownloadStatus;
 
         let fixture = fixture(cx);
         fixture.pick("deepgram", cx);
@@ -10265,7 +10265,7 @@ mod tests {
         futures::executor::block_on(configure_paid(&services, "account", false)).unwrap();
         assert_eq!(
             fixture.setting("current_stt_provider").as_deref(),
-            Some("anarlog")
+            Some("grail")
         );
         assert_eq!(
             fixture.setting("current_llm_provider").as_deref(),

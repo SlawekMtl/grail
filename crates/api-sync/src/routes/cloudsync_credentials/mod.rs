@@ -1,4 +1,4 @@
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json, Router,
     extract::{Path, State},
@@ -262,7 +262,7 @@ async fn set_workspace_e2ee_key(
     params(
         ("x-anarlog-e2ee-key-id" = String, Header, description = "Local recovery-key identity"),
         ("x-anarlog-e2ee-member-public-key" = Option<String>, Header, description = "Account-level member identity public key"),
-        ("x-anarlog-cloudsync-transports" = Option<String>, Header, description = "Comma-separated transports the client accepts; `accepted_replica` is required")
+        ("x-grail-cloudsync-transports" = Option<String>, Header, description = "Comma-separated transports the client accepts; `accepted_replica` is required")
     ),
     responses(
         (status = 200, description = "Encrypted replica credentials", body = ReplicaCredentials),
@@ -287,7 +287,7 @@ async fn create_replica_credentials(
     }
     if !client_runs_accepted_replica(&headers) {
         tracing::info!(
-            anarlog.operation = "replica_credentials.retired.upgrade_required",
+            grail.operation = "replica_credentials.retired.upgrade_required",
             "replica_credentials_refused"
         );
         return Err(SyncError::CloudsyncUpgradeRequired);
@@ -354,7 +354,7 @@ pub struct RenameSyncDeviceRequest {
     path = "/devices",
     tag = "sync",
     params(
-        ("x-anarlog-device-approval" = Option<String>, Header, description = "`explicit-v1` when this client asks the user to approve each new device; other clients get no pending devices")
+        ("x-grail-device-approval" = Option<String>, Header, description = "`explicit-v1` when this client asks the user to approve each new device; other clients get no pending devices")
     ),
     responses(
         (status = 200, description = "Approved and pending sync devices", body = SyncDevicesResponse),
@@ -479,7 +479,7 @@ async fn claim_e2ee_identity(
     params(
         ("x-anarlog-e2ee-key-id" = Option<String>, Header, description = "Local recovery-key identity"),
         ("x-anarlog-e2ee-member-public-key" = Option<String>, Header, description = "Account-level member identity public key"),
-        ("x-anarlog-cloudsync-transports" = Option<String>, Header, description = "Comma-separated transports the client accepts; `accepted_replica` is required")
+        ("x-grail-cloudsync-transports" = Option<String>, Header, description = "Comma-separated transports the client accepts; `accepted_replica` is required")
     ),
     responses(
         (status = 200, description = "Encrypted replica credentials", body = ReplicaCredentials),
@@ -546,7 +546,7 @@ fn record_token_outcome(headers: &HeaderMap, outcome: &'static str) {
         "none"
     };
     tracing::info!(
-        anarlog.operation = %format_args!("cloudsync_token.retired.{capability}.{outcome}"),
+        grail.operation = %format_args!("cloudsync_token.retired.{capability}.{outcome}"),
         "cloudsync_token_request"
     );
 }

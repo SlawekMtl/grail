@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use common::{start_server, test_audio_stream_with_rate};
 use futures_util::StreamExt;
-use owhisper_client::{AnarlogAdapter, FinalizeHandle, ListenClient};
+use owhisper_client::{GrailAdapter, FinalizeHandle, ListenClient};
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::StreamResponse;
-use transcribe_proxy::{AnarlogRoutingConfig, Env, SttProxyConfig};
+use transcribe_proxy::{GrailRoutingConfig, Env, SttProxyConfig};
 
 const MIXED_CAPTURE_CHANNEL: i32 = 2;
 
@@ -25,8 +25,8 @@ fn pro_env() -> Env {
     env
 }
 
-fn supabase_env() -> anlg_api_env::SupabaseEnv {
-    anlg_api_env::SupabaseEnv {
+fn supabase_env() -> grail_api_env::SupabaseEnv {
+    grail_api_env::SupabaseEnv {
         supabase_url: String::new(),
         supabase_anon_key: String::new(),
         supabase_service_role_key: String::new(),
@@ -36,11 +36,11 @@ fn supabase_env() -> anlg_api_env::SupabaseEnv {
 async fn assert_live_transcription(addr: std::net::SocketAddr) {
     let sample_rate = 16_000;
     let client = ListenClient::builder()
-        .adapter::<AnarlogAdapter>()
+        .adapter::<GrailAdapter>()
         .api_base(format!("http://{addr}"))
         .params(ListenParams {
             model: Some("cloud".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             sample_rate,
             ..Default::default()
         })
@@ -76,7 +76,7 @@ async fn assert_live_transcription(addr: std::net::SocketAddr) {
 }
 
 fn remote_party_stereo_audio() -> Vec<u8> {
-    let mut reader = hound::WavReader::open(anlg_data::english_1::AUDIO_PATH)
+    let mut reader = hound::WavReader::open(grail_data::english_1::AUDIO_PATH)
         .expect("test audio should be readable");
     let spec = reader.spec();
     assert_eq!(spec.channels, 1, "test audio should be mono");
@@ -116,7 +116,7 @@ async fn assert_batch_transcription(addr: std::net::SocketAddr) {
     let audio = remote_party_stereo_audio();
     let response = reqwest::Client::new()
         .post(format!(
-            "http://{addr}/listen?provider=anarlog&model=cloud&language=en&channels=2&sample_rate=16000"
+            "http://{addr}/listen?provider=grail&model=cloud&language=en&channels=2&sample_rate=16000"
         ))
         .header("content-type", "audio/wav")
         .body(audio)
@@ -191,7 +191,7 @@ async fn pro_transcription_api_supports_live_and_batch() {
 
     let env = pro_env();
     let config = SttProxyConfig::new(&env, &supabase_env())
-        .with_anarlog_routing(AnarlogRoutingConfig::default());
+        .with_grail_routing(GrailRoutingConfig::default());
     let addr = start_server(config).await;
 
     assert_live_transcription(addr).await;

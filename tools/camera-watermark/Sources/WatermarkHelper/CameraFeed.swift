@@ -12,7 +12,7 @@ final class CameraFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   private let sink: SinkClient
   private let look: () -> FrameLook
   private let compositor = Compositor()
-  private let queue = DispatchQueue(label: "so.anarlog.camera.capture")
+  private let queue = DispatchQueue(label: "com.grail.camera.capture")
   private var session: AVCaptureSession?
   private var observers: [NSObjectProtocol] = []
   private(set) var cameraName: String?

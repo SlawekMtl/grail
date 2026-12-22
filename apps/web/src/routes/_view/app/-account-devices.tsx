@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { Devices } from "@anlg/ui/components/icons";
+import { Devices } from "@grail/ui/components/icons";
 
 import { getSyncDeviceAddon, updateSyncDeviceAddon } from "@/functions/billing";
 import { getSupabaseBrowserClient } from "@/functions/supabase";

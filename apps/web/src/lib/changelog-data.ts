@@ -1,4 +1,4 @@
-import { processContent } from "@anlg/changelog/process";
+import { processContent } from "@grail/changelog/process";
 
 import type { ChangelogPublication } from "../../changelog-publication";
 import { getChangelogReleaseFromPath } from "./changelog-path.ts";

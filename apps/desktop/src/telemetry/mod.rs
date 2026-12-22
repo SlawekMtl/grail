@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use anlg_desktop_identity::{Channel, store_json::StoreJson};
+use grail_desktop_identity::{Channel, store_json::StoreJson};
 use serde_json::{Map, Value, json};
 
 use crate::product::settings::{self, Snapshot};
@@ -39,7 +39,7 @@ pub fn app_start_ms() -> u64 {
 
 pub fn set_telemetry_enabled(enabled: bool) {
     TELEMETRY_ENABLED.store(enabled, Ordering::SeqCst);
-    anlg_host::set_usage_data_shared(enabled);
+    grail_host::set_usage_data_shared(enabled);
     sentry::refresh_session();
     if enabled {
         analytics::sync_identity();
@@ -125,7 +125,7 @@ pub fn consent_from_settings(snapshot: &Snapshot) -> (bool, bool) {
 pub fn load_startup_consent(database: &Path) -> (bool, bool) {
     let managed = match database
         .parent()
-        .map(|dir| anlg_db_app::read_managed_settings(&dir.join("managed_settings.json")))
+        .map(|dir| grail_db_app::read_managed_settings(&dir.join("managed_settings.json")))
     {
         Some(Ok(settings)) => settings,
         Some(Err(error)) => {
@@ -433,7 +433,7 @@ mod tests {
             (
                 telemetry_enabled(),
                 crash_reporting_enabled(),
-                anlg_host::usage_data_header(),
+                grail_host::usage_data_header(),
             )
         };
         for opt_out in [
@@ -448,7 +448,7 @@ mod tests {
             apply_consent(&crate::product::settings::decode(&[opt_out]).unwrap());
             assert_eq!(
                 shared(),
-                (false, false, Some(("x-anarlog-usage-data", "off")))
+                (false, false, Some(("x-grail-usage-data", "off")))
             );
         }
     }

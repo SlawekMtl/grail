@@ -6,8 +6,8 @@ import {
   ArrowSquareOut,
   Clock,
   DownloadSimple,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { Icon } from "@/components/icon";
 import { IphoneDownloadDialog } from "@/components/iphone-download-dialog";

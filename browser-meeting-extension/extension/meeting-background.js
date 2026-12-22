@@ -1,7 +1,7 @@
-(function installAnarlogMeetingBackground(global) {
+(function installGrailMeetingBackground(global) {
   "use strict";
 
-  const MENU = { stop: "anarlog-meeting-stop" };
+  const MENU = { stop: "grail-meeting-stop" };
   const CONNECT_TIMEOUT_MS = 10_000;
   const SETUP = "Open Grail and turn on the browser extension in Settings.";
 
@@ -81,8 +81,8 @@
         .executeScript({
           target: { tabId: id },
           func: () => {
-            globalThis.anarlogMeetingChat?.cancel();
-            globalThis.anarlogMeetingCamera?.cancel();
+            globalThis.grailMeetingChat?.cancel();
+            globalThis.grailMeetingCamera?.cancel();
           },
         })
         .catch(() => {});
@@ -94,10 +94,10 @@
         .executeScript({
           target: { tabId: id },
           func: () => {
-            globalThis.anarlogMeetingChat?.cancel();
-            globalThis.anarlogMeetingCamera?.cancel();
-            globalThis.anarlogMeetingSpeakers?.stop?.();
-            globalThis.anarlogMeetingMonitor?.stop?.();
+            globalThis.grailMeetingChat?.cancel();
+            globalThis.grailMeetingCamera?.cancel();
+            globalThis.grailMeetingSpeakers?.stop?.();
+            globalThis.grailMeetingMonitor?.stop?.();
           },
         })
         .catch(() => {});
@@ -125,7 +125,7 @@
         .then(() =>
           api.scripting.executeScript({
             target: { tabId: id },
-            func: (text) => globalThis.anarlogMeetingChat.post(text),
+            func: (text) => globalThis.grailMeetingChat.post(text),
             args: [notice],
           }),
         )
@@ -144,7 +144,7 @@
         .then(() =>
           api.scripting.executeScript({
             target: { tabId: id },
-            func: (name) => globalThis.anarlogMeetingCamera.select(name),
+            func: (name) => globalThis.grailMeetingCamera.select(name),
             args: [camera],
           }),
         )
@@ -319,25 +319,25 @@
     };
   }
 
-  global.AnarlogMeetingBackground = {
+  global.GrailMeetingBackground = {
     MENU,
     CONNECT_TIMEOUT_MS,
     meetingUrl,
     createController,
   };
   const api = global.chrome;
-  if (!api || !api.contextMenus || !global.AnarlogMeetingConfig) return;
+  if (!api || !api.contextMenus || !global.GrailMeetingConfig) return;
   const controller = createController(
     api,
-    global.AnarlogMeetingConfig.nativeHost,
+    global.GrailMeetingConfig.nativeHost,
   );
-  global.AnarlogMeetingController = controller;
+  global.GrailMeetingController = controller;
   api.contextMenus.onClicked.addListener(controller.click);
   api.tabs.onUpdated.addListener(controller.updated);
   api.tabs.onRemoved.addListener(controller.removed);
   api.runtime.onMessage.addListener((message, sender) => {
-    if (message?.type === "anarlog_meeting_ended") controller.ended(sender);
-    if (message?.type === "anarlog_meeting_speakers")
+    if (message?.type === "grail_meeting_ended") controller.ended(sender);
+    if (message?.type === "grail_meeting_speakers")
       controller.speakers(sender, message.events);
   });
 })(globalThis);

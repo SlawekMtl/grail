@@ -10,7 +10,7 @@ export type ComparisonRow = {
   captureSourceUrl?: string;
 };
 
-export const ANARLOG_ROW: ComparisonRow = {
+export const GRAIL_ROW: ComparisonRow = {
   name: "Grail",
   icon: "/icon-192x192.png",
   url: "/",

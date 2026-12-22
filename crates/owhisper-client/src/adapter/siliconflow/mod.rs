@@ -11,7 +11,7 @@ use crate::adapter::{
 pub struct SiliconFlowAdapter;
 
 impl SiliconFlowAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -25,7 +25,7 @@ impl BatchSttAdapter for SiliconFlowAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -82,7 +82,7 @@ mod tests {
             .await;
         let params = ListenParams {
             model: Some("FunAudioLLM/SenseVoiceSmall".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         };
 
@@ -92,7 +92,7 @@ mod tests {
                 &server.uri(),
                 "test-key",
                 &params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();

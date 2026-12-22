@@ -134,7 +134,7 @@ impl NoteView {
         };
         let reply = self.runtime.submit(move |services| async move {
             let mut conn = services.db.pool().acquire().await.map_err(failure)?;
-            anlg_db_app::preview_session_home_move(&mut conn, &session.0)
+            grail_db_app::preview_session_home_move(&mut conn, &session.0)
                 .await
                 .map_err(failure)
         });
@@ -176,24 +176,24 @@ impl NoteView {
         let reply = self.runtime.submit(move |services| async move {
             let pool = services.db.pool();
             let kind = match target {
-                Home::Device => anlg_db_app::NoteHomeKind::Device,
-                _ => anlg_db_app::NoteHomeKind::Personal,
+                Home::Device => grail_db_app::NoteHomeKind::Device,
+                _ => grail_db_app::NoteHomeKind::Personal,
             };
             let home = home_workspace(pool, kind).await?;
-            match anlg_db_app::begin_session_home_move(pool, &session.0, &home, clean_up_remote)
+            match grail_db_app::begin_session_home_move(pool, &session.0, &home, clean_up_remote)
                 .await
             {
                 Ok(moved) => Ok(Ok(moved)),
-                Err(anlg_db_app::NoteHomeError::AttachmentBackups) if !clean_up_remote => {
+                Err(grail_db_app::NoteHomeError::AttachmentBackups) if !clean_up_remote => {
                     Ok(Err(None))
                 }
-                Err(anlg_db_app::NoteHomeError::AttachmentBackups) => Ok(Err(Some(
+                Err(grail_db_app::NoteHomeError::AttachmentBackups) => Ok(Err(Some(
                     "Remove this note's attachments from cloud backup first.",
                 ))),
-                Err(anlg_db_app::NoteHomeError::Shared) => {
+                Err(grail_db_app::NoteHomeError::Shared) => {
                     Ok(Err(Some("Stop sharing this note first.")))
                 }
-                Err(anlg_db_app::NoteHomeError::NotOnThisDevice) => {
+                Err(grail_db_app::NoteHomeError::NotOnThisDevice) => {
                     Ok(Err(Some(NOT_ON_THIS_DEVICE)))
                 }
                 Err(error) => Err(failure(error)),
@@ -204,14 +204,14 @@ impl NoteView {
             let _ = this.update(cx, |this, cx| {
                 this.home.moving = None;
                 match result {
-                    Ok(Ok(anlg_db_app::HomeMove::Moved)) => toasts::success(
+                    Ok(Ok(grail_db_app::HomeMove::Moved)) => toasts::success(
                         match target {
                             Home::Device => i18n::t(DEVICE_DESCRIPTION, cx),
                             _ => i18n::t("Moved to Personal.", cx),
                         },
                         cx,
                     ),
-                    Ok(Ok(anlg_db_app::HomeMove::Pending)) => toasts::success(
+                    Ok(Ok(grail_db_app::HomeMove::Pending)) => toasts::success(
                         i18n::t(
                             "Deleting its files from cloud backup. The note moves once that's done.",
                             cx,
@@ -237,7 +237,7 @@ impl NoteView {
         };
         let reply = self.runtime.submit(move |services| async move {
             let pool = services.db.pool();
-            let personal = home_workspace(pool, anlg_db_app::NoteHomeKind::Personal).await?;
+            let personal = home_workspace(pool, grail_db_app::NoteHomeKind::Personal).await?;
             let restoring: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM note_home_backups_off WHERE session_id = ?",
             )
@@ -245,7 +245,7 @@ impl NoteView {
             .fetch_one(pool)
             .await
             .map_err(failure)?;
-            anlg_db_app::begin_session_home_move(pool, &session.0, &personal, true)
+            grail_db_app::begin_session_home_move(pool, &session.0, &personal, true)
                 .await
                 .map_err(failure)?;
             Ok(restoring)
@@ -416,16 +416,16 @@ impl NoteView {
 
 async fn home_workspace(
     pool: &sqlx::SqlitePool,
-    kind: anlg_db_app::NoteHomeKind,
+    kind: grail_db_app::NoteHomeKind,
 ) -> Result<String, desktop_runtime::ServiceError> {
     let mut conn = pool.acquire().await.map_err(failure)?;
-    anlg_db_app::list_note_homes(&mut conn)
+    grail_db_app::list_note_homes(&mut conn)
         .await
         .map_err(failure)?
         .into_iter()
         .find(|home| home.kind == kind)
         .map(|home| home.workspace_id)
-        .ok_or_else(|| failure(anlg_db_app::NoteHomeError::UnknownHome))
+        .ok_or_else(|| failure(grail_db_app::NoteHomeError::UnknownHome))
 }
 
 fn failure(error: impl ToString) -> desktop_runtime::ServiceError {
@@ -694,7 +694,7 @@ mod tests {
         futures::executor::block_on(
             runtime
                 .submit(|services| async move {
-                    anlg_db_app::resume_session_home_moves(services.db.pool())
+                    grail_db_app::resume_session_home_moves(services.db.pool())
                         .await
                         .map_err(failure)
                 })

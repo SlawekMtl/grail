@@ -6,8 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_db_core::{Db, DbStorage};
-use anlg_desktop_identity::{
+use grail_db_core::{Db, DbStorage};
+use grail_desktop_identity::{
     channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER},
     paths::{LAUNCH_LOCK_FILENAME, channel_lock_filename},
 };
@@ -118,7 +118,7 @@ pub(crate) async fn open(
 ) -> Result<Arc<Db>> {
     let mut retries = 0;
     let db = loop {
-        match anlg_db_core::open_app_db(
+        match grail_db_core::open_app_db(
             DbStorage::Local(&profile.database),
             crate::DATABASE_POOL_SIZE,
         )
@@ -139,7 +139,7 @@ pub(crate) async fn open(
             }
         }
     };
-    let prepared = anlg_db_app::prepare_schema_with_progress(&db, |migration| {
+    let prepared = grail_db_app::prepare_schema_with_progress(&db, |migration| {
         progress(if migration.completed < migration.total {
             StartupStatus::Migrating {
                 current: migration.completed + 1,
@@ -159,16 +159,16 @@ pub(crate) async fn open(
 
 pub(crate) fn unfinished_move(
     startup: &Startup,
-) -> Option<anlg_desktop_identity::vault::UnfinishedMove> {
+) -> Option<grail_desktop_identity::vault::UnfinishedMove> {
     startup.channel.as_ref()?;
-    anlg_desktop_identity::vault::unfinished_move(startup.vault.as_deref()?)
+    grail_desktop_identity::vault::unfinished_move(startup.vault.as_deref()?)
 }
 
 pub(crate) fn record_takeover(startup: &Startup) {
     let (Some(vault), Some(takeover)) = (&startup.vault, &startup.takeover) else {
         return;
     };
-    match anlg_desktop_identity::takeover::record(vault, takeover) {
+    match grail_desktop_identity::takeover::record(vault, takeover) {
         Ok(true) => {
             tracing::info!(version = %takeover.version, "recorded the takeover of this channel's data")
         }
@@ -185,7 +185,7 @@ pub(crate) fn check_reset(profile: &Profile, startup: &Startup) -> Result<()> {
             .database
             .parent()
             .ok_or_else(|| failure("Database path must include a directory"))?;
-        if let Some(backup) = anlg_desktop_identity::paths::apply_pending_database_reset(directory)
+        if let Some(backup) = grail_desktop_identity::paths::apply_pending_database_reset(directory)
             .map_err(failure)?
         {
             tracing::info!(backup = %backup.display(), "moved the database aside for a fresh start");

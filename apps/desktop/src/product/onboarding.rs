@@ -128,7 +128,7 @@ pub fn needed(stored: Option<&serde_json::Value>) -> bool {
 
 pub async fn complete(
     runtime: &desktop_runtime::RuntimeHandle,
-    shipping: Option<std::sync::Arc<anlg_desktop_identity::store_json::StoreJson>>,
+    shipping: Option<std::sync::Arc<grail_desktop_identity::store_json::StoreJson>>,
 ) -> desktop_runtime::Result<desktop_runtime::SessionId> {
     let welcome = crate::product::local::data::complete_onboarding(runtime).await?;
     if let Some(store) = shipping {
@@ -143,7 +143,7 @@ pub async fn complete(
 
 pub async fn import_shipping(
     runtime: &desktop_runtime::RuntimeHandle,
-    store: std::sync::Arc<anlg_desktop_identity::store_json::StoreJson>,
+    store: std::sync::Arc<grail_desktop_identity::store_json::StoreJson>,
 ) -> desktop_runtime::Result<()> {
     use crate::shipping_store::{DESKTOP, ONBOARDING_NEEDED};
     runtime
@@ -371,7 +371,7 @@ const ON_DEVICE: [(&str, &str); 5] = [
     ("current_stt_provider", "apple_speech"),
     (
         "current_stt_model",
-        anlg_transcribe_speechanalyzer::MODEL_ID,
+        grail_transcribe_speechanalyzer::MODEL_ID,
     ),
     ("current_llm_provider", "apple_foundation"),
     (
@@ -389,7 +389,7 @@ pub async fn on_device_offered(runtime: &desktop_runtime::RuntimeHandle) -> bool
         let speech = runtime
             .service(|services| async move {
                 let available = tokio::task::spawn_blocking(|| {
-                    anlg_transcribe_speechanalyzer::AppleSpeechModel::Default
+                    grail_transcribe_speechanalyzer::AppleSpeechModel::Default
                         .is_available_on_current_platform()
                 });
                 tokio::select! {
@@ -456,7 +456,7 @@ async fn apple_speech_locale(
     runtime
         .service(move |services| async move {
             let locale = tokio::task::spawn_blocking(move || {
-                use anlg_transcribe_speechanalyzer as speech;
+                use grail_transcribe_speechanalyzer as speech;
                 let meeting = speech::resolve_session_locale(&languages)?;
                 (speech::resolve_session_locale(&[]).as_ref() == Some(&meeting)).then_some(meeting)
             });
@@ -506,7 +506,7 @@ pub async fn prepare_apple_speech(
     runtime
         .service(move |_| async move {
             tokio::task::spawn_blocking(move || {
-                use anlg_transcribe_speechanalyzer as speech;
+                use grail_transcribe_speechanalyzer as speech;
                 let state = speech::model_download_state(&locale).map_err(failure)?;
                 match speech_model(&state.status, state.progress_percent, state.error, started) {
                     SpeechModel::Ready => Ok(None),
@@ -571,7 +571,7 @@ pub async fn use_on_device(
             let statements = ON_DEVICE
                 .into_iter()
                 .zip(read)
-                .map(|((key, value), read)| anlg_db_execute::TransactionStatement {
+                .map(|((key, value), read)| grail_db_execute::TransactionStatement {
                     sql: "INSERT INTO app_settings (id,value_json,updated_at) SELECT ?1,?2,strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE (SELECT value_json FROM app_settings WHERE id=?1) IS ?3 AND NOT EXISTS (SELECT 1 FROM managed_app_settings WHERE id IN (SELECT value FROM json_each(?4))) ON CONFLICT(id) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at".into(),
                     params: vec![
                         serde_json::json!(key),

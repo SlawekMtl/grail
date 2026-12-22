@@ -1,6 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_http::GRAIL_USER_AGENT;
 use futures::future::BoxFuture;
 use gpui::{
     AnyElement, App, ClipboardItem, Context, FocusHandle, Focusable, FontStyle, FontWeight,
@@ -19,7 +19,7 @@ use crate::{
     },
 };
 
-pub const BUNDLED_VERSION: &str = env!("ANLG_CHANGELOG_VERSION");
+pub const BUNDLED_VERSION: &str = env!("GRAIL_CHANGELOG_VERSION");
 const BUNDLED: &str = include_str!(concat!(env!("OUT_DIR"), "/changelog.md"));
 
 pub fn current_version() -> &'static str {
@@ -69,7 +69,7 @@ pub fn http(runtime: desktop_runtime::RuntimeHandle) -> Fetch {
             };
             let response = reqwest::Client::new()
                 .get(url)
-                .header("User-Agent", ANARLOG_USER_AGENT)
+                .header("User-Agent", GRAIL_USER_AGENT)
                 .send()
                 .await
                 .ok()

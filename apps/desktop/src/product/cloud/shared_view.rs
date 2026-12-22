@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anlg_attachment_sync_core::{TransferPaths, valid_sha256};
+use grail_attachment_sync_core::{TransferPaths, valid_sha256};
 use desktop_runtime::{CancellationToken, Result, ServiceError, SessionId};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ use super::{
 const MAX_SHARED_ATTACHMENTS: usize = 64;
 const MAX_SHARED_TITLE_BYTES: usize = 4096;
 const MAX_SHARED_BODY_BYTES: usize = 2 * 1024 * 1024;
-const MAX_SHARED_ATTACHMENT_BYTES: u64 = anlg_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
+const MAX_SHARED_ATTACHMENT_BYTES: u64 = grail_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

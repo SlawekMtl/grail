@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_overlay_kit::macos::input::{KeyModifier, can_post_key_events, post_key_chord_to_pid};
+use grail_overlay_kit::macos::input::{KeyModifier, can_post_key_events, post_key_chord_to_pid};
 use objc2_application_services::AXUIElement;
 use objc2_core_foundation::{CFArray, CFBoolean, CFRetained};
 

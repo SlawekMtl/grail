@@ -26,7 +26,7 @@ impl BatchSttAdapter for AssemblyAIAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         languages.first().is_none_or(|primary| {
@@ -448,7 +448,7 @@ mod tests {
             })))
             .mount(&server)
             .await;
-        let languages = vec![anlg_language::ISO639::Zu.into()];
+        let languages = vec![grail_language::ISO639::Zu.into()];
         assert!(AssemblyAIAdapter::is_supported_languages_batch(
             &languages, None
         ));
@@ -467,7 +467,7 @@ mod tests {
                 &server.uri(),
                 "test-key",
                 &params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();

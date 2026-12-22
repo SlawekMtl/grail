@@ -3,7 +3,7 @@ import { fetch } from "expo/fetch";
 import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 
-import type { TransactionStatement } from "@anlg/db-runtime";
+import type { TransactionStatement } from "@grail/db-runtime";
 
 import { retainSessionAudioReader } from "@/audio/audio-file-readers";
 import { isMobileSessionCaptureActive } from "@/audio/capture-lifecycle";
@@ -582,7 +582,7 @@ async function requestTranscription(
 ): Promise<{ status: number; body: string }> {
   const url = applyTranscriptionPreferences(
     new URL(
-      `${env.apiUrl}/stt/listen?provider=anarlog&max_response_bytes=${MAX_TRANSCRIPTION_RESPONSE_BYTES}`,
+      `${env.apiUrl}/stt/listen?provider=grail&max_response_bytes=${MAX_TRANSCRIPTION_RESPONSE_BYTES}`,
     ),
     preferences,
   ).toString();
@@ -619,7 +619,7 @@ async function requestTranscription(
   );
   try {
     let outcome: { status: number; body: string };
-    if (provider.provider !== "anarlog") {
+    if (provider.provider !== "grail") {
       outcome = await requestProviderTranscription(
         file,
         contentType,
@@ -904,7 +904,7 @@ async function runTranscription(
       });
     } else {
       const token =
-        provider.provider === "anarlog" ? provider.apiKey : undefined;
+        provider.provider === "grail" ? provider.apiKey : undefined;
       response = await requestTranscription(
         uploadFile,
         continuation

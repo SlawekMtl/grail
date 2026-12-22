@@ -1,5 +1,5 @@
 mod analytics;
-mod anarlog_routing;
+mod grail_routing;
 mod config;
 mod env;
 mod error;
@@ -13,8 +13,8 @@ mod supabase;
 mod upstream_url;
 
 pub use analytics::{SttAnalyticsReporter, SttEvent};
-pub use anarlog_routing::{AnarlogRouter, AnarlogRoutingConfig, RetryConfig, is_retryable_error};
-pub use anlg_analytics::{AnalyticsOptOut, AuthenticatedUserId};
+pub use grail_routing::{GrailRouter, GrailRoutingConfig, RetryConfig, is_retryable_error};
+pub use grail_analytics::{AnalyticsOptOut, AuthenticatedUserId};
 pub use config::*;
 pub use env::{ApiKeys, CallbackEnv, Env, SttApiKeysEnv};
 pub use error::*;

@@ -1,5 +1,5 @@
-use anlg_api_nango::NangoIntegrationId;
-use anlg_nango::{OwnedNangoHttpClient, OwnedNangoProxy};
+use grail_api_nango::NangoIntegrationId;
+use grail_nango::{OwnedNangoHttpClient, OwnedNangoProxy};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 
@@ -20,7 +20,7 @@ const FIELDS: &str = "Id, Name, Email, Phone, Title, AccountId, Account.Name";
 pub const PROVIDER: CrmProvider = CrmProvider {
     id: "salesforce",
     name: "Salesforce",
-    nango_integration_id: anlg_api_nango::Salesforce::ID,
+    nango_integration_id: grail_api_nango::Salesforce::ID,
     search,
     context,
     log_note,

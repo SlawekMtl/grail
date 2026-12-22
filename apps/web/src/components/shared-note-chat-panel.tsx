@@ -7,15 +7,15 @@ import {
   CircleNotch,
   SignIn,
   Sparkle,
-} from "@anlg/ui/components/icons";
-import { streamdownIcons } from "@anlg/ui/components/streamdown-icons";
+} from "@grail/ui/components/icons";
+import { streamdownIcons } from "@grail/ui/components/streamdown-icons";
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogTrigger,
-} from "@anlg/ui/components/ui/dialog";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/ui/dialog";
+import { cn } from "@grail/utils";
 
 import { sharedPrimaryButtonClassName } from "@/components/shared-note-viewer";
 import { useMountEffect } from "@/hooks/useMountEffect";
@@ -156,21 +156,21 @@ export function SharedNoteChatPanel({
         <button
           type="button"
           aria-label="Ask anything about this note"
-          className="group/anarlog-chat-cta fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-30 h-10 w-[180px] max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-text focus-visible:outline-none"
+          className="group/grail-chat-cta fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-30 h-10 w-[180px] max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-text focus-visible:outline-none"
         >
           <span
             aria-hidden="true"
             className={cn([
               "pointer-events-none absolute bottom-0 left-1/2 h-2 w-[180px] -translate-x-1/2 rounded-full border border-transparent bg-[linear-gradient(180deg,#faf8f6_0%,#e3e1df_100%)] shadow-[0_0_0_1px_rgba(0,0,0,0.1),0_4px_12px_rgba(0,0,0,0.16),0_4px_16px_rgba(0,0,0,0.1),inset_0_-1px_0_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.4)] transition-opacity",
-              "group-hover/anarlog-chat-cta:opacity-0 group-focus-visible/anarlog-chat-cta:opacity-0",
+              "group-hover/anarlog-chat-cta:opacity-0 group-focus-visible/grail-chat-cta:opacity-0",
             ])}
           />
           <span
             aria-hidden="true"
             className={cn([
               "pointer-events-none absolute bottom-0 left-1/2 inline-flex h-10 w-[min(640px,calc(100vw-2rem))] origin-bottom -translate-x-1/2 scale-95 items-center overflow-hidden rounded-full border border-stone-300 bg-[#f4f4f5] bg-[linear-gradient(180deg,#faf8f6_0%,#e3e1df_100%)] px-4 text-sm opacity-0 shadow-[0_16px_42px_rgba(0,0,0,0.26)] transition-[opacity,scale]",
-              "group-hover/anarlog-chat-cta:scale-100 group-hover/anarlog-chat-cta:opacity-100 group-focus-visible/anarlog-chat-cta:scale-100 group-focus-visible/anarlog-chat-cta:opacity-100",
-              "group-focus-visible/anarlog-chat-cta:ring-2 group-focus-visible/anarlog-chat-cta:ring-stone-500 group-focus-visible/anarlog-chat-cta:ring-offset-2",
+              "group-hover/anarlog-chat-cta:scale-100 group-hover/anarlog-chat-cta:opacity-100 group-focus-visible/grail-chat-cta:scale-100 group-focus-visible/grail-chat-cta:opacity-100",
+              "group-focus-visible/grail-chat-cta:ring-2 group-focus-visible/grail-chat-cta:ring-stone-500 group-focus-visible/grail-chat-cta:ring-offset-2",
             ])}
           >
             <span className="text-color-muted min-w-0 flex-1 truncate text-left">

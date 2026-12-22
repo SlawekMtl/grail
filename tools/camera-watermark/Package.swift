@@ -3,11 +3,11 @@
 import PackageDescription
 
 let package = Package(
-  name: "AnarlogCamera",
+  name: "GrailCamera",
   platforms: [.macOS("14.0")],
   products: [
-    .executable(name: "anarlog-camera", targets: ["WatermarkHelper"]),
-    .executable(name: "anarlog-camera-extension", targets: ["WatermarkExtension"]),
+    .executable(name: "grail-camera", targets: ["WatermarkHelper"]),
+    .executable(name: "grail-camera-extension", targets: ["WatermarkExtension"]),
   ],
   targets: [
     .target(name: "WatermarkKit"),

@@ -20,8 +20,8 @@ include_directories(
     ${UNIFFI_BINDGEN_PATH}/cpp/includes
 )
 
-add_library(anlg-mobile-bridge            SHARED
-    ../cpp/anlg-mobile-bridge.cpp
+add_library(grail-mobile-bridge            SHARED
+    ../cpp/grail-mobile-bridge.cpp
     ../cpp/generated/mobile_bridge.cpp
     cpp-adapter.cpp
 )
@@ -58,9 +58,9 @@ endif()
 # https://github.com/react-native-community/discussions-and-proposals/discussions/816
 # This if-then-else can be removed once this library does not support version below 0.76
 if (REACTNATIVE_MERGED_SO)
-  target_link_libraries(anlg-mobile-bridge ReactAndroid::reactnative)
+  target_link_libraries(grail-mobile-bridge ReactAndroid::reactnative)
 else()
-  target_link_libraries(anlg-mobile-bridge
+  target_link_libraries(grail-mobile-bridge
     ReactAndroid::turbomodulejsijni
     ReactAndroid::react_nativemodule_core
   )
@@ -68,7 +68,7 @@ endif()
 
 find_package(fbjni REQUIRED CONFIG)
 target_link_libraries(
-  anlg-mobile-bridge
+  grail-mobile-bridge
   fbjni::fbjni
   ReactAndroid::jsi
   ${LOGCAT}

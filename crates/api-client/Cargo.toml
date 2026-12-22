@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-google-calendar = { workspace = true }
-anlg-outlook-calendar = { workspace = true }
-anlg-ticket-interface = { workspace = true }
+grail-google-calendar = { workspace = true }
+grail-outlook-calendar = { workspace = true }
+grail-ticket-interface = { workspace = true }
 
 chrono = { workspace = true, features = ["serde"] }
 progenitor-client = { workspace = true }

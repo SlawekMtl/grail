@@ -112,7 +112,7 @@ impl ProfileCard {
                             .and_then(|row| row["user_id"].as_str())
                             .map(str::trim)
                             .filter(|id| !id.is_empty())
-                            .unwrap_or(anlg_db_app::DEFAULT_USER_ID)
+                            .unwrap_or(grail_db_app::DEFAULT_USER_ID)
                             .to_owned();
                         (id, None)
                     }
@@ -294,7 +294,7 @@ impl ProfileCard {
             } else {
                 email
             };
-            anlg_db_app::upsert_personal_contact(
+            grail_db_app::upsert_personal_contact(
                 &mut tx,
                 &human_id,
                 &name,
@@ -304,7 +304,7 @@ impl ProfileCard {
                 &column("linkedin_username"),
                 &column("memo"),
                 &column("organization_id"),
-                &anlg_db_app::AvatarChange::Keep,
+                &grail_db_app::AvatarChange::Keep,
                 &now,
             )
             .await
@@ -529,7 +529,7 @@ mod tests {
             runtime
                 .submit(|services| async move {
                     let mut connection = services.db.pool().acquire().await.map_err(failure)?;
-                    anlg_db_app::upsert_personal_contact(
+                    grail_db_app::upsert_personal_contact(
                         &mut connection,
                         "me",
                         "",
@@ -539,7 +539,7 @@ mod tests {
                         "",
                         "Met at the offsite",
                         "",
-                        &anlg_db_app::AvatarChange::Keep,
+                        &grail_db_app::AvatarChange::Keep,
                         "2026-01-01T00:00:00.000Z",
                     )
                     .await
@@ -686,7 +686,7 @@ mod tests {
             runtime
                 .submit(|services| async move {
                     let mut connection = services.db.pool().acquire().await.map_err(failure)?;
-                    anlg_db_app::upsert_personal_contact(
+                    grail_db_app::upsert_personal_contact(
                         &mut connection,
                         "late",
                         "Grace",
@@ -696,7 +696,7 @@ mod tests {
                         "",
                         "",
                         "",
-                        &anlg_db_app::AvatarChange::Keep,
+                        &grail_db_app::AvatarChange::Keep,
                         "2026-03-01T00:00:00.000Z",
                     )
                     .await

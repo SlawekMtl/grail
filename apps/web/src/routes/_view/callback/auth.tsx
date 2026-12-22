@@ -3,7 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useReducer, useRef, useState } from "react";
 import { z } from "zod";
 
-import { Check, Copy } from "@anlg/ui/components/icons";
+import { Check, Copy } from "@grail/ui/components/icons";
 
 import {
   AuthShell,
@@ -260,8 +260,8 @@ function Component() {
       title={deeplink ? "You’re signed in" : "Finishing sign-in"}
       description={
         deeplink
-          ? search.scheme.startsWith("anarlog-dev") ||
-            search.scheme === "anarlog"
+          ? search.scheme.startsWith("grail-dev") ||
+            search.scheme === "grail"
             ? "Return to the Grail app to keep going."
             : "Return to the desktop app to keep going."
           : "Please wait while we complete the secure handoff."

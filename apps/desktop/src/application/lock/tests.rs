@@ -599,11 +599,11 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
     };
 
     struct TestStorage(PathBuf);
-    impl anlg_storage::StorageRuntime for TestStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestStorage {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
     }
@@ -831,12 +831,12 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
             let recovery = recovery.clone();
             Box::pin(async move {
                 Ok(CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -860,7 +860,7 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
     };
     let capture = CaptureService::spawn(
         runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(TestStorage(vault.clone())),
         start_resolver,
     )
@@ -1045,11 +1045,11 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
     };
 
     struct TestStorage(PathBuf);
-    impl anlg_storage::StorageRuntime for TestStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestStorage {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
     }
@@ -1168,12 +1168,12 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
             let recovery = recovery.clone();
             Box::pin(async move {
                 Ok(CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -1197,7 +1197,7 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
     };
     let capture = CaptureService::spawn(
         runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(TestStorage(vault.clone())),
         start_resolver,
     )
@@ -1471,11 +1471,11 @@ fn a_note_relocks_once_its_capture_ends_even_if_a_newer_one_started(cx: &mut Tes
     };
 
     struct TestStorage(PathBuf);
-    impl anlg_storage::StorageRuntime for TestStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestStorage {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
     }
@@ -1499,12 +1499,12 @@ fn a_note_relocks_once_its_capture_ends_even_if_a_newer_one_started(cx: &mut Tes
     let start_resolver: StartResolver = Arc::new(|session| {
         Box::pin(async move {
             Ok(CaptureConfig {
-                params: anlg_listener_core::actors::SessionParams {
+                params: grail_listener_core::actors::SessionParams {
                     session_id: session.0.to_string(),
                     retain_audio: Some(true),
                     languages: Vec::new(),
                     onboarding: false,
-                    transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                    transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                     model: "fixture-batch".into(),
                     base_url: "http://127.0.0.1:1".into(),
                     api_key: String::new(),
@@ -1527,7 +1527,7 @@ fn a_note_relocks_once_its_capture_ends_even_if_a_newer_one_started(cx: &mut Tes
     });
     let capture = CaptureService::spawn(
         runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(TestStorage(vault.clone())),
         start_resolver,
     )

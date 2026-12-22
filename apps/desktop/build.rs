@@ -91,7 +91,7 @@ fn main() {
     reason = "runs on the build machine, not in the app"
 )]
 fn emit_git_sha() {
-    println!("cargo:rerun-if-env-changed=ANARLOG_GIT_SHA");
+    println!("cargo:rerun-if-env-changed=GRAIL_GIT_SHA");
     let git = |args: &[&str]| {
         Command::new("git")
             .args(args)
@@ -102,12 +102,12 @@ fn emit_git_sha() {
             .map(|text| text.trim().to_owned())
             .filter(|text| !text.is_empty())
     };
-    let sha = env::var("ANARLOG_GIT_SHA")
+    let sha = env::var("GRAIL_GIT_SHA")
         .ok()
         .filter(|sha| !sha.trim().is_empty())
         .or_else(|| git(&["rev-parse", "--short", "HEAD"]))
         .unwrap_or_else(|| "unknown".into());
-    println!("cargo:rustc-env=ANARLOG_GIT_SHA={sha}");
+    println!("cargo:rustc-env=GRAIL_GIT_SHA={sha}");
     let mut paths = vec![
         git(&["rev-parse", "--git-path", "HEAD"]),
         git(&["rev-parse", "--git-path", "packed-refs"]),
@@ -142,7 +142,7 @@ fn bundle_changelog() {
         let content = fs::read_to_string(format!("{directory}/{version}.md")).unwrap_or_default();
         (version, content)
     });
-    println!("cargo:rustc-env=ANLG_CHANGELOG_VERSION={version}");
+    println!("cargo:rustc-env=GRAIL_CHANGELOG_VERSION={version}");
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR")).join("changelog.md"),
         content,
@@ -392,7 +392,7 @@ fn bundle_i18n_catalogs() {
     assert!(catalogs.contains_key("en"), "en catalog");
 
     let mut raw = Vec::new();
-    raw.extend_from_slice(b"ANLG");
+    raw.extend_from_slice(b"GRAIL");
     raw.extend_from_slice(&1u32.to_le_bytes());
     raw.extend_from_slice(
         &u32::try_from(msgids.len())

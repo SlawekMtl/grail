@@ -31,7 +31,7 @@ const stubs: Record<string, string> = {
     });
     export const redirect = (options) => { throw options; };
   `),
-  "@anlg/ui/components/icons": stub(
+  "@grail/ui/components/icons": stub(
     "export const Check = () => null; export const Copy = () => null;",
   ),
   "@/components/auth-shell": stub(`
@@ -90,7 +90,7 @@ registerHooks({
   },
 });
 
-const HANDOFF_KEY = "anarlog.desktop-auth-handoff";
+const HANDOFF_KEY = "grail.desktop-auth-handoff";
 const DESKTOP_STATE = "8d58e770-3a95-41ba-bfa1-ec03633a3a55";
 const CODE_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
@@ -174,8 +174,8 @@ async function renderCallback({
 }
 
 test("a desktop callback without a usable stored handoff offers retry instead of connecting forever", async () => {
-  const codeQuery = `flow=desktop&handoff=stored&scheme=anarlog-staging&desktop_state=${DESKTOP_STATE}&code_challenge=${CODE_CHALLENGE}`;
-  const tokenQuery = `flow=desktop&handoff=stored&scheme=anarlog-staging&desktop_state=${DESKTOP_STATE}`;
+  const codeQuery = `flow=desktop&handoff=stored&scheme=grail-staging&desktop_state=${DESKTOP_STATE}&code_challenge=${CODE_CHALLENGE}`;
+  const tokenQuery = `flow=desktop&handoff=stored&scheme=grail-staging&desktop_state=${DESKTOP_STATE}`;
   const expired = Date.now() - 6 * 60 * 1000;
   const rows = [
     [codeQuery, undefined],
@@ -194,22 +194,22 @@ test("a desktop callback without a usable stored handoff offers retry instead of
 });
 
 test("stored code, stored token and URL token desktop handoffs still reach the app", async () => {
-  const state = `scheme=anarlog-staging&desktop_state=${DESKTOP_STATE}`;
+  const state = `scheme=grail-staging&desktop_state=${DESKTOP_STATE}`;
   const rows = [
     [
       `flow=desktop&handoff=stored&${state}&code_challenge=${CODE_CHALLENGE}`,
       Date.now(),
-      `anarlog-staging://auth/callback?code=one-time-code&state=${DESKTOP_STATE}`,
+      `grail-staging://auth/callback?code=one-time-code&state=${DESKTOP_STATE}`,
     ],
     [
       `flow=desktop&handoff=stored&${state}`,
       Date.now(),
-      `anarlog-staging://auth/callback?access_token=stored-access&refresh_token=stored-refresh&state=${DESKTOP_STATE}`,
+      `grail-staging://auth/callback?access_token=stored-access&refresh_token=stored-refresh&state=${DESKTOP_STATE}`,
     ],
     [
       `flow=desktop&access_token=url-access&refresh_token=url-refresh&${state}`,
       undefined,
-      `anarlog-staging://auth/callback?access_token=url-access&refresh_token=url-refresh&state=${DESKTOP_STATE}`,
+      `grail-staging://auth/callback?access_token=url-access&refresh_token=url-refresh&state=${DESKTOP_STATE}`,
     ],
   ] as const;
   for (const strict of [false, true]) {

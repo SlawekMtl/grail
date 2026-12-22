@@ -8,7 +8,7 @@ pub mod records;
 
 use std::sync::Arc;
 
-use anlg_notification_interface::Notification;
+use grail_notification_interface::Notification;
 use desktop_runtime::Result;
 use gpui::{App, Global};
 

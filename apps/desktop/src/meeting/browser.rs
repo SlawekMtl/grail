@@ -7,24 +7,24 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallPlatform, CaptureAuthority, CaptureEngine, CaptureIdentity, LifecycleOwner,
     MeetingLifecycleEvent, MeetingLifecycleObserver, NoticeOutcome, ObservationSource,
     ObservedParticipant, SpeakerObservation, SpeakingCue,
 };
-use anlg_camera_watermark_core::{CameraWatermark, MeetCameraOutcome};
-use anlg_db_app::{
+use grail_camera_watermark_core::{CameraWatermark, MeetCameraOutcome};
+use grail_db_app::{
     DisclosureDelivery, MeetingNoticeSettlement, claim_meeting_notice, insert_disclosure_delivery,
     release_meeting_notice, settle_meeting_notice,
 };
-use anlg_desktop_identity::Channel;
-use anlg_detect::meeting_notice::{MEETING_DISCLOSURE_MESSAGE, MEETING_DISCLOSURE_MESSAGE_VERSION};
+use grail_desktop_identity::Channel;
+use grail_detect::meeting_notice::{MEETING_DISCLOSURE_MESSAGE, MEETING_DISCLOSURE_MESSAGE_VERSION};
 #[cfg(unix)]
-use anlg_transcription_core::browser_meeting::{
+use grail_transcription_core::browser_meeting::{
     BrowserMeetingRoute, Endpoint, NATIVE_HOST_BINARY_NAME, allowed_origin, browsers_base,
     endpoint_dir, host_name, register_host_tracking, resolve_extension_id, serve,
 };
-use anlg_transcription_core::{
+use grail_transcription_core::{
     browser_meeting::{
         BrowserMeetingPort, CameraOutcome, ChatOutcome, DEV_EXTENSION_ID_ENV, DetachOutcome,
         ExtensionStart, ExtensionStarts, MeetObservation, NoticeKind, Owner, PortError,
@@ -37,8 +37,8 @@ use futures::channel::mpsc;
 
 use super::{capture::CaptureService, model::failure};
 
-const SANDBOX_IDENTIFIER: &str = "com.anarlog.gpui.sandbox";
-const DEV_IDENTIFIER: &str = "com.hyprnote.dev";
+const SANDBOX_IDENTIFIER: &str = "com.grail.gpui.sandbox";
+const DEV_IDENTIFIER: &str = "com.grail.dev";
 const LOCAL_ACCOUNT: &str = "local";
 const NATIVE_HANDOFF_TIMEOUT: Duration = Duration::from_millis(500);
 const RELEASE_RETRY_ATTEMPTS: usize = 12;
@@ -1152,7 +1152,7 @@ impl GpuiBrowserPort {
             self.capture.meeting_router().resume(capture)
         };
         toggled.await.map_err(|error| match error {
-            anlg_audio::Error::MeetingCaptureUnavailable(_) => PortError::Unsupported,
+            grail_audio::Error::MeetingCaptureUnavailable(_) => PortError::Unsupported,
             other => PortError::Failed(other.to_string()),
         })
     }
@@ -1226,7 +1226,7 @@ impl BrowserMeetingPort for GpuiBrowserPort {
 
     #[cfg(target_os = "macos")]
     fn bundle_id_of(&self, pid: u32) -> Option<String> {
-        anlg_bundle::bundle_id_for_pid(i32::try_from(pid).ok()?)
+        grail_bundle::bundle_id_for_pid(i32::try_from(pid).ok()?)
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -1584,7 +1584,7 @@ impl MeetingBrowserBridge {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_audio::{
+    use grail_audio::{
         AudioProvider, CaptureConfig, CaptureStream, Error as AudioError,
         meeting::{
             CallApp, CaptureEngine, CaptureProvenance, CaptureScope, ConfirmedCall,
@@ -1592,12 +1592,12 @@ mod tests {
             MicProcessing,
         },
     };
-    use anlg_storage::StorageRuntime;
+    use grail_storage::StorageRuntime;
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    use anlg_transcription_core::browser_meeting::{
+    use grail_transcription_core::browser_meeting::{
         BROWSER_FOLDERS, register_host, unregister_host,
     };
-    use anlg_transcription_core::{
+    use grail_transcription_core::{
         browser_meeting::{PACKAGED_CONFIG, host_name, packaged_extension_id},
         meeting::MeetingRuntime,
     };
@@ -1608,11 +1608,11 @@ mod tests {
     struct TempStorage(PathBuf);
 
     impl StorageRuntime for TempStorage {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.0.join("vault"))
         }
     }
@@ -1635,7 +1635,7 @@ mod tests {
         }
     }
 
-    struct NativeMockAudio(anlg_audio_mock::MockAudio);
+    struct NativeMockAudio(grail_audio_mock::MockAudio);
 
     impl AudioProvider for NativeMockAudio {
         fn open_capture(&self, config: CaptureConfig) -> Result<CaptureStream, AudioError> {
@@ -1742,18 +1742,18 @@ mod tests {
     fn channel_identifiers_and_fail_closed_packaged_extension_id() {
         assert_eq!(
             bridge_identifier(Some(Channel::Stable), false),
-            "com.hyprnote.stable"
+            "com.grail.stable"
         );
         assert_eq!(
             bridge_identifier(Some(Channel::Staging), false),
-            "com.hyprnote.staging"
+            "com.grail.staging"
         );
         assert_eq!(bridge_identifier(None, false), SANDBOX_IDENTIFIER);
         assert_eq!(host_name(SANDBOX_IDENTIFIER), None);
-        assert_eq!(host_name("com.hyprnote.desktop"), None);
+        assert_eq!(host_name("com.grail.desktop"), None);
         assert_eq!(
-            host_name("com.hyprnote.stable"),
-            Some("so.anarlog.browser_meeting")
+            host_name("com.grail.stable"),
+            Some("com.grail.browser_meeting")
         );
 
         let dir = tempfile::tempdir().unwrap();
@@ -1762,16 +1762,16 @@ mod tests {
         std::fs::write(
             &config,
             format!(
-                r#"{{"version":1,"extensionId":"{EXT_ID}","nativeHost":"so.anarlog.staging.browser_meeting"}}"#
+                r#"{{"version":1,"extensionId":"{EXT_ID}","nativeHost":"com.grail.staging.browser_meeting"}}"#
             ),
         )
         .unwrap();
 
         assert_eq!(
-            packaged_extension_id(&config, "com.hyprnote.staging"),
+            packaged_extension_id(&config, "com.grail.staging"),
             Ok(EXT_ID.to_string())
         );
-        assert!(packaged_extension_id(&config, "com.hyprnote.stable").is_err());
+        assert!(packaged_extension_id(&config, "com.grail.stable").is_err());
         assert!(packaged_extension_id(&config, SANDBOX_IDENTIFIER).is_err());
     }
 
@@ -1782,7 +1782,7 @@ mod tests {
         std::fs::create_dir_all(base.path().join(BROWSER_FOLDERS[0])).unwrap();
         let written = register_host(
             base.path(),
-            "so.anarlog.staging.browser_meeting",
+            "com.grail.staging.browser_meeting",
             Path::new("/Applications/Grail Staging.app/Contents/MacOS/char-chrome-native-host"),
             EXT_ID,
         )
@@ -1790,7 +1790,7 @@ mod tests {
         assert_eq!(written.len(), 1);
         assert!(!base.path().join(BROWSER_FOLDERS[1]).exists());
 
-        unregister_host(base.path(), "so.anarlog.staging.browser_meeting").unwrap();
+        unregister_host(base.path(), "com.grail.staging.browser_meeting").unwrap();
         assert!(!written[0].exists());
     }
 
@@ -1948,7 +1948,7 @@ mod tests {
             coordinator.claim_native(&capture, meeting.as_ref()).await,
             NativeClaimOutcome::Skipped
         ));
-        meeting.finish(&capture, anlg_audio::meeting::CaptureEndReason::UserStopped);
+        meeting.finish(&capture, grail_audio::meeting::CaptureEndReason::UserStopped);
 
         let capture2 = meeting.begin_recording("acct-1", "s2", None).unwrap();
         confirm_meet_call(&meeting, &capture2);
@@ -2060,7 +2060,7 @@ mod tests {
             Arc::new(|_| Box::pin(async { Err(failure("unused")) }));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(NativeMockAudio(anlg_audio_mock::MockAudio::new(0))),
+            Arc::new(NativeMockAudio(grail_audio_mock::MockAudio::new(0))),
             Arc::new(TempStorage(dir.path().to_path_buf())),
             resolver,
         )
@@ -2117,7 +2117,7 @@ mod tests {
             Arc::new(|_| Box::pin(async { Err(failure("unused")) }));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(0)),
+            Arc::new(grail_audio_mock::MockAudio::new(0)),
             Arc::new(TempStorage(dir.path().to_path_buf())),
             resolver,
         )
@@ -2166,13 +2166,13 @@ mod tests {
             Arc::new(|_| Box::pin(async { Err(failure("unused")) }));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(0)),
+            Arc::new(grail_audio_mock::MockAudio::new(0)),
             Arc::new(TempStorage(dir.path().to_path_buf())),
             resolver,
         )
         .unwrap();
 
-        let host = host_name("com.hyprnote.stable").unwrap();
+        let host = host_name("com.grail.stable").unwrap();
         let browsers = dir.path().join("browsers");
         let existing_hosts = browsers
             .join(BROWSER_FOLDERS[0])
@@ -2187,7 +2187,7 @@ mod tests {
             capture.clone(),
             stub_watermark(dir.path()),
             NoticeCoordinator::new(runtime.clone()),
-            "com.hyprnote.stable".to_string(),
+            "com.grail.stable".to_string(),
             Some(empty_resources),
         );
         assert!(
@@ -2232,7 +2232,7 @@ mod tests {
             capture.clone(),
             stub_watermark(dir.path()),
             NoticeCoordinator::new(runtime.clone()),
-            "com.hyprnote.stable".to_string(),
+            "com.grail.stable".to_string(),
             Some(resources),
         );
         assert!(
@@ -2313,7 +2313,7 @@ mod tests {
 
         meeting.finish(
             &capture1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture_drop_after_commit = meeting.begin_recording("acct-1", "s1", None).unwrap();
@@ -2335,7 +2335,7 @@ mod tests {
         runtime.flush().unwrap().receive().await.unwrap();
         meeting.finish(
             &capture_drop_after_commit,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture2 = meeting.begin_recording("acct-1", "s1", None).unwrap();
@@ -2433,7 +2433,7 @@ mod tests {
             .await;
         meeting.finish(
             &capture1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture2 = meeting.begin_recording("acct-1", "s2", None).unwrap();
@@ -2597,7 +2597,7 @@ mod tests {
         );
         meeting.finish(
             &capture1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture2 = meeting.begin_recording("acct-1", "s2", None).unwrap();
@@ -2655,7 +2655,7 @@ mod tests {
         let s1 = format!("s-stop-1-{}", uuid::Uuid::new_v4());
         let s2 = format!("s-stop-2-{}", uuid::Uuid::new_v4());
         struct BlockingDevicesAudio {
-            inner: anlg_audio_mock::MockAudio,
+            inner: grail_audio_mock::MockAudio,
             devices_gate:
                 Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
         }
@@ -2730,18 +2730,18 @@ mod tests {
             .unwrap();
 
         let audio = Arc::new(BlockingDevicesAudio {
-            inner: anlg_audio_mock::MockAudio::new(1),
+            inner: grail_audio_mock::MockAudio::new(1),
             devices_gate: Mutex::new(None),
         });
         let resolver: super::super::capture::StartResolver = Arc::new(|session| {
             Box::pin(async move {
                 Ok(super::super::capture::CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -2895,12 +2895,12 @@ mod tests {
         let resolver: super::super::capture::StartResolver = Arc::new(|session| {
             Box::pin(async move {
                 Ok(super::super::capture::CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -2923,7 +2923,7 @@ mod tests {
         });
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(NativeMockAudio(anlg_audio_mock::MockAudio::new(1))),
+            Arc::new(NativeMockAudio(grail_audio_mock::MockAudio::new(1))),
             Arc::new(TempStorage(dir.path().to_path_buf())),
             resolver,
         )
@@ -2959,7 +2959,7 @@ mod tests {
         };
         capture.set_account(Some("acct-b".into()));
         bridge.starts().reply(
-            anlg_transcription_core::browser_meeting::StartReply::Session {
+            grail_transcription_core::browser_meeting::StartReply::Session {
                 request_id: req.request_id.clone(),
                 session_id: s1.clone(),
             },
@@ -2980,7 +2980,7 @@ mod tests {
             panic!("expected Request command");
         };
         bridge.starts().reply(
-            anlg_transcription_core::browser_meeting::StartReply::Session {
+            grail_transcription_core::browser_meeting::StartReply::Session {
                 request_id: req.request_id.clone(),
                 session_id: s1.clone(),
             },
@@ -3004,7 +3004,7 @@ mod tests {
             .unwrap_err();
         bridge
             .starts()
-            .reply(anlg_transcription_core::browser_meeting::StartReply::Done {
+            .reply(grail_transcription_core::browser_meeting::StartReply::Done {
                 request_id: go.request_id,
                 session_id: go.session_id,
                 message: Some(start_err.to_string()),
@@ -3019,7 +3019,7 @@ mod tests {
             panic!("expected Request command");
         };
         bridge.starts().reply(
-            anlg_transcription_core::browser_meeting::StartReply::Session {
+            grail_transcription_core::browser_meeting::StartReply::Session {
                 request_id: req.request_id.clone(),
                 session_id: s2.clone(),
             },
@@ -3150,7 +3150,7 @@ mod tests {
             .await;
         meeting.finish(
             &capture1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture2 = meeting.begin_recording("acct-1", "s2", None).unwrap();
@@ -3324,7 +3324,7 @@ mod tests {
         );
         meeting.finish(
             &capture1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture2 = meeting.begin_recording("acct-1", "s2", None).unwrap();
@@ -3508,7 +3508,7 @@ mod tests {
         );
         meeting.finish(
             &capture1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let (capture2, native2) = linked_native_claim(&meeting, &coordinator, "s2").await;
@@ -3558,7 +3558,7 @@ mod tests {
         ));
         meeting.finish(
             &capture1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let (capture2, native2) = linked_native_claim(&meeting, &coordinator, "s2").await;

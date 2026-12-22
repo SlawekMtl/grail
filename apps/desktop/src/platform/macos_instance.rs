@@ -6,9 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_desktop_identity::Channel;
+use grail_desktop_identity::Channel;
 
-pub(super) const RESTART_PARENT_PID: &str = "ANARLOG_RESTART_PARENT_PID";
+pub(super) const RESTART_PARENT_PID: &str = "GRAIL_RESTART_PARENT_PID";
 
 unsafe extern "C" {
     safe fn getppid() -> i32;
@@ -37,7 +37,7 @@ fn claim_with_wait(
         .write(true)
         .create(true)
         .truncate(false)
-        .open(directory.join(format!(".anarlog-{channel}-instance.lock")))?;
+        .open(directory.join(format!(".grail-{channel}-instance.lock")))?;
     let deadline = wait.map(|duration| Instant::now() + duration);
     loop {
         match file.try_lock() {

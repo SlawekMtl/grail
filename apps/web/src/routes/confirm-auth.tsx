@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 
-import { ShieldCheck } from "@anlg/ui/components/icons";
+import { ShieldCheck } from "@grail/ui/components/icons";
 
 import {
   AuthShell,

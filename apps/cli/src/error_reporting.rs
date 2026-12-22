@@ -12,7 +12,7 @@ pub fn init() -> Option<sentry::ClientInitGuard> {
         .or_else(|| option_env!("SENTRY_DSN").map(ToOwned::to_owned))?;
     let guard = sentry::init(sentry::ClientOptions {
         dsn: dsn.parse().ok(),
-        release: Some(format!("anarlog-cli@{}", anarlog_cli::VERSION).into()),
+        release: Some(format!("grail-cli@{}", grail_cli::VERSION).into()),
         environment: Some(if cfg!(debug_assertions) {
             "development".into()
         } else {
@@ -20,13 +20,13 @@ pub fn init() -> Option<sentry::ClientInitGuard> {
         }),
         send_default_pii: false,
         attach_stacktrace: true,
-        before_send: Some(Arc::new(anlg_user_error::drop_user_error_event)),
+        before_send: Some(Arc::new(grail_user_error::drop_user_error_event)),
         ..Default::default()
     });
     sentry::configure_scope(|scope| {
         scope.set_tag("service.name", "cli");
-        scope.set_tag("service.namespace", "anarlog");
-        scope.set_tag("anarlog.surface", "cli");
+        scope.set_tag("service.namespace", "grail");
+        scope.set_tag("grail.surface", "cli");
     });
     Some(guard)
 }
@@ -34,8 +34,8 @@ pub fn init() -> Option<sentry::ClientInitGuard> {
 pub fn capture_command_error(command: &str, error_code: &str) {
     sentry::with_scope(
         |scope| {
-            scope.set_tag("anarlog.operation", "cli_command");
-            scope.set_tag("anarlog.command", command);
+            scope.set_tag("grail.operation", "cli_command");
+            scope.set_tag("grail.command", command);
             scope.set_tag("error.code", error_code);
         },
         || {

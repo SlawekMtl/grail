@@ -709,8 +709,8 @@ fn checkpointed_engine_ignores_replayed_words_and_keeps_segments_continuous() {
 fn reconnected_stream_keeps_its_voices_apart_from_the_dropped_streams() {
     let artem = IdentityAssignment {
         human_id: "artem".to_string(),
-        scope: anlg_transcript::IdentityScope::ChannelSpeaker {
-            channel: anlg_transcript::ChannelProfile::RemoteParty,
+        scope: grail_transcript::IdentityScope::ChannelSpeaker {
+            channel: grail_transcript::ChannelProfile::RemoteParty,
             speaker_index: 0,
         },
     };
@@ -821,8 +821,8 @@ fn speaker_assignment_names_later_segments_from_the_same_speaker() {
             Some("self"),
             vec![IdentityAssignment {
                 human_id: "artem".to_string(),
-                scope: anlg_transcript::IdentityScope::ChannelSpeaker {
-                    channel: anlg_transcript::ChannelProfile::RemoteParty,
+                scope: grail_transcript::IdentityScope::ChannelSpeaker {
+                    channel: grail_transcript::ChannelProfile::RemoteParty,
                     speaker_index: 0,
                 },
             }],
@@ -1035,8 +1035,8 @@ fn isolated_mic_self_wins_over_scoped_guest_assignment() {
         Some("self"),
         vec![IdentityAssignment {
             human_id: "guest".to_string(),
-            scope: anlg_transcript::IdentityScope::ChannelSpeaker {
-                channel: anlg_transcript::ChannelProfile::DirectMic,
+            scope: grail_transcript::IdentityScope::ChannelSpeaker {
+                channel: grail_transcript::ChannelProfile::DirectMic,
                 speaker_index: 0,
             },
         }],
@@ -1068,7 +1068,7 @@ fn live_transcript_delta_keeps_speaker_index_on_words() {
             start_ms: 0,
             end_ms: 100,
             channel: 0,
-            state: anlg_transcript::WordState::Final,
+            state: grail_transcript::WordState::Final,
             speaker_index: Some(1),
         }],
         replaced_ids: vec!["replaced".to_string()],
@@ -1266,7 +1266,7 @@ fn elevenlabs_scribe_v3_live_unaligned_partial_does_not_duplicate_finalized_word
         }"#,
     ];
 
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let (finalized, partial_snapshots) = run_frames(provider, &revised_forward_frames);
         assert_eq!(
             partial_snapshots,
@@ -1308,7 +1308,7 @@ fn elevenlabs_scribe_v3_live_unaligned_partial_does_not_duplicate_finalized_word
         }"#,
     ];
 
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let (finalized, partial_snapshots) =
             run_frames(provider, &revised_snapshot_and_backward_frames);
         assert_eq!(
@@ -1380,7 +1380,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
         }"#,
     ];
 
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &stop_without_diarization_frames);
         let texts: Vec<&str> = finalized.iter().map(|w| w.text.as_str()).collect();
         let speakers: Vec<Option<i32>> = finalized.iter().map(|w| w.speaker_index).collect();
@@ -1414,7 +1414,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
         }"#,
     ];
 
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &skipped_diarization_mid_session_frames);
         let texts: Vec<&str> = finalized.iter().map(|w| w.text.as_str()).collect();
         let speakers: Vec<Option<i32>> = finalized.iter().map(|w| w.speaker_index).collect();
@@ -1446,7 +1446,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
         }"#,
     ];
 
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &unindexed_skipped_diarization_frames);
         let texts: Vec<&str> = finalized.iter().map(|w| w.text.as_str()).collect();
         let speakers: Vec<Option<i32>> = finalized.iter().map(|w| w.speaker_index).collect();
@@ -1487,7 +1487,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
         }"#,
     ];
 
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(
             provider,
             &indexed_backward_revision_with_later_commit_frames,
@@ -1524,7 +1524,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "Yes.", "start": 0.9, "end": 1.1, "type": "word", "speaker_id": "speaker_1"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &repeated_text_frames);
         let summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
             .iter()
@@ -1558,7 +1558,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "One.", "start": 1.0, "end": 1.4, "type": "word", "speaker_id": "speaker_1"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &unindexed_then_indexed_frames);
         let summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
             .iter()
@@ -1586,7 +1586,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "Second.", "start": 0.8, "end": 1.2, "type": "word", "speaker_id": "speaker_1"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &boundary_touching_frames);
         let summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
             .iter()
@@ -1620,7 +1620,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             ]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &delayed_earlier_final_frames);
         let texts: Vec<&str> = finalized.iter().map(|w| w.text.as_str()).collect();
         let speakers: Vec<Option<i32>> = finalized.iter().map(|w| w.speaker_index).collect();
@@ -1669,7 +1669,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
         ("indexed", &delayed_repeated_phrase_indexed_frames[..]),
         ("unindexed", &delayed_repeated_phrase_unindexed_frames[..]),
     ] {
-        for provider in ["elevenlabs", "anarlog"] {
+        for provider in ["elevenlabs", "grail"] {
             let finalized = run_until_stop(provider, frames);
             let summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
                 .iter()
@@ -1702,7 +1702,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "First.", "start": 0.1, "end": 0.8, "type": "word", "speaker_id": "speaker_0"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &touching_later_pending_frames);
         let summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
             .iter()
@@ -1742,7 +1742,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "First.", "start": 0.3, "end": 0.45, "type": "word", "speaker_id": "speaker_0"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &backward_retimed_before_older_unindexed_frames);
         let summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
             .iter()
@@ -1782,7 +1782,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "Matched.", "start": 0.4, "end": 0.6, "type": "word", "speaker_id": "speaker_1"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(
             provider,
             &matched_final_overlapping_distinct_unindexed_frames,
@@ -1847,7 +1847,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "Fresh.", "start": 0.85, "end": 0.95, "type": "word", "speaker_id": "speaker_2"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &overlapping_earlier_indexed_delayed_final_frames);
         let mut summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
             .iter()
@@ -1898,7 +1898,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "Fresh.", "start": 0.45, "end": 0.85, "type": "word", "speaker_id": "speaker_2"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(
             provider,
             &unindexed_diarized_does_not_erase_survived_indexed_frames,
@@ -1960,7 +1960,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             ]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(
             provider,
             &unmatched_unindexed_overlapping_two_commits_frames,
@@ -2032,7 +2032,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
         ("commit_indexed", &mixed_index_commit_indexed_frames[..]),
         ("final_indexed", &mixed_index_final_indexed_frames[..]),
     ] {
-        for provider in ["elevenlabs", "anarlog"] {
+        for provider in ["elevenlabs", "grail"] {
             let finalized = run_until_stop(provider, frames);
             let summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
                 .iter()
@@ -2073,7 +2073,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             ]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(
             provider,
             &shared_word_with_unrelated_neighbor_overlap_frames,
@@ -2111,7 +2111,7 @@ fn elevenlabs_scribe_v3_live_saves_committed_words_at_stop_when_diarization_miss
             "words": [{"text": "Different.", "start": 0.42, "end": 1.0, "type": "word", "speaker_id": "speaker_1"}]
         }"#,
     ];
-    for provider in ["elevenlabs", "anarlog"] {
+    for provider in ["elevenlabs", "grail"] {
         let finalized = run_until_stop(provider, &nonidentical_different_text_mixed_index_frames);
         let mut summary: Vec<(&str, i64, i64, Option<i32>)> = finalized
             .iter()

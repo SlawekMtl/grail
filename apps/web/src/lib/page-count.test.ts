@@ -60,7 +60,7 @@ test("page counts reach PostHog with no identifier, IP address, or unlisted fiel
     });
   const requestIdentity = {
     "x-forwarded-for": "203.0.113.7",
-    cookie: "anlg_cookie_consent=x; ph_phc_test_posthog=visitor-cookie",
+    cookie: "grail_cookie_consent=x; ph_phc_test_posthog=visitor-cookie",
     referer: "https://anarlog.so/pricing/?utm_source=newsletter",
   };
 

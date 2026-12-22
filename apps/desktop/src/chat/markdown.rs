@@ -154,7 +154,7 @@ fn parse_prose(markdown: &str) -> Vec<Block> {
     if markdown.trim().is_empty() {
         return Vec::new();
     }
-    match anlg_tiptap::md_to_tiptap_json(markdown) {
+    match grail_tiptap::md_to_tiptap_json(markdown) {
         Ok(doc) => blocks(&doc),
         Err(_) => vec![Block::Paragraph(Inline {
             text: markdown.trim_end().to_owned(),
@@ -1289,7 +1289,7 @@ mod tests {
             "file:///etc/passwd",
             "x-apple.systempreferences:",
             "javascript:x",
-            "anarlog://",
+            "grail://",
         ] {
             assert!(!opens_externally(url), "{url}");
         }

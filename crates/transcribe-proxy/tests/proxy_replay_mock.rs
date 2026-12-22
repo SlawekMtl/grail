@@ -156,7 +156,7 @@ async fn replays_provider_errors() {
 }
 
 #[tokio::test]
-async fn preserves_custom_user_agent_and_appends_anarlog_once_on_handshake() {
+async fn preserves_custom_user_agent_and_appends_grail_once_on_handshake() {
     let _ = tracing_subscriber::fmt::try_init();
 
     for configured_user_agent in ["Provider/1.0", "Provider/1.0 Grail"] {

@@ -1,6 +1,6 @@
 use std::{io::Read, path::PathBuf, sync::Arc};
 
-use anlg_db_execute::TransactionStatement;
+use grail_db_execute::TransactionStatement;
 use desktop_runtime::{
     CancellationToken, Result, RuntimeHandle, ServiceError, Services, SessionId,
 };
@@ -35,7 +35,7 @@ pub async fn complete_onboarding(runtime: &RuntimeHandle) -> Result<SessionId> {
             ));
             statements.push(statement(
                 "INSERT INTO session_documents (id,session_id,body) VALUES (?,?,?)",
-                vec![json!(id), json!(id), json!(anlg_tiptap::md_to_tiptap_json(WELCOME).map_err(failure)?.to_string())],
+                vec![json!(id), json!(id), json!(grail_tiptap::md_to_tiptap_json(WELCOME).map_err(failure)?.to_string())],
             ));
         }
         statements.push(setting(crate::product::onboarding::NEEDED_KEY, Value::Bool(false)));
@@ -841,7 +841,7 @@ fn parse_cancellable(
             let summary = first_text(&value,&["summary","ai_summary","aiSummary","overview","synopsis"]);
             let mut meeting = from_markdown(title, notes.unwrap_or(""))?;
             if let Some(summary) = summary {
-                meeting.documents.push(json!({"id":Uuid::new_v4().to_string(),"session_id":meeting.session["id"],"kind":"summary","body_format":"prosemirror_json","body":anlg_tiptap::md_to_tiptap_json(summary).map_err(failure)?.to_string()}));
+                meeting.documents.push(json!({"id":Uuid::new_v4().to_string(),"session_id":meeting.session["id"],"kind":"summary","body_format":"prosemirror_json","body":grail_tiptap::md_to_tiptap_json(summary).map_err(failure)?.to_string()}));
             }
             let transcript = ["transcript","transcription","transcriptSegments","utterances","segments","sentences","dialogue"].iter().find_map(|key|value.get(*key));
             if let Some(transcript) = transcript {
@@ -913,7 +913,7 @@ fn parse_cancellable(
             )
         }
         "vtt" | "srt" => {
-            let segments = anlg_meeting_import::parse_vtt(content);
+            let segments = grail_meeting_import::parse_vtt(content);
             if segments.is_empty() {
                 return Err(failure("No valid caption segments found"));
             }
@@ -928,7 +928,7 @@ fn parse_cancellable(
 
 fn from_markdown(title: &str, content: &str) -> Result<CanonicalMeeting> {
     let id = Uuid::new_v4().to_string();
-    let mut body = anlg_tiptap::md_to_tiptap_json(content).map_err(failure)?;
+    let mut body = grail_tiptap::md_to_tiptap_json(content).map_err(failure)?;
     if body["content"].as_array().is_some_and(Vec::is_empty) {
         body["content"] = json!([{"type": "paragraph"}]);
     }

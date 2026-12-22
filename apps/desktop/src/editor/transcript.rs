@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anlg_listener_core::LiveTranscriptSegment;
-use anlg_transcript::{
+use grail_listener_core::LiveTranscriptSegment;
+use grail_transcript::{
     ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment, SegmentKey, SegmentWord,
     SpeakerContext, SpeakerLabeler,
 };

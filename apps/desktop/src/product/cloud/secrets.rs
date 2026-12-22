@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_desktop_identity::{SecretSlot, e2ee};
+use grail_desktop_identity::{SecretSlot, e2ee};
 use desktop_runtime::Result;
 use futures::future::BoxFuture;
 use zeroize::Zeroizing;
@@ -74,12 +74,12 @@ impl SecretNames {
 }
 
 pub struct ChannelStore<F> {
-    store: Arc<anlg_desktop_identity::SecureStore<F>>,
+    store: Arc<grail_desktop_identity::SecureStore<F>>,
 }
 
-impl ChannelStore<anlg_desktop_identity::secure_store::KeyringEntry> {
+impl ChannelStore<grail_desktop_identity::secure_store::KeyringEntry> {
     pub fn keyring(identifier: &str) -> Self {
-        Self::new(anlg_desktop_identity::SecureStore::keyring(identifier))
+        Self::new(grail_desktop_identity::SecureStore::keyring(identifier))
     }
 }
 
@@ -88,7 +88,7 @@ where
     F: Fn(&str, &str) -> keyring::Result<S> + Send + Sync + 'static,
     S: SecretSlot,
 {
-    pub fn new(store: anlg_desktop_identity::SecureStore<F>) -> Self {
+    pub fn new(store: grail_desktop_identity::SecureStore<F>) -> Self {
         Self {
             store: Arc::new(store),
         }
@@ -98,7 +98,7 @@ where
         &self,
         key: String,
         operation: impl FnOnce(
-            &anlg_desktop_identity::SecureStore<F>,
+            &grail_desktop_identity::SecureStore<F>,
             &str,
             &str,
         ) -> std::result::Result<T, String>
@@ -148,7 +148,7 @@ pub(crate) mod mock {
         sync::{Arc, Mutex},
     };
 
-    use anlg_desktop_identity::SecretSlot;
+    use grail_desktop_identity::SecretSlot;
 
     const WINDOWS_MAX_UTF16_UNITS: usize = 1280;
 
@@ -250,12 +250,12 @@ mod tests {
         let account = ACCOUNT.to_lowercase();
         let name = SecretNames::Channel.recovery(ACCOUNT).unwrap();
         keychain.insert(
-            "com.anarlog.stable.secure-store",
+            "com.grail.stable.secure-store",
             &format!("e2ee:account:{account}:recovery-v1"),
             "stable-code",
         );
-        let stable = ChannelStore::new(anlg_desktop_identity::SecureStore::new(
-            "com.hyprnote.stable",
+        let stable = ChannelStore::new(grail_desktop_identity::SecureStore::new(
+            "com.grail.stable",
             keychain.entry(),
         ));
         assert_eq!(
@@ -268,8 +268,8 @@ mod tests {
             Some("stable-code")
         );
 
-        let dev = ChannelStore::new(anlg_desktop_identity::SecureStore::new(
-            "com.hyprnote.dev",
+        let dev = ChannelStore::new(grail_desktop_identity::SecureStore::new(
+            "com.grail.dev",
             keychain.entry(),
         ));
         dev.write(name.clone(), Zeroizing::new("x".repeat(3000)))
@@ -285,7 +285,7 @@ mod tests {
         let dev_items = keychain
             .accounts()
             .into_iter()
-            .filter(|(service, _)| service == "com.anarlog.dev.secure-store")
+            .filter(|(service, _)| service == "com.grail.dev.secure-store")
             .count();
         assert_eq!(dev_items, 4, "a manifest and three chunks");
         dev.remove(name.clone()).await.unwrap();
@@ -293,7 +293,7 @@ mod tests {
         assert_eq!(
             keychain.accounts(),
             [(
-                "com.anarlog.stable.secure-store".to_owned(),
+                "com.grail.stable.secure-store".to_owned(),
                 format!("e2ee:account:{account}:recovery-v1")
             )]
         );
@@ -305,7 +305,7 @@ mod tests {
         use crate::meeting::subscription::store_writer;
         let keychain = mock::Keychain::default();
         let store =
-            || anlg_desktop_identity::SecureStore::new("com.hyprnote.stable", keychain.entry());
+            || grail_desktop_identity::SecureStore::new("com.grail.stable", keychain.entry());
         let credential = "c".repeat(3000);
         store_writer(store())(ProviderKind::Llm, "openai".into(), credential.clone())
             .await
@@ -319,7 +319,7 @@ mod tests {
         let accounts = keychain.accounts();
         assert_eq!(accounts.len(), 4, "a manifest and three chunks");
         assert!(accounts.iter().all(|(service, account)| {
-            service == "com.anarlog.stable.secure-store"
+            service == "com.grail.stable.secure-store"
                 && account.starts_with("ai-provider-api-keys:llm:openai")
         }));
     }

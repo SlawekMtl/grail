@@ -9,7 +9,7 @@ pub type Result<T> = std::result::Result<T, MessengerError>;
 #[derive(Debug, Error)]
 pub enum MessengerError {
     #[error("Slack error: {0}")]
-    Slack(#[from] anlg_slack_web::Error),
+    Slack(#[from] grail_slack_web::Error),
 
     #[error("Bad request: {0}")]
     BadRequest(String),
@@ -34,6 +34,6 @@ impl IntoResponse for MessengerError {
             ),
         };
 
-        anlg_api_error::error_response(status, code, &message)
+        grail_api_error::error_response(status, code, &message)
     }
 }

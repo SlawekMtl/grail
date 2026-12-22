@@ -20,7 +20,7 @@ test("the iOS app's marker survives the sign-in redirect", () => {
 test("a desktop integration link comes back from sign-in intact without starting desktop sign-in", () => {
   const desktopSearch = {
     flow: "desktop",
-    scheme: "anarlog-dev",
+    scheme: "grail-dev",
     action: "connect",
     integration_id: "slack",
     callback_port: 49152,

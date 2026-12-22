@@ -1,4 +1,4 @@
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -72,7 +72,7 @@ pub(super) async fn send_shared_note_invitation_email(
     reserve_invitation_email(
         &state,
         &auth,
-        "anarlog:shared-note-invitation:v1",
+        "grail:shared-note-invitation:v1",
         &invitation_id,
     )
     .await?;
@@ -167,7 +167,7 @@ pub(super) async fn send_workspace_invitation_email(
     reserve_invitation_email(
         &state,
         &auth,
-        "anarlog:workspace-invitation:v1",
+        "grail:workspace-invitation:v1",
         &invitation_id,
     )
     .await?;
@@ -247,14 +247,14 @@ pub(super) async fn send_shared_note_recap_email(
     }
 
     let note_title = invitation_note_title(&snapshot.title)?;
-    let note_body = anlg_tiptap::tiptap_json_to_md(&snapshot.body_json).map_err(|error| {
+    let note_body = grail_tiptap::tiptap_json_to_md(&snapshot.body_json).map_err(|error| {
         tracing::warn!(%error, share_id, "published note could not be rendered for email");
         SyncError::RecapEmailUnavailable
     })?;
     let note_body = recap_note_body(&note_body)?;
     let delivery_key = email_delivery_key(
         [
-            "anarlog:shared-note-recap:v1",
+            "grail:shared-note-recap:v1",
             share_id.as_str(),
             owner_email,
             &note_title,

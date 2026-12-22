@@ -10,7 +10,7 @@ test("keeps blog media behind the shared proxy and preserves video ranges withou
     async (url: string, options: RequestInit) => {
       assert.equal(
         url,
-        "https://static.fastrepl.com/anarlog/blog/articles/demo/movie%20clip.mp4",
+        "https://static.fastrepl.com/grail/blog/articles/demo/movie%20clip.mp4",
       );
       const headers = new Headers(options.headers);
       assert.equal(headers.get("range"), "bytes=0-3");

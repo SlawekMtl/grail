@@ -33,7 +33,7 @@ type Injection = {
 };
 
 const MEET = "https://meet.google.com/abc-defg-hij";
-const HOST = "so.anarlog.browser_meeting";
+const HOST = "com.grail.browser_meeting";
 
 function setup(
   withScripting = false,
@@ -46,7 +46,7 @@ function setup(
   );
   const page: Record<string, unknown> = { URL, setTimeout, clearTimeout };
   const module = vm.runInNewContext(
-    `${source}\nAnarlogMeetingBackground`,
+    `${source}\nGrailMeetingBackground`,
     page,
   );
   const commands: Message[] = [];
@@ -336,8 +336,8 @@ describe("Meet recording controls", () => {
     const s = setup();
     s.start();
     s.started();
-    s.controller.click({ menuItemId: "anarlog-meeting-stop" });
-    s.controller.click({ menuItemId: "anarlog-meeting-stop" });
+    s.controller.click({ menuItemId: "grail-meeting-stop" });
+    s.controller.click({ menuItemId: "grail-meeting-stop" });
     expect(s.commands.map((command) => command.type)).toEqual([
       "meeting_start",
       "meeting_stop",
@@ -354,10 +354,10 @@ describe("Meet recording controls", () => {
     expect(quiet?.target.tabId).toBe(4);
     const stopped: string[] = [];
     const names = [
-      "anarlogMeetingChat",
-      "anarlogMeetingCamera",
-      "anarlogMeetingSpeakers",
-      "anarlogMeetingMonitor",
+      "grailMeetingChat",
+      "grailMeetingCamera",
+      "grailMeetingSpeakers",
+      "grailMeetingMonitor",
     ];
     for (const name of names)
       s.page[name] = {
@@ -366,10 +366,10 @@ describe("Meet recording controls", () => {
       };
     (quiet!.func as () => void)();
     expect(stopped).toEqual([
-      "anarlogMeetingChat.cancel",
-      "anarlogMeetingCamera.cancel",
-      "anarlogMeetingSpeakers.stop",
-      "anarlogMeetingMonitor.stop",
+      "grailMeetingChat.cancel",
+      "grailMeetingCamera.cancel",
+      "grailMeetingSpeakers.stop",
+      "grailMeetingMonitor.stop",
     ]);
     s.start();
     await tick();
@@ -395,7 +395,7 @@ describe("Meet recording controls", () => {
     );
     s.controller.speakers(sender, "not a list");
     s.controller.speakers(sender, events);
-    s.controller.click({ menuItemId: "anarlog-meeting-stop" });
+    s.controller.click({ menuItemId: "grail-meeting-stop" });
     s.controller.speakers(sender, events);
     expect(s.commands.map((command) => command.type)).toEqual([
       "meeting_start",

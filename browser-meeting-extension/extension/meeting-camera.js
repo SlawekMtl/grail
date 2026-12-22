@@ -1,6 +1,6 @@
-(function installAnarlogMeetingCamera(global) {
+(function installGrailMeetingCamera(global) {
   "use strict";
-  if (global.anarlogMeetingCamera) return;
+  if (global.grailMeetingCamera) return;
 
   /**
    * Every Google Meet selector this uses, in one table, so a later build can take them from
@@ -24,7 +24,7 @@
   /** Time for the call to settle after joining, before Grail opens Settings. */
   const SETTLE_MS = 2_000;
   const STEP_MS = 5_000;
-  const triedKey = () => `anarlog-meeting-camera:${global.location.pathname}`;
+  const triedKey = () => `grail-meeting-camera:${global.location.pathname}`;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   async function waitFor(find, limit, every = 200) {
@@ -166,7 +166,7 @@
     }
   }
 
-  global.anarlogMeetingCamera = {
+  global.grailMeetingCamera = {
     MEET,
     select,
     cancel,

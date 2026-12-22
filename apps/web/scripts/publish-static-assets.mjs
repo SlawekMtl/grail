@@ -79,7 +79,7 @@ async function main() {
   const manifest = manifestFor(assets);
   if (values.check && (await readFile(MANIFEST, "utf8")) !== manifest) {
     throw new Error(
-      "Static asset manifest is stale; run pnpm -F @anlg/web assets:manifest",
+      "Static asset manifest is stale; run pnpm -F @grail/web assets:manifest",
     );
   }
   if (values.upload) {

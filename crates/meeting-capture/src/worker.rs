@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn keeps_owned_and_external_aggregators_platform_neutral() {
-        for provider in [CaptureProviderKind::Anarlog, CaptureProviderKind::Recall] {
+        for provider in [CaptureProviderKind::Grail, CaptureProviderKind::Recall] {
             for platform in [
                 MeetingPlatform::GoogleMeet,
                 MeetingPlatform::Zoom,

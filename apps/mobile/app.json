@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Grail",
-    "slug": "anarlog-mobile",
+    "slug": "grail-mobile",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {

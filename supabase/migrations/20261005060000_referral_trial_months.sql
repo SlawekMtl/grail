@@ -253,7 +253,7 @@ RETURNS TABLE(slot smallint, code text, status text, reward_amount_cents integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF (SELECT activated_at FROM private.referral_program) IS NOT NULL THEN
-    RAISE EXCEPTION 'Please update Anarlog to view the new referral offer';
+    RAISE EXCEPTION 'Please update Grail to view the new referral offer';
   END IF;
   RETURN QUERY SELECT * FROM private.get_or_create_legacy_referral_invites();
 END;

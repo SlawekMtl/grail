@@ -1,6 +1,6 @@
 use std::{ffi::OsString, path::PathBuf, sync::Arc};
 
-use anlg_desktop_identity::{
+use grail_desktop_identity::{
     Channel, Locations,
     paths::STORE_FILENAME,
     store_json::StoreJson,
@@ -9,15 +9,15 @@ use anlg_desktop_identity::{
 
 use crate::platform::deeplinks::SCHEMES;
 
-pub const COMPILED_CHANNEL: Option<&str> = option_env!("ANARLOG_CHANNEL");
+pub const COMPILED_CHANNEL: Option<&str> = option_env!("GRAIL_CHANNEL");
 
-const SANDBOX_DIRECTORY: &str = ".anarlog-gpui-sandbox";
+const SANDBOX_DIRECTORY: &str = ".grail-gpui-sandbox";
 const CRASH_REPORTER_SERVER_ARG: &str = "--crash-reporter-server";
 const PRINT_PACKAGE_ARG: &str = "--print-package";
 #[used]
 static PRINT_PACKAGE_ARG_BYTES: &str = PRINT_PACKAGE_ARG;
 
-pub const HELP: &str = "Grail native preview\nUsage: desktop-gpui [--profile DIRECTORY]\nDefault: $HOME/.anarlog-gpui-sandbox/library.sqlite\nUse only an isolated profile or a backup copy, never the shipping app's live profile.";
+pub const HELP: &str = "Grail native preview\nUsage: desktop-gpui [--profile DIRECTORY]\nDefault: $HOME/.grail-gpui-sandbox/library.sqlite\nUse only an isolated profile or a backup copy, never the shipping app's live profile.";
 
 #[derive(Debug, PartialEq)]
 pub enum Launch {
@@ -60,7 +60,7 @@ impl Storage {
 
     pub fn pending_update(&self) -> PathBuf {
         self.channel
-            .and_then(|channel| anlg_desktop_identity::app_cache_dir(channel.identifier()))
+            .and_then(|channel| grail_desktop_identity::app_cache_dir(channel.identifier()))
             .unwrap_or_else(|| self.root.clone())
             .join("pending-update")
     }
@@ -179,7 +179,7 @@ mod tests {
     fn unconfigured_builds_run_in_the_sandbox() {
         assert_eq!(
             run(&[], None, false).unwrap(),
-            sandbox("/home/user/.anarlog-gpui-sandbox")
+            sandbox("/home/user/.grail-gpui-sandbox")
         );
         assert!(parse(args(&[]), None, true, None).is_err());
     }
@@ -231,7 +231,7 @@ mod tests {
                     "--updater2-skip-startup-migration=1",
                     "-psn_0_12345",
                     "--unknown",
-                    "anarlog://auth/callback?code=1",
+                    "grail://auth/callback?code=1",
                     "C:\\Users\\me",
                     "mailto:me@example.com",
                 ],
@@ -241,7 +241,7 @@ mod tests {
             .unwrap(),
             Launch::Run {
                 mode: Mode::Channel(Channel::Stable),
-                urls: vec!["anarlog://auth/callback?code=1".into()],
+                urls: vec!["grail://auth/callback?code=1".into()],
             }
         );
         assert_eq!(
@@ -256,7 +256,7 @@ mod tests {
             relaunch_args(args(&[
                 "--profile",
                 "/tmp/p",
-                "anarlog://auth/callback?code=1",
+                "grail://auth/callback?code=1",
                 "--background",
             ])),
             args(&["--profile", "/tmp/p", "--background"])
@@ -303,7 +303,7 @@ mod tests {
             Channel::Stable,
         ] {
             let is_debug = channel == Channel::Dev;
-            let shipping = anlg_storage::global::compute_default_base_in(
+            let shipping = grail_storage::global::compute_default_base_in(
                 data.path(),
                 channel.identifier(),
                 is_debug,
@@ -321,7 +321,7 @@ mod tests {
         let bundle_dir = legacy_data.path().join(Channel::Stable.identifier());
         std::fs::create_dir(&bundle_dir).unwrap();
         std::fs::write(
-            bundle_dir.join(anlg_desktop_identity::paths::DB_FILENAME),
+            bundle_dir.join(grail_desktop_identity::paths::DB_FILENAME),
             "",
         )
         .unwrap();

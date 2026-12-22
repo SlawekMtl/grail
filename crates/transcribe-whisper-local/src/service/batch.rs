@@ -7,8 +7,8 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use anlg_model_manager::ModelManager;
-use anlg_transcribe_core::{
+use grail_model_manager::ModelManager;
+use grail_transcribe_core::{
     BatchEventSender, ProgressTracker, batch_event_channel, batch_sse_response,
     chunk_channel_audio, json_error_response,
 };
@@ -183,7 +183,7 @@ async fn spool_batch_audio_with_limit(
     content_type: &str,
     max_bytes: usize,
 ) -> Result<BatchAudioFile, BatchAudioWriteError> {
-    let extension = anlg_audio_utils::content_type_to_extension(content_type);
+    let extension = grail_audio_utils::content_type_to_extension(content_type);
     let file = tempfile::Builder::new()
         .prefix("whisper_local_batch_")
         .suffix(&format!(".{extension}"))
@@ -208,7 +208,7 @@ async fn spool_batch_audio_with_limit(
 pub(super) async fn handle_batch(
     audio_file: BatchAudioFile,
     params: &ListenParams,
-    manager: &ModelManager<anlg_whisper_local::LoadedWhisper>,
+    manager: &ModelManager<grail_whisper_local::LoadedWhisper>,
     model_path: &Path,
     permit: OwnedSemaphorePermit,
 ) -> Response {
@@ -264,7 +264,7 @@ pub(super) async fn handle_batch(
 pub(super) async fn handle_batch_sse(
     audio_file: BatchAudioFile,
     params: &ListenParams,
-    manager: &ModelManager<anlg_whisper_local::LoadedWhisper>,
+    manager: &ModelManager<grail_whisper_local::LoadedWhisper>,
     model_path: &Path,
     permit: OwnedSemaphorePermit,
 ) -> Response {
@@ -317,12 +317,12 @@ pub(super) async fn handle_batch_sse(
 fn transcribe_batch(
     audio_path: &Path,
     params: &ListenParams,
-    loaded_model: &anlg_whisper_local::LoadedWhisper,
+    loaded_model: &grail_whisper_local::LoadedWhisper,
     model_path: &Path,
     event_tx: Option<BatchEventSender>,
     cancellation: &BatchCancellation,
 ) -> Result<batch::Response, crate::Error> {
-    let source = anlg_audio_utils::source_from_path(audio_path)?;
+    let source = grail_audio_utils::source_from_path(audio_path)?;
     transcribe_source(
         source,
         params,
@@ -336,7 +336,7 @@ fn transcribe_batch(
 fn transcribe_source<S>(
     source: S,
     params: &ListenParams,
-    loaded_model: &anlg_whisper_local::LoadedWhisper,
+    loaded_model: &grail_whisper_local::LoadedWhisper,
     model_path: &Path,
     event_tx: Option<BatchEventSender>,
     cancellation: &BatchCancellation,
@@ -461,7 +461,7 @@ where
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut written = 0_usize;
-    let info = anlg_audio_utils::for_each_resampled_channel_block::<_, crate::Error>(
+    let info = grail_audio_utils::for_each_resampled_channel_block::<_, crate::Error>(
         source,
         TARGET_SAMPLE_RATE,
         |channels| {
@@ -502,7 +502,7 @@ where
 struct ChannelChunkIterator {
     reader: hound::WavReader<BufReader<File>>,
     _file: tempfile::NamedTempFile,
-    pending: std::vec::IntoIter<anlg_audio_chunking::AudioChunk>,
+    pending: std::vec::IntoIter<grail_audio_chunking::AudioChunk>,
     next_window_start: usize,
     max_window_samples: usize,
     finished: bool,
@@ -539,7 +539,7 @@ impl ChannelChunkIterator {
 }
 
 impl Iterator for ChannelChunkIterator {
-    type Item = Result<anlg_audio_chunking::AudioChunk, crate::Error>;
+    type Item = Result<grail_audio_chunking::AudioChunk, crate::Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -587,9 +587,9 @@ struct BatchWorkContext<'a> {
 
 fn transcribe_channel_chunks(
     channel_idx: usize,
-    chunks: impl Iterator<Item = Result<anlg_audio_chunking::AudioChunk, crate::Error>>,
+    chunks: impl Iterator<Item = Result<grail_audio_chunking::AudioChunk, crate::Error>>,
     channel_duration: f64,
-    model: &mut anlg_whisper_local::Whisper,
+    model: &mut grail_whisper_local::Whisper,
     work: &mut BatchWorkContext<'_>,
     metadata: &owhisper_interface::stream::Metadata,
     channel_index: &[i32],
@@ -687,7 +687,7 @@ mod tests {
     };
     use std::time::{Duration, Instant};
 
-    use anlg_transcribe_core::{ProgressTracker, batch_event_channel};
+    use grail_transcribe_core::{ProgressTracker, batch_event_channel};
     use axum::body::{Body, Bytes};
     use axum::http::StatusCode;
     use tokio::sync::Semaphore;

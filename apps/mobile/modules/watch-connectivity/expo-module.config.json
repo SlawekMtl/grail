@@ -1,9 +1,9 @@
 {
   "platforms": ["apple"],
   "apple": {
-    "modules": ["AnarlogWatchConnectivityModule"],
+    "modules": ["GrailWatchConnectivityModule"],
     "appDelegateSubscribers": [
-      "AnarlogWatchConnectivityAppDelegateSubscriber"
+      "GrailWatchConnectivityAppDelegateSubscriber"
     ]
   }
 }

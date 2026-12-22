@@ -4241,7 +4241,7 @@ export type SttListenStreamData = {
     path?: never;
     query?: {
         /**
-         * STT provider. Use 'anarlog' for automatic routing (default), or specify:
+         * STT provider. Use 'grail' for automatic routing (default), or specify:
          * deepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, dashscope, mistral
          */
         provider?: string;
@@ -4304,7 +4304,7 @@ export type SttListenBatchData = {
     path?: never;
     query?: {
         /**
-         * STT provider. Use 'anarlog' for automatic routing (default), or specify:
+         * STT provider. Use 'grail' for automatic routing (default), or specify:
          * deepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, dashscope, mistral
          */
         provider?: string;
@@ -4890,7 +4890,7 @@ export type GetDevicesData = {
         /**
          * `explicit-v1` when this client asks the user to approve each new device; other clients get no pending devices
          */
-        'x-anarlog-device-approval'?: string | null;
+        'x-grail-device-approval'?: string | null;
     };
     path?: never;
     query?: never;
@@ -5011,7 +5011,7 @@ export type RegisterE2EeDeviceEnrollmentData = {
         /**
          * Current device name
          */
-        'x-anarlog-device-name'?: string | null;
+        'x-grail-device-name'?: string | null;
     };
     path?: never;
     query?: never;
@@ -5798,7 +5798,7 @@ export type CreateReplicaCredentialsData = {
         /**
          * Comma-separated transports the client accepts; `accepted_replica` is required
          */
-        'x-anarlog-cloudsync-transports'?: string | null;
+        'x-grail-cloudsync-transports'?: string | null;
     };
     path?: never;
     query?: never;
@@ -6128,7 +6128,7 @@ export type CreateCredentialsData = {
         /**
          * Comma-separated transports the client accepts; `accepted_replica` is required
          */
-        'x-anarlog-cloudsync-transports'?: string | null;
+        'x-grail-cloudsync-transports'?: string | null;
     };
     path?: never;
     query?: never;

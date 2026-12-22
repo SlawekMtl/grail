@@ -9,11 +9,11 @@ use futures_util::{Stream, StreamExt};
 use owhisper_interface::batch_stream::BatchStreamEvent;
 use tracing::Instrument;
 
-use anlg_audio_chunking::{
+use grail_audio_chunking::{
     AudioChunk, Chunker, SpeechChunkExt, SpeechChunker, SpeechChunkingConfig,
 };
-use anlg_audio_utils::Source;
-use anlg_transcribe_core::{
+use grail_audio_utils::Source;
+use grail_transcribe_core::{
     CoverageCounts, TARGET_SAMPLE_RATE, WindowStatus, classify_window, needs_speech,
 };
 
@@ -118,16 +118,16 @@ where
         .map(|file| {
             file.reopen()
                 .map(BufWriter::new)
-                .map_err(anlg_audio_utils::Error::from)
+                .map_err(grail_audio_utils::Error::from)
                 .and_then(|file| hound::WavWriter::new(file, spec).map_err(Into::into))
         })
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e: anlg_audio_utils::Error| e.to_string())?;
+        .map_err(|e: grail_audio_utils::Error| e.to_string())?;
     let mut stereo_difference = 0.0f64;
     let mut stereo_samples = 0usize;
     let mut peaks = vec![0.0f32; channel_count];
 
-    let info = anlg_audio_utils::for_each_resampled_channel_block::<_, anlg_audio_utils::Error>(
+    let info = grail_audio_utils::for_each_resampled_channel_block::<_, grail_audio_utils::Error>(
         source,
         TARGET_SAMPLE_RATE,
         |channels| {
@@ -215,7 +215,7 @@ pub(in crate::batch) async fn run_apple_speech_batch(
     let span = session_span(&params.session_id);
 
     async {
-        let locale = anlg_transcribe_speechanalyzer::resolve_session_locale(
+        let locale = grail_transcribe_speechanalyzer::resolve_session_locale(
             &listen_params.languages,
         )
         .ok_or_else(|| crate::BatchFailure::DirectRequestFailed {
@@ -229,8 +229,8 @@ pub(in crate::batch) async fn run_apple_speech_batch(
         let started_at = Instant::now();
 
         tracing::info!(
-            anarlog.stt.provider.name = "apple-speech",
-            anarlog.stt.language = %locale,
+            grail.stt.provider.name = "apple-speech",
+            grail.stt.language = %locale,
             "apple_speech_batch_start"
         );
 
@@ -260,7 +260,7 @@ pub(in crate::batch) async fn run_apple_speech_batch(
         })?;
 
         tracing::info!(
-            anarlog.stt.provider.name = "apple-speech",
+            grail.stt.provider.name = "apple-speech",
             elapsed_ms = started_at.elapsed().as_millis() as u64,
             transcript.channel_count = transcribed.len(),
             "apple_speech_batch_completed"
@@ -269,7 +269,7 @@ pub(in crate::batch) async fn run_apple_speech_batch(
         Ok(BatchRunOutput {
             session_id: params.session_id,
             mode: BatchRunMode::Direct,
-            response: anlg_transcribe_speechanalyzer::batch_response_from_transcripts(transcribed),
+            response: grail_transcribe_speechanalyzer::batch_response_from_transcripts(transcribed),
             coverage: None,
         })
     }
@@ -281,9 +281,9 @@ fn transcribe_apple_speech_file(
     file_path: &str,
     locale: &str,
     progress: Option<&SoniqoProgressReporter>,
-) -> std::result::Result<Vec<anlg_transcribe_speechanalyzer::FileTranscript>, String> {
+) -> std::result::Result<Vec<grail_transcribe_speechanalyzer::FileTranscript>, String> {
     ensure_local_batch_running(progress)?;
-    let source = anlg_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
+    let source = grail_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
     let channels = resample_audio_to_channel_files_until(file_path, source, || {
         local_batch_is_cancelled(progress)
     })?;
@@ -299,7 +299,7 @@ fn transcribe_apple_speech_file(
     for (index, channel) in channels.into_iter().enumerate() {
         ensure_local_batch_running(progress)?;
         let transcript =
-            anlg_transcribe_speechanalyzer::transcribe_file(channel.file.path(), locale)
+            grail_transcribe_speechanalyzer::transcribe_file(channel.file.path(), locale)
                 .map_err(|e| e.to_string())?;
         ensure_local_batch_running(progress)?;
         transcripts.push(transcript);
@@ -328,7 +328,7 @@ pub(in crate::batch) async fn run_soniqo_batch(
                 kind: crate::BatchFailureKind::ModelUnavailable,
                 message: "Missing Soniqo model.".to_string(),
             })?
-            .parse::<anlg_transcribe_soniqo::SoniqoModel>()
+            .parse::<grail_transcribe_soniqo::SoniqoModel>()
             .map_err(|e| crate::BatchFailure::DirectRequestFailed {
                 provider: "soniqo".to_string(),
                 kind: crate::BatchFailureKind::ModelUnavailable,
@@ -345,7 +345,7 @@ pub(in crate::batch) async fn run_soniqo_batch(
         let language = listen_params
             .languages
             .first()
-            .map(anlg_language::Language::bcp47_code);
+            .map(grail_language::Language::bcp47_code);
         let language_hint = soniqo_language_hint(language.as_deref());
         let num_speakers = listen_params.num_speakers;
         let language_label = language.as_deref().unwrap_or("auto").to_string();
@@ -353,10 +353,10 @@ pub(in crate::batch) async fn run_soniqo_batch(
         let started_at = Instant::now();
 
         tracing::info!(
-            anarlog.stt.provider.name = "soniqo",
-            anarlog.stt.model = %model,
-            anarlog.stt.language = %language_label,
-            anarlog.stt.language_hint = %language_hint_label,
+            grail.stt.provider.name = "soniqo",
+            grail.stt.model = %model,
+            grail.stt.language = %language_label,
+            grail.stt.language_hint = %language_hint_label,
             file.extension = %file_extension,
             "soniqo_batch_start"
         );
@@ -380,8 +380,8 @@ pub(in crate::batch) async fn run_soniqo_batch(
         .await
         .map_err(|_e| {
             tracing::warn!(
-                anarlog.stt.provider.name = "soniqo",
-                anarlog.stt.model = %model,
+                grail.stt.provider.name = "soniqo",
+                grail.stt.model = %model,
                 error.type = "local_task_join_failed",
                 "soniqo_batch_task_join_failed"
             );
@@ -403,14 +403,14 @@ pub(in crate::batch) async fn run_soniqo_batch(
         let (transcribed, coverage) = transcribed;
 
         tracing::info!(
-            anarlog.stt.provider.name = "soniqo",
-            anarlog.stt.model = %model,
+            grail.stt.provider.name = "soniqo",
+            grail.stt.model = %model,
             elapsed_ms = started_at.elapsed().as_millis() as u64,
             transcript.channel_count = transcribed.len(),
             "soniqo_batch_completed"
         );
 
-        let response = anlg_transcribe_soniqo::batch_response_from_channels(model, transcribed);
+        let response = grail_transcribe_soniqo::batch_response_from_channels(model, transcribed);
 
         Ok(BatchRunOutput {
             session_id: params.session_id,
@@ -424,15 +424,15 @@ pub(in crate::batch) async fn run_soniqo_batch(
 }
 
 fn transcribe_soniqo_file(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     file_path: &str,
     language: Option<&str>,
     num_speakers: Option<u32>,
     progress: Option<&SoniqoProgressReporter>,
     async_runtime: &tokio::runtime::Handle,
-) -> std::result::Result<(Vec<anlg_transcribe_soniqo::FileTranscript>, CoverageCounts), String> {
+) -> std::result::Result<(Vec<grail_transcribe_soniqo::FileTranscript>, CoverageCounts), String> {
     ensure_local_batch_running(progress)?;
-    let source = anlg_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
+    let source = grail_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
     let channel_count = u16::from(source.channels()).max(1) as usize;
     let sample_rate = u32::from(source.sample_rate());
     let duration_ms = source
@@ -440,9 +440,9 @@ fn transcribe_soniqo_file(
         .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64);
 
     tracing::info!(
-        anarlog.stt.provider.name = "soniqo",
-        anarlog.stt.model = %model,
-        anarlog.stt.language = %language.unwrap_or("auto"),
+        grail.stt.provider.name = "soniqo",
+        grail.stt.model = %model,
+        grail.stt.language = %language.unwrap_or("auto"),
         audio.channel_count = channel_count,
         audio.sample_rate_hz = sample_rate,
         audio.duration_ms = duration_ms.unwrap_or_default(),
@@ -460,8 +460,8 @@ fn transcribe_soniqo_file(
         .map(|channel| channel.sample_count)
         .sum::<usize>();
     tracing::info!(
-        anarlog.stt.provider.name = "soniqo",
-        anarlog.stt.model = %model,
+        grail.stt.provider.name = "soniqo",
+        grail.stt.model = %model,
         elapsed_ms = resample_started_at.elapsed().as_millis() as u64,
         audio.source_sample_rate_hz = sample_rate,
         audio.target_sample_rate_hz = TARGET_SAMPLE_RATE,
@@ -470,8 +470,8 @@ fn transcribe_soniqo_file(
     );
 
     tracing::info!(
-        anarlog.stt.provider.name = "soniqo",
-        anarlog.stt.model = %model,
+        grail.stt.provider.name = "soniqo",
+        grail.stt.model = %model,
         audio.source_channel_count = channel_count,
         audio.transcribed_channel_count = channel_files.len(),
         "soniqo_channels_prepared"
@@ -491,8 +491,8 @@ fn transcribe_soniqo_file(
     };
     if !diarization_within_limit {
         tracing::warn!(
-            anarlog.stt.provider.name = "soniqo",
-            anarlog.stt.model = %model,
+            grail.stt.provider.name = "soniqo",
+            grail.stt.model = %model,
             audio.duration_seconds = channel_sample_counts.iter().copied().max().unwrap_or_default()
                 as f64
                 / TARGET_SAMPLE_RATE as f64,
@@ -552,8 +552,8 @@ fn transcribe_soniqo_file(
 
     if coverage.lost() > 0 {
         tracing::error!(
-            anarlog.stt.provider.name = "soniqo",
-            anarlog.stt.model = %model,
+            grail.stt.provider.name = "soniqo",
+            grail.stt.model = %model,
             transcript.window_count = coverage.windows,
             transcript.failed_window_count = coverage.failed,
             transcript.empty_on_speech_window_count = coverage.empty_on_speech,
@@ -682,7 +682,7 @@ impl Iterator for FixedSoniqoFileChunkIterator {
 }
 
 struct SpeechSoniqoFileChunkIterator {
-    chunks: Pin<Box<dyn Stream<Item = Result<AudioChunk, anlg_audio_chunking::Error>>>>,
+    chunks: Pin<Box<dyn Stream<Item = Result<AudioChunk, grail_audio_chunking::Error>>>>,
     async_runtime: tokio::runtime::Handle,
     _file: tempfile::NamedTempFile,
 }
@@ -692,7 +692,7 @@ impl SpeechSoniqoFileChunkIterator {
         file: tempfile::NamedTempFile,
         async_runtime: &tokio::runtime::Handle,
     ) -> std::result::Result<Self, String> {
-        let source = anlg_audio_utils::source_from_path(file.path()).map_err(|e| e.to_string())?;
+        let source = grail_audio_utils::source_from_path(file.path()).map_err(|e| e.to_string())?;
         let chunks =
             source.speech_chunks(SpeechChunkingConfig::speech(SONIQO_SPEECH_REDEMPTION_TIME));
 
@@ -787,9 +787,9 @@ pub(super) fn soniqo_diarization_speaker_count(
 
 pub(super) fn collect_soniqo_channel_transcripts<I>(
     transcripts: I,
-) -> std::result::Result<Vec<anlg_transcribe_soniqo::FileTranscript>, String>
+) -> std::result::Result<Vec<grail_transcribe_soniqo::FileTranscript>, String>
 where
-    I: IntoIterator<Item = std::result::Result<anlg_transcribe_soniqo::FileTranscript, String>>,
+    I: IntoIterator<Item = std::result::Result<grail_transcribe_soniqo::FileTranscript, String>>,
 {
     let mut output = Vec::new();
     let mut successful_channels = 0usize;
@@ -804,11 +804,11 @@ where
             Err(_error) => {
                 failed_channels += 1;
                 tracing::warn!(
-                    anarlog.stt.provider.name = "soniqo",
+                    grail.stt.provider.name = "soniqo",
                     error.type = "channel_transcription_failed",
                     "soniqo_channel_transcription_failed"
                 );
-                output.push(anlg_transcribe_soniqo::FileTranscript::new(
+                output.push(grail_transcribe_soniqo::FileTranscript::new(
                     String::new(),
                     0.05,
                 ));
@@ -826,7 +826,7 @@ where
 }
 
 fn soniqo_channel_plan(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     channel_index: usize,
     channel: ResampledChannelFile,
     is_direct_mic: bool,
@@ -841,8 +841,8 @@ fn soniqo_channel_plan(
         SoniqoChunkStrategy::SpeechAware => ("speech-aware", None),
     };
     tracing::info!(
-        anarlog.stt.provider.name = "soniqo",
-        anarlog.stt.model = %model,
+        grail.stt.provider.name = "soniqo",
+        grail.stt.model = %model,
         channel.index = channel_index,
         channel.duration_seconds = duration_seconds,
         channel.sample_count = sample_count,
@@ -862,9 +862,9 @@ fn soniqo_channel_plan(
 }
 
 pub(super) fn soniqo_chunk_strategy(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
 ) -> SoniqoChunkStrategy {
-    if model.batch_model() == anlg_transcribe_soniqo::SoniqoModel::ParakeetBatch {
+    if model.batch_model() == grail_transcribe_soniqo::SoniqoModel::ParakeetBatch {
         SoniqoChunkStrategy::Fixed {
             max_samples: SONIQO_PARAKEET_MAX_CHUNK_SAMPLES,
         }
@@ -874,12 +874,12 @@ pub(super) fn soniqo_chunk_strategy(
 }
 
 fn diarize_soniqo_channel_file(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     channel_index: usize,
     channel: &ResampledChannelFile,
     speaker_count: usize,
     progress: Option<&SoniqoProgressReporter>,
-) -> std::result::Result<Vec<anlg_transcribe_soniqo::DiarizationSegment>, String> {
+) -> std::result::Result<Vec<grail_transcribe_soniqo::DiarizationSegment>, String> {
     ensure_local_batch_running(progress)?;
     ensure_soniqo_diarization_within_limit(channel.sample_count)?;
     let mut reader = hound::WavReader::open(channel.file.path()).map_err(|e| e.to_string())?;
@@ -925,17 +925,17 @@ pub(super) fn soniqo_diarization_plan_within_limit(
 }
 
 fn diarize_soniqo_channel(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     channel_index: usize,
     samples: &[f32],
     speaker_count: usize,
-) -> Vec<anlg_transcribe_soniqo::DiarizationSegment> {
+) -> Vec<grail_transcribe_soniqo::DiarizationSegment> {
     let started_at = Instant::now();
-    match anlg_transcribe_soniqo::diarize_samples(model, samples, speaker_count) {
+    match grail_transcribe_soniqo::diarize_samples(model, samples, speaker_count) {
         Ok(segments) => {
             tracing::info!(
-                anarlog.stt.provider.name = "soniqo",
-                anarlog.stt.model = %model,
+                grail.stt.provider.name = "soniqo",
+                grail.stt.model = %model,
                 channel.index = channel_index,
                 speaker.count = speaker_count,
                 segment.count = segments.len(),
@@ -946,8 +946,8 @@ fn diarize_soniqo_channel(
         }
         Err(_error) => {
             tracing::warn!(
-                anarlog.stt.provider.name = "soniqo",
-                anarlog.stt.model = %model,
+                grail.stt.provider.name = "soniqo",
+                grail.stt.model = %model,
                 channel.index = channel_index,
                 speaker.count = speaker_count,
                 elapsed_ms = started_at.elapsed().as_millis() as u64,
@@ -960,13 +960,13 @@ fn diarize_soniqo_channel(
 }
 
 fn transcribe_soniqo_channel_chunks(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     plan: SoniqoChannelPlan,
     language: Option<&str>,
     progress: Option<&SoniqoProgressReporter>,
     async_runtime: &tokio::runtime::Handle,
     coverage: &mut CoverageCounts,
-) -> std::result::Result<anlg_transcribe_soniqo::FileTranscript, String> {
+) -> std::result::Result<grail_transcribe_soniqo::FileTranscript, String> {
     transcribe_soniqo_channel_chunks_with(
         model,
         plan,
@@ -979,20 +979,20 @@ fn transcribe_soniqo_channel_chunks(
 }
 
 fn transcribe_soniqo_channel_chunks_with<F>(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     plan: SoniqoChannelPlan,
     language: Option<&str>,
     progress: Option<&SoniqoProgressReporter>,
     async_runtime: &tokio::runtime::Handle,
     coverage: &mut CoverageCounts,
     mut transcribe: F,
-) -> std::result::Result<anlg_transcribe_soniqo::FileTranscript, String>
+) -> std::result::Result<grail_transcribe_soniqo::FileTranscript, String>
 where
     F: FnMut(
-        anlg_transcribe_soniqo::SoniqoModel,
+        grail_transcribe_soniqo::SoniqoModel,
         &[f32],
         Option<&str>,
-    ) -> std::result::Result<anlg_transcribe_soniqo::FileTranscript, String>,
+    ) -> std::result::Result<grail_transcribe_soniqo::FileTranscript, String>,
 {
     let mut transcript_chunks = Vec::new();
     let mut successful_chunks = 0usize;
@@ -1021,8 +1021,8 @@ where
         let chunk_rms = audio_rms(&chunk.samples);
         if is_direct_mic && chunk_rms < SONIQO_DIRECT_MIC_MIN_RMS {
             tracing::info!(
-                anarlog.stt.provider.name = "soniqo",
-                anarlog.stt.model = %model,
+                grail.stt.provider.name = "soniqo",
+                grail.stt.model = %model,
                 channel.index = channel_index,
                 chunk.index = chunk_index,
                 audio.rms = chunk_rms,
@@ -1034,8 +1034,8 @@ where
 
         let chunk_started_at = Instant::now();
         tracing::info!(
-            anarlog.stt.provider.name = "soniqo",
-            anarlog.stt.model = %model,
+            grail.stt.provider.name = "soniqo",
+            grail.stt.model = %model,
             channel.index = channel_index,
             chunk.index = chunk_index,
             chunk.sample_start = chunk.sample_start,
@@ -1056,8 +1056,8 @@ where
                 failed_chunks += 1;
                 coverage.add(WindowStatus::Failed);
                 tracing::warn!(
-                    anarlog.stt.provider.name = "soniqo",
-                    anarlog.stt.model = %model,
+                    grail.stt.provider.name = "soniqo",
+                    grail.stt.model = %model,
                     channel.index = channel_index,
                     chunk.index = chunk_index,
                     elapsed_ms = chunk_started_at.elapsed().as_millis() as u64,
@@ -1069,8 +1069,8 @@ where
         };
 
         tracing::info!(
-            anarlog.stt.provider.name = "soniqo",
-            anarlog.stt.model = %model,
+            grail.stt.provider.name = "soniqo",
+            grail.stt.model = %model,
             channel.index = channel_index,
             chunk.index = chunk_index,
             elapsed_ms = chunk_started_at.elapsed().as_millis() as u64,
@@ -1091,8 +1091,8 @@ where
             }
             Err(error) => {
                 tracing::warn!(
-                    anarlog.stt.provider.name = "soniqo",
-                    anarlog.stt.model = %model,
+                    grail.stt.provider.name = "soniqo",
+                    grail.stt.model = %model,
                     channel.index = channel_index,
                     chunk.index = chunk_index,
                     %error,
@@ -1108,8 +1108,8 @@ where
         coverage.add(status);
         if status.is_lost() {
             tracing::warn!(
-                anarlog.stt.provider.name = "soniqo",
-                anarlog.stt.model = %model,
+                grail.stt.provider.name = "soniqo",
+                grail.stt.model = %model,
                 channel.index = channel_index,
                 chunk.index = chunk_index,
                 transcript.window_status = ?status,
@@ -1117,7 +1117,7 @@ where
             );
         }
         if !text.is_empty() {
-            transcript_chunks.push(anlg_transcribe_soniqo::FileTranscriptChunk {
+            transcript_chunks.push(grail_transcribe_soniqo::FileTranscriptChunk {
                 text: text.to_string(),
                 start_seconds: chunk.sample_start as f64 / TARGET_SAMPLE_RATE as f64,
                 duration_seconds: (chunk.sample_end - chunk.sample_start) as f64
@@ -1134,8 +1134,8 @@ where
 
     if failed_chunks > 0 {
         tracing::warn!(
-            anarlog.stt.provider.name = "soniqo",
-            anarlog.stt.model = %model,
+            grail.stt.provider.name = "soniqo",
+            grail.stt.model = %model,
             channel.index = channel_index,
             chunk.success_count = successful_chunks,
             chunk.failed_count = failed_chunks,
@@ -1144,13 +1144,13 @@ where
     }
 
     if transcript_chunks.is_empty() {
-        return Ok(anlg_transcribe_soniqo::FileTranscript::new(
+        return Ok(grail_transcribe_soniqo::FileTranscript::new(
             String::new(),
             duration_seconds,
         ));
     }
 
-    Ok(anlg_transcribe_soniqo::FileTranscript::from_chunks(
+    Ok(grail_transcribe_soniqo::FileTranscript::from_chunks(
         transcript_chunks,
         duration_seconds,
     ))
@@ -1158,7 +1158,7 @@ where
 
 fn detect_speech(
     samples: &[f32],
-) -> std::result::Result<(f64, Option<f64>), anlg_audio_chunking::Error> {
+) -> std::result::Result<(f64, Option<f64>), grail_audio_chunking::Error> {
     let speech = SpeechChunker::new(SpeechChunkingConfig::speech(SONIQO_SPEECH_REDEMPTION_TIME))?
         .chunk(samples, TARGET_SAMPLE_RATE)?;
     let seconds = |samples: usize| samples as f64 / TARGET_SAMPLE_RATE as f64;
@@ -1184,10 +1184,10 @@ pub(super) fn audio_rms(samples: &[f32]) -> f64 {
 }
 
 pub(super) fn transcribe_soniqo_samples(
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     samples: &[f32],
     language: Option<&str>,
-) -> std::result::Result<anlg_transcribe_soniqo::FileTranscript, String> {
+) -> std::result::Result<grail_transcribe_soniqo::FileTranscript, String> {
     let file = tempfile::Builder::new()
         .prefix("soniqo_channel_")
         .suffix(".wav")
@@ -1208,7 +1208,7 @@ pub(super) fn transcribe_soniqo_samples(
         writer.finalize().map_err(|e| e.to_string())?;
     }
 
-    anlg_transcribe_soniqo::transcribe_file(model, file.path(), language).map_err(|e| e.to_string())
+    grail_transcribe_soniqo::transcribe_file(model, file.path(), language).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -1279,7 +1279,7 @@ mod cancellation_tests {
         let mut calls = 0usize;
 
         let error = transcribe_soniqo_channel_chunks_with(
-            anlg_transcribe_soniqo::SoniqoModel::ParakeetBatch,
+            grail_transcribe_soniqo::SoniqoModel::ParakeetBatch,
             plan,
             None,
             Some(&progress),
@@ -1288,7 +1288,7 @@ mod cancellation_tests {
             |_, _, _| {
                 calls += 1;
                 cancelled.store(true, Ordering::Release);
-                Ok(anlg_transcribe_soniqo::FileTranscript::new(
+                Ok(grail_transcribe_soniqo::FileTranscript::new(
                     "first".to_string(),
                     1.0,
                 ))
@@ -1306,7 +1306,7 @@ mod empty_on_speech_tests {
     use super::*;
 
     fn speech(seconds: usize) -> Vec<f32> {
-        anlg_data::english_1::AUDIO
+        grail_data::english_1::AUDIO
             .chunks_exact(2)
             .skip(10 * TARGET_SAMPLE_RATE as usize)
             .take(seconds * TARGET_SAMPLE_RATE as usize)
@@ -1360,7 +1360,7 @@ mod empty_on_speech_tests {
         let mut calls = 0usize;
 
         let transcript = transcribe_soniqo_channel_chunks_with(
-            anlg_transcribe_soniqo::SoniqoModel::ParakeetBatch,
+            grail_transcribe_soniqo::SoniqoModel::ParakeetBatch,
             plan,
             None,
             None,
@@ -1373,7 +1373,7 @@ mod empty_on_speech_tests {
                 } else {
                     ""
                 };
-                Ok(anlg_transcribe_soniqo::FileTranscript::new(
+                Ok(grail_transcribe_soniqo::FileTranscript::new(
                     text.to_string(),
                     29.5,
                 ))

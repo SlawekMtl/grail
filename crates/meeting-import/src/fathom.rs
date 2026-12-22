@@ -1,4 +1,4 @@
-use anlg_http::HttpClient;
+use grail_http::HttpClient;
 use serde::Deserialize;
 
 use crate::error::Error;

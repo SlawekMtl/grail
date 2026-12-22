@@ -19,7 +19,7 @@ async fn run_passthrough_live_test<A: RealtimeSttAdapter>(provider: Provider) {
     let sample_rate = provider.default_live_sample_rate();
     let params = owhisper_interface::ListenParams {
         model: Some(provider.default_live_model().to_string()),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         sample_rate,
         ..Default::default()
     };
@@ -37,7 +37,7 @@ async fn run_passthrough_live_test<A: RealtimeSttAdapter>(provider: Provider) {
     run_live_stream_test(client, provider_name, sample_rate).await;
 }
 
-async fn run_anarlog_live_test(provider: Provider) {
+async fn run_grail_live_test(provider: Provider) {
     let _ = tracing_subscriber::fmt::try_init();
 
     let api_key = std::env::var(provider.env_key_name())
@@ -47,20 +47,20 @@ async fn run_anarlog_live_test(provider: Provider) {
     let sample_rate = provider.default_live_sample_rate();
     let params = owhisper_interface::ListenParams {
         model: Some(provider.default_live_model().to_string()),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         sample_rate,
         custom_query: Some(
-            [("provider".to_string(), "anarlog".to_string())]
+            [("provider".to_string(), "grail".to_string())]
                 .into_iter()
                 .collect(),
         ),
         ..Default::default()
     };
 
-    let provider_name = format!("anarlog:{}", provider);
+    let provider_name = format!("grail:{}", provider);
 
     let client = ListenClient::builder()
-        .adapter::<owhisper_client::AnarlogAdapter>()
+        .adapter::<owhisper_client::GrailAdapter>()
         .api_base(format!("http://{}", addr))
         .params(params)
         .build_single()
@@ -119,7 +119,7 @@ async fn run_passthrough_batch_test(provider: Provider) {
     let addr = start_server_with_provider(provider, api_key).await;
 
     let audio_bytes =
-        std::fs::read(anlg_data::english_1::AUDIO_PATH).expect("failed to read test audio file");
+        std::fs::read(grail_data::english_1::AUDIO_PATH).expect("failed to read test audio file");
 
     let model = provider.default_batch_model();
     let url = format!(
@@ -130,7 +130,7 @@ async fn run_passthrough_batch_test(provider: Provider) {
     run_batch_request(url, audio_bytes, format!("passthrough:{}", provider)).await;
 }
 
-async fn run_anarlog_batch_test(provider: Provider) {
+async fn run_grail_batch_test(provider: Provider) {
     let _ = tracing_subscriber::fmt::try_init();
 
     let api_key = std::env::var(provider.env_key_name())
@@ -138,15 +138,15 @@ async fn run_anarlog_batch_test(provider: Provider) {
     let addr = start_server_with_provider(provider, api_key).await;
 
     let audio_bytes =
-        std::fs::read(anlg_data::english_1::AUDIO_PATH).expect("failed to read test audio file");
+        std::fs::read(grail_data::english_1::AUDIO_PATH).expect("failed to read test audio file");
 
     let model = provider.default_batch_model();
     let url = format!(
-        "http://{}/listen?provider=anarlog&model={}&language=en",
+        "http://{}/listen?provider=grail&model={}&language=en",
         addr, model
     );
 
-    run_batch_request(url, audio_bytes, format!("anarlog:{}", provider)).await;
+    run_batch_request(url, audio_bytes, format!("grail:{}", provider)).await;
 }
 
 async fn run_batch_request(url: String, audio_bytes: Vec<u8>, provider_name: String) {
@@ -200,12 +200,12 @@ macro_rules! passthrough_live_test {
     };
 }
 
-macro_rules! anarlog_live_test {
+macro_rules! grail_live_test {
     ($name:ident, $provider:expr) => {
         #[ignore]
         #[tokio::test]
         async fn $name() {
-            run_anarlog_live_test($provider).await;
+            run_grail_live_test($provider).await;
         }
     };
 }
@@ -220,12 +220,12 @@ macro_rules! passthrough_batch_test {
     };
 }
 
-macro_rules! anarlog_batch_test {
+macro_rules! grail_batch_test {
     ($name:ident, $provider:expr) => {
         #[ignore]
         #[tokio::test]
         async fn $name() {
-            run_anarlog_batch_test($provider).await;
+            run_grail_batch_test($provider).await;
         }
     };
 }
@@ -274,30 +274,30 @@ mod passthrough {
     }
 }
 
-mod anarlog {
+mod grail {
     use super::*;
 
     pub mod live {
         use super::*;
 
-        anarlog_live_test!(deepgram, Provider::Deepgram);
-        anarlog_live_test!(assemblyai, Provider::AssemblyAI);
-        anarlog_live_test!(soniox, Provider::Soniox);
-        anarlog_live_test!(gladia, Provider::Gladia);
-        anarlog_live_test!(elevenlabs, Provider::ElevenLabs);
-        anarlog_live_test!(mistral, Provider::Mistral);
-        anarlog_live_test!(dashscope, Provider::DashScope);
+        grail_live_test!(deepgram, Provider::Deepgram);
+        grail_live_test!(assemblyai, Provider::AssemblyAI);
+        grail_live_test!(soniox, Provider::Soniox);
+        grail_live_test!(gladia, Provider::Gladia);
+        grail_live_test!(elevenlabs, Provider::ElevenLabs);
+        grail_live_test!(mistral, Provider::Mistral);
+        grail_live_test!(dashscope, Provider::DashScope);
     }
 
     pub mod batch {
         use super::*;
 
-        anarlog_batch_test!(deepgram, Provider::Deepgram);
-        anarlog_batch_test!(assemblyai, Provider::AssemblyAI);
-        anarlog_batch_test!(soniox, Provider::Soniox);
-        anarlog_batch_test!(gladia, Provider::Gladia);
-        anarlog_batch_test!(openai, Provider::OpenAI);
-        anarlog_batch_test!(elevenlabs, Provider::ElevenLabs);
-        anarlog_batch_test!(mistral, Provider::Mistral);
+        grail_batch_test!(deepgram, Provider::Deepgram);
+        grail_batch_test!(assemblyai, Provider::AssemblyAI);
+        grail_batch_test!(soniox, Provider::Soniox);
+        grail_batch_test!(gladia, Provider::Gladia);
+        grail_batch_test!(openai, Provider::OpenAI);
+        grail_batch_test!(elevenlabs, Provider::ElevenLabs);
+        grail_batch_test!(mistral, Provider::Mistral);
     }
 }

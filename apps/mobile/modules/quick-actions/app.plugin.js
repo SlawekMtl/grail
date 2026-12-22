@@ -2,10 +2,10 @@ const { copyFileSync } = require("node:fs");
 const path = require("node:path");
 const { IOSConfig, withXcodeProject } = require("expo/config-plugins");
 
-module.exports = function withAnarlogAppShortcuts(config) {
+module.exports = function withGrailAppShortcuts(config) {
   return withXcodeProject(config, (config) => {
     const projectName = config.modRequest.projectName;
-    const filename = "AnarlogAppShortcuts.swift";
+    const filename = "GrailAppShortcuts.swift";
     const filepath = path.join(projectName, filename);
 
     copyFileSync(

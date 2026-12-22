@@ -49,7 +49,7 @@ import { useColors } from "./theme-provider";
 export function ProviderSettings({ kind }: { kind: ProviderKind }) {
   const auth = useAuth();
   const account = auth.session?.user.id ?? null;
-  const canUseAnarlog = auth.billing.isPro || auth.bypass;
+  const canUseGrail = auth.billing.isPro || auth.bypass;
   const config = useQuery({
     queryKey: ["provider", account, kind],
     queryFn: () => readProviderConfig(account, kind),
@@ -64,10 +64,10 @@ export function ProviderSettings({ kind }: { kind: ProviderKind }) {
         <Button label="Try again" onPress={() => void config.refetch()} />
       ) : (
         <ProviderForm
-          key={`${account}:${kind}:${canUseAnarlog}`}
+          key={`${account}:${kind}:${canUseGrail}`}
           kind={kind}
           account={account}
-          canUseAnarlog={canUseAnarlog}
+          canUseGrail={canUseGrail}
           config={config.data}
         />
       )}
@@ -78,12 +78,12 @@ export function ProviderSettings({ kind }: { kind: ProviderKind }) {
 function ProviderForm({
   kind,
   account,
-  canUseAnarlog,
+  canUseGrail,
   config,
 }: {
   kind: ProviderKind;
   account: string | null;
-  canUseAnarlog: boolean;
+  canUseGrail: boolean;
   config: ProviderConfig;
 }) {
   const Colors = useColors();
@@ -93,7 +93,7 @@ function ProviderForm({
     kind === "stt" && isOnDeviceTranscriptionAvailable();
   const activeProvider =
     kind === "stt"
-      ? activeTranscriptionConfig(config, { canUseAnarlog, onDeviceAvailable })
+      ? activeTranscriptionConfig(config, { canUseGrail, onDeviceAvailable })
           .provider
       : config.provider;
   const definitions = providersFor(kind).filter(
@@ -118,7 +118,7 @@ function ProviderForm({
   );
   const providerOptions = providersFor(kind).filter(
     ({ id }) =>
-      id === "anarlog" ||
+      id === "grail" ||
       (id === ON_DEVICE_TRANSCRIPTION_PROVIDER && onDeviceAvailable) ||
       configuredIds.has(id),
   );
@@ -136,7 +136,7 @@ function ProviderForm({
       provider: string;
       model?: string;
     }) => {
-      if (provider === "anarlog" && !canUseAnarlog)
+      if (provider === "grail" && !canUseGrail)
         throw new ProRequiredError();
       const setup = await readProviderSetup(account, kind, provider);
       const save =
@@ -164,7 +164,7 @@ function ProviderForm({
       }
     },
   });
-  const cloudLockedOnIos = iosCompanion && !canUseAnarlog;
+  const cloudLockedOnIos = iosCompanion && !canUseGrail;
   return (
     <>
       <FieldGroup.Section>
@@ -190,7 +190,7 @@ function ProviderForm({
           <Text variant="detail">Choose a configured provider.</Text>
         ) : selectedProvider === ON_DEVICE_TRANSCRIPTION_PROVIDER ? (
           <OnDeviceModel />
-        ) : selectedProvider === "anarlog" ? (
+        ) : selectedProvider === "grail" ? (
           <Row alignment="center">
             <Text variant="label">Model</Text>
             <Spacer flexible />
@@ -232,7 +232,7 @@ function ProviderForm({
           >
             {cloudLockedOnIos &&
             (select.error instanceof ProRequiredError ||
-              selectedProvider === "anarlog")
+              selectedProvider === "grail")
               ? onDeviceAvailable
                 ? "Needs Pro. Choose On device or set up a provider below."
                 : "Needs Pro. Set up a provider below."
@@ -240,7 +240,7 @@ function ProviderForm({
                 ? select.error.message
                 : selectedProvider === ON_DEVICE_TRANSCRIPTION_PROVIDER
                   ? "Transcribes on this iPhone after recording. Audio stays on the device, with no live transcript."
-                  : selectedProvider === "anarlog"
+                  : selectedProvider === "grail"
                     ? "Included with Pro. No API key needed."
                     : "Set up connections below."}
           </Text>

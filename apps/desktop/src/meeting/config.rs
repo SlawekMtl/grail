@@ -1,10 +1,10 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-use anlg_listener_core::{
+use grail_listener_core::{
     TranscriptionMode,
     actors::{SessionParams, resolve_transcription_mode},
 };
-use anlg_listener2_core::{BatchParams, BatchProvider};
+use grail_listener2_core::{BatchParams, BatchProvider};
 use desktop_runtime::{Result, RuntimeHandle, ServiceError, SessionId};
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
@@ -106,7 +106,7 @@ pub struct OnDeviceStatus {
     pub soniqo_available: bool,
     pub apple_speech_available: bool,
     pub installed_stt_models: std::collections::BTreeSet<String>,
-    pub stt_downloads: std::collections::BTreeMap<String, anlg_model_downloader::DownloadStatus>,
+    pub stt_downloads: std::collections::BTreeMap<String, grail_model_downloader::DownloadStatus>,
     pub apple_foundation_unavailable: Option<String>,
 }
 
@@ -171,13 +171,13 @@ impl Preferences {
         }
     }
 
-    pub fn languages(&self) -> Result<Vec<anlg_language::Language>> {
-        let mut languages: Vec<anlg_language::Language> = Vec::new();
+    pub fn languages(&self) -> Result<Vec<grail_language::Language>> {
+        let mut languages: Vec<grail_language::Language> = Vec::new();
         for value in [self.text("ai_language")]
             .into_iter()
             .chain(self.strings("spoken_languages")?)
         {
-            if let Ok(language) = value.parse::<anlg_language::Language>()
+            if let Ok(language) = value.parse::<grail_language::Language>()
                 && !languages
                     .iter()
                     .any(|seen| seen.iso639() == language.iso639())
@@ -330,7 +330,7 @@ impl ProviderServices {
             }
             return Ok(connection);
         }
-        if connection.provider == "anarlog" || connection.provider == "hyprnote" {
+        if connection.provider == "grail" || connection.provider == "hyprnote" {
             let access = (self.cloud)().await.map_err(|error| match &error {
                 ServiceError::Failed(message) if stt && message.as_ref() == SIGN_IN_FOR_AI => {
                     Setup::SignIn.into()
@@ -354,7 +354,7 @@ impl ProviderServices {
             connection.base_url = format!("{}/{}", self.api_url.trim_end_matches('/'), kind.key());
             connection.api_key = access.access_token;
             connection.self_human_id = Some(access.user_id);
-            connection.provider = "anarlog".into();
+            connection.provider = "grail".into();
         } else if connection.provider == super::openrouter::PROVIDER {
             let llm_row = preferences.provider(ProviderKind::Llm, &connection.provider);
             let stt_row = preferences.provider(ProviderKind::Stt, &connection.provider);
@@ -546,7 +546,7 @@ impl ProviderServices {
         for provider in crate::product::provider_catalog::STT {
             for model in crate::product::provider_catalog::stt_models(provider.id) {
                 let soniqo = model
-                    .parse::<anlg_transcribe_soniqo::SoniqoModel>()
+                    .parse::<grail_transcribe_soniqo::SoniqoModel>()
                     .ok()
                     .filter(|_| provider.id == "soniqo")
                     .map(|soniqo| if batch { soniqo.batch_model() } else { soniqo });
@@ -565,7 +565,7 @@ impl ProviderServices {
                     if live_only {
                         continue;
                     }
-                    if let Ok(anlg_local_model::LocalModel::Whisper(whisper)) =
+                    if let Ok(grail_local_model::LocalModel::Whisper(whisper)) =
                         crate::product::local::models::ModelService::resolve(model)
                     {
                         let supported = whisper.supported_languages();
@@ -585,9 +585,9 @@ impl ProviderServices {
                         continue;
                     };
                     let downloaded = tokio::task::spawn_blocking(move || {
-                        anlg_transcribe_speechanalyzer::preferred_locales().is_ok_and(|preferred| {
+                        grail_transcribe_speechanalyzer::preferred_locales().is_ok_and(|preferred| {
                             apple_speech_ready(&preferred, &languages, batch, |locale| {
-                                anlg_transcribe_speechanalyzer::is_model_downloaded(locale)
+                                grail_transcribe_speechanalyzer::is_model_downloaded(locale)
                                     .unwrap_or(false)
                             })
                         })
@@ -705,8 +705,8 @@ impl ProviderServices {
 pub(crate) fn transcription_languages(
     provider: &str,
     model: &str,
-    languages: &[anlg_language::Language],
-) -> Vec<anlg_language::Language> {
+    languages: &[grail_language::Language],
+) -> Vec<grail_language::Language> {
     if provider == "zoom_scribe" {
         owhisper_client::ZoomScribeAdapter::transcription_languages(Some(model), languages)
     } else {
@@ -737,7 +737,7 @@ pub(crate) fn is_local(provider: &str, model: &str) -> bool {
     matches!(
         provider,
         "local_file" | "soniqo" | "apple_speech" | "apple-speech"
-    ) || (matches!(provider, "anarlog" | "hyprnote")
+    ) || (matches!(provider, "grail" | "hyprnote")
         && (model.starts_with("soniqo-")
             || model.starts_with("am-")
             || model == "apple-speech"
@@ -746,12 +746,12 @@ pub(crate) fn is_local(provider: &str, model: &str) -> bool {
 
 pub(super) fn apple_speech_ready(
     preferred: &[String],
-    languages: &[anlg_language::Language],
+    languages: &[grail_language::Language],
     batch: bool,
     downloaded: impl Fn(&str) -> bool,
 ) -> bool {
-    let locale = |languages: &[anlg_language::Language]| {
-        anlg_transcribe_speechanalyzer::session_locale(preferred, languages)
+    let locale = |languages: &[grail_language::Language]| {
+        grail_transcribe_speechanalyzer::session_locale(preferred, languages)
             .is_some_and(|locale| downloaded(&locale))
     };
     if batch && !languages.is_empty() {
@@ -780,7 +780,7 @@ pub(crate) fn batch_provider(provider: &str, model: &str) -> Result<BatchProvide
     }
     match provider {
         "custom" | "cloudflare_workers_ai" => Ok(BatchProvider::Deepgram),
-        "hyprnote" => Ok(BatchProvider::Anarlog),
+        "hyprnote" => Ok(BatchProvider::Grail),
         provider => provider.parse().map_err(failure),
     }
 }
@@ -809,13 +809,13 @@ fn stt_base(provider: &str) -> Option<String> {
 pub const PROVIDER_KEYS: &str = "ai-provider-api-keys";
 
 pub fn keyring_secrets(identifier: String) -> SecretResolver {
-    store_secrets(anlg_desktop_identity::SecureStore::keyring(&identifier))
+    store_secrets(grail_desktop_identity::SecureStore::keyring(&identifier))
 }
 
-pub fn store_secrets<F, S>(store: anlg_desktop_identity::SecureStore<F>) -> SecretResolver
+pub fn store_secrets<F, S>(store: grail_desktop_identity::SecureStore<F>) -> SecretResolver
 where
     F: Fn(&str, &str) -> keyring::Result<S> + Send + Sync + 'static,
-    S: anlg_desktop_identity::SecretSlot,
+    S: grail_desktop_identity::SecretSlot,
 {
     let store = Arc::new(store);
     Arc::new(move |kind, provider| {

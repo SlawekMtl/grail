@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anlg_transcript::{
+use grail_transcript::{
     RenderTranscriptHuman, RenderTranscriptInput, RenderTranscriptRequest, SpeakerContext,
     render_transcript_segments,
 };
@@ -146,10 +146,10 @@ fn parse_speaker_context(value: &Value) -> Option<SpeakerContext> {
 }
 
 fn normalize_transcript(transcript: &Transcript) -> Option<RenderTranscriptInput> {
-    let (mut words, mut hints) = anlg_transcript::normalize_stored_transcript(
+    let (mut words, mut hints) = grail_transcript::normalize_stored_transcript(
         &transcript.id,
         transcript.words.clone(),
-        anlg_transcript::parse_stored_speaker_hints(
+        grail_transcript::parse_stored_speaker_hints(
             &serde_json::to_string(&transcript.speaker_hints).ok()?,
         ),
     );
@@ -160,13 +160,13 @@ fn normalize_transcript(transcript: &Transcript) -> Option<RenderTranscriptInput
     {
         return None;
     }
-    anlg_transcript::normalize_legacy_batch_channels(
+    grail_transcript::normalize_legacy_batch_channels(
         &transcript.source,
         &transcript.provider,
         &mut words,
         &mut hints,
     );
-    anlg_transcript::render_input_from_stored(Some(transcript.started_at_ms), &words, &hints)
+    grail_transcript::render_input_from_stored(Some(transcript.started_at_ms), &words, &hints)
 }
 
 fn parse_hint_value(value: Option<&Value>) -> Option<Value> {

@@ -244,7 +244,7 @@ impl DeveloperTools {
     #[cfg(not(target_os = "windows"))]
     fn managed_path(&self) -> PathBuf {
         self.home
-            .join(".local/bin/.anarlog-cli")
+            .join(".local/bin/.grail-cli")
             .join(self.command_name)
             .join(self.version)
     }
@@ -294,7 +294,7 @@ pub fn mcp_configuration(command: &str) -> String {
     }
     #[derive(Serialize)]
     struct Servers<'a> {
-        anarlog: Server<'a>,
+        grail: Server<'a>,
     }
     #[derive(Serialize)]
     struct Server<'a> {
@@ -303,7 +303,7 @@ pub fn mcp_configuration(command: &str) -> String {
     }
     serde_json::to_string_pretty(&Config {
         servers: Servers {
-            anarlog: Server {
+            grail: Server {
                 command,
                 args: ["mcp"],
             },
@@ -326,7 +326,7 @@ fn details(state: CliState, install_path: &Path) -> Option<String> {
 }
 
 #[cfg(any(target_os = "windows", test))]
-const WINDOWS_MANAGED_BY: &str = "anarlog";
+const WINDOWS_MANAGED_BY: &str = "grail";
 
 #[cfg(any(target_os = "windows", test))]
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -374,7 +374,7 @@ fn windows_manifest_path(install_path: &Path) -> PathBuf {
         .file_stem()
         .or_else(|| install_path.file_name())
         .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "anarlog".to_owned());
+        .unwrap_or_else(|| "grail".to_owned());
     install_path.with_file_name(format!(".{stem}.managed.json"))
 }
 
@@ -472,7 +472,7 @@ fn classify_windows_with(
                     let exe_name = install_path
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| "anarlog.exe".to_owned());
+                        .unwrap_or_else(|| "grail.exe".to_owned());
                     Ok(WindowsCliCheck::Shadowed(format!(
                         "Another {exe_name} at {} appears earlier on PATH than {}. Remove or reorder it, or run {} directly.",
                         shadow.display(),
@@ -1421,7 +1421,7 @@ fn legacy_app_target(target: &Path) -> bool {
     if !matches!(
         name(Some(target)).as_deref(),
         Some(
-            "anarlog-cli" | "anarlog-cli-aarch64-apple-darwin" | "anarlog-cli-x86_64-apple-darwin"
+            "grail-cli" | "grail-cli-aarch64-apple-darwin" | "grail-cli-x86_64-apple-darwin"
         )
     ) {
         return false;
@@ -1552,23 +1552,23 @@ fn install_managed(_: &Path, _: &Path, _: &Path) -> Result<(), String> {
 const SKILL_FILES: &[(&str, &str)] = &[
     (
         "SKILL.md",
-        include_str!("../../../../../skills/anarlog/SKILL.md"),
+        include_str!("../../../../../skills/grail/SKILL.md"),
     ),
     (
         "references/cli.md",
-        include_str!("../../../../../skills/anarlog/references/cli.md"),
+        include_str!("../../../../../skills/grail/references/cli.md"),
     ),
     (
         "references/errors.md",
-        include_str!("../../../../../skills/anarlog/references/errors.md"),
+        include_str!("../../../../../skills/grail/references/errors.md"),
     ),
     (
         "references/mcp.md",
-        include_str!("../../../../../skills/anarlog/references/mcp.md"),
+        include_str!("../../../../../skills/grail/references/mcp.md"),
     ),
     (
         "references/setup.md",
-        include_str!("../../../../../skills/anarlog/references/setup.md"),
+        include_str!("../../../../../skills/grail/references/setup.md"),
     ),
 ];
 
@@ -1606,7 +1606,7 @@ impl SkillAgent {
     }
 
     fn skill_dir(self, home: &Path) -> PathBuf {
-        self.config_dir(home).join("skills/anarlog")
+        self.config_dir(home).join("skills/grail")
     }
 }
 
@@ -1622,13 +1622,13 @@ mod tests {
     use super::*;
 
     fn tools(home: &Path) -> DeveloperTools {
-        let bundled = home.join("resources/anarlog");
+        let bundled = home.join("resources/grail");
         std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
         std::fs::write(&bundled, b"fixture-cli").unwrap();
         DeveloperTools {
             bundled_cli: bundled,
             home: home.into(),
-            command_name: "anarlog",
+            command_name: "grail",
             version: "2.0.0",
         }
     }
@@ -1639,7 +1639,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let tools = tools(home.path());
         let install = tools.install_path();
-        let old = home.path().join(".local/bin/.anarlog-cli/anarlog/1.0.0");
+        let old = home.path().join(".local/bin/.grail-cli/grail/1.0.0");
         std::fs::create_dir_all(old.parent().unwrap()).unwrap();
         std::fs::write(&old, b"old").unwrap();
         std::os::unix::fs::symlink(&old, &install).unwrap();
@@ -1665,7 +1665,7 @@ mod tests {
         let tools = tools(home.path());
         assert!(tools.install_skill(SkillAgent::Codex).is_err());
         std::fs::create_dir(home.path().join(".codex")).unwrap();
-        let skill = home.path().join(".codex/skills/anarlog/SKILL.md");
+        let skill = home.path().join(".codex/skills/grail/SKILL.md");
         std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
         std::fs::write(&skill, "outdated").unwrap();
         let status = tools.install_skill(SkillAgent::Codex).unwrap();
@@ -1676,10 +1676,10 @@ mod tests {
     #[test]
     fn windows_cli_verifies_ownership_expands_path_and_detects_shadowing() {
         let dir = tempfile::tempdir().unwrap();
-        let bundled = dir.path().join("anarlog-cli.exe");
+        let bundled = dir.path().join("grail-cli.exe");
         std::fs::write(&bundled, b"cli-v1").unwrap();
-        let install = windows_install_path(dir.path(), "anarlog");
-        assert!(install.ends_with(Path::new("Grail").join("bin").join("anarlog.exe")));
+        let install = windows_install_path(dir.path(), "grail");
+        assert!(install.ends_with(Path::new("Grail").join("bin").join("grail.exe")));
 
         assert_eq!(
             classify_windows_with(&install, &bundled, |_| Ok(WindowsPathLookup::NotOnPath))
@@ -1820,19 +1820,19 @@ mod tests {
             Some(r"C:\Users\Jane\AppData\Local\Grail\bin")
         );
 
-        let install_exe = bin_dir.join("anarlog.exe");
+        let install_exe = bin_dir.join("grail.exe");
         let shadowed = WindowsPathValue {
             raw: r"C:\CustomTools;%LOCALAPPDATA%\Grail\bin".into(),
             expandable: true,
         };
         let lookup =
             inspect_windows_path_with(None, &shadowed, &install_exe, env_lookup, |candidate| {
-                candidate == Path::new(r"C:\CustomTools").join("anarlog.exe")
+                candidate == Path::new(r"C:\CustomTools").join("grail.exe")
             })
             .unwrap();
         assert_eq!(
             lookup,
-            WindowsPathLookup::ShadowedBy(Path::new(r"C:\CustomTools").join("anarlog.exe"))
+            WindowsPathLookup::ShadowedBy(Path::new(r"C:\CustomTools").join("grail.exe"))
         );
 
         windows_copy_replace(&bundled, &install).unwrap();
@@ -1845,7 +1845,7 @@ mod tests {
         assert!(detail.contains(&install.display().to_string()));
         let shadowed_status = CliStatus {
             supported: true,
-            command_name: "anarlog".into(),
+            command_name: "grail".into(),
             install_path: install.display().to_string(),
             state: CliState::Shadowed,
             details: Some(detail),
@@ -1868,13 +1868,13 @@ mod tests {
         let drive_lookup =
             inspect_windows_path_with(None, &drive_root_path, &install_exe, env_lookup, |c| {
                 probed.push(c.to_path_buf());
-                c == Path::new(r"D:\").join("anarlog.exe")
+                c == Path::new(r"D:\").join("grail.exe")
             })
             .unwrap();
-        assert_eq!(probed, vec![Path::new(r"D:\").join("anarlog.exe")]);
+        assert_eq!(probed, vec![Path::new(r"D:\").join("grail.exe")]);
         assert_eq!(
             drive_lookup,
-            WindowsPathLookup::ShadowedBy(Path::new(r"D:\").join("anarlog.exe"))
+            WindowsPathLookup::ShadowedBy(Path::new(r"D:\").join("grail.exe"))
         );
 
         let replaced_during_stage = b"user binary swapped in mid-upgrade";
@@ -1885,14 +1885,14 @@ mod tests {
         assert!(swapped_err.contains("Another file replaced"));
         assert_eq!(std::fs::read(&install).unwrap(), replaced_during_stage);
 
-        let tracked_old = install.parent().unwrap().join(".anarlog.exe.old-tracked");
+        let tracked_old = install.parent().unwrap().join(".grail.exe.old-tracked");
         std::fs::write(&tracked_old, b"old managed cli").unwrap();
         let tracked_hash = file_sha256(&tracked_old).unwrap();
         record_stale_managed_backup(&install, &tracked_old, tracked_hash);
-        let modified_old = install.parent().unwrap().join(".anarlog.exe.old-modified");
+        let modified_old = install.parent().unwrap().join(".grail.exe.old-modified");
         std::fs::write(&modified_old, b"user replaced contents").unwrap();
         record_stale_managed_backup(&install, &modified_old, "0".repeat(64));
-        let manual_old = install.parent().unwrap().join(".anarlog.exe.old-manual");
+        let manual_old = install.parent().unwrap().join(".grail.exe.old-manual");
         std::fs::write(&manual_old, b"manual user backup").unwrap();
 
         windows_copy_replace_keeping_backup(&bundled, &install).unwrap();
@@ -1906,7 +1906,7 @@ mod tests {
         );
         assert_eq!(std::fs::read(&manual_old).unwrap(), b"manual user backup");
 
-        let staging_install = install.parent().unwrap().join("anarlog-staging.exe");
+        let staging_install = install.parent().unwrap().join("grail-staging.exe");
         std::fs::write(&staging_install, b"staging cli").unwrap();
         let mut path_removed = false;
         windows_uninstall_with(&install, &bundled, |_| {

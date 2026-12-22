@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { jwtDecode } from "jwt-decode";
 
-import { deriveBillingInfo, type SupabaseJwtPayload } from "@anlg/supabase";
+import { deriveBillingInfo, type SupabaseJwtPayload } from "@grail/supabase";
 
 import { getSupabaseBrowserClient } from "@/functions/supabase";
 

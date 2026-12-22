@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-api-auth = { workspace = true }
-anlg-api-error = { workspace = true }
-anlg-api-nango = { workspace = true }
-anlg-google-calendar = { workspace = true, features = ["utoipa"] }
-anlg-nango = { workspace = true }
-anlg-outlook-calendar = { workspace = true, features = ["utoipa"] }
+grail-api-auth = { workspace = true }
+grail-api-error = { workspace = true }
+grail-api-nango = { workspace = true }
+grail-google-calendar = { workspace = true, features = ["utoipa"] }
+grail-nango = { workspace = true }
+grail-outlook-calendar = { workspace = true, features = ["utoipa"] }
 
 chrono = { workspace = true, features = ["serde"] }
 

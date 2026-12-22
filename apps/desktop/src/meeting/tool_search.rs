@@ -289,16 +289,16 @@ async fn load_notes(
                 if check.is_cancelled() {
                     return Err(ServiceError::Cancelled);
                 }
-                let meeting = match anlg_agent_access::get_meeting(
+                let meeting = match grail_agent_access::get_meeting(
                     services.db.pool(),
-                    anlg_agent_access::GetMeetingInput {
+                    grail_agent_access::GetMeetingInput {
                         meeting_id: id.clone(),
                     },
                 )
                 .await
                 {
                     Ok(meeting) => meeting,
-                    Err(anlg_agent_access::Error::NotFound(_)) => continue,
+                    Err(grail_agent_access::Error::NotFound(_)) => continue,
                     Err(error) => return Err(failure(error)),
                 };
                 let session = services
@@ -329,7 +329,7 @@ async fn load_notes(
 }
 
 fn note_file(
-    meeting: anlg_agent_access::Meeting,
+    meeting: grail_agent_access::Meeting,
     event: &Value,
     event_id: String,
     transcripts: &[Value],

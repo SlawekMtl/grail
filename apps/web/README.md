@@ -1,4 +1,4 @@
-# @anlg/web
+# @grail/web
 
 [![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/fork/github/fastrepl/anarlog/tree/main)
 
@@ -16,7 +16,7 @@ Pagefind, the sitemap, Sharp, and the fonts used by social preview images.
 ## Production configuration
 
 Configure `VERCEL_TOKEN` as a GitHub repository secret, and
-`ANARLOG_VERCEL_ORG_ID` / `ANARLOG_VERCEL_PROJECT_ID` as repository variables.
+`GRAIL_VERCEL_ORG_ID` / `GRAIL_VERCEL_PROJECT_ID` as repository variables.
 Keep the existing Infisical Sentry credentials. The deployment workflow pulls
 the Vercel project's production environment before building and uploads source
 maps from the final deployment artifact.
@@ -50,7 +50,7 @@ existing job leases and delivery idempotency remain in place.
    Vercel and redeploy. Verify each job before retiring the old web deployment.
    After retirement, use a previous Vercel deployment for web rollback.
 
-The old Netlify `anarlog` project was deleted on 2026-09-08 after its final
+The old Netlify `grail` project was deleted on 2026-09-08 after its final
 `hyprnote.com` redirect dependency moved to Vercel. The apex uses the existing
 host-specific routes; `www.hyprnote.com` redirects to the apex. Both use the
 Vercel CNAME target in Cloudflare with proxying disabled. The desktop download
@@ -60,7 +60,7 @@ Netlify is no longer a deployment, scheduler, or rollback target for Grail.
 Local development uses `pnpm dev:web` from the repository root. Local image requests
 redirect to their original assets; Vercel performs width-based image
 optimization in deployment, while CSS controls cropping. A local production
-build uses `.output`; `NITRO_PRESET=vercel pnpm -F @anlg/web build` produces
+build uses `.output`; `NITRO_PRESET=vercel pnpm -F @grail/web build` produces
 `.vercel/output`. Production builds require the web build environment.
 
 References: [TanStack Start on Vercel](https://vercel.com/kb/guide/deploy-a-tanstack-start-app-to-vercel),

@@ -1,5 +1,5 @@
-use anlg_analytics::{AnalyticsClient, AnalyticsOptOut, ToAnalyticsPayload};
-use anlg_api_auth::AuthContext;
+use grail_analytics::{AnalyticsClient, AnalyticsOptOut, ToAnalyticsPayload};
+use grail_api_auth::AuthContext;
 use axum::{
     Extension,
     extract::{Query, State},
@@ -30,7 +30,7 @@ use crate::trial::{Interval, StartTrialQuery, StartTrialResponse, TrialOffer, Tr
 #[tracing::instrument(
     name = "subscription.start_trial",
     skip(state, query, auth, headers, analytics_opt_out),
-    fields(anarlog.subsystem = "subscription")
+    fields(grail.subsystem = "subscription")
 )]
 pub async fn start_trial(
     State(state): State<AppState>,
@@ -219,9 +219,9 @@ where
 mod tests {
     use std::sync::Arc;
 
-    use anlg_analytics::{AnalyticsClientBuilder, AnalyticsOptOut};
-    use anlg_api_auth::{AuthContext, Claims};
-    use anlg_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
+    use grail_analytics::{AnalyticsClientBuilder, AnalyticsOptOut};
+    use grail_api_auth::{AuthContext, Claims};
+    use grail_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
     use axum::{
         Extension,
         body::Body,

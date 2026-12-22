@@ -26,7 +26,7 @@ final class AudioEngineGuardTests: XCTestCase {
       try input.guardedRemoveTap(onBus: 0)
       // Whether an input refuses another rate depends on the device and its moment.
       throw XCTSkip("This input accepted a \(stale.sampleRate) Hz tap")
-    } catch let error as NSError where error.domain == AnarlogAudioEngineErrorDomain {
+    } catch let error as NSError where error.domain == GrailAudioEngineErrorDomain {
       XCTAssertTrue(error.localizedDescription.contains("format mismatch"), "\(error)")
     }
     // The failed call left nothing behind: a tap in the right format installs.

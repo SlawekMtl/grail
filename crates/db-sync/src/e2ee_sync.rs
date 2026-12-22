@@ -4,14 +4,14 @@ use crate::witness::{E2eeWitnessCancellation, E2eeWitnessClient};
 
 const E2EE_CLOUDSYNC_DIRTY_ROW_LIMIT: i64 = 64;
 
-fn cloudsync_receive_completed(result: &anlg_db_core::CloudsyncNetworkResult) -> bool {
+fn cloudsync_receive_completed(result: &grail_db_core::CloudsyncNetworkResult) -> bool {
     result.receive.as_ref().is_some_and(|receive| {
         receive.complete && receive.error.is_none() && receive.last_failure.is_none()
     })
 }
 
 fn cloudsync_receive_requires_reconciliation(
-    result: &anlg_db_core::CloudsyncNetworkResult,
+    result: &grail_db_core::CloudsyncNetworkResult,
 ) -> bool {
     result.receive.as_ref().is_some_and(|receive| {
         receive.chunks > 0
@@ -50,7 +50,7 @@ pub enum ReplicaSyncOutcome {
     Paused,
 }
 
-fn warn_parked_records(stats: &anlg_db_app::E2eeReplicaStats) {
+fn warn_parked_records(stats: &grail_db_app::E2eeReplicaStats) {
     if stats.parked_records > 0 {
         tracing::warn!(
             parked_records = stats.parked_records,
@@ -59,7 +59,7 @@ fn warn_parked_records(stats: &anlg_db_app::E2eeReplicaStats) {
     }
 }
 
-fn replica_stats_transferred(stats: &anlg_db_app::E2eeReplicaStats) -> bool {
+fn replica_stats_transferred(stats: &grail_db_app::E2eeReplicaStats) -> bool {
     stats.encrypted_fields > 0
         || stats.applied_fields > 0
         || stats.merged_fields > 0
@@ -67,7 +67,7 @@ fn replica_stats_transferred(stats: &anlg_db_app::E2eeReplicaStats) -> bool {
 }
 
 fn ordered_witness_workspace_ids(
-    keys: &HashMap<String, anlg_e2ee::WorkspaceKeyring>,
+    keys: &HashMap<String, grail_e2ee::WorkspaceKeyring>,
     witnesses: &HashMap<String, E2eeWitnessClient>,
 ) -> std::io::Result<Vec<String>> {
     if keys.is_empty()
@@ -87,7 +87,7 @@ fn ordered_witness_workspace_ids(
 
 #[derive(Clone, Default)]
 struct E2eeRuntimeConfig {
-    keys: HashMap<String, anlg_e2ee::WorkspaceKeyring>,
+    keys: HashMap<String, grail_e2ee::WorkspaceKeyring>,
     witnesses: HashMap<String, E2eeWitnessClient>,
     transport: E2eeTransport,
 }
@@ -174,12 +174,12 @@ impl E2eeSyncHook {
     pub fn set_personal_workspace(
         &self,
         workspace_id: &str,
-        recovery_key: &anlg_e2ee::RecoveryKey,
-    ) -> std::result::Result<(), anlg_e2ee::Error> {
+        recovery_key: &grail_e2ee::RecoveryKey,
+    ) -> std::result::Result<(), grail_e2ee::Error> {
         let key = recovery_key.workspace_key(workspace_id)?;
         self.config.write().unwrap().keys = HashMap::from([(
             workspace_id.to_string(),
-            anlg_e2ee::WorkspaceKeyring::new(key),
+            grail_e2ee::WorkspaceKeyring::new(key),
         )]);
         self.config_generation
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
@@ -190,12 +190,12 @@ impl E2eeSyncHook {
     pub fn set_workspaces(
         &self,
         personal_workspace_id: &str,
-        recovery_key: &anlg_e2ee::RecoveryKey,
-        mut shared_keyrings: HashMap<String, anlg_e2ee::WorkspaceKeyring>,
-    ) -> std::result::Result<(), anlg_e2ee::Error> {
+        recovery_key: &grail_e2ee::RecoveryKey,
+        mut shared_keyrings: HashMap<String, grail_e2ee::WorkspaceKeyring>,
+    ) -> std::result::Result<(), grail_e2ee::Error> {
         shared_keyrings.insert(
             personal_workspace_id.to_string(),
-            anlg_e2ee::WorkspaceKeyring::new(recovery_key.workspace_key(personal_workspace_id)?),
+            grail_e2ee::WorkspaceKeyring::new(recovery_key.workspace_key(personal_workspace_id)?),
         );
         self.config.write().unwrap().keys = shared_keyrings;
         self.config_generation
@@ -208,7 +208,7 @@ impl E2eeSyncHook {
         self.config.read().unwrap().keys.contains_key(workspace_id)
     }
 
-    pub fn workspace_key(&self, workspace_id: &str) -> Option<anlg_e2ee::WorkspaceKey> {
+    pub fn workspace_key(&self, workspace_id: &str) -> Option<grail_e2ee::WorkspaceKey> {
         self.config
             .read()
             .unwrap()
@@ -236,7 +236,7 @@ impl E2eeSyncHook {
             .fetch_max(requested, std::sync::atomic::Ordering::AcqRel);
     }
 
-    pub fn snapshot(&self) -> HashMap<String, anlg_e2ee::WorkspaceKeyring> {
+    pub fn snapshot(&self) -> HashMap<String, grail_e2ee::WorkspaceKeyring> {
         self.config.read().unwrap().keys.clone()
     }
 
@@ -298,14 +298,14 @@ impl E2eeSyncHook {
         if self.reconciliation_requested() {
             return true;
         }
-        if anlg_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(pool, &config.keys)
+        if grail_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(pool, &config.keys)
             .await
             .unwrap_or(false)
         {
             return true;
         }
         for workspace_id in config.keys.keys() {
-            if anlg_db_app::has_pending_e2ee_cloud_work(pool, workspace_id)
+            if grail_db_app::has_pending_e2ee_cloud_work(pool, workspace_id)
                 .await
                 .unwrap_or(false)
             {
@@ -522,8 +522,8 @@ impl E2eeSyncHook {
         &self,
         pool: &sqlx::SqlitePool,
         cancellation: &E2eeWitnessCancellation,
-    ) -> std::result::Result<(), anlg_db_app::E2eeReplicaError> {
-        anlg_db_app::encrypt_e2ee_replica_changes_deferring_active_captures_cancellable(
+    ) -> std::result::Result<(), grail_db_app::E2eeReplicaError> {
+        grail_db_app::encrypt_e2ee_replica_changes_deferring_active_captures_cancellable(
             pool,
             &self.snapshot(),
             || cancellation.is_cancelled(),
@@ -555,7 +555,7 @@ impl E2eeSyncHook {
         let cancellation = active_sync.cancellation.clone();
         let operation = async {
             let transferred = std::sync::atomic::AtomicBool::new(false);
-            let record_transfer = |stats: &anlg_db_app::E2eeReplicaStats| {
+            let record_transfer = |stats: &grail_db_app::E2eeReplicaStats| {
                 if replica_stats_transferred(stats) {
                     transferred.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
@@ -602,7 +602,7 @@ impl E2eeSyncHook {
                 ));
             }
             let encrypted =
-                anlg_db_app::encrypt_e2ee_replica_changes_bounded_deferring_active_captures_cancellable(
+                grail_db_app::encrypt_e2ee_replica_changes_bounded_deferring_active_captures_cancellable(
                     pool,
                     &keys,
                     E2EE_CLOUDSYNC_DIRTY_ROW_LIMIT,
@@ -615,7 +615,7 @@ impl E2eeSyncHook {
             record_transfer(&encrypted);
             cancellation.check()?;
             for workspace_id in &workspace_ids {
-                if anlg_db_app::has_pending_e2ee_cloud_work(pool, workspace_id)
+                if grail_db_app::has_pending_e2ee_cloud_work(pool, workspace_id)
                     .await
                     .map_err(|error| {
                         std::io::Error::other(format!(
@@ -638,7 +638,7 @@ impl E2eeSyncHook {
                 }
             }
             let reconciliation_epoch = self.request_reconciliation();
-            let stats = anlg_db_app::apply_received_e2ee_replica_changes_with_witness_cancellable(
+            let stats = grail_db_app::apply_received_e2ee_replica_changes_with_witness_cancellable(
                 pool,
                 &keys,
                 true,
@@ -657,7 +657,7 @@ impl E2eeSyncHook {
             self.complete_reconciliation(reconciliation_epoch);
             let local_work_remaining = stats.remaining_replica_changes
                 || self.reconciliation_requested()
-                || anlg_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(pool, &keys)
+                || grail_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(pool, &keys)
                     .await
                     .map_err(|error| {
                         std::io::Error::other(format!(
@@ -678,7 +678,7 @@ impl E2eeSyncHook {
                 ));
             }
             for workspace_id in &workspace_ids {
-                if anlg_db_app::e2ee_cloud_authority_enabled(pool, workspace_id)
+                if grail_db_app::e2ee_cloud_authority_enabled(pool, workspace_id)
                     .await
                     .unwrap_or(false)
                 {
@@ -738,13 +738,13 @@ impl E2eeSyncHook {
     async fn hydrate_replica_changes(
         &self,
         pool: &sqlx::SqlitePool,
-        keys: &HashMap<String, anlg_e2ee::WorkspaceKeyring>,
+        keys: &HashMap<String, grail_e2ee::WorkspaceKeyring>,
         cancellation: &E2eeWitnessCancellation,
-    ) -> std::io::Result<(anlg_db_app::E2eeReplicaStats, bool)> {
+    ) -> std::io::Result<(grail_db_app::E2eeReplicaStats, bool)> {
         let mut transferred = false;
         loop {
             cancellation.check()?;
-            let stats = anlg_db_app::apply_received_e2ee_replica_changes_with_witness_cancellable(
+            let stats = grail_db_app::apply_received_e2ee_replica_changes_with_witness_cancellable(
                 pool,
                 keys,
                 true,
@@ -766,7 +766,7 @@ impl E2eeSyncHook {
     }
 }
 
-impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
+impl grail_db_core::CloudsyncSyncHook for E2eeSyncHook {
     fn activity_paused(&self) -> bool {
         self.transport_configured() && self.activity_paused()
     }
@@ -774,10 +774,10 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
     fn before_sync<'a>(
         &'a self,
         pool: &'a sqlx::SqlitePool,
-    ) -> anlg_db_core::CloudsyncBeforeHookFuture<'a> {
+    ) -> grail_db_core::CloudsyncBeforeHookFuture<'a> {
         let config = self.config_snapshot();
         if config.transport == E2eeTransport::None {
-            return Box::pin(async { Ok(anlg_db_core::CloudsyncSyncDirective::default()) });
+            return Box::pin(async { Ok(grail_db_core::CloudsyncSyncDirective::default()) });
         }
         let keys = config.keys;
         let witnesses = config.witnesses;
@@ -787,7 +787,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
             let operation = async {
                 cancellation.check()?;
                 let workspace_ids = ordered_witness_workspace_ids(&keys, &witnesses)?;
-                let full_resync_pending = anlg_db_app::cloudsync_full_resync_generation(pool)
+                let full_resync_pending = grail_db_app::cloudsync_full_resync_generation(pool)
                     .await
                     .map_err(|error| {
                         std::io::Error::other(format!(
@@ -800,7 +800,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                     tracing::debug!(
                         "skipping outbound E2EE publication while CloudSync hydrates a clean snapshot"
                     );
-                    return Ok(anlg_db_core::CloudsyncSyncDirective::ReceiveOnly);
+                    return Ok(grail_db_core::CloudsyncSyncDirective::ReceiveOnly);
                 }
                 for workspace_id in &workspace_ids {
                     witnesses[workspace_id]
@@ -816,7 +816,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                     cancellation.check()?;
                 }
                 let stats =
-                    anlg_db_app::encrypt_e2ee_replica_changes_bounded_deferring_active_captures_cancellable(
+                    grail_db_app::encrypt_e2ee_replica_changes_bounded_deferring_active_captures_cancellable(
                         pool,
                         &keys,
                         E2EE_CLOUDSYNC_DIRTY_ROW_LIMIT,
@@ -844,7 +844,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                         .await?;
                     cancellation.check()?;
                 }
-                Ok(anlg_db_core::CloudsyncSyncDirective::SendAndReceive)
+                Ok(grail_db_core::CloudsyncSyncDirective::SendAndReceive)
             };
             tokio::pin!(operation);
             tokio::select! {
@@ -852,7 +852,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                 _ = self.wait_until_activity_paused() => {
                     cancellation.cancel();
                     let _ = operation.await;
-                    Ok(anlg_db_core::CloudsyncSyncDirective::Deferred)
+                    Ok(grail_db_core::CloudsyncSyncDirective::Deferred)
                 }
                 result = &mut operation => result,
             }
@@ -862,11 +862,11 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
     fn after_sync<'a>(
         &'a self,
         pool: &'a sqlx::SqlitePool,
-        result: &'a anlg_db_core::CloudsyncNetworkResult,
-    ) -> anlg_db_core::CloudsyncHookFuture<'a> {
+        result: &'a grail_db_core::CloudsyncNetworkResult,
+    ) -> grail_db_core::CloudsyncHookFuture<'a> {
         let config = self.config_snapshot();
         if config.transport == E2eeTransport::None {
-            return Box::pin(async { Ok(anlg_db_core::CloudsyncHookOutcome::default()) });
+            return Box::pin(async { Ok(grail_db_core::CloudsyncHookOutcome::default()) });
         }
         if cloudsync_receive_requires_reconciliation(result) {
             self.request_reconciliation();
@@ -892,7 +892,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                         .await?;
                     cancellation.check()?;
                 }
-                let recovery_pending = anlg_db_app::cloudsync_full_resync_generation(pool)
+                let recovery_pending = grail_db_app::cloudsync_full_resync_generation(pool)
                     .await
                     .map_err(|error| {
                         std::io::Error::other(format!(
@@ -905,7 +905,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                 let reconciliation_epoch = self.reconciliation_request_epoch();
                 let stats = if let Some(reconciliation_epoch) = reconciliation_epoch {
                     let stats =
-                        anlg_db_app::apply_received_e2ee_replica_changes_with_witness_cancellable(
+                        grail_db_app::apply_received_e2ee_replica_changes_with_witness_cancellable(
                             pool,
                             &keys,
                             snapshot_complete,
@@ -924,7 +924,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                     self.complete_reconciliation(reconciliation_epoch);
                     stats
                 } else {
-                    anlg_db_app::E2eeReplicaStats::default()
+                    grail_db_app::E2eeReplicaStats::default()
                 };
                 warn_parked_records(&stats);
                 tracing::debug!(
@@ -940,7 +940,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                 );
                 let local_work_remaining = stats.remaining_replica_changes
                     || self.reconciliation_requested()
-                    || anlg_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(
+                    || grail_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(
                         pool, &keys,
                     )
                     .await
@@ -950,7 +950,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                         ))
                     })?;
                 cancellation.check()?;
-                Ok(anlg_db_core::CloudsyncHookOutcome {
+                Ok(grail_db_core::CloudsyncHookOutcome {
                     local_work_remaining,
                     deferred: false,
                 })
@@ -961,7 +961,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
                 _ = self.wait_until_activity_paused() => {
                     cancellation.cancel();
                     let _ = operation.await;
-                    Ok(anlg_db_core::CloudsyncHookOutcome {
+                    Ok(grail_db_core::CloudsyncHookOutcome {
                         local_work_remaining: true,
                         deferred: true,
                     })
@@ -980,7 +980,7 @@ impl anlg_db_core::CloudsyncSyncHook for E2eeSyncHook {
 mod tests {
     use std::collections::HashMap;
 
-    use anlg_db_core::CloudsyncSyncHook;
+    use grail_db_core::CloudsyncSyncHook;
 
     use super::{E2eeSyncHook, E2eeTransport};
     use crate::witness::{E2eeWitnessClient, E2eeWitnessConfig};
@@ -1024,7 +1024,7 @@ mod tests {
     #[test]
     fn clear_resets_the_whole_configuration() {
         let hook = E2eeSyncHook::default();
-        let recovery_key = anlg_e2ee::RecoveryKey::parse(TEST_RECOVERY_KEY).unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::parse(TEST_RECOVERY_KEY).unwrap();
         hook.set_personal_workspace("workspace-1", &recovery_key)
             .unwrap();
         hook.set_witness(test_witness("workspace-1"));
@@ -1081,13 +1081,13 @@ mod tests {
     async fn mismatched_keys_and_witnesses_fail_before_sync() {
         let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
         let hook = E2eeSyncHook::default();
-        let recovery_key = anlg_e2ee::RecoveryKey::parse(TEST_RECOVERY_KEY).unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::parse(TEST_RECOVERY_KEY).unwrap();
         hook.set_workspaces(
             "workspace-1",
             &recovery_key,
             HashMap::from([(
                 "workspace-2".to_string(),
-                anlg_e2ee::WorkspaceKeyring::new(
+                grail_e2ee::WorkspaceKeyring::new(
                     recovery_key.workspace_key("workspace-2").unwrap(),
                 ),
             )]),
@@ -1112,13 +1112,13 @@ mod tests {
         assert!(!CloudsyncSyncHook::activity_paused(&hook));
         assert_eq!(
             hook.before_sync(&pool).await.unwrap(),
-            anlg_db_core::CloudsyncSyncDirective::default()
+            grail_db_core::CloudsyncSyncDirective::default()
         );
         assert_eq!(
-            hook.after_sync(&pool, &anlg_db_core::CloudsyncNetworkResult::default())
+            hook.after_sync(&pool, &grail_db_core::CloudsyncNetworkResult::default())
                 .await
                 .unwrap(),
-            anlg_db_core::CloudsyncHookOutcome::default()
+            grail_db_core::CloudsyncHookOutcome::default()
         );
         assert!(!hook.reconciliation_requested());
     }

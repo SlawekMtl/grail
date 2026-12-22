@@ -1,4 +1,4 @@
-use anlg_language::Language;
+use grail_language::Language;
 
 pub const LIVE_LANGUAGES: &[&str] = &[
     "en", "hi", "de", "es", "ru", "it", "fr", "nl", "pt", "zh", "ja", "ko", "gu", "mr", "or", "bn",
@@ -79,7 +79,7 @@ pub(super) fn query_value(mode: Mode, languages: &[Language]) -> Option<String> 
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::*;
 

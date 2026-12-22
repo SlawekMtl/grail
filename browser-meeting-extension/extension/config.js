@@ -1,1 +1,1 @@
-globalThis.AnarlogMeetingConfig = { nativeHost: "so.anarlog.browser_meeting" };
+globalThis.GrailMeetingConfig = { nativeHost: "com.grail.browser_meeting" };

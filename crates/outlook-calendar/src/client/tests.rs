@@ -7,7 +7,7 @@ struct FixtureHttp {
 }
 
 impl HttpClient for FixtureHttp {
-    async fn get(&self, path: &str) -> Result<Vec<u8>, anlg_http::Error> {
+    async fn get(&self, path: &str) -> Result<Vec<u8>, grail_http::Error> {
         self.pages
             .get(path)
             .unwrap_or_else(|| panic!("unexpected pagination URL: {path}"))
@@ -15,20 +15,20 @@ impl HttpClient for FixtureHttp {
             .map_err(Into::into)
     }
 
-    async fn post(&self, path: &str, _: Vec<u8>, _: &str) -> Result<Vec<u8>, anlg_http::Error> {
+    async fn post(&self, path: &str, _: Vec<u8>, _: &str) -> Result<Vec<u8>, grail_http::Error> {
         self.pages
             .get(path)
             .unwrap_or_else(|| panic!("unexpected POST URL: {path}"))
             .clone()
             .map_err(Into::into)
     }
-    async fn put(&self, _: &str, _: Vec<u8>) -> Result<Vec<u8>, anlg_http::Error> {
+    async fn put(&self, _: &str, _: Vec<u8>) -> Result<Vec<u8>, grail_http::Error> {
         unreachable!()
     }
-    async fn patch(&self, _: &str, _: Vec<u8>) -> Result<Vec<u8>, anlg_http::Error> {
+    async fn patch(&self, _: &str, _: Vec<u8>) -> Result<Vec<u8>, grail_http::Error> {
         unreachable!()
     }
-    async fn delete(&self, _: &str) -> Result<Vec<u8>, anlg_http::Error> {
+    async fn delete(&self, _: &str) -> Result<Vec<u8>, grail_http::Error> {
         unreachable!()
     }
 }

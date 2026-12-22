@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use anlg_db_execute::TransactionStatement;
+use grail_db_execute::TransactionStatement;
 use futures::TryStreamExt;
 use icu_collator::{Collator, CollatorBorrowed, options::CollatorOptions};
 use icu_locale_core::Locale;
@@ -198,7 +198,7 @@ fn retitle_summary(body: &str, format: &str, previous: &str, title: &str) -> Opt
             }
             let position = first.position()?;
             let range = position.start.offset..position.end.offset;
-            let block = anlg_tiptap::md_to_tiptap_json(body.get(range.clone())?).ok()?;
+            let block = grail_tiptap::md_to_tiptap_json(body.get(range.clone())?).ok()?;
             (block, Some(range))
         }
         "prosemirror_json" => (serde_json::from_str(body).ok()?, None),
@@ -727,19 +727,19 @@ async fn load_document_observation_inner(
     }
 }
 
-fn map_write_error(error: anlg_db_execute::Error) -> ServiceError {
+fn map_write_error(error: grail_db_execute::Error) -> ServiceError {
     match error {
-        anlg_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
+        grail_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
         error => failure(error),
     }
 }
 
 async fn load_session(services: &Services, id: SessionId) -> Result<OpenSession> {
-    let row = anlg_db_app::get_session(services.db.pool(), &id.0)
+    let row = grail_db_app::get_session(services.db.pool(), &id.0)
         .await
         .map_err(failure)?
         .ok_or(ServiceError::Conflict)?;
-    let note = match anlg_db_app::get_session_note(services.db.pool(), &id.0)
+    let note = match grail_db_app::get_session_note(services.db.pool(), &id.0)
         .await
         .map_err(failure)?
     {

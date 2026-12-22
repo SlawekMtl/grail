@@ -1,7 +1,7 @@
 {
   "productName": "Grail",
-  "mainBinaryName": "anarlog",
-  "identifier": "com.hyprnote.stable",
+  "mainBinaryName": "grail",
+  "identifier": "com.grail.stable",
   "bundle": {
     "icon": [
       "icons/stable/32x32.png",
@@ -24,12 +24,9 @@
     }
   },
   "deepLink": {
-    "schemes": ["anarlog", "hyprnote"]
+    "schemes": ["grail", "hyprnote"]
   },
   "updater": {
-    "active": true,
-    "endpoints": [
-      "https://desktop.anarlog.so/update/{{target}}-{{arch}}-{{bundle_type}}/{{current_version}}?channel=stable"
-    ]
+    "active": false
   }
 }

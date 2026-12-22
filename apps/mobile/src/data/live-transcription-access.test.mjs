@@ -23,7 +23,7 @@ const mocks = {
       setItem: async (key, value) => { f.storage.set(key, value); },
       removeItem: async (key) => { f.storage.delete(key); },
     };`,
-  "@anlg/mobile-bridge": `export async function startProviderLiveTranscription(json, listener, options) {
+  "@grail/mobile-bridge": `export async function startProviderLiveTranscription(json, listener, options) {
     const f = globalThis.liveAccessFixture;
     let resolveFinish = null;
     const native = {request: JSON.parse(json), listener, signal: options.signal, sent: [], cancelled: false,
@@ -56,11 +56,11 @@ const mocks = {
     onAuthStateChange: listener => { f.listeners.add(listener); return { data: { subscription: { unsubscribe: () => f.listeners.delete(listener) } } }; }
   } };`,
   "@/db": `export async function execute() { return []; } export async function executeTransaction(statements) { const f = globalThis.liveAccessFixture; f.transactions.push(statements); return statements.map(({sql, params}) => f.db ? f.db.prepare(sql).run(...params).changes : 1); }`,
-  "@/settings/providers": `export async function readProviderConfig() { globalThis.liveAccessFixture.providerRead?.(); return globalThis.liveAccessFixture.provider ?? { provider: 'anarlog', model: 'cloud' }; } export async function readProviderKey() { return globalThis.liveAccessFixture.apiKey; }`,
+  "@/settings/providers": `export async function readProviderConfig() { globalThis.liveAccessFixture.providerRead?.(); return globalThis.liveAccessFixture.provider ?? { provider: 'grail', model: 'cloud' }; } export async function readProviderKey() { return globalThis.liveAccessFixture.apiKey; }`,
   "@/settings/preferences": `export async function readPreferences() { return { ai_language: "en", spoken_languages: ["ko"], personalization_dictionary_terms: ["Grail"] }; }`,
   "@/settings/preferences-model": `export const applyTranscriptionPreferences = url => url;`,
   "@/lib/ids": `export const id = () => 'transcript-test'; export const nowIso = () => new Date().toISOString();`,
-  "@/lib/env": `export const env = { apiUrl: 'https://api.anarlog.test' };`,
+  "@/lib/env": `export const env = { apiUrl: 'https://api.grail.test' };`,
   "@/lib/analytics": `export function captureAnalytics() {}`,
   "@/lib/error-reporting": `export function captureOperationalError(error) { globalThis.liveAccessFixture.failures.push(error); }`,
 };
@@ -118,7 +118,7 @@ beforeEach(async () => {
   fixture.finalizeWait = null;
   fixture.connectWait = null;
   await revokeAiDataSharingConsent();
-  await grantAiDataSharingConsent(["stt:anarlog", "stt:assemblyai"]);
+  await grantAiDataSharingConsent(["stt:grail", "stt:assemblyai"]);
   globalThis.WebSocket = class {
     static OPEN = 1;
     readyState = 0;
@@ -299,7 +299,7 @@ test("hosted live handshakes mark usage data off only while it is off, and own-k
     const live = new SessionLiveTranscription("note-a", 16000, 1, () => {});
     await settle();
     await live.stop();
-    return fixture.sockets.at(-1).headers["x-anarlog-usage-data"];
+    return fixture.sockets.at(-1).headers["x-grail-usage-data"];
   };
   fixture.session = session({
     subscription_status: "active",
@@ -319,7 +319,7 @@ test("hosted live handshakes mark usage data off only while it is off, and own-k
   assert.equal(fixture.sockets.length, 2);
   assert.doesNotMatch(
     JSON.stringify(fixture.native[0].request),
-    /x-anarlog-usage-data/,
+    /x-grail-usage-data/,
   );
   await byok.stop();
 });
@@ -792,7 +792,7 @@ test("live transcription refuses hosted and BYOK connections without AI consent 
     subscription_status: "active",
     entitlements: ["hyprnote_pro"],
   });
-  await grantAiDataSharingConsent(["stt:anarlog"]);
+  await grantAiDataSharingConsent(["stt:grail"]);
   const activeUpdates = [];
   const active = new SessionLiveTranscription("note-revoke", 16000, 1, (u) =>
     activeUpdates.push(u),
@@ -851,7 +851,7 @@ test("revoking AI consent while Stop is finalizing immediately cancels native dr
     subscription_status: "active",
     entitlements: ["hyprnote_pro"],
   });
-  await grantAiDataSharingConsent(["stt:anarlog"]);
+  await grantAiDataSharingConsent(["stt:grail"]);
   const hostedUpdates = [];
   const hostedLive = new SessionLiveTranscription(
     "note-revoke-stop-hosted",
@@ -868,7 +868,7 @@ test("revoking AI consent while Stop is finalizing immediately cancels native dr
   assert.ok(socket.sent.includes(JSON.stringify({ type: "Finalize" })));
   assert.equal(socket.readyState, 1);
 
-  await revokeAiDataSharingConsent(["stt:anarlog"]);
+  await revokeAiDataSharingConsent(["stt:grail"]);
   assert.equal(socket.readyState, 3);
   assert.equal(hostedUpdates.at(-1).status, "fallback");
   assert.equal(await hostedStop, false);

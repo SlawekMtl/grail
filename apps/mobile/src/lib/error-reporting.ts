@@ -7,7 +7,7 @@ import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
-import { isUserError, isUserErrorEvent } from "@anlg/user-error";
+import { isUserError, isUserErrorEvent } from "@grail/user-error";
 
 import {
   analyticsDistinctId,
@@ -31,7 +31,7 @@ type ErrorContextValue = null | boolean | number | string;
 const capturedErrors = new WeakSet<object>();
 const REPEAT_REPORT_INTERVAL_MS = 10 * 60_000;
 const lastReportedAt = new Map<string, number>();
-const IDENTITY_GENERATION = "anarlogIdentityGeneration";
+const IDENTITY_GENERATION = "grailIdentityGeneration";
 let globalHandlerWrapped = false;
 
 export function sanitizeErrorEvent(event: ErrorEvent): ErrorEvent {
@@ -96,7 +96,7 @@ function startErrorReporting() {
     dsn: env.sentryDsn,
     enabled: true,
     environment: env.appVariant === "stable" ? "production" : env.appVariant,
-    release: `anarlog-mobile@${Constants.expoConfig?.version ?? "unknown"}`,
+    release: `grail-mobile@${Constants.expoConfig?.version ?? "unknown"}`,
     dist: appDist(),
     sendDefaultPii: false,
     attachStacktrace: true,
@@ -116,11 +116,11 @@ function startErrorReporting() {
     initialScope: {
       tags: {
         "service.name": "mobile",
-        "service.namespace": "anarlog",
-        "anarlog.mobile.app_variant": env.appVariant,
-        "anarlog.mobile.execution_environment": Constants.executionEnvironment,
-        "anarlog.mobile.os": Platform.OS,
-        "anarlog.surface": "mobile",
+        "service.namespace": "grail",
+        "grail.mobile.app_variant": env.appVariant,
+        "grail.mobile.execution_environment": Constants.executionEnvironment,
+        "grail.mobile.os": Platform.OS,
+        "grail.surface": "mobile",
       },
     },
   });
@@ -184,22 +184,22 @@ export function captureOperationalError(
 
   return Sentry.withScope((scope) => {
     scope.setLevel(level);
-    scope.setTag("anarlog.operation", operation);
+    scope.setTag("grail.operation", operation);
     scope.setTag("error.type", metadata.type);
     if (metadata.code) scope.setTag("error.code", metadata.code);
     if (metadata.stage) {
-      scope.setTag("anarlog.error.stage", metadata.stage);
+      scope.setTag("grail.error.stage", metadata.stage);
     }
     if (metadata.status) {
       scope.setTag("http.response.status_code", metadata.status);
     }
     for (const [key, value] of Object.entries(tags ?? {})) {
       if (value !== null) {
-        scope.setTag(`anarlog.${key}`, value);
+        scope.setTag(`grail.${key}`, value);
       }
     }
     if (context) {
-      scope.setContext("anarlog.operation", context);
+      scope.setContext("grail.operation", context);
     }
     return Sentry.captureException(exception, {
       data: { [IDENTITY_GENERATION]: generation },
@@ -212,7 +212,7 @@ export function addOperationalBreadcrumb(
   data?: Record<string, ErrorContextValue>,
 ) {
   Sentry.addBreadcrumb({
-    category: "anarlog.operation",
+    category: "grail.operation",
     level: "info",
     message: operation,
     data,

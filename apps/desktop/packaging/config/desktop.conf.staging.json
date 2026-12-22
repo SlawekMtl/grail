@@ -1,9 +1,9 @@
 {
   "productName": "Grail Staging",
-  "mainBinaryName": "anarlog-staging",
-  "identifier": "com.hyprnote.staging",
+  "mainBinaryName": "grail-staging",
+  "identifier": "com.grail.staging",
   "deepLink": {
-    "schemes": ["anarlog-staging", "hyprnote-staging"]
+    "schemes": ["grail-staging", "hyprnote-staging"]
   },
   "updater": {
     "active": false

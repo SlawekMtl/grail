@@ -26,8 +26,8 @@ pub(super) async fn handle_non_stream_response(
     span.record("http.response.status_code", http_status as i64);
     tracing::info!(
         http.response.status_code = %http_status,
-        anarlog.gen_ai.request.streaming = false,
-        anarlog.duration_ms = %latency_ms,
+        grail.gen_ai.request.streaming = false,
+        grail.duration_ms = %latency_ms,
         "llm_completion_response_received"
     );
 
@@ -41,9 +41,9 @@ pub(super) async fn handle_non_stream_response(
     };
 
     let user_error = status.is_client_error()
-        || anlg_user_error::is_user_error_text(&String::from_utf8_lossy(&body_bytes));
+        || grail_user_error::is_user_error_text(&String::from_utf8_lossy(&body_bytes));
     if (status.is_client_error() || status.is_server_error()) && !user_error {
-        anlg_observability::mark_span_as_error(&span, &http_status.to_string());
+        grail_observability::mark_span_as_error(&span, &http_status.to_string());
     }
 
     if let Ok(metadata) = state.config.provider.parse_response(&body_bytes) {
@@ -65,7 +65,7 @@ pub(super) async fn handle_non_stream_response(
                 "gen_ai.usage.output_tokens".into(),
                 metadata.output_tokens.into(),
             );
-            ctx.insert("anarlog.duration_ms".into(), (latency_ms as u64).into());
+            ctx.insert("grail.duration_ms".into(), (latency_ms as u64).into());
             ctx.insert("http.response.status_code".into(), http_status.into());
             scope.set_context("gen_ai.response", sentry::protocol::Context::Other(ctx));
         });

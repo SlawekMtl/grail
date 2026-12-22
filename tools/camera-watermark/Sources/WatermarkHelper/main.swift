@@ -13,7 +13,7 @@ case nil, "serve":
   Serve.shared.run()
 default:
   FileHandle.standardError.write(
-    Data("usage: anarlog-camera [serve | agent | render --output out.png]\n".utf8))
+    Data("usage: grail-camera [serve | agent | render --output out.png]\n".utf8))
   exit(64)
 }
 

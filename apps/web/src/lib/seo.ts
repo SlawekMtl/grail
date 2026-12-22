@@ -1,28 +1,28 @@
-export const ANARLOG_SITE_URL = "https://anarlog.so";
-export const ANARLOG_SITE_NAME = "anarlog";
-export const DEFAULT_OG_IMAGE_URL = `${ANARLOG_SITE_URL}/og.jpg`;
+export const GRAIL_SITE_URL = "https://anarlog.so";
+export const GRAIL_SITE_NAME = "grail";
+export const DEFAULT_OG_IMAGE_URL = `${GRAIL_SITE_URL}/og.jpg`;
 
 export function getCanonicalUrl(path = "/") {
   const normalized = path.startsWith("/") ? path : `/${path}`;
   const withSlash = normalized.endsWith("/") ? normalized : `${normalized}/`;
-  return `${ANARLOG_SITE_URL}${withSlash}`;
+  return `${GRAIL_SITE_URL}${withSlash}`;
 }
 
 export function getPublicPageLinkHref(href: string) {
   if (
     href.startsWith("//") ||
-    (!href.startsWith("/") && !href.startsWith(`${ANARLOG_SITE_URL}/`))
+    (!href.startsWith("/") && !href.startsWith(`${GRAIL_SITE_URL}/`))
   ) {
     return href;
   }
 
   let url: URL;
   try {
-    url = new URL(href, ANARLOG_SITE_URL);
+    url = new URL(href, GRAIL_SITE_URL);
   } catch {
     return href;
   }
-  if (url.origin !== ANARLOG_SITE_URL) return href;
+  if (url.origin !== GRAIL_SITE_URL) return href;
   const isPublicPage =
     url.pathname.startsWith("/blog/") ||
     url.pathname.startsWith("/guides/") ||
@@ -56,11 +56,11 @@ export function getBlogOgImageUrl(slug: string) {
 }
 
 export function getPublicSharedNoteOgImageUrl(publicSlug: string) {
-  return `${ANARLOG_SITE_URL}/api/og/share/public/${encodeURIComponent(publicSlug)}`;
+  return `${GRAIL_SITE_URL}/api/og/share/public/${encodeURIComponent(publicSlug)}`;
 }
 
 export function getStableSharedNoteOgImageUrl(shareId: string) {
-  return `${ANARLOG_SITE_URL}/api/og/share/link/${encodeURIComponent(shareId)}`;
+  return `${GRAIL_SITE_URL}/api/og/share/link/${encodeURIComponent(shareId)}`;
 }
 
 export function getLinkSharedNoteOgImageUrl(
@@ -69,14 +69,14 @@ export function getLinkSharedNoteOgImageUrl(
 ) {
   const url = new URL(
     `/api/og/share/link/${encodeURIComponent(shareId)}`,
-    ANARLOG_SITE_URL,
+    GRAIL_SITE_URL,
   );
   url.searchParams.set("preview", previewToken);
   return url.toString();
 }
 
 export function getShortLinkSharedNoteOgImageUrl(linkId: string) {
-  return `${ANARLOG_SITE_URL}/api/og/share/t/${encodeURIComponent(linkId)}`;
+  return `${GRAIL_SITE_URL}/api/og/share/t/${encodeURIComponent(linkId)}`;
 }
 
 type StructuredDataNode = Record<string, unknown>;
@@ -93,7 +93,7 @@ export function getOrganizationJsonLd() {
     "@type": "Organization",
     name: "Grail",
     url: getCanonicalUrl(),
-    logo: `${ANARLOG_SITE_URL}/logo.svg`,
+    logo: `${GRAIL_SITE_URL}/logo.svg`,
   };
 }
 

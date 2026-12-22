@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     extract::Request,
     http::{HeaderMap, StatusCode},
@@ -260,7 +260,7 @@ mod tests {
         let state = RateLimitState::builder().pro(quota).free(quota).build();
         let auth = AuthContext {
             token: "token".to_string(),
-            claims: anlg_api_auth::Claims {
+            claims: grail_api_auth::Claims {
                 sub: "user-a".to_string(),
                 email: None,
                 entitlements: Vec::new(),

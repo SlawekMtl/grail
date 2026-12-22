@@ -22,7 +22,7 @@ const MAI_TRANSCRIBE_MAX_PHRASE_WORDS: usize = 10_000;
 pub struct AzureSpeechAdapter;
 
 impl AzureSpeechAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -36,7 +36,7 @@ impl BatchSttAdapter for AzureSpeechAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -129,7 +129,7 @@ fn azure_transcribe_definition(params: &ListenParams) -> serde_json::Value {
     let locales = params
         .languages
         .iter()
-        .map(anlg_language::Language::bcp47_code)
+        .map(grail_language::Language::bcp47_code)
         .collect::<Vec<_>>();
     let mut definition = if locales.is_empty() {
         serde_json::json!({})
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn definition_uses_speaker_hint_and_locales() {
         let definition = transcription_definition(&ListenParams {
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             num_speakers: Some(3),
             max_speakers: Some(5),
             ..ListenParams::default()
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn mai_transcribe_uses_enhanced_mode_with_word_timestamps_and_at_most_one_locale() {
-        let definition = |languages: Vec<anlg_language::Language>| {
+        let definition = |languages: Vec<grail_language::Language>| {
             transcription_definition(&ListenParams {
                 model: Some("MAI-Transcribe-2.5".to_string()),
                 languages,
@@ -377,7 +377,7 @@ mod tests {
         };
 
         assert_eq!(
-            definition(vec![anlg_language::ISO639::Ko.into()]),
+            definition(vec![grail_language::ISO639::Ko.into()]),
             serde_json::json!({
                 "enhancedMode": {
                     "enabled": true,
@@ -390,8 +390,8 @@ mod tests {
         );
         assert_eq!(
             definition(vec![
-                anlg_language::ISO639::En.into(),
-                anlg_language::ISO639::Ko.into()
+                grail_language::ISO639::En.into(),
+                grail_language::ISO639::Ko.into()
             ]),
             serde_json::json!({
                 "enhancedMode": {

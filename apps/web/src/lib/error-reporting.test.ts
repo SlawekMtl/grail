@@ -106,8 +106,8 @@ test("removes private error content while preserving exception diagnostics", (t)
     request: { method: "POST", url: "https://example.com/app/note-1?token=x" },
     contexts: { private: { type: "private", content: "patient note" } },
     tags: {
-      "anarlog.operation": "session_save",
-      "anarlog.note_id": "note-1",
+      "grail.operation": "session_save",
+      "grail.note_id": "note-1",
     },
   });
 
@@ -117,7 +117,7 @@ test("removes private error content while preserving exception diagnostics", (t)
   assert.equal(event.user, undefined);
   assert.equal(event.request, undefined);
   assert.equal(event.contexts, undefined);
-  assert.deepEqual(event.tags, { "anarlog.operation": "session_save" });
+  assert.deepEqual(event.tags, { "grail.operation": "session_save" });
   assert.deepEqual(event.exception?.values, [
     {
       type: "RouteError",
@@ -224,7 +224,7 @@ test("browser Sentry starts only with analytics consent and withdrawal stops it 
   let cookie = "";
   let reloads = 0;
   const consent = (categories: string[]) =>
-    `anlg_cookie_consent=${encodeURIComponent(JSON.stringify({ categories }))}`;
+    `grail_cookie_consent=${encodeURIComponent(JSON.stringify({ categories }))}`;
   const globals = [
     [
       "window",
@@ -277,7 +277,7 @@ test("browser Sentry starts only with analytics consent and withdrawal stops it 
 });
 
 test("the browser transport drops envelopes once the cookie withdraws analytics, before any sync", async (t) => {
-  let cookie = `anlg_cookie_consent=${encodeURIComponent(
+  let cookie = `grail_cookie_consent=${encodeURIComponent(
     JSON.stringify({ categories: ["necessary", "analytics"] }),
   )}`;
   const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -304,7 +304,7 @@ test("the browser transport drops envelopes once the cookie withdraws analytics,
   await transport.send(error as never);
   assert.equal(sent.length, 1);
 
-  cookie = `anlg_cookie_consent=${encodeURIComponent(
+  cookie = `grail_cookie_consent=${encodeURIComponent(
     JSON.stringify({ categories: ["necessary"] }),
   )}`;
   await transport.send(error as never);

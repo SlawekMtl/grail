@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anlg_desktop_identity::Channel;
+use grail_desktop_identity::Channel;
 use desktop_runtime::{
     Result, ServiceError,
     deeplink::{DeepLink, DeepLinkInbox},
@@ -46,10 +46,10 @@ impl NativeDeepLinks {
 }
 
 pub const SCHEMES: &[&str] = &[
-    "anarlog",
-    "anarlog-staging",
-    "anarlog-nightly",
-    "anarlog-dev",
+    "grail",
+    "grail-staging",
+    "grail-nightly",
+    "grail-dev",
     "hyprnote",
     "hyprnote-staging",
     "hyprnote-nightly",
@@ -88,7 +88,7 @@ fn register_linux_handler(channel: Channel) -> Result<()> {
     std::fs::create_dir_all(&directory).map_err(failure)?;
     let path = directory.join(&name);
     if std::fs::read_to_string(&path).ok().as_deref() != Some(entry.as_str()) {
-        anlg_storage::fs::atomic_write(&path, &entry).map_err(failure)?;
+        grail_storage::fs::atomic_write(&path, &entry).map_err(failure)?;
     }
     if let Err(error) = command("update-desktop-database").arg(&directory).status() {
         tracing::debug!(%error, "update-desktop-database is unavailable");
@@ -166,11 +166,11 @@ mod tests {
     fn the_linux_handler_points_the_channels_schemes_at_the_app() {
         let (name, entry) = handler_entry(
             Channel::Staging,
-            Path::new("/tmp/.mount_anarlo/usr/bin/anarlog-staging"),
+            Path::new("/tmp/.mount_anarlo/usr/bin/grail-staging"),
             Path::new("/home/me/Apps/Grail \"100%\".AppImage"),
         )
         .unwrap();
-        assert_eq!(name, "anarlog-staging-handler.desktop");
+        assert_eq!(name, "grail-staging-handler.desktop");
         assert_eq!(
             entry,
             "[Desktop Entry]\nType=Application\nName=Grail Staging\n\
@@ -181,7 +181,7 @@ mod tests {
         assert!(
             handler_entry(
                 Channel::Stable,
-                Path::new("/usr/bin/anarlog"),
+                Path::new("/usr/bin/grail"),
                 Path::new("/app\nExec=bad")
             )
             .is_err()

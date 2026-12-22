@@ -1,4 +1,4 @@
-use anlg_analytics::{AnalyticsPayload, PropertiesPayload, ToAnalyticsPayload};
+use grail_analytics::{AnalyticsPayload, PropertiesPayload, ToAnalyticsPayload};
 use axum::{
     Json,
     http::StatusCode,
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 use utoipa::{IntoParams, ToSchema};
 
-use anlg_api_error::error_response;
+use grail_api_error::error_response;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -161,7 +161,7 @@ impl ToAnalyticsPayload for TrialOutcome {
 
 #[cfg(test)]
 mod tests {
-    use anlg_analytics::ToAnalyticsPayload;
+    use grail_analytics::ToAnalyticsPayload;
     use chrono::{TimeZone, Utc};
     use serde_json::json;
 

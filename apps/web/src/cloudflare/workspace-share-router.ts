@@ -23,8 +23,8 @@ export const createWorkspaceShareOriginRequest = (
   const originRequest = new Request(new Request(originUrl, request), {
     redirect: "manual",
   });
-  originRequest.headers.set("x-anarlog-workspace-share-host", incomingUrl.host);
-  originRequest.headers.set("x-anarlog-workspace-share-token", proxySecret);
+  originRequest.headers.set("x-grail-workspace-share-host", incomingUrl.host);
+  originRequest.headers.set("x-grail-workspace-share-token", proxySecret);
   originRequest.headers.set("x-forwarded-host", incomingUrl.host);
   originRequest.headers.set("x-forwarded-proto", "https");
   return originRequest;
@@ -44,8 +44,8 @@ export default {
     if (originRequest === null) {
       if (PLATFORM_HOSTS.has(incomingUrl.hostname)) {
         const platformRequest = new Request(request);
-        platformRequest.headers.delete("x-anarlog-workspace-share-host");
-        platformRequest.headers.delete("x-anarlog-workspace-share-token");
+        platformRequest.headers.delete("x-grail-workspace-share-host");
+        platformRequest.headers.delete("x-grail-workspace-share-token");
         return fetch(platformRequest);
       }
       return new Response("Not found", { status: 404 });

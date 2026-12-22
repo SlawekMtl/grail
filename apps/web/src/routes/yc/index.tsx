@@ -2,8 +2,8 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { ArrowUpRight, Check, CircleNotch } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { ArrowUpRight, Check, CircleNotch } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { SiteShell } from "@/components/site-shell";
 import { fetchUser } from "@/functions/auth";

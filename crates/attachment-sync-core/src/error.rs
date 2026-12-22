@@ -43,7 +43,7 @@ pub enum Error {
     #[error("attachment filesystem operation failed")]
     Io(#[source] std::io::Error),
     #[error("attachment encryption operation failed")]
-    E2ee(#[source] anlg_e2ee::AttachmentBlobError),
+    E2ee(#[source] grail_e2ee::AttachmentBlobError),
     #[error("attachment vault is unavailable")]
     Vault,
 }
@@ -60,8 +60,8 @@ impl From<std::io::Error> for Error {
     }
 }
 
-impl From<anlg_e2ee::AttachmentBlobError> for Error {
-    fn from(error: anlg_e2ee::AttachmentBlobError) -> Self {
+impl From<grail_e2ee::AttachmentBlobError> for Error {
+    fn from(error: grail_e2ee::AttachmentBlobError) -> Self {
         Self::E2ee(error)
     }
 }

@@ -9,49 +9,49 @@ NS_ASSUME_NONNULL_BEGIN
 ///
 /// Each call has its own method instead of one block-taking wrapper: an exception must never
 /// unwind through Swift frames, which skips their releases and cleanup.
-FOUNDATION_EXPORT NSErrorDomain const AnarlogAudioEngineErrorDomain;
+FOUNDATION_EXPORT NSErrorDomain const GrailAudioEngineErrorDomain;
 
-@interface AVAudioEngine (AnarlogGuarded)
-- (nullable AVAudioInputNode *)anlg_inputNodeWithError:(NSError **)error
+@interface AVAudioEngine (GrailGuarded)
+- (nullable AVAudioInputNode *)grail_inputNodeWithError:(NSError **)error
     NS_SWIFT_NAME(guardedInputNode());
-- (BOOL)anlg_attachNode:(AVAudioNode *)node error:(NSError **)error
+- (BOOL)grail_attachNode:(AVAudioNode *)node error:(NSError **)error
     NS_SWIFT_NAME(guardedAttach(_:));
-- (BOOL)anlg_detachNode:(AVAudioNode *)node error:(NSError **)error
+- (BOOL)grail_detachNode:(AVAudioNode *)node error:(NSError **)error
     NS_SWIFT_NAME(guardedDetach(_:));
-- (BOOL)anlg_connect:(AVAudioNode *)node
+- (BOOL)grail_connect:(AVAudioNode *)node
                   to:(AVAudioNode *)target
               format:(nullable AVAudioFormat *)format
                error:(NSError **)error NS_SWIFT_NAME(guardedConnect(_:to:format:));
-- (BOOL)anlg_startWithError:(NSError **)error NS_SWIFT_NAME(guardedStart());
-- (BOOL)anlg_stopWithError:(NSError **)error NS_SWIFT_NAME(guardedStop());
+- (BOOL)grail_startWithError:(NSError **)error NS_SWIFT_NAME(guardedStart());
+- (BOOL)grail_stopWithError:(NSError **)error NS_SWIFT_NAME(guardedStop());
 @end
 
-@interface AVAudioNode (AnarlogGuarded)
-- (nullable AVAudioFormat *)anlg_outputFormatForBus:(AVAudioNodeBus)bus
+@interface AVAudioNode (GrailGuarded)
+- (nullable AVAudioFormat *)grail_outputFormatForBus:(AVAudioNodeBus)bus
                                               error:(NSError **)error
     NS_SWIFT_NAME(guardedOutputFormat(forBus:));
-- (nullable AVAudioFormat *)anlg_inputFormatForBus:(AVAudioNodeBus)bus
+- (nullable AVAudioFormat *)grail_inputFormatForBus:(AVAudioNodeBus)bus
                                              error:(NSError **)error
     NS_SWIFT_NAME(guardedInputFormat(forBus:));
-- (BOOL)anlg_installTapOnBus:(AVAudioNodeBus)bus
+- (BOOL)grail_installTapOnBus:(AVAudioNodeBus)bus
                   bufferSize:(AVAudioFrameCount)bufferSize
                       format:(nullable AVAudioFormat *)format
                        block:(AVAudioNodeTapBlock)block
                        error:(NSError **)error
     NS_SWIFT_NAME(guardedInstallTap(onBus:bufferSize:format:block:));
-- (BOOL)anlg_removeTapOnBus:(AVAudioNodeBus)bus error:(NSError **)error
+- (BOOL)grail_removeTapOnBus:(AVAudioNodeBus)bus error:(NSError **)error
     NS_SWIFT_NAME(guardedRemoveTap(onBus:));
 @end
 
-@interface AVAudioInputNode (AnarlogGuarded)
+@interface AVAudioInputNode (GrailGuarded)
 /// Turns voice processing on or off. On, it also turns off its gain control and keeps its ducking
 /// of other audio to the minimum; `advancedDucking` lets that ducking follow voice activity.
-- (BOOL)anlg_setVoiceProcessing:(BOOL)enabled
+- (BOOL)grail_setVoiceProcessing:(BOOL)enabled
                 advancedDucking:(BOOL)advancedDucking
                           error:(NSError **)error
     NS_SWIFT_NAME(guardedSetVoiceProcessing(_:advancedDucking:));
 /// Reads back the ducking and gain control the voice processing unit applies, for the journal.
-- (BOOL)anlg_readVoiceProcessingDucking:
+- (BOOL)grail_readVoiceProcessingDucking:
             (AVAudioVoiceProcessingOtherAudioDuckingConfiguration *)ducking
                                     agc:(BOOL *)agc
                                   error:(NSError **)error

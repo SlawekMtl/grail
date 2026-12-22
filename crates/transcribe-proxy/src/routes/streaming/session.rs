@@ -71,8 +71,8 @@ pub fn build_session_config(
     name = "stt.session.init",
     skip(state, selected, params),
     fields(
-        anarlog.subsystem = "stt",
-        anarlog.stt.provider.name = ?selected.provider()
+        grail.subsystem = "stt",
+        grail.stt.provider.name = ?selected.provider()
     )
 )]
 pub async fn init_session(
@@ -89,7 +89,7 @@ pub async fn init_session(
     let timeout = state.config.connect_timeout;
 
     let init: InitResponse = tokio::time::timeout(timeout, async {
-        let resp = anlg_observability::with_current_trace_context(
+        let resp = grail_observability::with_current_trace_context(
             state
                 .client
                 .post(init_url)
@@ -114,8 +114,8 @@ pub async fn init_session(
     .map_err(|_| {
         tracing::warn!(
             error.type = "session_init_timeout",
-            anarlog.stt.provider.name = ?provider,
-            anarlog.timeout_ms = timeout.as_millis() as u64,
+            grail.stt.provider.name = ?provider,
+            grail.timeout_ms = timeout.as_millis() as u64,
             "session_init_timeout"
         );
         "session init timed out".to_string()
@@ -124,7 +124,7 @@ pub async fn init_session(
     let url = validate_session_ws_url(&init.url)?;
 
     tracing::debug!(
-        anarlog.stt.provider.name = ?provider,
+        grail.stt.provider.name = ?provider,
         "session_initialized"
     );
 
@@ -139,7 +139,7 @@ mod tests {
         let mut env = crate::Env::default();
         env.stt.gladia_api_key = Some("gladia-key".to_string());
         env.stt.deepgram_api_key = Some("deepgram-key".to_string());
-        let supabase = anlg_api_env::SupabaseEnv {
+        let supabase = grail_api_env::SupabaseEnv {
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             supabase_service_role_key: String::new(),

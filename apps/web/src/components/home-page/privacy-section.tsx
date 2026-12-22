@@ -6,8 +6,8 @@ import {
   Cpu,
   type Icon as PhosphorIcon,
   Key,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 const privacyCommitments = [
   {

@@ -17,7 +17,7 @@ use super::store::{statement, string};
 
 mod condense;
 
-const WELCOME_TRACKING_ID: &str = "anarlog-onboarding-demo-v1";
+const WELCOME_TRACKING_ID: &str = "grail-onboarding-demo-v1";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -72,10 +72,10 @@ pub enum MeetingTool {
         meeting_ids: Vec<String>,
         folder_path: String,
     },
-    ListMeetings(anlg_agent_access::ListMeetingsInput),
-    GetMeeting(anlg_agent_access::GetMeetingInput),
-    GetMeetingTranscript(anlg_agent_access::GetMeetingTranscriptInput),
-    GetRecurringMeetingHistory(anlg_agent_access::GetRecurringMeetingHistoryInput),
+    ListMeetings(grail_agent_access::ListMeetingsInput),
+    GetMeeting(grail_agent_access::GetMeetingInput),
+    GetMeetingTranscript(grail_agent_access::GetMeetingTranscriptInput),
+    GetRecurringMeetingHistory(grail_agent_access::GetRecurringMeetingHistoryInput),
     SearchMeetingContent {
         query: String,
         meeting_ids: Option<Vec<String>>,
@@ -472,9 +472,9 @@ impl AiServices {
             Ok(())
         })?.receive().await?;
         let system =
-            anlg_template_app::render(anlg_template_app::Template::EnhanceSystem(context.system))
+            grail_template_app::render(grail_template_app::Template::EnhanceSystem(context.system))
                 .map_err(failure)?;
-        let mut user = anlg_template_app::render(anlg_template_app::Template::EnhanceUser(
+        let mut user = grail_template_app::render(grail_template_app::Template::EnhanceUser(
             Box::new(context.user.clone()),
         ))
         .map_err(failure)?;
@@ -589,7 +589,7 @@ pub(super) async fn meeting_note_completion_event(
 }
 
 pub(super) fn summary_document(markdown: &str) -> Result<Value> {
-    let mut document = anlg_tiptap::md_to_tiptap_json(markdown).map_err(failure)?;
+    let mut document = grail_tiptap::md_to_tiptap_json(markdown).map_err(failure)?;
     if let Some(blocks) = document.get_mut("content").and_then(Value::as_array_mut) {
         let mut spaced = Vec::with_capacity(blocks.len());
         for block in blocks.drain(..) {
@@ -738,8 +738,8 @@ pub fn record_enhancement_result<T>(
 }
 
 pub struct SummaryContext {
-    pub system: anlg_template_app::EnhanceSystem,
-    pub user: anlg_template_app::EnhanceUser,
+    pub system: grail_template_app::EnhanceSystem,
+    pub user: grail_template_app::EnhanceUser,
 }
 
 pub struct ChatSession {
@@ -1240,7 +1240,7 @@ mod tests {
             Arc::new(Mutex::new(Arc::new(ToolTurnProvider {
                 step: AtomicUsize::new(0),
                 tool_name: "web_search",
-                tool_input: json!({"query": "anarlog"}),
+                tool_input: json!({"query": "grail"}),
             })));
         let (web_entered_tx, web_entered_rx) = oneshot::channel::<()>();
         let web_entered_tx = Arc::new(Mutex::new(Some(web_entered_tx)));

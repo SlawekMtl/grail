@@ -4,9 +4,9 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anlg_attachment_sync_core::{TransferPaths, TusUploadConfig};
-use anlg_e2ee::RecoveryKey;
-use anlg_fs_sync_core::FsSyncCore;
+use grail_attachment_sync_core::{TransferPaths, TusUploadConfig};
+use grail_e2ee::RecoveryKey;
+use grail_fs_sync_core::FsSyncCore;
 use desktop_runtime::{CancellationToken, Profile, RuntimeHandle, ServiceError, SessionId};
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
@@ -128,7 +128,7 @@ async fn fixture_cloud_with_store(
         "access_token": "fixture-token",
         "refresh_token": "fixture-refresh",
         "expires_at": now_secs() + 3600,
-        "user": { "id": ACCOUNT, "email": "owner@anarlog.example" }
+        "user": { "id": ACCOUNT, "email": "owner@grail.example" }
     });
     store
         .write(
@@ -143,7 +143,7 @@ async fn fixture_cloud_with_store(
         supabase: base.clone(),
         web: base,
         anon_key: "anon-key".into(),
-        callback: reqwest::Url::parse("anarlog-dev://auth/callback").unwrap(),
+        callback: reqwest::Url::parse("grail-dev://auth/callback").unwrap(),
         secrets: super::SecretNames::Sandbox("fixture".into()),
         device_fingerprint: "device-fixture-01".into(),
         device_name: "Fixture Mac".into(),
@@ -2574,7 +2574,7 @@ async fn conflict_resolution_clears_reviewed_web_edit_base_and_evicts_orphaned_d
     let orphan_att = Uuid::new_v4().to_string();
     let scope_dir = paths.shared_scope_path(ACCOUNT).unwrap();
     std::fs::create_dir_all(&scope_dir).unwrap();
-    let cache_id = anlg_attachment_sync_core::shared_cache_id(ACCOUNT, &orphan_att);
+    let cache_id = grail_attachment_sync_core::shared_cache_id(ACCOUNT, &orphan_att);
     let cached_file = scope_dir.join(format!("{cache_id}.bin"));
     std::fs::write(&cached_file, b"orphaned-bytes").unwrap();
     {
@@ -5286,12 +5286,12 @@ async fn delete_only_completes_preservation_download_then_removes_remote_backup(
     let relative = format!("attachments/{}", saved.attachment_id);
 
     let ws_key = recovery_key.workspace_key(ACCOUNT).unwrap();
-    let context = anlg_e2ee::AttachmentBlobContext::new(ACCOUNT, &att_id, &object_id).unwrap();
+    let context = grail_e2ee::AttachmentBlobContext::new(ACCOUNT, &att_id, &object_id).unwrap();
     let expected_plain =
-        anlg_attachment_sync_core::plaintext_metadata(&plaintext_sha, plaintext.len() as i64)
+        grail_attachment_sync_core::plaintext_metadata(&plaintext_sha, plaintext.len() as i64)
             .unwrap();
     let sealed_path = dir.path().join("sealed-preservation.anb1");
-    let (blob_meta, guard) = anlg_attachment_sync_core::seal_attachment_to_cache(
+    let (blob_meta, guard) = grail_attachment_sync_core::seal_attachment_to_cache(
         ws_key,
         context,
         std::path::PathBuf::from(&saved.path),
@@ -5516,12 +5516,12 @@ async fn session_audio_restore_publication_waits_for_session_audio_lock() {
     let source_wav = dir.path().join("source.wav");
     std::fs::write(&source_wav, &wav_plaintext).unwrap();
     let ws_key = recovery_key.workspace_key(ACCOUNT).unwrap();
-    let context = anlg_e2ee::AttachmentBlobContext::new(ACCOUNT, &att_id, &object_id).unwrap();
+    let context = grail_e2ee::AttachmentBlobContext::new(ACCOUNT, &att_id, &object_id).unwrap();
     let expected_plain =
-        anlg_attachment_sync_core::plaintext_metadata(&wav_sha, wav_plaintext.len() as i64)
+        grail_attachment_sync_core::plaintext_metadata(&wav_sha, wav_plaintext.len() as i64)
             .unwrap();
     let sealed_path = dir.path().join("sealed-audio.anb1");
-    let (blob_meta, guard) = anlg_attachment_sync_core::seal_attachment_to_cache(
+    let (blob_meta, guard) = grail_attachment_sync_core::seal_attachment_to_cache(
         ws_key,
         context,
         source_wav,
@@ -5933,7 +5933,7 @@ async fn delete_guard_cancels_server_delete_and_preserves_backup_when_retention_
         let sha = audio_sha.clone();
         runtime
             .submit(move |services| async move {
-                anlg_db_app::begin_session_audio_unlink(services.db.pool(), sess.0.as_ref(), &sha)
+                grail_db_app::begin_session_audio_unlink(services.db.pool(), sess.0.as_ref(), &sha)
                     .await
                     .unwrap();
                 Ok(())
@@ -5949,7 +5949,7 @@ async fn delete_guard_cancels_server_delete_and_preserves_backup_when_retention_
         let sha = audio_sha.clone();
         runtime
             .submit(move |services| async move {
-                anlg_db_app::finish_session_audio_unlink(services.db.pool(), sess.0.as_ref(), &sha)
+                grail_db_app::finish_session_audio_unlink(services.db.pool(), sess.0.as_ref(), &sha)
                     .await
                     .unwrap();
                 Ok(())
@@ -6027,7 +6027,7 @@ async fn delete_guard_cancels_server_delete_and_preserves_backup_when_retention_
     assert_eq!(job_phase, "retry_wait");
     assert!(!guard_id.is_empty());
     let guard_path =
-        anlg_attachment_sync_core::delete_guard_path(&paths.delete_guard_root(), &guard_id)
+        grail_attachment_sync_core::delete_guard_path(&paths.delete_guard_root(), &guard_id)
             .unwrap();
     assert!(
         guard_path.is_file(),
@@ -6426,7 +6426,7 @@ async fn delete_guard_recovers_retention_evicted_audio_on_cancel_too_late() {
             let sha = audio_sha.clone();
             runtime
                 .submit(move |services| async move {
-                    anlg_db_app::begin_session_audio_unlink(
+                    grail_db_app::begin_session_audio_unlink(
                         services.db.pool(),
                         sess.0.as_ref(),
                         &sha,
@@ -6446,7 +6446,7 @@ async fn delete_guard_recovers_retention_evicted_audio_on_cancel_too_late() {
             let sha = audio_sha.clone();
             runtime
                 .submit(move |services| async move {
-                    anlg_db_app::finish_session_audio_unlink(
+                    grail_db_app::finish_session_audio_unlink(
                         services.db.pool(),
                         sess.0.as_ref(),
                         &sha,
@@ -6495,7 +6495,7 @@ async fn delete_guard_recovers_retention_evicted_audio_on_cancel_too_late() {
             };
             assert!(!guard_id.is_empty());
             let guard_path =
-                anlg_attachment_sync_core::delete_guard_path(&paths.delete_guard_root(), &guard_id)
+                grail_attachment_sync_core::delete_guard_path(&paths.delete_guard_root(), &guard_id)
                     .unwrap();
             assert!(guard_path.is_file());
 
@@ -6910,7 +6910,7 @@ async fn recovered_expired_recording_survives_retention_sweep_until_backed_up_or
                 .fetch_one(services.db.pool())
                 .await
                 .unwrap();
-                let exempt = anlg_db_app::get_session_audio_retention_exempt_sha(
+                let exempt = grail_db_app::get_session_audio_retention_exempt_sha(
                     services.db.pool(),
                     sess.0.as_ref(),
                 )
@@ -7297,7 +7297,7 @@ async fn fenced_upload_never_enqueues_orphan_delete_for_current_backup() {
             let sha = audio_sha.clone();
             runtime
                 .submit(move |services| async move {
-                    anlg_db_app::begin_session_audio_unlink(
+                    grail_db_app::begin_session_audio_unlink(
                         services.db.pool(),
                         sess.0.as_ref(),
                         &sha,
@@ -7422,7 +7422,7 @@ async fn synced_backup_from_other_device_clears_recovered_retention_exemption_an
                 .await
                 .unwrap();
                 let mut tx = services.db.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
-                anlg_db_app::set_session_audio_retention_exempt(&mut tx, sess.0.as_ref(), &sha)
+                grail_db_app::set_session_audio_retention_exempt(&mut tx, sess.0.as_ref(), &sha)
                     .await
                     .unwrap();
                 tx.commit().await.unwrap();
@@ -7449,7 +7449,7 @@ async fn synced_backup_from_other_device_clears_recovered_retention_exemption_an
                 .execute(services.db.pool())
                 .await
                 .unwrap();
-                anlg_attachment_sync_core::reconcile_transfer_jobs(services.db.pool())
+                grail_attachment_sync_core::reconcile_transfer_jobs(services.db.pool())
                     .await
                     .unwrap();
                 Ok(())
@@ -7495,7 +7495,7 @@ async fn synced_backup_from_other_device_clears_recovered_retention_exemption_an
                 .execute(services.db.pool())
                 .await
                 .unwrap();
-                anlg_attachment_sync_core::reconcile_transfer_jobs(services.db.pool())
+                grail_attachment_sync_core::reconcile_transfer_jobs(services.db.pool())
                     .await
                     .unwrap();
                 Ok(())
@@ -7557,7 +7557,7 @@ async fn synced_backup_from_other_device_clears_recovered_retention_exemption_an
         let sess = session_id.clone();
         runtime
             .read(CancellationToken::new(), move |services| async move {
-                Ok(anlg_db_app::get_session_audio_retention_exempt_sha(
+                Ok(grail_db_app::get_session_audio_retention_exempt_sha(
                     services.db.pool(),
                     sess.0.as_ref(),
                 )
@@ -7710,7 +7710,7 @@ async fn full_pass_backs_up_note_attachments_only_while_sync_is_on_and_retries_a
                 sqlx::query(
                     "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES (?, json_quote(?))",
                 )
-                .bind(anlg_db_app::DEVICE_HOME_SETTING_ID)
+                .bind(grail_db_app::DEVICE_HOME_SETTING_ID)
                 .bind(if here { ACCOUNT } else { "another-home" })
                 .execute(services.db.pool())
                 .await

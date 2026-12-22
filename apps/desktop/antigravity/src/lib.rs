@@ -480,7 +480,7 @@ pub(crate) async fn initialize(agent: &Agent, client_version: &str) -> Result<Va
                     "fs": {"readTextFile": false, "writeTextFile": false},
                     "terminal": false,
                 },
-                "clientInfo": {"name": "anarlog", "title": "Grail", "version": client_version},
+                "clientInfo": {"name": "grail", "title": "Grail", "version": client_version},
             }),
         )
         .await
@@ -594,7 +594,7 @@ async fn select_model(
 
 fn workspace() -> Result<tempfile::TempDir, Error> {
     tempfile::Builder::new()
-        .prefix("anarlog-antigravity-")
+        .prefix("grail-antigravity-")
         .tempdir()
         .map_err(|error| Error::Failed(format!("Couldn't prepare Google Antigravity: {error}")))
 }

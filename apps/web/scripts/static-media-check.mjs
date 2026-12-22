@@ -59,7 +59,7 @@ for (const root of scanRoots) {
     }
     for (const url of text.match(staticBlogPattern) || []) assetUrls.add(url);
     for (const path of text.match(
-      /(?<![\w/])anarlog\/blog\/[A-Za-z0-9._+%/-]+/g,
+      /(?<![\w/])grail\/blog\/[A-Za-z0-9._+%/-]+/g,
     ) || []) {
       assetUrls.add(assetUrl(path));
     }

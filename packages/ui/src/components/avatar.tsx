@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 
-import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
+import { useMountEffect } from "@grail/ui/hooks/use-mount-effect";
 import {
   AVATAR_RASTER_SIZE,
   avatarFallbackGradient,
@@ -9,9 +9,9 @@ import {
   createAvatarPixels,
   type AvatarRecipe,
   type AvatarRenderStyle,
-} from "@anlg/ui/lib/avatar";
+} from "@grail/ui/lib/avatar";
 
-export type { AvatarRenderStyle } from "@anlg/ui/lib/avatar";
+export type { AvatarRenderStyle } from "@grail/ui/lib/avatar";
 
 export type AvatarProps = Readonly<{
   seed: string;

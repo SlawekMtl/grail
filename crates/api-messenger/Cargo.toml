@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-api-error = { workspace = true }
-anlg-api-nango = { workspace = true }
-anlg-slack-web = { workspace = true }
+grail-api-error = { workspace = true }
+grail-api-nango = { workspace = true }
+grail-slack-web = { workspace = true }
 
 axum = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

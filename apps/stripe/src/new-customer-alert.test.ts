@@ -45,7 +45,7 @@ function dependencies(
   customerMetadata: Record<string, string> = { userId: "user-1" },
 ): NewCustomerAlertDependencies {
   return {
-    anarlogWebhookUrl: "https://hooks.example/anarlog",
+    grailWebhookUrl: "https://hooks.example/grail",
     charWebhookUrl: "https://hooks.example/char",
     getCustomer: async () =>
       customer(customerMetadata) as unknown as Stripe.Customer,
@@ -66,10 +66,10 @@ describe("sendNewCustomerAlert", () => {
       dependencies(posts),
     );
 
-    expect(result).toEqual({ product: "anarlog", kind: "signup" });
+    expect(result).toEqual({ product: "grail", kind: "signup" });
     expect(posts).toEqual([
       {
-        webhookUrl: "https://hooks.example/anarlog",
+        webhookUrl: "https://hooks.example/grail",
         text: `${LINK} signed up to Grail`,
       },
     ]);
@@ -105,10 +105,10 @@ describe("sendNewCustomerAlert", () => {
       dependencies(posts),
     );
 
-    expect(result).toEqual({ product: "anarlog", kind: "plan" });
+    expect(result).toEqual({ product: "grail", kind: "plan" });
     expect(posts).toEqual([
       {
-        webhookUrl: "https://hooks.example/anarlog",
+        webhookUrl: "https://hooks.example/grail",
         text: `${LINK} started Pro plan`,
       },
     ]);
@@ -197,7 +197,7 @@ describe("sendNewCustomerAlert", () => {
 
     const result = await sendNewCustomerAlert(
       stripeEvent("customer.created", customer({ userId: "user-1" })),
-      dependencies(posts, { anarlogWebhookUrl: undefined }),
+      dependencies(posts, { grailWebhookUrl: undefined }),
     );
 
     expect(result).toBeNull();

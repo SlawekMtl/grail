@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { Check, CircleNotch } from "@anlg/ui/components/icons";
+import { Check, CircleNotch } from "@grail/ui/components/icons";
 
 import {
   AuthShell,

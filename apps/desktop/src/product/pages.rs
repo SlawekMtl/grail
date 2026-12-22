@@ -2105,7 +2105,7 @@ impl PreferencesView {
             ))
             .child(section(
                 i18n::t_resolved("Shared with Grail", cx),
-                controls::settings_group("shared-with-anarlog-settings", shared, &colors),
+                controls::settings_group("shared-with-grail-settings", shared, &colors),
             ))
             .child(section(
                 i18n::t_resolved("On this device", cx),
@@ -3381,7 +3381,7 @@ mod tests {
     #[test]
     fn dictation_names_the_model_a_start_would_use() {
         assert_eq!(
-            dictation_model_label("anarlog", "").as_deref(),
+            dictation_model_label("grail", "").as_deref(),
             Some("Grail · Pro (Cloud)")
         );
         assert_eq!(dictation_model_label("deepgram", ""), None);
@@ -3405,7 +3405,7 @@ mod tests {
     fn dictionary_terms_normalize_like_shipping() {
         assert_eq!(
             normalize_terms(
-                ["  Grail ", "anarlog", "a", "Linear   issue", "GPUI"].map(String::from)
+                ["  Grail ", "grail", "a", "Linear   issue", "GPUI"].map(String::from)
             ),
             ["Grail", "Linear issue", "GPUI"]
         );
@@ -3418,17 +3418,17 @@ mod tests {
         assert_eq!(tildify_path_in("/Users/john", Some(home)), "~");
         assert_eq!(
             tildify_path_in(
-                "/Users/john/Library/Application Support/anarlog",
+                "/Users/john/Library/Application Support/grail",
                 Some(home)
             ),
-            "~/Library/Application Support/anarlog"
+            "~/Library/Application Support/grail"
         );
         assert_eq!(
             tildify_path_in(
-                "/Users/john/Library/Application Support/anarlog",
+                "/Users/john/Library/Application Support/grail",
                 Some(std::path::Path::new("/Users/john/"))
             ),
-            "~/Library/Application Support/anarlog"
+            "~/Library/Application Support/grail"
         );
         assert_eq!(
             tildify_path_in("/Users/john2/foo", Some(home)),
@@ -3436,14 +3436,14 @@ mod tests {
         );
         assert_eq!(
             tildify_path_in(
-                r"C:\Users\john\AppData\Roaming\anarlog",
+                r"C:\Users\john\AppData\Roaming\grail",
                 Some(std::path::Path::new(r"C:\Users\john\"))
             ),
-            r"~\AppData\Roaming\anarlog"
+            r"~\AppData\Roaming\grail"
         );
         assert_eq!(
-            tildify_path_in("/Users/john/anarlog", None),
-            "/Users/john/anarlog"
+            tildify_path_in("/Users/john/grail", None),
+            "/Users/john/grail"
         );
     }
 

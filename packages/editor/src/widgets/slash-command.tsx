@@ -31,8 +31,8 @@ import {
   TextHThree,
   TextHTwo,
   TextT,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { schema } from "../note/schema";
 import { createTaskItemAttrs } from "../tasks";

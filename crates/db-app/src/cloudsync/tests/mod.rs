@@ -5,14 +5,14 @@ mod binding;
 mod projection;
 mod recovery;
 
-async fn test_db() -> anlg_db_core::Db {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+async fn test_db() -> grail_db_core::Db {
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
     crate::prepare_schema(&db).await.unwrap();
     db
 }
 
-fn recovery_key(workspace_id: &str) -> anlg_e2ee::WorkspaceKey {
-    anlg_e2ee::RecoveryKey::parse("anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")
+fn recovery_key(workspace_id: &str) -> grail_e2ee::WorkspaceKey {
+    grail_e2ee::RecoveryKey::parse("anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")
         .unwrap()
         .workspace_key(workspace_id)
         .unwrap()
@@ -108,8 +108,8 @@ async fn retire_legacy_cloudsync_tables_drops_cloudsync_metadata_and_preserves_d
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("retire.db");
     {
-        let db = anlg_db_core::Db::open(anlg_db_core::DbOpenOptions {
-            storage: anlg_db_core::DbStorage::Local(&db_path),
+        let db = grail_db_core::Db::open(grail_db_core::DbOpenOptions {
+            storage: grail_db_core::DbStorage::Local(&db_path),
             cloudsync_enabled: true,
             journal_mode_wal: true,
             foreign_keys: true,
@@ -121,7 +121,7 @@ async fn retire_legacy_cloudsync_tables_drops_cloudsync_metadata_and_preserves_d
         db.cloudsync_init("sessions", None, None).await.unwrap();
         db.cloudsync_init("e2ee_records", None, None).await.unwrap();
         assert!(
-            anlg_db_core::cloudsync_is_enabled_on(db.pool(), "e2ee_records")
+            grail_db_core::cloudsync_is_enabled_on(db.pool(), "e2ee_records")
                 .await
                 .unwrap()
         );
@@ -141,7 +141,7 @@ async fn retire_legacy_cloudsync_tables_drops_cloudsync_metadata_and_preserves_d
         let retired = retire_legacy_cloudsync_tables(&db).await.unwrap();
         assert!(retired >= 1);
         assert!(
-            !anlg_db_core::cloudsync_is_enabled_on(db.pool(), "e2ee_records")
+            !grail_db_core::cloudsync_is_enabled_on(db.pool(), "e2ee_records")
                 .await
                 .unwrap()
         );
@@ -149,7 +149,7 @@ async fn retire_legacy_cloudsync_tables_drops_cloudsync_metadata_and_preserves_d
         db.pool().close().await;
     }
 
-    let plain = anlg_db_core::Db::connect_local_plain(&db_path)
+    let plain = grail_db_core::Db::connect_local_plain(&db_path)
         .await
         .unwrap();
     crate::prepare_schema(&plain).await.unwrap();

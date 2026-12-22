@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { MARKETING_PLAN_TIERS } from "@anlg/pricing";
+import { MARKETING_PLAN_TIERS } from "@grail/pricing";
 
 import { HomePage } from "@/components/home-page";
 import {

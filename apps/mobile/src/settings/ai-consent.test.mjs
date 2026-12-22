@@ -8,8 +8,8 @@ const sourceRoot = new URL("../", import.meta.url);
 const fixture = (globalThis.aiConsentFixture = {
   storage: new Map(),
   providers: {
-    stt: { provider: "anarlog", baseUrl: "", model: "cloud" },
-    llm: { provider: "anarlog", baseUrl: "", model: "" },
+    stt: { provider: "grail", baseUrl: "", model: "cloud" },
+    llm: { provider: "grail", baseUrl: "", model: "" },
   },
   providerError: null,
   operationalErrors: [],
@@ -99,8 +99,8 @@ const {
 
 beforeEach(async () => {
   fixture.providers = {
-    stt: { provider: "anarlog", baseUrl: "", model: "cloud" },
-    llm: { provider: "anarlog", baseUrl: "", model: "" },
+    stt: { provider: "grail", baseUrl: "", model: "cloud" },
+    llm: { provider: "grail", baseUrl: "", model: "" },
   };
   fixture.providerError = null;
   fixture.operationalErrors = [];
@@ -109,23 +109,23 @@ beforeEach(async () => {
 });
 
 test("recipient formatting names Grail upstream AI providers, BYOK vendors, subscriptions, and custom hosts", () => {
-  const anarlogStt = describeAiRecipient("stt", {
-    provider: "anarlog",
+  const grailStt = describeAiRecipient("stt", {
+    provider: "grail",
     baseUrl: "",
   });
-  assert.equal(anarlogStt.key, "stt:anarlog");
-  assert.equal(anarlogStt.isAnarlogManaged, true);
-  assert.match(anarlogStt.recipientSummary, /Grail \(Fastrepl, Inc\.\)/);
-  assert.match(anarlogStt.recipientSummary, /Soniox.*Deepgram.*AssemblyAI/);
+  assert.equal(grailStt.key, "stt:grail");
+  assert.equal(grailStt.isGrailManaged, true);
+  assert.match(grailStt.recipientSummary, /Grail \(Fastrepl, Inc\.\)/);
+  assert.match(grailStt.recipientSummary, /Soniox.*Deepgram.*AssemblyAI/);
 
-  const anarlogLlm = describeAiRecipient("llm", {
-    provider: "anarlog",
+  const grailLlm = describeAiRecipient("llm", {
+    provider: "grail",
     baseUrl: "",
   });
-  assert.equal(anarlogLlm.key, "llm:anarlog");
-  assert.equal(anarlogLlm.isAnarlogManaged, true);
-  assert.match(anarlogLlm.recipientSummary, /OpenRouter/);
-  assert.match(anarlogLlm.recipientSummary, /Anthropic.*OpenAI.*Google/);
+  assert.equal(grailLlm.key, "llm:grail");
+  assert.equal(grailLlm.isGrailManaged, true);
+  assert.match(grailLlm.recipientSummary, /OpenRouter/);
+  assert.match(grailLlm.recipientSummary, /Anthropic.*OpenAI.*Google/);
 
   const deepgram = describeAiRecipient("stt", {
     provider: "deepgram",
@@ -133,7 +133,7 @@ test("recipient formatting names Grail upstream AI providers, BYOK vendors, subs
   });
   assert.equal(deepgram.key, "stt:deepgram");
   assert.equal(deepgram.providerName, "Deepgram");
-  assert.equal(deepgram.isAnarlogManaged, false);
+  assert.equal(deepgram.isGrailManaged, false);
 
   const chatgpt = describeAiRecipient("llm", {
     provider: "chatgpt",
@@ -169,7 +169,7 @@ test("privacy storage fails closed on missing, invalid, or corrupt AI consent va
   );
   assert.deepEqual(
     preferencesFromStoredValue(
-      JSON.stringify({ aiConsentedRecipients: "stt:anarlog" }),
+      JSON.stringify({ aiConsentedRecipients: "stt:grail" }),
     ).aiConsentedRecipients,
     [],
   );
@@ -180,35 +180,35 @@ test("privacy storage fails closed on missing, invalid, or corrupt AI consent va
           "llm:openai",
           "",
           42,
-          "stt:anarlog",
+          "stt:grail",
           "llm:openai",
         ],
       }),
     ).aiConsentedRecipients,
-    ["llm:openai", "stt:anarlog"],
+    ["llm:openai", "stt:grail"],
   );
 
   await setPrivacyPreference("analytics", false);
-  await grantAiDataSharingConsent(["stt:anarlog", "llm:anarlog"]);
-  const stored = JSON.parse(fixture.storage.get("anarlog:device-privacy"));
+  await grantAiDataSharingConsent(["stt:grail", "llm:grail"]);
+  const stored = JSON.parse(fixture.storage.get("grail:device-privacy"));
   assert.equal(stored.analytics, false);
   assert.deepEqual(stored.aiConsentedRecipients, [
-    "llm:anarlog",
-    "stt:anarlog",
+    "llm:grail",
+    "stt:grail",
   ]);
   assert.deepEqual(getPrivacyPreferences().aiConsentedRecipients, [
-    "llm:anarlog",
-    "stt:anarlog",
+    "llm:grail",
+    "stt:grail",
   ]);
 
-  await revokeAiDataSharingConsent(["llm:anarlog"]);
+  await revokeAiDataSharingConsent(["llm:grail"]);
   assert.deepEqual(getPrivacyPreferences().aiConsentedRecipients, [
-    "stt:anarlog",
+    "stt:grail",
   ]);
   await revokeAiDataSharingConsent();
   assert.deepEqual(getPrivacyPreferences().aiConsentedRecipients, []);
   assert.equal(
-    JSON.parse(fixture.storage.get("anarlog:device-privacy")).analytics,
+    JSON.parse(fixture.storage.get("grail:device-privacy")).analytics,
     false,
   );
 });
@@ -223,7 +223,7 @@ test("consent prompt persists approval, re-prompts when switching providers or c
   await new Promise(setImmediate);
   assert.deepEqual(
     getAiConsentPrompt()?.recipients.map((item) => item.key),
-    ["stt:anarlog", "llm:anarlog"],
+    ["stt:grail", "llm:grail"],
   );
 
   await resolveAiConsentPrompt("declined");
@@ -415,7 +415,7 @@ test("On device recordings transcribe after Stop instead of recording locally, a
   await new Promise(setImmediate);
   assert.deepEqual(
     getAiConsentPrompt()?.recipients.map((item) => item.key),
-    ["llm:anarlog"],
+    ["llm:grail"],
   );
   await resolveAiConsentPrompt("allowed");
   assert.deepEqual(await withSummaries, {
@@ -506,7 +506,7 @@ test("declining AI sharing allows local-only recording, keeps STT-only transcrip
   await new Promise(setImmediate);
   assert.deepEqual(
     getAiConsentPrompt()?.recipients.map((item) => item.key),
-    ["stt:anarlog", "llm:anarlog"],
+    ["stt:grail", "llm:grail"],
   );
   await resolveAiConsentPrompt("local_only");
   assert.deepEqual(await localPrompt, {

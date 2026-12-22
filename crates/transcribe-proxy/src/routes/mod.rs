@@ -7,7 +7,7 @@ pub mod streaming;
 
 use std::sync::{Arc, LazyLock};
 
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_http::GRAIL_USER_AGENT;
 use axum::{
     Router,
     extract::{DefaultBodyLimit, FromRequestParts},
@@ -18,7 +18,7 @@ use axum::{
 use owhisper_client::Provider;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::anarlog_routing::{AnarlogRouter, RoutingMode, should_use_anarlog_routing};
+use crate::grail_routing::{GrailRouter, RoutingMode, should_use_grail_routing};
 use crate::config::SttProxyConfig;
 use crate::provider_selector::{ProviderSelector, SelectedProvider};
 use crate::query_params::QueryParams;
@@ -30,8 +30,8 @@ pub(crate) use error::{RouteError, parse_async_provider};
 const MAX_BATCH_AUDIO_BODY_BYTES: usize = 512 * 1024 * 1024;
 const MAX_BATCH_CALLBACK_BODY_BYTES: usize = 64 * 1024;
 const MAX_CONCURRENT_BATCH_REQUESTS: usize = 4;
-pub(crate) const EU_ANARLOG_ROUTING_ONLY: &str =
-    "only provider=anarlog is available in the EU region";
+pub(crate) const EU_GRAIL_ROUTING_ONLY: &str =
+    "only provider=grail is available in the EU region";
 
 fn eu_unavailable_response(detail: &str) -> Response {
     (
@@ -51,7 +51,7 @@ static BATCH_REQUEST_SLOTS: LazyLock<Arc<Semaphore>> =
 pub(crate) struct AppState {
     pub config: SttProxyConfig,
     pub selector: ProviderSelector,
-    pub router: Option<Arc<AnarlogRouter>>,
+    pub router: Option<Arc<GrailRouter>>,
     pub client: reqwest::Client,
     pub session_gate: SessionGate,
     batch_requests: Arc<Semaphore>,
@@ -95,8 +95,8 @@ impl AppState {
     pub fn resolve_provider(&self, params: &mut QueryParams) -> Result<SelectedProvider, Response> {
         let provider_param = params.remove_first("provider");
 
-        if should_use_anarlog_routing(provider_param.as_deref()) {
-            return self.resolve_anarlog_provider(params);
+        if should_use_grail_routing(provider_param.as_deref()) {
+            return self.resolve_grail_provider(params);
         }
 
         let requested = match provider_param {
@@ -105,7 +105,7 @@ impl AppState {
                 Err(_) => {
                     return Err((
                         StatusCode::BAD_REQUEST,
-                        format!("Invalid provider: {}. Supported providers: anarlog, deepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, mistral, dashscope", s)
+                        format!("Invalid provider: {}. Supported providers: grail, deepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, mistral, dashscope", s)
                     ).into_response());
                 }
             },
@@ -114,7 +114,7 @@ impl AppState {
 
         self.selector.select(requested).map_err(|_e| {
             tracing::warn!(
-                anarlog.stt.requested_provider = ?requested,
+                grail.stt.requested_provider = ?requested,
                 "provider_selection_failed"
             );
             (StatusCode::BAD_REQUEST, "provider unavailable").into_response()
@@ -122,10 +122,10 @@ impl AppState {
     }
 
     #[allow(clippy::result_large_err)]
-    fn resolve_anarlog_provider(&self, params: &QueryParams) -> Result<SelectedProvider, Response> {
+    fn resolve_grail_provider(&self, params: &QueryParams) -> Result<SelectedProvider, Response> {
         let router = self.router.as_ref().ok_or_else(|| {
-            tracing::warn!("anarlog_routing_not_configured");
-            (StatusCode::BAD_REQUEST, "anarlog routing is not configured").into_response()
+            tracing::warn!("grail_routing_not_configured");
+            (StatusCode::BAD_REQUEST, "grail routing is not configured").into_response()
         })?;
 
         let languages = params.get_languages();
@@ -133,22 +133,22 @@ impl AppState {
         let routed_provider = router.select_provider(&languages, &available_providers);
 
         tracing::debug!(
-            anarlog.stt.language_codes = ?languages,
-            anarlog.stt.available_providers = ?available_providers,
-            anarlog.stt.provider.name = ?routed_provider,
-            "anarlog_routing"
+            grail.stt.language_codes = ?languages,
+            grail.stt.available_providers = ?available_providers,
+            grail.stt.provider.name = ?routed_provider,
+            "grail_routing"
         );
 
         self.selector.select(routed_provider).map_err(|_e| {
             tracing::warn!(
-                anarlog.stt.language_codes = ?languages,
-                "anarlog_routing_failed"
+                grail.stt.language_codes = ?languages,
+                "grail_routing_failed"
             );
             (StatusCode::BAD_REQUEST, "provider unavailable").into_response()
         })
     }
 
-    pub fn resolve_anarlog_provider_chain_for_mode(
+    pub fn resolve_grail_provider_chain_for_mode(
         &self,
         mode: RoutingMode,
         params: &QueryParams,
@@ -170,14 +170,14 @@ impl AppState {
 
 fn make_state(config: SttProxyConfig, session_gate: SessionGate) -> AppState {
     let selector = config.provider_selector();
-    let router = config.anarlog_router().map(Arc::new);
+    let router = config.grail_router().map(Arc::new);
 
     AppState {
         config,
         selector,
         router,
         client: reqwest::Client::builder()
-            .user_agent(ANARLOG_USER_AGENT)
+            .user_agent(GRAIL_USER_AGENT)
             .build()
             .expect("valid Grail user agent"),
         session_gate,
@@ -247,7 +247,7 @@ mod tests {
         let mut env = Env::default();
         env.stt.deepgram_api_key = Some("deepgram-key".to_string());
 
-        let supabase = anlg_api_env::SupabaseEnv {
+        let supabase = grail_api_env::SupabaseEnv {
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             supabase_service_role_key: String::new(),
@@ -274,7 +274,7 @@ mod tests {
 
         let mut env = Env::default();
         env.stt.deepgram_api_key = Some("deepgram-key".to_string());
-        let supabase = anlg_api_env::SupabaseEnv {
+        let supabase = grail_api_env::SupabaseEnv {
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             supabase_service_role_key: String::new(),
@@ -305,13 +305,13 @@ mod tests {
     async fn eu_residency_rejects_direct_provider_streams_with_the_eu_error() {
         let mut env = Env::default();
         env.stt.deepgram_api_key = Some("deepgram-key".to_string());
-        let supabase = anlg_api_env::SupabaseEnv {
+        let supabase = grail_api_env::SupabaseEnv {
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             supabase_service_role_key: String::new(),
         };
         let config = SttProxyConfig::new(&env, &supabase)
-            .with_anarlog_routing(Default::default())
+            .with_grail_routing(Default::default())
             .with_eu_residency();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();

@@ -4824,7 +4824,7 @@ msgstr ""
 #: src/settings/general/app-settings.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Start Grail at login"
-msgstr "Anarlogy girişden başlaň"
+msgstr "Graily girişden başlaň"
 
 #: src/settings/general/billing.tsx
 msgid "Start free trial"

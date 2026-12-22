@@ -5,7 +5,7 @@ use std::time::Duration;
 use owhisper_client::Provider;
 
 use crate::analytics::SttAnalyticsReporter;
-use crate::anarlog_routing::{AnarlogRouter, AnarlogRoutingConfig};
+use crate::grail_routing::{GrailRouter, GrailRoutingConfig};
 use crate::env::{ApiKeys, Env};
 use crate::provider_selector::ProviderSelector;
 
@@ -31,14 +31,14 @@ pub struct SttProxyConfig {
     pub analytics: Option<Arc<dyn SttAnalyticsReporter>>,
     pub upstream_urls: HashMap<Provider, String>,
     pub session_init_urls: HashMap<Provider, String>,
-    pub anarlog_routing: Option<AnarlogRoutingConfig>,
+    pub grail_routing: Option<GrailRoutingConfig>,
     pub supabase: SupabaseConfig,
     pub callback: CallbackConfig,
     pub eu_residency: bool,
 }
 
 impl SttProxyConfig {
-    pub fn new(env: &Env, supabase: &anlg_api_env::SupabaseEnv) -> Self {
+    pub fn new(env: &Env, supabase: &grail_api_env::SupabaseEnv) -> Self {
         Self {
             api_keys: ApiKeys::from(&env.stt).0,
             default_provider: Provider::Deepgram,
@@ -46,7 +46,7 @@ impl SttProxyConfig {
             analytics: None,
             upstream_urls: HashMap::new(),
             session_init_urls: HashMap::new(),
-            anarlog_routing: None,
+            grail_routing: None,
             supabase: SupabaseConfig {
                 url: Some(supabase.supabase_url.clone()),
                 service_role_key: Some(supabase.supabase_service_role_key.clone()),
@@ -84,8 +84,8 @@ impl SttProxyConfig {
         self
     }
 
-    pub fn with_anarlog_routing(mut self, config: AnarlogRoutingConfig) -> Self {
-        self.anarlog_routing = Some(config);
+    pub fn with_grail_routing(mut self, config: GrailRoutingConfig) -> Self {
+        self.grail_routing = Some(config);
         self
     }
 
@@ -109,7 +109,7 @@ impl SttProxyConfig {
         )
     }
 
-    pub fn anarlog_router(&self) -> Option<AnarlogRouter> {
-        self.anarlog_routing.clone().map(AnarlogRouter::new)
+    pub fn grail_router(&self) -> Option<GrailRouter> {
+        self.grail_routing.clone().map(GrailRouter::new)
     }
 }

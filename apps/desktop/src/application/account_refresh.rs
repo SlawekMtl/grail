@@ -746,7 +746,7 @@ mod tests {
                     api: server.uri().parse().unwrap(),
                     web: server.uri().parse().unwrap(),
                     anon_key: "fixture-anon".into(),
-                    callback: "anarlog-dev://auth/callback".parse().unwrap(),
+                    callback: "grail-dev://auth/callback".parse().unwrap(),
                     secrets: SecretNames::Sandbox("expired-session".into()),
                     device_fingerprint: "fixture-device".into(),
                     device_name: "Fixture device".into(),

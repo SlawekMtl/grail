@@ -2,7 +2,7 @@ import type Stripe from "stripe";
 
 import { getCustomerOwner, isAutumnManagedCustomer } from "./customer-metadata";
 
-type Product = "anarlog" | "char";
+type Product = "grail" | "char";
 
 const SLACK_TIMEOUT_MS = 3_000;
 
@@ -12,7 +12,7 @@ const UNPAID_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 export type NewCustomerAlertDependencies = {
-  anarlogWebhookUrl: string | undefined;
+  grailWebhookUrl: string | undefined;
   charWebhookUrl: string | undefined;
   getCustomer: (customerId: string) => Promise<Stripe.Customer | null>;
   getProductName: (productId: string) => Promise<string>;
@@ -33,14 +33,14 @@ export async function sendNewCustomerAlert(
     }
     const activeDependencies =
       dependencies ?? (await createDefaultDependencies());
-    if (!activeDependencies.anarlogWebhookUrl) {
+    if (!activeDependencies.grailWebhookUrl) {
       return null;
     }
     await activeDependencies.postSlackMessage(
-      activeDependencies.anarlogWebhookUrl,
+      activeDependencies.grailWebhookUrl,
       `${customerLink(event, customer)} signed up to Grail`,
     );
-    return { product: "anarlog" as Product, kind: "signup" as const };
+    return { product: "grail" as Product, kind: "signup" as const };
   }
 
   if (
@@ -73,11 +73,11 @@ export async function sendNewCustomerAlert(
 
   const product: Product = isAutumnManagedCustomer(customer.metadata)
     ? "char"
-    : "anarlog";
+    : "grail";
   const webhookUrl =
     product === "char"
       ? activeDependencies.charWebhookUrl
-      : activeDependencies.anarlogWebhookUrl;
+      : activeDependencies.grailWebhookUrl;
   if (!webhookUrl) {
     return null;
   }
@@ -124,7 +124,7 @@ function customerLink(event: Stripe.Event, customer: Stripe.Customer) {
 }
 
 function planLabel(productName: string) {
-  return productName.replace(/^(Grail|Anarlog|Char)\s+/, "");
+  return productName.replace(/^(Grail|Grail|Char)\s+/, "");
 }
 
 function escapeSlackText(value: string) {
@@ -142,7 +142,7 @@ async function createDefaultDependencies(): Promise<NewCustomerAlertDependencies
   ]);
 
   return {
-    anarlogWebhookUrl: env.SLACK_ALERT_ANARLOG_WEBHOOK_URL,
+    grailWebhookUrl: env.SLACK_ALERT_GRAIL_WEBHOOK_URL,
     charWebhookUrl: env.SLACK_ALERT_CHAR_WEBHOOK_URL,
     getCustomer: billingBridge.getStripeCustomer,
     async getProductName(productId) {

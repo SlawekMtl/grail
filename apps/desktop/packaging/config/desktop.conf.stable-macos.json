@@ -1,7 +1,3 @@
 {
-  "updater": {
-    "endpoints": [
-      "https://desktop.anarlog.so/update/{{target}}-{{arch}}/{{current_version}}?channel=stable"
-    ]
-  }
+  "updater": {}
 }

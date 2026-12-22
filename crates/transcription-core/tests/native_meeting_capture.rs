@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anlg_audio::meeting::*;
-use anlg_audio::{AudioProvider, CaptureConfig, CaptureEvent, CaptureFrame, CaptureStream, Error};
+use grail_audio::meeting::*;
+use grail_audio::{AudioProvider, CaptureConfig, CaptureEvent, CaptureFrame, CaptureStream, Error};
 use futures_util::{FutureExt, SinkExt, StreamExt, stream};
 use ractor::Actor;
 use tokio::sync::mpsc;
@@ -172,11 +172,11 @@ struct Runtime {
     lifecycle: mpsc::UnboundedSender<SessionLifecycleEvent>,
 }
 
-impl anlg_storage::StorageRuntime for Runtime {
-    fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+impl grail_storage::StorageRuntime for Runtime {
+    fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(self.vault.clone())
     }
-    fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(self.vault.clone())
     }
 }

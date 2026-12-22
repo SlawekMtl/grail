@@ -4,7 +4,7 @@ use std::io::BufReader;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anlg_pyannote_local::{
+use grail_pyannote_local::{
     AudioSource, DiarizationConfig, DiarizeRequest, Diarizer, SpeakerBounds, assign_words,
 };
 use owhisper_interface::batch;
@@ -16,7 +16,7 @@ use crate::{BatchEvent, BatchRuntime};
 
 pub(super) const LOCAL_DIARIZATION_PROVIDER: &str = "pyannote-local";
 pub(super) const DIARIZATION_PROGRESS_START: f64 = 0.95;
-pub(super) const SAMPLE_RATE: usize = anlg_pyannote_local::SAMPLE_RATE as usize;
+pub(super) const SAMPLE_RATE: usize = grail_pyannote_local::SAMPLE_RATE as usize;
 pub(super) const REMOTE_SILENCE_MAX_SECONDS: f64 = 3.0;
 pub(super) const SHARED_MIC_CHANNEL: i32 = 2;
 pub(super) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
@@ -243,10 +243,10 @@ pub(super) async fn apply_local_diarization(
     let session_id = params.session_id.clone();
     let file_path = params.file_path.clone();
     let listen_params = listen_params.clone();
-    let known_speakers: Vec<anlg_pyannote_local::KnownSpeaker> = params
+    let known_speakers: Vec<grail_pyannote_local::KnownSpeaker> = params
         .known_speakers
         .iter()
-        .map(|speaker| anlg_pyannote_local::KnownSpeaker {
+        .map(|speaker| grail_pyannote_local::KnownSpeaker {
             id: speaker.id.clone(),
             embedding: speaker.embedding.clone(),
         })
@@ -282,7 +282,7 @@ pub(super) async fn apply_local_diarization(
         Ok(Ok(labels)) => {
             let summary = apply_labels(&mut output.response, &labels);
             tracing::info!(
-                anarlog.stt.provider.name = LOCAL_DIARIZATION_PROVIDER,
+                grail.stt.provider.name = LOCAL_DIARIZATION_PROVIDER,
                 elapsed_ms = started_at.elapsed().as_millis() as u64,
                 diarization.channels = summary.channel_speakers.len(),
                 diarization.speakers = ?summary.channel_speakers,
@@ -293,7 +293,7 @@ pub(super) async fn apply_local_diarization(
         }
         Ok(Err(_error)) => {
             tracing::warn!(
-                anarlog.stt.provider.name = LOCAL_DIARIZATION_PROVIDER,
+                grail.stt.provider.name = LOCAL_DIARIZATION_PROVIDER,
                 elapsed_ms = started_at.elapsed().as_millis() as u64,
                 error.type = "local_diarization_failed",
                 "local_diarization_failed"
@@ -320,7 +320,7 @@ struct DiarizeJob<'a> {
     transcript_channels: usize,
     in_person: bool,
     unlabeled: &'a [UnlabeledChannel],
-    known_speakers: &'a [anlg_pyannote_local::KnownSpeaker],
+    known_speakers: &'a [grail_pyannote_local::KnownSpeaker],
 }
 
 struct ChannelLabels {
@@ -430,7 +430,7 @@ fn diarize_channels(
         known_speakers,
     } = *job;
     heartbeat.emit(DIARIZATION_PROGRESS_START);
-    let source = anlg_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
+    let source = grail_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
     let channel_files = resample_audio_to_channel_files_with(
         file_path,
         source,
@@ -514,7 +514,7 @@ impl WavAudioSource {
         let reader = hound::WavReader::open(path).map_err(|e| e.to_string())?;
         let spec = reader.spec();
         if spec.channels != 1
-            || spec.sample_rate != anlg_pyannote_local::SAMPLE_RATE
+            || spec.sample_rate != grail_pyannote_local::SAMPLE_RATE
             || spec.sample_format != hound::SampleFormat::Float
         {
             return Err(format!(
@@ -530,22 +530,22 @@ impl WavAudioSource {
         &mut self,
         start: usize,
         out: &mut [f32],
-    ) -> Result<(), anlg_pyannote_local::Error> {
+    ) -> Result<(), grail_pyannote_local::Error> {
         out.fill(0.0);
         if start >= self.len {
             return Ok(());
         }
         let start_u32 = u32::try_from(start)
-            .map_err(|e| anlg_pyannote_local::Error::AudioRead(e.to_string()))?;
+            .map_err(|e| grail_pyannote_local::Error::AudioRead(e.to_string()))?;
         self.reader
             .seek(start_u32)
-            .map_err(|e| anlg_pyannote_local::Error::AudioRead(e.to_string()))?;
+            .map_err(|e| grail_pyannote_local::Error::AudioRead(e.to_string()))?;
         let available = out.len().min(self.len - start);
         for (slot, sample) in out[..available]
             .iter_mut()
             .zip(self.reader.samples::<f32>())
         {
-            *slot = sample.map_err(|e| anlg_pyannote_local::Error::AudioRead(e.to_string()))?;
+            *slot = sample.map_err(|e| grail_pyannote_local::Error::AudioRead(e.to_string()))?;
         }
         Ok(())
     }
@@ -588,7 +588,7 @@ impl MixedAudioSource {
 }
 
 impl AudioSource for MixedAudioSource {
-    fn sample_count(&mut self) -> Result<usize, anlg_pyannote_local::Error> {
+    fn sample_count(&mut self) -> Result<usize, grail_pyannote_local::Error> {
         Ok(self
             .channels
             .iter()
@@ -597,11 +597,11 @@ impl AudioSource for MixedAudioSource {
             .unwrap_or(0))
     }
 
-    fn read(&mut self, start: usize, out: &mut [f32]) -> Result<(), anlg_pyannote_local::Error> {
+    fn read(&mut self, start: usize, out: &mut [f32]) -> Result<(), grail_pyannote_local::Error> {
         let (first, rest) = self
             .channels
             .split_first_mut()
-            .ok_or_else(|| anlg_pyannote_local::Error::AudioRead("no channels".to_string()))?;
+            .ok_or_else(|| grail_pyannote_local::Error::AudioRead("no channels".to_string()))?;
         first.read_into(start, out)?;
         if rest.is_empty() {
             return Ok(());
@@ -993,7 +993,7 @@ mod tests {
         let params = params(
             BatchProvider::WhisperLocal,
             "http://localhost:1234",
-            anlg_data::english_1::AUDIO_PATH,
+            grail_data::english_1::AUDIO_PATH,
         );
         let mut output = unlabeled_output(200, 100.0);
 
@@ -1050,7 +1050,7 @@ mod tests {
         let params = params(
             BatchProvider::WhisperLocal,
             "http://localhost:1234",
-            anlg_data::english_1::AUDIO_PATH,
+            grail_data::english_1::AUDIO_PATH,
         );
         let listen_params = owhisper_interface::ListenParams::default();
         let mut output = unlabeled_output(200, 100.0);
@@ -1216,7 +1216,7 @@ mod tests {
         let params = params(
             BatchProvider::Deepgram,
             "https://api.deepgram.com/v1",
-            anlg_data::english_1::AUDIO_PATH,
+            grail_data::english_1::AUDIO_PATH,
         );
         let mut output = unlabeled_output(10, 5.0);
         let before = output.response.clone();

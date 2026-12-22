@@ -55,7 +55,7 @@ fn payload(blocks: Vec<NodeRef>, open: u8, source: &str) -> EditResult<CopyPaylo
         .collect::<Vec<_>>()
         .join("\n\n");
     let metadata = json!({
-        "anarlog-native-slice": 1,
+        "grail-native-slice": 1,
         "openStart": open, "openEnd": open, "source": source,
         "content": blocks.iter().map(|block| block.value()).collect::<Vec<_>>(),
     })
@@ -71,7 +71,7 @@ pub fn parse_slice(metadata: &str, destination: &str) -> EditResult<(Document, b
         return Err("Clipboard slice exceeds 16 MiB".into());
     }
     let mut value: Value = serde_json::from_str(metadata).map_err(|error| error.to_string())?;
-    if value["anarlog-native-slice"] != 1 {
+    if value["grail-native-slice"] != 1 {
         return Err("Unsupported rich clipboard format. Use explicit plain-text paste.".into());
     }
     let open = value["openStart"] == 1 && value["openEnd"] == 1;

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use anlg_desktop_identity::Channel;
+use grail_desktop_identity::Channel;
 
 pub const VERSION: &str = version(option_env!("APP_VERSION"), env!("CARGO_PKG_VERSION"));
 
@@ -15,7 +15,7 @@ pub fn channel() -> Option<Channel> {
     crate::launch::COMPILED_CHANNEL.and_then(Channel::from_name)
 }
 
-const SANDBOX_ID: &str = "com.anarlog.gpui.sandbox";
+const SANDBOX_ID: &str = "com.grail.gpui.sandbox";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppIds {
@@ -136,7 +136,7 @@ pub struct Resources {
 
 impl Resources {
     pub fn current() -> Option<Self> {
-        if let Some(dir) = std::env::var_os("ANARLOG_NATIVE_RESOURCES") {
+        if let Some(dir) = std::env::var_os("GRAIL_NATIVE_RESOURCES") {
             let dir = PathBuf::from(dir);
             return Some(Self {
                 executables: dir.clone(),

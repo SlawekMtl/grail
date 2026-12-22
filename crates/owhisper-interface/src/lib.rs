@@ -118,7 +118,7 @@ common_derives! {
         pub sample_rate: u32,
         #[serde(default, alias = "language")]
         #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>))]
-        pub languages: Vec<anlg_language::Language>,
+        pub languages: Vec<grail_language::Language>,
         #[serde(default)]
         pub keywords: Vec<String>,
         #[serde(default)]

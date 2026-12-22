@@ -43,7 +43,7 @@ fn full_batch_poll_delay(full_batch: bool) -> Option<Duration> {
 #[derive(Clone)]
 pub struct CleanupWorker {
     supabase: SupabaseClient,
-    storage: anlg_supabase_storage::SupabaseStorage,
+    storage: grail_supabase_storage::SupabaseStorage,
     stripe: stripe::Client,
 }
 
@@ -458,7 +458,7 @@ impl CleanupWorker {
                         .await
                     {
                         Ok(_) => {}
-                        Err(anlg_supabase_storage::Error::Cancelled) => return Ok(()),
+                        Err(grail_supabase_storage::Error::Cancelled) => return Ok(()),
                         Err(error) => return Err(storage_error(error)),
                     }
                 }
@@ -718,7 +718,7 @@ fn validate_shared_attachment_object_key(
     Ok(value.to_string())
 }
 
-fn storage_error(error: anlg_supabase_storage::Error) -> SubscriptionError {
+fn storage_error(error: grail_supabase_storage::Error) -> SubscriptionError {
     SubscriptionError::Internal(format!("Storage cleanup failed: {error}"))
 }
 

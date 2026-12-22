@@ -3,8 +3,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anlg_calendar::CalendarProviderType;
-use anlg_desktop_identity::{Channel, Locations, auth::AuthPaths};
+use grail_calendar::CalendarProviderType;
+use grail_desktop_identity::{Channel, Locations, auth::AuthPaths};
 use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError};
 use futures::{
     SinkExt,
@@ -37,7 +37,7 @@ use crate::{
     },
 };
 
-const SANDBOX_IDENTIFIER: &str = "com.anarlog.gpui.sandbox";
+const SANDBOX_IDENTIFIER: &str = "com.grail.gpui.sandbox";
 
 pub enum HostCommand {
     Flush(oneshot::Sender<Result<()>>),
@@ -117,7 +117,7 @@ impl HostEffects for Effects {
 
     fn use_model(
         &self,
-        model: anlg_local_model::LocalModel,
+        model: grail_local_model::LocalModel,
         _: String,
     ) -> BoxFuture<'static, Result<()>> {
         let idle = self.idle();
@@ -125,17 +125,17 @@ impl HostEffects for Effects {
         Box::pin(async move {
             idle?;
             let (kind, provider) = match &model {
-                anlg_local_model::LocalModel::Soniqo(_) => ("stt", "soniqo"),
-                anlg_local_model::LocalModel::AppleSpeech(_) => ("stt", "apple_speech"),
-                anlg_local_model::LocalModel::Whisper(_) => ("stt", "local_file"),
-                anlg_local_model::LocalModel::GgufLlm(_) => ("llm", "local"),
-                _ => ("stt", "anarlog"),
+                grail_local_model::LocalModel::Soniqo(_) => ("stt", "soniqo"),
+                grail_local_model::LocalModel::AppleSpeech(_) => ("stt", "apple_speech"),
+                grail_local_model::LocalModel::Whisper(_) => ("stt", "local_file"),
+                grail_local_model::LocalModel::GgufLlm(_) => ("llm", "local"),
+                _ => ("stt", "grail"),
             };
             runtime.submit(move |services| async move {
                 let statements = [
                     (format!("current_{kind}_provider"), provider.to_owned()),
                     (format!("current_{kind}_model"), model.cli_name().to_owned()),
-                ].into_iter().map(|(key, value)| anlg_db_execute::TransactionStatement {
+                ].into_iter().map(|(key, value)| grail_db_execute::TransactionStatement {
                     sql: "INSERT INTO app_settings (id,value_json,updated_at) VALUES (?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at".into(),
                     params: vec![json!(key), json!(json!(value).to_string())], expected_rows_affected: Some(1),
                 }).collect();
@@ -211,8 +211,8 @@ impl NativeServices {
         effects: Arc<Effects>,
         host: Arc<NativeHost>,
     ) -> Result<Self> {
-        let api = std::env::var("VITE_API_URL").unwrap_or_else(|_| "https://api.anarlog.so".into());
-        anlg_host::set_first_party_api(&api);
+        let api = std::env::var("VITE_API_URL").unwrap_or_else(|_| "http://localhost:3001".into());
+        grail_host::set_first_party_api(&api);
         let cloud_config = config(&runtime, &storage, &api).await;
         let shipping_store = storage.shipping_store();
         let profile = storage.root;
@@ -223,7 +223,7 @@ impl NativeServices {
             ),
             None => (
                 SANDBOX_IDENTIFIER,
-                Arc::new(KeyringStore::new("com.anarlog.gpui.sandbox.secure-store")),
+                Arc::new(KeyringStore::new("com.grail.gpui.sandbox.secure-store")),
             ),
         };
         let cloud = match cloud_config.and_then(|config| {
@@ -385,14 +385,14 @@ impl NativeServices {
             runtime,
             cloud: Arc::new(cloud.clone()),
             host: effects,
-            permissions: NativePermissions::new(Arc::new(anlg_audio_actual::ActualAudio)),
+            permissions: NativePermissions::new(Arc::new(grail_audio_actual::ActualAudio)),
             models,
             calendar: CalendarService::new(api.into(), Arc::new(cloud.clone())),
             developers: DeveloperTools {
-                bundled_cli: executable("anarlog-cli"),
+                bundled_cli: executable("grail-cli"),
                 home,
                 command_name: crate::platform::package::channel()
-                    .map_or("anarlog", anlg_desktop_identity::Channel::executable),
+                    .map_or("grail", grail_desktop_identity::Channel::executable),
                 version: crate::platform::package::VERSION,
             },
             storage_root: profile,
@@ -412,9 +412,9 @@ async fn on_device_status(
     models: Arc<ModelService>,
 ) -> Result<crate::meeting::config::OnDeviceStatus> {
     let soniqo_available =
-        anlg_local_model::SoniqoModel::ParakeetStreaming.is_available_on_current_platform();
+        grail_local_model::SoniqoModel::ParakeetStreaming.is_available_on_current_platform();
     let apple_speech_available = tokio::task::spawn_blocking(|| {
-        anlg_transcribe_speechanalyzer::AppleSpeechModel::Default.is_available_on_current_platform()
+        grail_transcribe_speechanalyzer::AppleSpeechModel::Default.is_available_on_current_platform()
     })
     .await
     .unwrap_or(false);
@@ -423,9 +423,9 @@ async fn on_device_status(
     for model in ModelService::registry() {
         if !matches!(
             model,
-            anlg_local_model::LocalModel::Soniqo(_)
-                | anlg_local_model::LocalModel::AppleSpeech(_)
-                | anlg_local_model::LocalModel::Whisper(_)
+            grail_local_model::LocalModel::Soniqo(_)
+                | grail_local_model::LocalModel::AppleSpeech(_)
+                | grail_local_model::LocalModel::Whisper(_)
         ) {
             continue;
         }
@@ -469,10 +469,10 @@ async fn config(runtime: &RuntimeHandle, storage: &Storage, api: &str) -> Result
     let (fingerprint, device_name) = runtime
         .service(move |_| async move {
             tokio::task::spawn_blocking(move || {
-                let device_name = anlg_desktop_identity::device::device_name()
+                let device_name = grail_desktop_identity::device::device_name()
                     .unwrap_or_else(|| "Grail native desktop".into());
                 if channel.is_some() {
-                    return Ok((anlg_desktop_identity::device::fingerprint(), device_name));
+                    return Ok((grail_desktop_identity::device::fingerprint(), device_name));
                 }
                 let path = profile.join("device-id");
                 if path.exists() {
@@ -480,7 +480,7 @@ async fn config(runtime: &RuntimeHandle, storage: &Storage, api: &str) -> Result
                     return Ok((id, device_name));
                 }
                 let id = uuid::Uuid::new_v4().to_string();
-                anlg_storage::fs::atomic_write(&path, &id).map_err(failure)?;
+                grail_storage::fs::atomic_write(&path, &id).map_err(failure)?;
                 Ok((id, device_name))
             })
             .await
@@ -492,7 +492,7 @@ async fn config(runtime: &RuntimeHandle, storage: &Storage, api: &str) -> Result
         supabase: supabase.parse().map_err(failure)?,
         api: api.parse().map_err(failure)?,
         web: std::env::var("VITE_WEB_APP_URL")
-            .unwrap_or_else(|_| "https://anarlog.so".into())
+            .unwrap_or_else(|_| "http://localhost:3000".into())
             .parse()
             .map_err(failure)?,
         anon_key,
@@ -507,14 +507,14 @@ async fn config(runtime: &RuntimeHandle, storage: &Storage, api: &str) -> Result
 }
 
 fn sign_in_callback(channel: Option<Channel>) -> String {
-    let scheme = channel.map_or("anarlog-dev", |channel| channel.schemes()[0]);
+    let scheme = channel.map_or("grail-dev", |channel| channel.schemes()[0]);
     format!("{scheme}://auth/callback")
 }
 
 fn shipping_session(channel: Channel, config: &CloudConfig) -> Result<Arc<dyn SessionStore>> {
     let locations = Locations::resolve(channel.identifier())
         .ok_or_else(|| failure("The application data directory is unavailable"))?;
-    let store = anlg_desktop_identity::session::SessionStore::for_platform(
+    let store = grail_desktop_identity::session::SessionStore::for_platform(
         AuthPaths::new(&locations),
         channel.identifier(),
     );
@@ -533,7 +533,7 @@ mod tests {
             ("0123456789abcdef0123456789abcdef", "b7fc4b7cafcbcea0"),
         ] {
             assert_eq!(
-                anlg_desktop_identity::device::fingerprint_from(machine_uid),
+                grail_desktop_identity::device::fingerprint_from(machine_uid),
                 expected,
                 "{machine_uid:?}"
             );

@@ -918,12 +918,12 @@ async fn serve_writes_a_private_record_and_socket_and_removes_them_on_drop() {
     let fake = Fake::new();
     let endpoint = serve(
         &endpoints,
-        "com.hyprnote.dev",
+        "com.grail.dev",
         vec![ORIGIN.into()],
         Arc::new(new_route(&fake)),
     )
     .unwrap();
-    let record_path = endpoints.join("com.hyprnote.dev.json");
+    let record_path = endpoints.join("com.grail.dev.json");
     let record: EndpointRecord =
         serde_json::from_slice(&std::fs::read(&record_path).unwrap()).unwrap();
     let mode =
@@ -1076,7 +1076,7 @@ async fn connect_and_start(record: &EndpointRecord) -> tokio::net::UnixStream {
 
 #[cfg(unix)]
 fn endpoint_record(dir: &std::path::Path) -> EndpointRecord {
-    serde_json::from_slice(&std::fs::read(dir.join("com.hyprnote.dev.json")).unwrap()).unwrap()
+    serde_json::from_slice(&std::fs::read(dir.join("com.grail.dev.json")).unwrap()).unwrap()
 }
 
 #[cfg(unix)]
@@ -1091,7 +1091,7 @@ async fn closing_the_endpoint_lets_open_connections_go_by_owner_and_hangs_up() {
     let fake = Fake::new();
     let endpoint = serve(
         &endpoints,
-        "com.hyprnote.dev",
+        "com.grail.dev",
         vec![ORIGIN.into()],
         Arc::new(new_route(&fake)),
     )
@@ -1121,7 +1121,7 @@ async fn closing_the_endpoint_lets_open_connections_go_by_owner_and_hangs_up() {
     let cap = fake.app_recording(RecorderStatus::Recording, Some(chrome(Some(MEET))));
     let endpoint = serve(
         &endpoints,
-        "com.hyprnote.dev",
+        "com.grail.dev",
         vec![ORIGIN.into()],
         Arc::new(new_route(&fake)),
     )
@@ -1152,7 +1152,7 @@ async fn closing_during_a_start_cancels_it_and_stops_what_it_began() {
     let route = Arc::new(new_route(&fake));
     let endpoint = serve(
         &endpoints,
-        "com.hyprnote.dev",
+        "com.grail.dev",
         vec![ORIGIN.into()],
         route.clone(),
     )

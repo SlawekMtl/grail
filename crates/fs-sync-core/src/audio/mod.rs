@@ -340,15 +340,15 @@ fn delete_with(
 }
 
 pub fn source_metadata(source_path: &Path) -> std::io::Result<AudioSourceMetadata> {
-    use anlg_audio_utils::Source;
+    use grail_audio_utils::Source;
 
     let metadata = std::fs::metadata(source_path)?;
     let created_at = metadata.created().ok().map(system_time_to_iso);
     let modified_at = metadata.modified().ok().map(system_time_to_iso);
-    let duration_ms = anlg_audio_utils::source_from_path(source_path)
+    let duration_ms = grail_audio_utils::source_from_path(source_path)
         .ok()
         .and_then(|source| source.total_duration())
-        .or_else(|| anlg_audio_norm::probe_duration(source_path))
+        .or_else(|| grail_audio_norm::probe_duration(source_path))
         .and_then(|duration| u64::try_from(duration.as_millis()).ok());
 
     Ok(AudioSourceMetadata {
@@ -392,7 +392,7 @@ pub fn import_to_session(
         }
     };
 
-    let result = anlg_audio_norm::normalize_file(
+    let result = grail_audio_norm::normalize_file(
         source_path,
         &tmp_path,
         &target_path,
@@ -425,8 +425,8 @@ pub fn import_audio(
     source_path: &Path,
     tmp_path: &Path,
     target_path: &Path,
-) -> Result<PathBuf, anlg_audio_norm::Error> {
-    anlg_audio_norm::normalize_file(source_path, tmp_path, target_path, None, None::<fn(f64)>)
+) -> Result<PathBuf, grail_audio_norm::Error> {
+    grail_audio_norm::normalize_file(source_path, tmp_path, target_path, None, None::<fn(f64)>)
 }
 
 fn system_time_to_iso(time: std::time::SystemTime) -> String {
@@ -436,7 +436,7 @@ fn system_time_to_iso(time: std::time::SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_audio_utils::Source;
+    use grail_audio_utils::Source;
     use assert_fs::TempDir;
 
     const MIN_MP3_BYTES: u64 = 1024;
@@ -718,20 +718,20 @@ mod tests {
     }
 
     test_import_audio! {
-        test_import_wav: anlg_data::english_1::AUDIO_PATH,
-        test_import_mp3: anlg_data::english_1::AUDIO_MP3_PATH,
-        test_import_mp4: anlg_data::english_1::AUDIO_MP4_PATH,
-        test_import_m4a: anlg_data::english_1::AUDIO_M4A_PATH,
-        test_import_ogg: anlg_data::english_1::AUDIO_OGG_PATH,
-        test_import_flac: anlg_data::english_1::AUDIO_FLAC_PATH,
-        test_import_aac: anlg_data::english_1::AUDIO_AAC_PATH,
-        test_import_aiff: anlg_data::english_1::AUDIO_AIFF_PATH,
-        test_import_caf: anlg_data::english_1::AUDIO_CAF_PATH,
+        test_import_wav: grail_data::english_1::AUDIO_PATH,
+        test_import_mp3: grail_data::english_1::AUDIO_MP3_PATH,
+        test_import_mp4: grail_data::english_1::AUDIO_MP4_PATH,
+        test_import_m4a: grail_data::english_1::AUDIO_M4A_PATH,
+        test_import_ogg: grail_data::english_1::AUDIO_OGG_PATH,
+        test_import_flac: grail_data::english_1::AUDIO_FLAC_PATH,
+        test_import_aac: grail_data::english_1::AUDIO_AAC_PATH,
+        test_import_aiff: grail_data::english_1::AUDIO_AIFF_PATH,
+        test_import_caf: grail_data::english_1::AUDIO_CAF_PATH,
     }
 
     #[test]
     fn source_metadata_reads_single_link_ogg_opus_and_defers_webm_duration() {
-        let opus_meta = source_metadata(Path::new(anlg_data::english_1::AUDIO_OPUS_PATH)).unwrap();
+        let opus_meta = source_metadata(Path::new(grail_data::english_1::AUDIO_OPUS_PATH)).unwrap();
         let duration_ms = opus_meta
             .duration_ms
             .expect("single-link Ogg Opus should report duration_ms");
@@ -740,7 +740,7 @@ mod tests {
             "opus: expected ~174s duration, got {duration_ms}ms"
         );
 
-        let webm_meta = source_metadata(Path::new(anlg_data::english_1::AUDIO_WEBM_PATH)).unwrap();
+        let webm_meta = source_metadata(Path::new(grail_data::english_1::AUDIO_WEBM_PATH)).unwrap();
         assert_eq!(
             webm_meta.duration_ms, None,
             "WebM must defer duration to decoded audio instead of container Info.Duration"
@@ -749,7 +749,7 @@ mod tests {
 
     #[test]
     fn test_import_stereo_mp3() {
-        let source_path = std::path::Path::new(anlg_data::english_10::AUDIO_MP3_PATH);
+        let source_path = std::path::Path::new(grail_data::english_10::AUDIO_MP3_PATH);
         let temp = TempDir::new().unwrap();
         let tmp_path = temp.path().join("tmp.mp3");
         let target_path = temp.path().join("target.mp3");
@@ -764,7 +764,7 @@ mod tests {
             "Output too small ({size} bytes), likely empty audio"
         );
 
-        let decoder = anlg_audio_utils::source_from_path(&target_path).unwrap();
+        let decoder = grail_audio_utils::source_from_path(&target_path).unwrap();
         let channels: u16 = decoder.channels().into();
         assert_eq!(channels, 2, "stereo input should produce stereo output");
     }

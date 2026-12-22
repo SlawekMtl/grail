@@ -5,8 +5,8 @@ import {
   defaultSummaryDocumentId,
   hasSummaryContent,
   resolveSummaryDocument,
-} from "@anlg/utils/session";
-import { getSummaryEligibility } from "@anlg/utils/summary-eligibility";
+} from "@grail/utils/session";
+import { getSummaryEligibility } from "@grail/utils/summary-eligibility";
 
 import { execute, executeTransaction } from "@/db";
 import { env } from "@/lib/env";

@@ -380,7 +380,7 @@ mod tests {
             dir.path(),
             "apt-get",
             "echo 'The following packages have unmet dependencies:'\n\
-             echo ' anarlog : Depends: libanarlog-missing0 but it is not installable'\n\
+             echo ' grail : Depends: libgrail-missing0 but it is not installable'\n\
              echo 'E: Unable to correct problems, you have held broken packages.' >&2\n\
              exit 100",
         );
@@ -410,7 +410,7 @@ mod tests {
 
         let message = error.to_string();
         assert!(
-            message.contains("Depends: libanarlog-missing0 but it is not installable")
+            message.contains("Depends: libgrail-missing0 but it is not installable")
                 && message.contains("Run `sudo apt update`"),
             "{message}"
         );

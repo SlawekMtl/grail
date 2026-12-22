@@ -15,7 +15,7 @@ pub(crate) struct CloudsyncRuntimeState {
     pub(crate) outbound_work_state: Option<bool>,
     pub(crate) send_confirmed: bool,
     pub(crate) last_error: Option<String>,
-    pub(crate) last_error_kind: Option<anlg_cloudsync::ErrorKind>,
+    pub(crate) last_error_kind: Option<grail_cloudsync::ErrorKind>,
     pub(crate) consecutive_failures: u32,
     pub(crate) last_logged_activity: Option<CloudsyncActivityStatus>,
 }

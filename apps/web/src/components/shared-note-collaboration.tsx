@@ -11,8 +11,8 @@ import {
   Clock,
   SignIn,
   X,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import {
   sharedPrimaryButtonClassName,

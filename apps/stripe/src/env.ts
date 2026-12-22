@@ -29,7 +29,7 @@ export const env = createEnv({
       .string()
       .min(1)
       .default("cmvhncczm07g80jx1mi4o64lm"),
-    SLACK_ALERT_ANARLOG_WEBHOOK_URL: z.url().optional(),
+    SLACK_ALERT_GRAIL_WEBHOOK_URL: z.url().optional(),
     SLACK_ALERT_CHAR_WEBHOOK_URL: z.url().optional(),
   },
   runtimeEnv: Bun.env,

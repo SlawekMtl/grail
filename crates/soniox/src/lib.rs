@@ -117,7 +117,7 @@ pub async fn create_transcription(
     body: &impl Serialize,
     api_key: &str,
 ) -> Result<String, Error> {
-    let response = anlg_observability::with_current_trace_context(
+    let response = grail_observability::with_current_trace_context(
         client
             .post(format!("{api_base}/v1/transcriptions"))
             .header("Authorization", format!("Bearer {api_key}"))
@@ -160,7 +160,7 @@ pub async fn fetch_transcript(
     transcription_id: &str,
     api_key: &str,
 ) -> Result<TranscriptResponse, Error> {
-    let response = anlg_observability::with_current_trace_context(
+    let response = grail_observability::with_current_trace_context(
         client
             .get(format!(
                 "{api_base}/v1/transcriptions/{transcription_id}/transcript"
@@ -195,7 +195,7 @@ pub async fn fetch_transcript_raw(
     transcription_id: &str,
     api_key: &str,
 ) -> Result<serde_json::Value, Error> {
-    let response = anlg_observability::with_current_trace_context(
+    let response = grail_observability::with_current_trace_context(
         client
             .get(format!(
                 "{api_base}/v1/transcriptions/{transcription_id}/transcript"

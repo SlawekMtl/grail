@@ -72,8 +72,8 @@ function install(): MeetingChat {
   };
   context.globalThis = context;
   vm.runInNewContext(source, context);
-  return (context as unknown as { anarlogMeetingChat: MeetingChat })
-    .anarlogMeetingChat;
+  return (context as unknown as { grailMeetingChat: MeetingChat })
+    .grailMeetingChat;
 }
 
 async function post(chat: MeetingChat, text: string) {

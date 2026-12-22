@@ -6,8 +6,8 @@ use std::{
     time::Duration,
 };
 
-use anlg_db_core::Db;
-use anlg_db_reactive::{
+use grail_db_core::Db;
+use grail_db_reactive::{
     DependencyAnalysis, DependencyTarget, LiveQueryRuntime, QueryEventSink,
     SubscriptionRegistration,
 };

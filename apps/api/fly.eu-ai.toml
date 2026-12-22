@@ -1,4 +1,4 @@
-app = 'anarlog-eu-inference'
+app = 'grail-eu-inference'
 primary_region = 'fra'
 kill_signal = 'SIGTERM'
 kill_timeout = 300
@@ -9,9 +9,9 @@ policy = "on-failure"
 processes = ["app"]
 
 [env]
-ANARLOG_SERVICE = "ai"
-ANARLOG_REGION = "eu"
-ANARLOG_ATTACHMENT_BACKUP_GC_ENABLED = "false"
+GRAIL_SERVICE = "ai"
+GRAIL_REGION = "eu"
+GRAIL_ATTACHMENT_BACKUP_GC_ENABLED = "false"
 PORT = "3001"
 
 [http_service]

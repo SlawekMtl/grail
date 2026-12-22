@@ -3,8 +3,8 @@ export function startBillingApi(binary: string, port: number) {
     env: {
       ...Bun.env,
       PORT: String(port),
-      ANARLOG_SERVICE: "billing",
-      ANARLOG_BILLING_WEBHOOKS: "true",
+      GRAIL_SERVICE: "billing",
+      GRAIL_BILLING_WEBHOOKS: "true",
     },
     stdout: "inherit",
     stderr: "inherit",

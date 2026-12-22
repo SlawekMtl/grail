@@ -52,7 +52,7 @@ impl MistralAdapter {
     }
 
     fn language_support_impl(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         supported: &[&str],
     ) -> LanguageSupport {
         if languages.is_empty() {
@@ -73,12 +73,12 @@ impl MistralAdapter {
         }
     }
 
-    pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_live(languages: &[grail_language::Language]) -> LanguageSupport {
         Self::language_support_impl(languages, SUPPORTED_LANGUAGES)
     }
 
     pub fn language_support_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         let supported = if is_voxtral_3_batch_model(batch::resolve_batch_model(model)) {
@@ -89,12 +89,12 @@ impl MistralAdapter {
         Self::language_support_impl(languages, supported)
     }
 
-    pub fn is_supported_languages_live(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_live(languages: &[grail_language::Language]) -> bool {
         Self::language_support_live(languages).is_supported()
     }
 
     pub fn is_supported_languages_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages, model).is_supported()
@@ -152,10 +152,10 @@ mod tests {
 
     #[test]
     fn regional_locales_match_documented_iso639_codes() {
-        let de_de: anlg_language::Language = "de-DE".parse().unwrap();
-        let en_us: anlg_language::Language = "en-US".parse().unwrap();
-        let ja_jp: anlg_language::Language = "ja-JP".parse().unwrap();
-        let pl: anlg_language::Language = "pl".parse().unwrap();
+        let de_de: grail_language::Language = "de-DE".parse().unwrap();
+        let en_us: grail_language::Language = "en-US".parse().unwrap();
+        let ja_jp: grail_language::Language = "ja-JP".parse().unwrap();
+        let pl: grail_language::Language = "pl".parse().unwrap();
 
         assert!(MistralAdapter::is_supported_languages_batch(
             &[de_de],

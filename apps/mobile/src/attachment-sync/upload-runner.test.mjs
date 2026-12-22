@@ -82,18 +82,18 @@ const mocks = {
   "@/audio/audio-file-readers": `export function retainSessionAudioReader() { return () => {}; }`,
   "@/data/session-audio-retirement": `export async function retireAllSupersededSessionAudio() { return 0; }
     export async function retireSupersededSessionAudio() { return 0; }`,
-  "@/lib/env": `export const env = { apiUrl: "https://api.anarlog.test", supabaseUrl: "https://supabase.anarlog.test" };`,
+  "@/lib/env": `export const env = { apiUrl: "https://api.grail.test", supabaseUrl: "https://supabase.grail.test" };`,
   "@/lib/error-reporting": `export function captureOperationalError() {}`,
   "@/lib/ids": `let seq = 0;
     export const id = () => \`00000000-0000-4000-8000-\${String(++seq).padStart(12, "0")}\`;
     export const nowIso = () => new Date().toISOString();`,
-  "@anlg/supabase/storage": `export function uploadPrivateAttachment(...args) {
+  "@grail/supabase/storage": `export function uploadPrivateAttachment(...args) {
       if (globalThis.attachmentUploadTestRuntime?.uploader) {
         return globalThis.attachmentUploadTestRuntime.uploader(...args);
       }
       return { promise: Promise.resolve(), abort: async () => {} };
     }`,
-  "@anlg/supabase/attachment-backups": `export class AttachmentBackupGatewayError extends Error {
+  "@grail/supabase/attachment-backups": `export class AttachmentBackupGatewayError extends Error {
       constructor(status, code) {
         super(\`Attachment backup request failed (\${status}: \${code})\`);
         this.status = status;
@@ -138,7 +138,7 @@ const hooks = registerHooks({
 });
 
 const { AttachmentBackupGatewayError } =
-  await import("@anlg/supabase/attachment-backups");
+  await import("@grail/supabase/attachment-backups");
 const {
   MOBILE_ATTACHMENT_UPLOAD_PAUSED,
   completeMobileAttachmentUpload,
@@ -295,7 +295,7 @@ function createFakePipeline({ objectId, onPromote, onScheduleDelete }) {
       client,
       store: mobileAttachmentUploadStore,
       uploader: () => ({ promise: Promise.resolve(), abort: async () => {} }),
-      supabaseUrl: "https://supabase.anarlog.test",
+      supabaseUrl: "https://supabase.grail.test",
       bridge,
     },
   };

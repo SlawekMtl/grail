@@ -10,8 +10,8 @@ test("preserves the workspace host when Netlify replaces forwarded headers", () 
   const headers = new Headers({
     host: "anarlog.so",
     "x-forwarded-host": "anarlog.so",
-    "x-anarlog-workspace-share-host": "fastrepl.anarlog.so",
-    "x-anarlog-workspace-share-token": "test-secret",
+    "x-grail-workspace-share-host": "fastrepl.anarlog.so",
+    "x-grail-workspace-share-token": "test-secret",
   });
 
   assert.equal(getRequestHost(headers, "test-secret"), "fastrepl.anarlog.so");
@@ -22,14 +22,14 @@ test("preserves the workspace host when Netlify replaces forwarded headers", () 
 });
 
 test("ignores workspace headers without the configured proxy secret", () => {
-  for (const host of ["anarlog.so", "www.anarlog.so", "anarlog.vercel.app"]) {
+  for (const host of ["anarlog.so", "www.anarlog.so", "grail.vercel.app"]) {
     for (const token of [undefined, "wrong-secret"]) {
       const headers = new Headers({
         host,
         "x-forwarded-host": host,
-        "x-anarlog-workspace-share-host": "fastrepl.anarlog.so",
+        "x-grail-workspace-share-host": "fastrepl.anarlog.so",
       });
-      if (token) headers.set("x-anarlog-workspace-share-token", token);
+      if (token) headers.set("x-grail-workspace-share-token", token);
       assert.equal(getRequestHost(headers, "test-secret"), host);
       assert.equal(
         getWorkspaceShareSlugFromHeaders(headers, "test-secret"),
@@ -40,8 +40,8 @@ test("ignores workspace headers without the configured proxy secret", () => {
 
   const headers = new Headers({
     host: "anarlog.so",
-    "x-anarlog-workspace-share-host": "fastrepl.anarlog.so",
-    "x-anarlog-workspace-share-token": "test-secret",
+    "x-grail-workspace-share-host": "fastrepl.anarlog.so",
+    "x-grail-workspace-share-token": "test-secret",
   });
   assert.equal(getRequestHost(headers), "anarlog.so");
 });

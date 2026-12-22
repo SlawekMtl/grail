@@ -3,15 +3,15 @@ use std::{
     sync::Arc,
 };
 
-use anlg_camera_watermark_core::{
+use grail_camera_watermark_core::{
     CameraApp, CameraGuidance, CameraGuidanceKind, CameraWatermark, PREFS_FILE,
 };
-use anlg_desktop_identity::{Channel, Locations};
+use grail_desktop_identity::{Channel, Locations};
 use futures::channel::mpsc;
 
 use crate::application::toasts::{self, Toast};
 
-const APP_STORE_IDENTIFIER: &str = "com.hyprnote.desktop";
+const APP_STORE_IDENTIFIER: &str = "com.grail.desktop";
 
 pub fn prefs_path(
     storage_channel: Option<Channel>,
@@ -29,7 +29,7 @@ fn helper_executable_for(channel: Option<Channel>, app_store: bool) -> Option<Pa
     if app_store || channel.map(Channel::identifier) == Some(APP_STORE_IDENTIFIER) {
         return None;
     }
-    anlg_camera_watermark_core::helper_executable()
+    grail_camera_watermark_core::helper_executable()
 }
 
 pub fn app_display_name(app: CameraApp) -> &'static str {
@@ -104,8 +104,8 @@ impl CameraService {
         storage_root: Option<&Path>,
     ) -> (Self, mpsc::UnboundedReceiver<CameraGuidance>) {
         let (tx, rx) = mpsc::unbounded();
-        let agent_dir = anlg_camera_watermark_core::agent_directory()
-            .unwrap_or_else(|| std::env::temp_dir().join("so.anarlog.camera"));
+        let agent_dir = grail_camera_watermark_core::agent_directory()
+            .unwrap_or_else(|| std::env::temp_dir().join("com.grail.camera"));
         let watermark = CameraWatermark::new(
             prefs_path(storage_channel, storage_root),
             helper_executable_for(package_channel, super::hooks::is_app_store_build()),

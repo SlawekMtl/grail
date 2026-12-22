@@ -1,4 +1,4 @@
-app = 'anarlog-sync'
+app = 'grail-sync'
 primary_region = 'sjc'
 kill_signal = 'SIGTERM'
 kill_timeout = 300
@@ -9,8 +9,8 @@ policy = "on-failure"
 processes = ["app"]
 
 [env]
-ANARLOG_SERVICE = "sync"
-ANARLOG_ATTACHMENT_BACKUP_GC_ENABLED = "false"
+GRAIL_SERVICE = "sync"
+GRAIL_ATTACHMENT_BACKUP_GC_ENABLED = "false"
 PORT = "3001"
 
 [http_service]

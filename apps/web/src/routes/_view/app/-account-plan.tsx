@@ -7,15 +7,15 @@ import {
   type BillingPeriod,
   getFixedPlanPrice,
   MARKETING_PLAN_TIERS,
-} from "@anlg/pricing";
-import { Check, Plugs } from "@anlg/ui/components/icons";
+} from "@grail/pricing";
+import { Check, Plugs } from "@grail/ui/components/icons";
 import {
   Carousel,
   CarouselContent,
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
-} from "@anlg/ui/components/ui/carousel";
+} from "@grail/ui/components/ui/carousel";
 import {
   Dialog,
   DialogContent,
@@ -23,8 +23,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@anlg/ui/components/ui/dialog";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/ui/dialog";
+import { cn } from "@grail/utils";
 
 import { authInputClassName } from "@/components/auth-shell";
 import {

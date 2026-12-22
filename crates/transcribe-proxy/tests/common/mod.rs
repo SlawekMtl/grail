@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-pub mod anarlog;
+pub mod grail;
 pub mod fixtures;
 pub mod mock_upstream;
 pub mod proxy;
@@ -8,11 +8,11 @@ pub mod recording;
 pub mod ws;
 
 #[allow(unused_imports)]
-pub use anarlog::{
+pub use grail::{
     ClientStreamResult, TranscriptEvent, batch_upstream_url, close_only_recording,
     collect_streaming_via_client, collect_streaming_via_client_result, english, sample_response,
-    send_batch, send_batch_via_anarlog_client, send_batch_via_deepgram_client,
-    send_stereo_batch_via_anarlog_client, send_streaming, send_streaming_via_client,
+    send_batch, send_batch_via_grail_client, send_batch_via_deepgram_client,
+    send_stereo_batch_via_grail_client, send_streaming, send_streaming_via_client,
     single_response_recording, soniox_error_recording, soniox_finalize_message,
     soniox_finalize_recording, soniox_finalize_ws_message, soniox_partial_recording,
     soniox_partial_ws_message, split_test_audio_frame, start_mock_ws, start_split_mock_ws,
@@ -45,11 +45,11 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use owhisper_client::Provider;
 use transcribe_proxy::{
-    AnarlogRoutingConfig, SttAnalyticsReporter, SttEvent, SttProxyConfig, router,
+    GrailRoutingConfig, SttAnalyticsReporter, SttEvent, SttProxyConfig, router,
 };
 
-fn test_supabase_env() -> anlg_api_env::SupabaseEnv {
-    anlg_api_env::SupabaseEnv {
+fn test_supabase_env() -> grail_api_env::SupabaseEnv {
+    grail_api_env::SupabaseEnv {
         supabase_url: String::new(),
         supabase_anon_key: String::new(),
         supabase_service_role_key: String::new(),
@@ -90,7 +90,7 @@ pub async fn start_server_with_provider(provider: Provider, api_key: String) -> 
     let env = env_with_provider(provider, api_key);
     let config = SttProxyConfig::new(&env, &test_supabase_env())
         .with_default_provider(provider)
-        .with_anarlog_routing(AnarlogRoutingConfig::default());
+        .with_grail_routing(GrailRoutingConfig::default());
     start_server(config).await
 }
 
@@ -150,12 +150,12 @@ pub fn test_audio_stream_with_rate(
 > + Send
 + Unpin
 + 'static {
-    use anlg_audio_utils::AudioFormatExt;
+    use grail_audio_utils::AudioFormatExt;
 
     let chunk_samples = (sample_rate / 10) as usize;
 
     let audio = rodio::Decoder::new(std::io::BufReader::new(
-        std::fs::File::open(anlg_data::english_1::AUDIO_PATH).unwrap(),
+        std::fs::File::open(grail_data::english_1::AUDIO_PATH).unwrap(),
     ))
     .unwrap()
     .to_i16_le_chunks(sample_rate, chunk_samples);

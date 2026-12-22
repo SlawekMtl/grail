@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import { z } from "zod";
 
-import { deleteAccount as deleteAccountApi } from "@anlg/api-client";
-import { createClient } from "@anlg/api-client/client";
+import { deleteAccount as deleteAccountApi } from "@grail/api-client";
+import { createClient } from "@grail/api-client/client";
 
 import { env, requireEnv } from "@/env";
 import { getRequestAppOrigin } from "@/functions/app-origin";

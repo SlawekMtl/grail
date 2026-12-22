@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { BillingPeriod, MarketingPlanPrice } from "@anlg/pricing";
+import type { BillingPeriod, MarketingPlanPrice } from "@grail/pricing";
 
 export type WorkspacePlan = "team" | "enterprise";
 

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::Path, time::Duration};
 
-use anlg_notification_interface::{
+use grail_notification_interface::{
     Notification, NotificationAction, NotificationActionMenu, NotificationContext,
     NotificationFooter, NotificationSource,
 };

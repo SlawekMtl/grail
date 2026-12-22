@@ -740,7 +740,7 @@ impl EditorPane {
                 };
             let body: Arc<str> = match snapshot.body_format.as_ref() {
                 "prosemirror_json" => normalize_stored_prosemirror(snapshot.body.clone()),
-                "markdown" => anlg_tiptap::md_to_tiptap_json(&snapshot.body)?
+                "markdown" => grail_tiptap::md_to_tiptap_json(&snapshot.body)?
                     .to_string()
                     .into(),
                 format => {
@@ -5033,7 +5033,7 @@ impl EditorPane {
                     return Err("Automatic merge is limited to 2000 blocks. Draft and remote revision retained.".into());
                 }
             }
-            let outcome = anlg_tiptap::merge::merge_documents(&base, &local, &remote, anlg_tiptap::merge::MergeSide::Local).ok_or("Cannot merge this document shape")?;
+            let outcome = grail_tiptap::merge::merge_documents(&base, &local, &remote, grail_tiptap::merge::MergeSide::Local).ok_or("Cannot merge this document shape")?;
             if !outcome.conflicts.is_empty() {
                 return Err(format!("{} overlapping block conflicts require manual resolution. Both revisions retained.", outcome.conflicts.len()));
             }

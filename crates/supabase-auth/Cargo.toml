@@ -6,7 +6,7 @@ edition = "2024"
 [features]
 default = []
 server = ["dep:reqwest", "dep:jsonwebtoken", "dep:tokio"]
-client = ["dep:anlg-storage"]
+client = ["dep:grail-storage"]
 refresh = ["dep:reqwest", "dep:backon", "dep:tokio"]
 
 [dependencies]
@@ -21,7 +21,7 @@ jsonwebtoken = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["json"], optional = true }
 tokio = { workspace = true, features = ["sync", "time"], optional = true }
 
-anlg-storage = { workspace = true, optional = true }
+grail-storage = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time", "test-util"] }

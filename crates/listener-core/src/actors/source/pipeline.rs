@@ -15,8 +15,8 @@ use crate::{
         ChannelMode, ListenerAudioResult, ListenerMsg, RecMsg, RecorderEnqueueResult, SAMPLE_RATE,
     },
 };
-use anlg_audio_utils::f32_to_i16_bytes;
-use anlg_vad_masking::VadMask;
+use grail_audio_utils::f32_to_i16_bytes;
+use grail_vad_masking::VadMask;
 
 use super::{ListenerRefreshReplay, ListenerRouting, SourceFrame};
 
@@ -723,7 +723,7 @@ mod tests {
 
     use ractor::{Actor, ActorProcessingErr, ActorRef};
 
-    use anlg_audio::CaptureFrame;
+    use grail_audio::CaptureFrame;
 
     use super::*;
     use crate::{
@@ -733,12 +733,12 @@ mod tests {
 
     struct TestRuntime;
 
-    impl anlg_storage::StorageRuntime for TestRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
     }
@@ -756,12 +756,12 @@ mod tests {
     #[derive(Default)]
     struct DropoutRuntime(std::sync::Mutex<Vec<f32>>);
 
-    impl anlg_storage::StorageRuntime for DropoutRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for DropoutRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
     }

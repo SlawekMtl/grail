@@ -9,8 +9,8 @@ import {
   Package,
   Rocket,
   SquaresFour,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { SiteShell } from "@/components/site-shell";
 import { formatBlogDate } from "@/lib/blog-date";

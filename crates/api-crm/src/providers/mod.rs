@@ -4,7 +4,7 @@ mod hubspot;
 mod pipedrive;
 mod salesforce;
 
-use anlg_nango::OwnedNangoHttpClient;
+use grail_nango::OwnedNangoHttpClient;
 use futures_util::future::BoxFuture;
 use reqwest::StatusCode;
 use serde_json::Value;
@@ -207,7 +207,7 @@ pub(super) fn unix_millis_string() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_nango::{NangoClient, OwnedNangoProxy};
+    use grail_nango::{NangoClient, OwnedNangoProxy};
     use serde_json::json;
     use wiremock::matchers::{body_json, body_string_contains, header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};

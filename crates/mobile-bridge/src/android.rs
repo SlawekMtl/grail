@@ -2,7 +2,7 @@ use jni::{JNIEnv, objects::JObject};
 
 #[allow(unsafe_code, reason = "JNI requires a stable exported entry point.")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_so_anarlog_mobilebridge_AndroidTls_initialize(
+pub extern "system" fn Java_so_grail_mobilebridge_AndroidTls_initialize(
     mut env: JNIEnv,
     _object: JObject,
     context: JObject,

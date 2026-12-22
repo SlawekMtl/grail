@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use anlg_supabase_auth::session::Session;
+use grail_supabase_auth::session::Session;
 
 use crate::{Error, Result};
 
 #[cfg(target_os = "linux")]
-const SECRET_SERVICE: &str = "com.anarlog.stable.secure-store";
+const SECRET_SERVICE: &str = "com.grail.stable.secure-store";
 #[cfg(target_os = "linux")]
 const SECRET_ACCOUNT: &str = "auth:supabase-storage";
 #[cfg(target_os = "linux")]
@@ -50,14 +50,14 @@ pub(super) struct AuthStore {
 
 impl AuthStore {
     pub(super) fn new(bundle_id: &str) -> Result<Self> {
-        let override_path = std::env::var_os("ANARLOG_AUTH_PATH").map(PathBuf::from);
+        let override_path = std::env::var_os("GRAIL_AUTH_PATH").map(PathBuf::from);
         if override_path
             .as_ref()
             .is_some_and(|path| !path.is_absolute())
         {
             return Err(Error::operation(
                 "resolve auth storage",
-                "ANARLOG_AUTH_PATH must be an absolute path",
+                "GRAIL_AUTH_PATH must be an absolute path",
             ));
         }
         let path = match override_path.as_ref() {
@@ -73,7 +73,7 @@ impl AuthStore {
                 .join("auth.json"),
         };
         #[cfg(target_os = "linux")]
-        let use_secret_service = override_path.is_none() && bundle_id == "com.hyprnote.stable";
+        let use_secret_service = override_path.is_none() && bundle_id == "com.grail.stable";
         #[cfg(target_os = "linux")]
         let path = if use_secret_service {
             path.with_file_name(CLI_FALLBACK_FILENAME)
@@ -84,7 +84,7 @@ impl AuthStore {
         let use_windows_data_protection = override_path.is_none();
         #[cfg(target_os = "windows")]
         let path = if use_windows_data_protection {
-            anlg_storage::windows_auth::secure_path(&path)
+            grail_storage::windows_auth::secure_path(&path)
         } else {
             path
         };
@@ -115,9 +115,9 @@ impl AuthStore {
     pub(super) fn load(&self) -> Result<LoadedAuth> {
         #[cfg(target_os = "windows")]
         if self.use_windows_data_protection {
-            let data = match anlg_storage::windows_auth::load(&self.path) {
+            let data = match grail_storage::windows_auth::load(&self.path) {
                 Ok(data) => data,
-                Err(anlg_storage::Error::Io(error))
+                Err(grail_storage::Error::Io(error))
                     if error.kind() == std::io::ErrorKind::NotFound =>
                 {
                     HashMap::new()
@@ -189,7 +189,7 @@ impl AuthStore {
     pub(super) fn save(&self, data: &HashMap<String, String>) -> Result<Backend> {
         #[cfg(target_os = "windows")]
         if self.use_windows_data_protection {
-            anlg_storage::windows_auth::persist(&self.path, data)
+            grail_storage::windows_auth::persist(&self.path, data)
                 .map_err(|error| Error::operation("write auth storage", error.to_string()))?;
             return Ok(Backend::WindowsDataProtection);
         }
@@ -217,10 +217,10 @@ impl AuthStore {
             let mut loaded = self.load()?;
             loaded.data.retain(|key, _| !key.ends_with("-auth-token"));
             if loaded.data.is_empty() {
-                anlg_storage::windows_auth::clear(&self.path)
+                grail_storage::windows_auth::clear(&self.path)
                     .map_err(|error| Error::operation("clear auth storage", error.to_string()))?;
             } else {
-                anlg_storage::windows_auth::persist(&self.path, &loaded.data)
+                grail_storage::windows_auth::persist(&self.path, &loaded.data)
                     .map_err(|error| Error::operation("clear auth storage", error.to_string()))?;
             }
             return Ok(());
@@ -286,7 +286,7 @@ impl AuthStore {
     fn write_file(&self, data: &HashMap<String, String>) -> Result<()> {
         let content = serde_json::to_string(data)
             .map_err(|error| Error::operation("serialize auth storage", error.to_string()))?;
-        anlg_storage::fs::atomic_write(&self.path, &content)
+        grail_storage::fs::atomic_write(&self.path, &content)
             .map_err(|error| Error::operation("write auth storage", error.to_string()))?;
 
         #[cfg(unix)]
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn file_store_round_trips_desktop_auth_shape() {
         let dir = tempdir().unwrap();
-        let store = AuthStore::at(dir.path().join("com.hyprnote.stable/auth.json"));
+        let store = AuthStore::at(dir.path().join("com.grail.stable/auth.json"));
         let data = HashMap::from([(
             "sb-project-auth-token".to_string(),
             session_json("user-1", 100),

@@ -17,7 +17,7 @@ vulkan = ["actual", "whisper-rs/vulkan"]
 openmp = ["actual", "whisper-rs/openmp"]
 
 [dependencies]
-anlg-whisper = { workspace = true }
+grail-whisper = { workspace = true }
 hound = { workspace = true }
 rodio = { workspace = true }
 whisper-rs = { git = "https://codeberg.org/tazz4843/whisper-rs", rev = "129b982", features = ["raw-api", "tracing_backend"], optional = true }
@@ -34,6 +34,6 @@ regex = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
-anlg-data = { workspace = true }
+grail-data = { workspace = true }
 
 futures-util = { workspace = true }

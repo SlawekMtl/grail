@@ -1,6 +1,6 @@
 # Char meeting internals migration
 
-Planning date: November 17, 2026. Implementation authorized after this plan. Tracking: [ANLG-560](https://linear.app/fastrepl-inc/issue/ANLG-560/port-chars-meeting-capture-speaker-labels-notices-and-camera-into).
+Planning date: November 17, 2026. Implementation authorized after this plan. Tracking: [GRAIL-560](https://linear.app/fastrepl-inc/issue/GRAIL-560/port-chars-meeting-capture-speaker-labels-notices-and-camera-into).
 
 **Baseline status note (November 23, 2026):** This file preserves the November 17 planning baseline. On current `main`, `tools/meeting-capture`, `tools/camera-watermark`, the browser bridge, and `crates/db-app/src/meeting_notice_ops.rs` (`meeting_notice_claim_key`, currently scoped by account and Grail session ID rather than external meeting ID) have already landed, so follow-up work builds on those existing modules.
 
@@ -8,7 +8,7 @@ Replace Grail's macOS meeting capture and the affected meeting-app integrations 
 
 ## Decisions and boundaries
 
-- The user's current request authorizes platform-derived speaker labels and supersedes the August 23 voiceprint-only restriction recorded in canceled ANLG-81 and ANLG-294. Keep those issues closed. Platform observations are session evidence; they neither enroll a voiceprint nor create or merge People automatically. Manual assignments and consented durable identity remain authoritative.
+- The user's current request authorizes platform-derived speaker labels and supersedes the August 23 voiceprint-only restriction recorded in canceled GRAIL-81 and GRAIL-294. Keep those issues closed. Platform observations are session evidence; they neither enroll a voiceprint nor create or merge People automatically. Manual assignments and consented durable identity remain authoritative.
 - Keep shared behavior in Rust and the capture/camera engines in Swift. Tauri commands are adapters. The applied GPUI work already consumes AudioProvider; keep shared contracts usable there without editing other agents' GPUI views or application wiring.
 - macOS is the first implementation target because Char's native capture, AX automation, and camera extension are macOS code. Both current capture packages target macOS 15. Keep existing Windows/Linux backends and compile paths. This is not a claim of feature parity on those platforms.
 - Use one audio backend per capture. Keep an internal opt-in during qualification; do not change the production default until the acceptance gates pass. Never silently switch engines or broaden an app-scoped recording to whole-system audio after a failure.
@@ -19,7 +19,7 @@ Replace Grail's macOS meeting capture and the affected meeting-app integrations 
 
 Char source commit: `d4608723d8ac328ab91091803a08c4585a0dc244`.
 
-The selected committed source was exported to `/tmp/anarlog-char-migration-20261117/char-source`; its manifest is `/tmp/anarlog-char-migration-20261117/source-manifest.json`. That export was a session-local read-only snapshot of `fastrepl/char` commit `d4608723d8ac328ab91091803a08c4585a0dc244` without Git metadata (not a child checkout) and can be reproduced directly from that upstream revision when needed. Uncommitted Char work is excluded. The source commit contains these reviewed branch heads:
+The selected committed source was exported to `/tmp/grail-char-migration-20261117/char-source`; its manifest is `/tmp/grail-char-migration-20261117/source-manifest.json`. That export was a session-local read-only snapshot of `fastrepl/char` commit `d4608723d8ac328ab91091803a08c4585a0dc244` without Git metadata (not a child checkout) and can be reproduced directly from that upstream revision when needed. Uncommitted Char work is excluded. The source commit contains these reviewed branch heads:
 
 - Audio: `b398e4bfa44bd287843485d93ce16fa4bf29a68d`.
 - Speakers: `2a018784f5d2e2f6ef5ca03c70a8e6ed9e679509`.
@@ -108,7 +108,7 @@ Test protocol freshness, request mismatch, stale helpers, cancellation, concurre
 
 ## Execution order and integration handoffs
 
-Start all six bounded lanes after this plan is saved. Independent engines, scripts, algorithms, and tests can proceed while integration publishes shared signatures. A lane with an unresolved shared API implements its independent part and sends an exact requested signature/path to the coordinator; it does not invent a competing runtime or edit another lane's files. Record signatures in `/tmp/anarlog-char-migration-20261117/contracts.md` and lane handoffs in that directory. Reports use `<lane>/REPORT.md` with source paths, local commit, tests, failures, and integration requests.
+Start all six bounded lanes after this plan is saved. Independent engines, scripts, algorithms, and tests can proceed while integration publishes shared signatures. A lane with an unresolved shared API implements its independent part and sends an exact requested signature/path to the coordinator; it does not invent a competing runtime or edit another lane's files. Record signatures in `/tmp/grail-char-migration-20261117/contracts.md` and lane handoffs in that directory. Reports use `<lane>/REPORT.md` with source paths, local commit, tests, failures, and integration requests.
 
 Each lane runs the relevant checks in AGENTS.md and current workflows with the testing skill. Keep formatting scoped. Cargo checks use `--locked`; only integration edits the root lockfile. Generated contracts come from their generator. The coordinator reviews actual diffs and regression evidence, then schedules the final wiring/verification pass once the necessary lane commits exist. An independent review is delegated only after a concrete combined result exists.
 

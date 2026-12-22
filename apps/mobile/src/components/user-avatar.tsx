@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
   getProviderProfileImageUrl,
   getProviderProfileName,
-} from "@anlg/supabase/profile";
+} from "@grail/supabase/profile";
 
 import { useGlass } from "@/components/ui/glass";
 import { GlassSurface } from "@/components/ui/glass-surface";

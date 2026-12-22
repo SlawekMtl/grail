@@ -6,8 +6,8 @@ use std::{
     time::Duration,
 };
 
-use anlg_agent_access::MeetingExport;
-use anlg_db_execute::DbExecutor;
+use grail_agent_access::MeetingExport;
+use grail_db_execute::DbExecutor;
 use desktop_runtime::{
     CancellationToken, Reply, Result, RuntimeHandle, ServiceError, Services, SessionId,
 };
@@ -419,7 +419,7 @@ pub fn run(
                             "This automation already processed the note; automatic replay is blocked",
                         ));
                     }
-                    let export = anlg_agent_access::get_meeting_export(
+                    let export = grail_agent_access::get_meeting_export(
                         services.db.pool(),
                         session.0.to_string(),
                     )
@@ -818,7 +818,7 @@ async fn execute_step(
         "slack_recap" => {
             let summary = summary.ok_or_else(|| failure("No meeting summary is available yet"))?;
             let prefix = format!("*{}*\n\n", export.meeting.title);
-            let suffix = format!("\n\n_Sent by {} via Anarlog_", client.sender);
+            let suffix = format!("\n\n_Sent by {} via Grail_", client.sender);
             let budget = 40000usize.saturating_sub(prefix.chars().count() + suffix.chars().count());
             let body = summary.markdown.chars().take(budget).collect::<String>();
             reserve_or_abort(reservation.as_ref(), shutdown_requested)
@@ -1269,7 +1269,7 @@ pub fn run_starters(
                 export = Some(
                     database
                         .submit(move |services| async move {
-                            anlg_agent_access::get_meeting_export(
+                            grail_agent_access::get_meeting_export(
                                 services.db.pool(),
                                 session.0.to_string(),
                             )
@@ -1325,7 +1325,7 @@ pub fn brief_access(setting: impl Fn(&str) -> Value, pro: bool) -> BriefAccess {
     let ready = setting("intelligence_disabled") != Value::Bool(true)
         && !provider.is_empty()
         && !text("current_llm_model").is_empty()
-        && (pro || !matches!(provider.as_str(), "anarlog" | "hyprnote"));
+        && (pro || !matches!(provider.as_str(), "grail" | "hyprnote"));
     BriefAccess {
         auto: ready && setting("auto_pre_meeting_brief") != Value::Bool(false),
         automations: ready && pro,
@@ -2005,7 +2005,7 @@ fn write_export(step: &Value, export: &MeetingExport) -> Result<String> {
         }
     };
     let mut temporary = tempfile::Builder::new()
-        .prefix(".anlg-export-")
+        .prefix(".grail-export-")
         .tempfile_in(&directory)
         .map_err(failure)?;
     temporary
@@ -2050,7 +2050,7 @@ fn export_permissions(path: &Path, id: &str, header: &str) -> Option<std::fs::Pe
     let mut file = std::fs::File::open(path).ok()?;
     let mut content = String::new();
     file.read_to_string(&mut content).ok()?;
-    let comment = format!("<!-- anarlog:legacy-markdown-export {id:?} -->\n\n");
+    let comment = format!("<!-- grail:legacy-markdown-export {id:?} -->\n\n");
     let date = content
         .strip_prefix(comment.as_str())
         .unwrap_or(&content)
@@ -2063,7 +2063,7 @@ fn export_permissions(path: &Path, id: &str, header: &str) -> Option<std::fs::Pe
 
 fn remove_legacy_export(directory: &Path, legacy: &Path, id: &str, header: &str) -> Result<()> {
     let (_, claimed) = tempfile::Builder::new()
-        .prefix(".anlg-export-")
+        .prefix(".grail-export-")
         .tempfile_in(directory)
         .and_then(|file| file.keep().map_err(|error| error.error))
         .map_err(failure)?;
@@ -2140,7 +2140,7 @@ mod tests {
     fn automatic_briefs_follow_the_buttons_model_gate_and_their_own_switch() {
         let access = |settings: Value, pro: bool| brief_access(|key| settings[key].clone(), pro);
         let byok = json!({"current_llm_provider": "openai", "current_llm_model": "gpt-5"});
-        let hosted = json!({"current_llm_provider": "anarlog", "current_llm_model": "auto"});
+        let hosted = json!({"current_llm_provider": "grail", "current_llm_model": "auto"});
 
         assert_eq!(
             access(byok.clone(), false),
@@ -2435,7 +2435,7 @@ mod tests {
         assert!(
             file_names(directory.path())
                 .iter()
-                .all(|name| !name.starts_with(".anlg-export-"))
+                .all(|name| !name.starts_with(".grail-export-"))
         );
         #[cfg(unix)]
         {
@@ -2452,7 +2452,7 @@ mod tests {
         std::fs::write(
             &old,
             format!(
-                "<!-- anarlog:legacy-markdown-export \"ref#2026-import\" -->\n\n{}\n",
+                "<!-- grail:legacy-markdown-export \"ref#2026-import\" -->\n\n{}\n",
                 imported.to_markdown()
             ),
         )

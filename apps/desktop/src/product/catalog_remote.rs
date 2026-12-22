@@ -54,12 +54,12 @@ pub enum Kind {
 
 #[derive(Debug, Deserialize)]
 struct Listed {
-    anarlog: bool,
+    grail: bool,
 }
 
 #[derive(Debug, Deserialize)]
 struct Defaults {
-    anarlog: AppDefaults,
+    grail: AppDefaults,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,7 +101,7 @@ impl Catalog {
         let mut models: Vec<(&str, &str)> = self
             .models
             .iter()
-            .filter(|model| model.kind == kind && model.listed.anarlog && model.retired.is_none())
+            .filter(|model| model.kind == kind && model.listed.grail && model.retired.is_none())
             .filter_map(|model| {
                 let id = model.route_ids.get(provider)?.as_deref()?;
                 Some((id, model.label.trim()))
@@ -141,7 +141,7 @@ impl Catalog {
     }
 
     fn preselected(&self, kind: Kind, provider: &str) -> Option<&str> {
-        let defaults = &self.defaults.anarlog;
+        let defaults = &self.defaults.grail;
         defaults
             .providers
             .get(provider)
@@ -407,10 +407,10 @@ mod tests {
                 "kind": "stt",
                 "label": label,
                 "route_ids": { "deepgram": "nova-3-general" },
-                "listed": { "anarlog": true, "char": true },
+                "listed": { "grail": true, "char": true },
                 "deprecated": null
             }],
-            "defaults": { "anarlog": { "llm": null, "stt_live": null, "stt_recorded": null } }
+            "defaults": { "grail": { "llm": null, "stt_live": null, "stt_recorded": null } }
         })
     }
 
@@ -462,7 +462,7 @@ mod tests {
     fn saved_retired_model_still_resolves_to_its_label() {
         let mut retired = manifest("Nova 3");
         retired["models"][0]["retired"] = json!({ "since": "2026-12-01" });
-        retired["models"][0]["listed"]["anarlog"] = json!(false);
+        retired["models"][0]["listed"]["grail"] = json!(false);
         let catalog = parse(&serde_json::to_vec(&retired).unwrap()).unwrap();
 
         assert_eq!(

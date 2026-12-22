@@ -88,8 +88,8 @@ pub struct SessionState {
     source: SourceSlot,
     listener: ListenerSlot,
     recorder: RecorderSlot,
-    source_restarts: anlg_supervisor::RestartTracker,
-    recorder_restarts: anlg_supervisor::RestartTracker,
+    source_restarts: grail_supervisor::RestartTracker,
+    recorder_restarts: grail_supervisor::RestartTracker,
     next_retry_generation: u64,
     lifecycle: SessionLifecycle,
 }
@@ -205,8 +205,8 @@ impl Actor for SessionActor {
                 source: SourceSlot::Stopped,
                 listener: ListenerSlot::Off,
                 recorder: RecorderSlot::Stopped,
-                source_restarts: anlg_supervisor::RestartTracker::new(),
-                recorder_restarts: anlg_supervisor::RestartTracker::new(),
+                source_restarts: grail_supervisor::RestartTracker::new(),
+                recorder_restarts: grail_supervisor::RestartTracker::new(),
                 next_retry_generation: 0,
                 lifecycle: SessionLifecycle::Running,
             };
@@ -769,8 +769,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Instant, SystemTime};
 
-    use anlg_audio::{AudioProvider, CaptureConfig, CaptureStream};
-    use anlg_supervisor::RestartTracker;
+    use grail_audio::{AudioProvider, CaptureConfig, CaptureStream};
+    use grail_supervisor::RestartTracker;
     use ractor::ActorStatus;
 
     use super::*;
@@ -781,12 +781,12 @@ mod tests {
 
     struct TestRuntime;
 
-    impl anlg_storage::StorageRuntime for TestRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
     }
@@ -802,14 +802,14 @@ mod tests {
     }
 
     impl AudioProvider for TestRuntime {
-        fn open_capture(&self, _config: CaptureConfig) -> Result<CaptureStream, anlg_audio::Error> {
+        fn open_capture(&self, _config: CaptureConfig) -> Result<CaptureStream, grail_audio::Error> {
             Ok(CaptureStream::new(futures_util::stream::pending()))
         }
         fn open_speaker_capture(
             &self,
             _sample_rate: u32,
             _chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unimplemented!()
         }
         fn open_mic_capture(
@@ -817,7 +817,7 @@ mod tests {
             _device: Option<String>,
             _sample_rate: u32,
             _chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unimplemented!()
         }
         fn default_device_name(&self) -> String {
@@ -834,10 +834,10 @@ mod tests {
             let (tx, _rx) = std::sync::mpsc::channel();
             tx
         }
-        fn probe_mic(&self, _device: Option<String>) -> Result<(), anlg_audio::Error> {
+        fn probe_mic(&self, _device: Option<String>) -> Result<(), grail_audio::Error> {
             Ok(())
         }
-        fn probe_speaker(&self) -> Result<(), anlg_audio::Error> {
+        fn probe_speaker(&self) -> Result<(), grail_audio::Error> {
             Ok(())
         }
     }
@@ -921,12 +921,12 @@ mod tests {
         lifecycle_events: std::sync::Mutex<Vec<crate::SessionLifecycleEvent>>,
     }
 
-    impl anlg_storage::StorageRuntime for RecordingRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for RecordingRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
     }
@@ -998,7 +998,7 @@ mod tests {
     }
 
     fn test_update(
-        languages: Vec<anlg_language::Language>,
+        languages: Vec<grail_language::Language>,
         participant_human_ids: Vec<&str>,
         self_human_id: Option<&str>,
     ) -> SessionConfigUpdate {
@@ -1021,10 +1021,10 @@ mod tests {
         ctx.params.self_human_id = Some("self".to_string());
         let state = test_state(ctx);
         let mut update = test_update(vec![], vec!["self", "remote-a"], Some("self"));
-        update.speaker_assignments = vec![anlg_transcript::IdentityAssignment {
+        update.speaker_assignments = vec![grail_transcript::IdentityAssignment {
             human_id: "remote-a".to_string(),
-            scope: anlg_transcript::IdentityScope::ChannelSpeaker {
-                channel: anlg_transcript::ChannelProfile::RemoteParty,
+            scope: grail_transcript::IdentityScope::ChannelSpeaker {
+                channel: grail_transcript::ChannelProfile::RemoteParty,
                 speaker_index: 0,
             },
         }];
@@ -1057,12 +1057,12 @@ mod tests {
     #[test]
     fn config_update_refreshes_when_languages_change() {
         let mut ctx = test_ctx();
-        ctx.params.languages = vec![anlg_language::ISO639::En.into()];
+        ctx.params.languages = vec![grail_language::ISO639::En.into()];
         let state = test_state(ctx);
         let update = test_update(
             vec![
-                anlg_language::ISO639::En.into(),
-                anlg_language::ISO639::Ko.into(),
+                grail_language::ISO639::En.into(),
+                grail_language::ISO639::Ko.into(),
             ],
             vec![],
             None,
@@ -1132,7 +1132,7 @@ mod tests {
     }
 
     impl AudioProvider for SteadyAudio {
-        fn open_capture(&self, config: CaptureConfig) -> Result<CaptureStream, anlg_audio::Error> {
+        fn open_capture(&self, config: CaptureConfig) -> Result<CaptureStream, grail_audio::Error> {
             let audio = self.clone();
             audio.sample_rate.store(
                 config.sample_rate as usize,
@@ -1149,7 +1149,7 @@ mod tests {
                         .samples
                         .fetch_add(chunk, std::sync::atomic::Ordering::SeqCst);
                     let samples = Arc::<[f32]>::from(vec![0.1; chunk]);
-                    let frame = anlg_audio::CaptureFrame {
+                    let frame = grail_audio::CaptureFrame {
                         raw_mic: samples.clone(),
                         raw_speaker: samples,
                         aec_mic: None,
@@ -1162,7 +1162,7 @@ mod tests {
             &self,
             sample_rate: u32,
             chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             TestRuntime.open_speaker_capture(sample_rate, chunk_size)
         }
         fn open_mic_capture(
@@ -1170,7 +1170,7 @@ mod tests {
             device: Option<String>,
             sample_rate: u32,
             chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             TestRuntime.open_mic_capture(device, sample_rate, chunk_size)
         }
         fn default_device_name(&self) -> String {
@@ -1185,10 +1185,10 @@ mod tests {
         fn play_bytes(&self, bytes: &'static [u8]) -> std::sync::mpsc::Sender<()> {
             TestRuntime.play_bytes(bytes)
         }
-        fn probe_mic(&self, device: Option<String>) -> Result<(), anlg_audio::Error> {
+        fn probe_mic(&self, device: Option<String>) -> Result<(), grail_audio::Error> {
             TestRuntime.probe_mic(device)
         }
-        fn probe_speaker(&self) -> Result<(), anlg_audio::Error> {
+        fn probe_speaker(&self) -> Result<(), grail_audio::Error> {
             TestRuntime.probe_speaker()
         }
     }
@@ -1301,12 +1301,12 @@ mod tests {
     async fn assert_local_listener_failure_keeps_recording(failure: LocalModelFailure) {
         for (base_url, model) in [
             (
-                anlg_transcribe_soniqo::LOCAL_BASE_URL,
+                grail_transcribe_soniqo::LOCAL_BASE_URL,
                 "soniqo-parakeet-streaming",
             ),
             (
-                anlg_transcribe_speechanalyzer::LOCAL_BASE_URL,
-                anlg_transcribe_speechanalyzer::MODEL_ID,
+                grail_transcribe_speechanalyzer::LOCAL_BASE_URL,
+                grail_transcribe_speechanalyzer::MODEL_ID,
             ),
         ] {
             let _writer_slot = crate::actors::recorder::reserve_test_writer_slots(1).await;
@@ -1366,7 +1366,7 @@ mod tests {
             let mp3 = crate::actors::recorder::resolve_final_audio_path(dir.path(), &session_id)
                 .unwrap_or_else(|| panic!("{model}: the recording should be saved"));
             let wav = dir.path().join("decoded.wav");
-            anlg_mp3::decode_to_wav(&mp3, &wav).unwrap();
+            grail_mp3::decode_to_wav(&mp3, &wav).unwrap();
             let reader = hound::WavReader::open(wav).unwrap();
             let stored = Duration::from_secs_f64(
                 reader.duration() as f64 / reader.spec().sample_rate as f64,
@@ -1936,7 +1936,7 @@ mod tests {
                 }
                 Refresh => {
                     let mut update =
-                        test_update(vec![anlg_language::ISO639::Ko.into()], vec![], None);
+                        test_update(vec![grail_language::ISO639::Ko.into()], vec![], None);
                     update.session_id = state.ctx.params.session_id.clone();
                     SessionActor
                         .handle(

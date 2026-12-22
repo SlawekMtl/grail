@@ -1,10 +1,10 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { X } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { X } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
-import { AnarlogLogo } from "@/components/anarlog-logo";
+import { GrailLogo } from "@/components/grail-logo";
 import { SiteFooter } from "@/components/site-footer";
 
 const navLinks = [
@@ -122,7 +122,7 @@ function SideNav() {
       >
         <div className="pt-12 pb-4">
           <Link to="/" aria-label="Grail home" className="inline-flex">
-            <AnarlogLogo className="wide:h-8 duration-base h-6 w-auto transition-transform hover:scale-105" />
+            <GrailLogo className="wide:h-8 duration-base h-6 w-auto transition-transform hover:scale-105" />
           </Link>
         </div>
         <nav className="flex flex-col gap-1 pt-4">
@@ -148,7 +148,7 @@ function MobileBar() {
       <header className="fixed inset-x-0 top-0 z-50 border-b border-neutral-100 bg-white/80 backdrop-blur-xs xl:hidden">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4">
           <Link to="/" aria-label="Grail home" className="inline-flex">
-            <AnarlogLogo className="h-6 w-auto" />
+            <GrailLogo className="h-6 w-auto" />
           </Link>
           <nav className="hidden flex-1 items-center gap-6 md:flex">
             {navLinks.map((link) => (

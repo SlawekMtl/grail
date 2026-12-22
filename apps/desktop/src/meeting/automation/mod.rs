@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_notification_interface::{
+use grail_notification_interface::{
     Notification, NotificationAction, NotificationContext, NotificationSource,
 };
 use chrono::Utc;
@@ -59,7 +59,7 @@ pub trait Platform: Send + Sync {
         !id.is_empty()
             && id != format!("pid:{}", std::process::id())
             && !std::env::current_exe().is_ok_and(|path| path.as_os_str() == id)
-            && anlg_detect::list_mic_using_apps()
+            && grail_detect::list_mic_using_apps()
                 .is_ok_and(|apps| apps.iter().any(|app| app.id == id))
     }
 }
@@ -1060,19 +1060,19 @@ impl Platform for NativePlatform {
         let own_exe = std::env::current_exe()
             .ok()
             .map(|path| path.to_string_lossy().into_owned());
-        let convert = move |apps: Vec<anlg_detect::InstalledApp>| -> Vec<MicApp> {
+        let convert = move |apps: Vec<grail_detect::InstalledApp>| -> Vec<MicApp> {
             apps.into_iter()
                 .filter(|app| app.id != own_pid && Some(&app.id) != own_exe.as_ref())
                 .map(|app| MicApp::new(app.id, app.name))
                 .collect()
         };
-        let mut detector = anlg_detect::Detector::default();
-        detector.start(anlg_detect::new_callback(move |event| {
+        let mut detector = grail_detect::Detector::default();
+        detector.start(grail_detect::new_callback(move |event| {
             let signal = match event {
-                anlg_detect::DetectEvent::MicStarted(apps) => Signal::MicStarted(convert(apps)),
-                anlg_detect::DetectEvent::MicStopped(apps) => Signal::MicStopped(convert(apps)),
+                grail_detect::DetectEvent::MicStarted(apps) => Signal::MicStarted(convert(apps)),
+                grail_detect::DetectEvent::MicStopped(apps) => Signal::MicStopped(convert(apps)),
                 #[cfg(target_os = "macos")]
-                anlg_detect::DetectEvent::SleepStateChanged { value } => Signal::Sleep(value),
+                grail_detect::DetectEvent::SleepStateChanged { value } => Signal::Sleep(value),
             };
             sink(signal);
         }));
@@ -1104,7 +1104,7 @@ impl Platform for NativePlatform {
     }
 
     fn installed_apps(&self) -> Vec<MicApp> {
-        anlg_detect::list_installed_apps()
+        grail_detect::list_installed_apps()
             .into_iter()
             .map(|app| MicApp::new(app.id, app.name))
             .collect()
@@ -1418,11 +1418,11 @@ pub(crate) mod tests {
         use futures::{FutureExt as _, executor::block_on};
 
         struct Vault(PathBuf);
-        impl anlg_storage::StorageRuntime for Vault {
-            fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        impl grail_storage::StorageRuntime for Vault {
+            fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
-            fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
         }
@@ -1450,7 +1450,7 @@ pub(crate) mod tests {
         });
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(Vault(directory.path().to_path_buf())),
             resolver,
         )

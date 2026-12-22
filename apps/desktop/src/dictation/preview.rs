@@ -109,7 +109,7 @@ async fn run(
             ZoomScribeAdapter::configure_dictation(&mut config.params);
             listen::<ZoomScribeAdapter>(config, receiver, updates).await
         }
-        "anarlog" => listen::<AnarlogAdapter>(config, receiver, updates).await,
+        "grail" => listen::<GrailAdapter>(config, receiver, updates).await,
         "deepgram" if model.is_some_and(DeepgramFluxAdapter::is_model) => {
             listen::<DeepgramFluxAdapter>(config, receiver, updates).await
         }
@@ -157,8 +157,8 @@ async fn listen<A: RealtimeSttAdapter>(
         .api_base(config.base_url)
         .api_key(config.api_key)
         .params(config.params);
-    if config.provider == "anarlog" {
-        builder = builder.request_headers(anlg_host::usage_data_headers);
+    if config.provider == "grail" {
+        builder = builder.request_headers(grail_host::usage_data_headers);
     }
     let client = builder.build_single().await.map_err(|_| ())?;
     let (ended_tx, mut ended_rx) = tokio::sync::oneshot::channel();
@@ -411,7 +411,7 @@ mod tests {
         let preview = Preview::start(
             runtime.handle(),
             PreviewConfig {
-                provider: "anarlog".into(),
+                provider: "grail".into(),
                 base_url: format!("http://{address}/stt"),
                 api_key: "hosted-token".into(),
                 params: ListenParams::default(),

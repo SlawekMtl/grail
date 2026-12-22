@@ -231,7 +231,7 @@ pub async fn apply(runtime: &RuntimeHandle, id: Arc<str>) -> Result<Option<Appli
         }
         None => return Err(failure("Summary not found")),
     };
-    let body: Arc<str> = anlg_tiptap::md_to_tiptap_json(&proposal.proposed)
+    let body: Arc<str> = grail_tiptap::md_to_tiptap_json(&proposal.proposed)
         .map_err(failure)?
         .to_string()
         .into();
@@ -271,7 +271,7 @@ pub async fn apply_direct(
     if base.is_empty() || before.updated_at.as_ref() != base || before.body.as_ref() != base_body {
         return Err(stale());
     }
-    let body: Arc<str> = anlg_tiptap::md_to_tiptap_json(&proposal.proposed)
+    let body: Arc<str> = grail_tiptap::md_to_tiptap_json(&proposal.proposed)
         .map_err(failure)?
         .to_string()
         .into();
@@ -304,7 +304,7 @@ pub async fn revert(runtime: &RuntimeHandle, applied: &Applied) -> Result<()> {
         return Err(newer_edits());
     }
     let body = if applied.before.body_format.as_ref() == "markdown" {
-        anlg_tiptap::md_to_tiptap_json(&applied.before.body)
+        grail_tiptap::md_to_tiptap_json(&applied.before.body)
             .map_err(failure)?
             .to_string()
             .into()
@@ -335,7 +335,7 @@ async fn create_summary(runtime: &RuntimeHandle, proposal: &Proposal) -> Result<
     if proposal.target_id.is_empty() {
         return Err(failure("Summary not found"));
     }
-    let body = anlg_tiptap::md_to_tiptap_json(&proposal.proposed)
+    let body = grail_tiptap::md_to_tiptap_json(&proposal.proposed)
         .map_err(failure)?
         .to_string();
     if body.len() > MAX_DOCUMENT_BYTES {
@@ -366,7 +366,7 @@ async fn create_summary(runtime: &RuntimeHandle, proposal: &Proposal) -> Result<
                 ])
                 .await
                 .map_err(|error| match error {
-                    anlg_db_execute::Error::UnexpectedRowsAffected { .. } => stale(),
+                    grail_db_execute::Error::UnexpectedRowsAffected { .. } => stale(),
                     error => failure(error),
                 })?;
             Ok(())

@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_attachment_sync_core::{
+use grail_attachment_sync_core::{
     AttachmentBackupClient, AttachmentBackupDeleteRequest, AttachmentTransferDirection,
     AttachmentTransferJob, AttachmentTransferPhase, ClaimedTransferDecision,
     CommitDeleteGuardOutcome, DeleteGuardOutcome, DownloadControl, DownloadOperation,
@@ -29,8 +29,8 @@ use anlg_attachment_sync_core::{
     set_download_grant, set_upload_reservation, upload_private_attachment_with_config,
     valid_sha256, validate_attachment_relative_path,
 };
-use anlg_e2ee::WorkspaceKey;
-use anlg_fs_sync_core::FsSyncCore;
+use grail_e2ee::WorkspaceKey;
+use grail_fs_sync_core::FsSyncCore;
 use chrono::{SecondsFormat, Utc};
 use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError, SessionId};
 use gpui::Global;
@@ -181,8 +181,8 @@ pub fn default_transfer_paths(vault: &Path) -> TransferPaths {
     if let Some(channel) = crate::platform::package::channel() {
         let identifier = channel.identifier();
         if let (Some(cache), Some(data)) = (
-            anlg_desktop_identity::app_cache_dir(identifier),
-            anlg_desktop_identity::app_data_dir(identifier),
+            grail_desktop_identity::app_cache_dir(identifier),
+            grail_desktop_identity::app_data_dir(identifier),
         ) {
             return TransferPaths::new(cache, data);
         }
@@ -199,7 +199,7 @@ pub fn resolve_local_attachment_path(
     vault: &Path,
     attachment: &LocalAttachment,
     must_exist: bool,
-) -> anlg_attachment_sync_core::Result<PathBuf> {
+) -> grail_attachment_sync_core::Result<PathBuf> {
     validate_attachment_relative_path(&attachment.source_type, &attachment.relative_path)?;
     if attachment.attachment_id.is_empty()
         || attachment.session_id.is_empty()
@@ -214,12 +214,12 @@ pub fn resolve_local_attachment_path(
     let session_candidate = FsSyncCore::new(vault.to_path_buf())
         .resolve_session_dir(&attachment.session_id)
         .map_err(|_| CoreError::LocalAttachmentUnavailable)?;
-    let session_dir = anlg_fs_sync_core::resolve_path_inside_base(vault, &session_candidate)
+    let session_dir = grail_fs_sync_core::resolve_path_inside_base(vault, &session_candidate)
         .map_err(|_| CoreError::LocalAttachmentUnavailable)?;
     if !must_exist {
         std::fs::create_dir_all(&session_dir)?;
     }
-    let path = anlg_fs_sync_core::resolve_path_inside_base(
+    let path = grail_fs_sync_core::resolve_path_inside_base(
         &session_dir,
         Path::new(&attachment.relative_path),
     )
@@ -238,7 +238,7 @@ fn file_matches_sha256(
     path: &Path,
     expected_size: u64,
     expected_sha256: &str,
-) -> anlg_attachment_sync_core::Result<bool> {
+) -> grail_attachment_sync_core::Result<bool> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 64 * 1024];
@@ -268,7 +268,7 @@ fn file_matches_sha256(
 pub(crate) fn resolve_restore_destination_path(
     vault: &Path,
     attachment: &LocalAttachment,
-) -> anlg_attachment_sync_core::Result<PathBuf> {
+) -> grail_attachment_sync_core::Result<PathBuf> {
     let path = resolve_local_attachment_path(vault, attachment, false)?;
     match std::fs::symlink_metadata(&path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(path),
@@ -297,7 +297,7 @@ pub async fn set_attachment_cloud_sync_enabled(
 ) -> Result<bool> {
     runtime
         .submit(move |services| async move {
-            anlg_db_app::set_attachment_cloud_sync_enabled(
+            grail_db_app::set_attachment_cloud_sync_enabled(
                 services.db.pool(),
                 session_id.0.as_ref(),
                 &attachment_id,
@@ -372,8 +372,8 @@ fn automatic_backup_sql(referenced: bool) -> String {
              || substr(attachment.relative_path, 13)
          )
          {referenced}",
-        local_present = anlg_db_app::ATTACHMENT_LOCAL_PRESENT_SQL,
-        device_home = anlg_db_app::DEVICE_HOME_SETTING_ID,
+        local_present = grail_db_app::ATTACHMENT_LOCAL_PRESENT_SQL,
+        device_home = grail_db_app::DEVICE_HOME_SETTING_ID,
     )
 }
 
@@ -395,7 +395,7 @@ async fn enable_automatic_backups(
     .fetch_all(&mut *transaction)
     .await?;
     for (attachment_id, session_id) in &enabled {
-        anlg_db_app::enqueue_attachment_upload_by_id(
+        grail_db_app::enqueue_attachment_upload_by_id(
             &mut transaction,
             &Uuid::new_v4().to_string(),
             session_id,
@@ -502,7 +502,7 @@ impl AttachmentSyncRunner {
                 let pool = services.db.pool();
 
                 runner.ensure_startup_maintenance(pool).await?;
-                anlg_db_app::resume_session_home_moves(pool)
+                grail_db_app::resume_session_home_moves(pool)
                     .await
                     .map_err(|error| failure(&error.to_string()))?;
                 if cancel.is_cancelled() {
@@ -528,7 +528,7 @@ impl AttachmentSyncRunner {
                     let mut remote_workspaces = Vec::with_capacity(local_workspaces.len());
                     for local_ws in local_workspaces {
                         let remote_ws =
-                            anlg_db_app::local_library_remote_workspace(pool, &local_ws)
+                            grail_db_app::local_library_remote_workspace(pool, &local_ws)
                                 .await
                                 .map_err(|error| failure(&error.to_string()))?;
                         if !remote_workspaces.contains(&remote_ws) {
@@ -628,7 +628,7 @@ impl AttachmentSyncRunner {
                     }
                     report.processed += 1;
                 }
-                anlg_db_app::resume_session_home_moves(pool)
+                grail_db_app::resume_session_home_moves(pool)
                     .await
                     .map_err(|error| failure(&error.to_string()))?;
                 Ok(report)
@@ -675,7 +675,7 @@ impl AttachmentSyncRunner {
     fn workspace_key_or_err(
         &self,
         remote_ws_id: &str,
-    ) -> anlg_attachment_sync_core::Result<WorkspaceKey> {
+    ) -> grail_attachment_sync_core::Result<WorkspaceKey> {
         self.cloud
             .workspace_key(remote_ws_id)
             .ok_or(CoreError::WorkspaceKeyUnavailable)
@@ -1466,7 +1466,7 @@ pub(super) fn start_controlled_operation(
     control: &DownloadControl,
     scope_id: Option<&str>,
     cancel: &CancellationToken,
-) -> anlg_attachment_sync_core::Result<(DownloadOperation, CancelBridge)> {
+) -> grail_attachment_sync_core::Result<(DownloadOperation, CancelBridge)> {
     let operation_id = Uuid::new_v4().to_string();
     control.begin(&operation_id, scope_id)?;
     let operation = control.start(&operation_id, scope_id)?;

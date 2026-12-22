@@ -3,15 +3,15 @@ use std::collections::HashMap;
 use db_sync::{E2eeWitnessCancellation, E2eeWitnessClient, E2eeWitnessConfig};
 
 const KEY_ID_HEADER: &str = "x-anarlog-e2ee-key-id";
-const TRANSPORTS_HEADER: &str = "x-anarlog-cloudsync-transports";
+const TRANSPORTS_HEADER: &str = "x-grail-cloudsync-transports";
 
 fn required_env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} must be set"))
 }
 
-async fn fresh_device() -> anlg_db_core::Db {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+async fn fresh_device() -> grail_db_core::Db {
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     db
 }
 
@@ -20,14 +20,14 @@ async fn status_of(request: reqwest::RequestBuilder) -> u16 {
 }
 
 #[tokio::test]
-#[ignore = "live replica verification run by deploys (ANLG-554); requires ANARLOG_REPLICA_API_URL, ANARLOG_REPLICA_ACCESS_TOKEN_A/B, and ANARLOG_REPLICA_RECOVERY_KEY_A"]
+#[ignore = "live replica verification run by deploys (GRAIL-554); requires GRAIL_REPLICA_API_URL, GRAIL_REPLICA_ACCESS_TOKEN_A/B, and GRAIL_REPLICA_RECOVERY_KEY_A"]
 async fn fresh_devices_converge_through_the_replica_and_other_accounts_stay_out() {
-    let api = required_env("ANARLOG_REPLICA_API_URL");
+    let api = required_env("GRAIL_REPLICA_API_URL");
     let api = api.trim_end_matches('/');
-    let token_a = required_env("ANARLOG_REPLICA_ACCESS_TOKEN_A");
-    let token_b = required_env("ANARLOG_REPLICA_ACCESS_TOKEN_B");
+    let token_a = required_env("GRAIL_REPLICA_ACCESS_TOKEN_A");
+    let token_b = required_env("GRAIL_REPLICA_ACCESS_TOKEN_B");
     let recovery =
-        anlg_e2ee::RecoveryKey::parse(&required_env("ANARLOG_REPLICA_RECOVERY_KEY_A")).unwrap();
+        grail_e2ee::RecoveryKey::parse(&required_env("GRAIL_REPLICA_RECOVERY_KEY_A")).unwrap();
     let http = reqwest::Client::new();
 
     let credentials: serde_json::Value = http
@@ -105,7 +105,7 @@ async fn fresh_devices_converge_through_the_replica_and_other_accounts_stay_out(
         .execute(writer.pool())
         .await
         .unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(writer.pool(), &keys)
+    grail_db_app::encrypt_e2ee_replica_changes(writer.pool(), &keys)
         .await
         .unwrap();
     client(&token_a)
@@ -113,7 +113,7 @@ async fn fresh_devices_converge_through_the_replica_and_other_accounts_stay_out(
         .await
         .expect("the writing device could not publish through the replica");
     assert!(
-        anlg_db_app::pending_e2ee_cloud_batch(writer.pool(), &workspace, false)
+        grail_db_app::pending_e2ee_cloud_batch(writer.pool(), &workspace, false)
             .await
             .unwrap()
             .is_none(),
@@ -125,7 +125,7 @@ async fn fresh_devices_converge_through_the_replica_and_other_accounts_stay_out(
         .initialize_cancellable(reader.pool(), &key, &E2eeWitnessCancellation::default())
         .await
         .expect("a fresh device could not recover from the replica");
-    while anlg_db_app::apply_received_e2ee_replica_changes_with_witness(reader.pool(), &keys, true)
+    while grail_db_app::apply_received_e2ee_replica_changes_with_witness(reader.pool(), &keys, true)
         .await
         .unwrap()
         .remaining_replica_changes

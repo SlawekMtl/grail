@@ -1,6 +1,6 @@
 # Desktop GPUI migration plan
 
-Planning date: November 16, 2026 (Asia/Seoul). Status: proposal; implementation and release gates remain open. Parent: [ANLG-320](https://linear.app/fastrepl-inc/issue/ANLG-320).
+Planning date: November 16, 2026 (Asia/Seoul). Status: proposal; implementation and release gates remain open. Parent: [GRAIL-320](https://linear.app/fastrepl-inc/issue/GRAIL-320).
 
 **Baseline status note (November 23, 2026):** This file preserves the November 16 planning baseline before `apps/desktop-gpui`, `crates/desktop-runtime`, and `.github/workflows/gpui_ci.yaml` landed on `main`. Treat M0 inventory/baseline and CI-extension notes as reconciled against those checked-in packages and workflows while preserving the remaining parity, native qualification, and cutover gates.
 
@@ -16,7 +16,7 @@ The recommended first investment is a two-week reconciliation and feasibility tr
 - Existing Rust services, native audio/model libraries, Swift/Objective-C system bridges, server APIs, SQLite schema, sync protocols, and TipTap-dialect ProseMirror JSON are retained where they serve their current purpose. Native product views in a bridge also need a GPUI disposition; an OS service bridge does not need a rewrite merely because it is not Rust.
 - Web, mobile, watch, and backend product rewrites are outside this plan. Shared packages remain until their other consumers no longer need them. CLI/MCP/API behavior affected by shared extractions stays compatible.
 - Full current desktop feature parity is the default. Any removal needs a specific product decision; inaccessible, disabled, or placeholder controls do not count as migrated features.
-- Initial pilot sequencing assumes macOS first. macOS, Windows, and Linux feasibility/build work starts immediately, and full migration is complete only when all shipping targets qualify. This sequencing is a proposal, not a newly accepted change to ANLG-320's cross-platform outcome.
+- Initial pilot sequencing assumes macOS first. macOS, Windows, and Linux feasibility/build work starts immediately, and full migration is complete only when all shipping targets qualify. This sequencing is a proposal, not a newly accepted change to GRAIL-320's cross-platform outcome.
 - Staffing assumption: three full-time engineers, approximately half-time QA, and regular design/release support. Named owners and actual capacity are still unassigned.
 
 ## 2. Starting point and evidence
@@ -237,7 +237,7 @@ Benchmark equivalent optimized builds on named hardware, same fixtures, OS, disp
 
 Scenarios: cold-process launch, ten-minute idle with sync off and caught up, large library/search, long editor/undo/autosave, live transcript, waveform/playback, fixed sync catch-up, and a 60-minute capture/editor/sync soak. Separate deterministic mock runs from real-device capture validation.
 
-Preserve ANLG-320's provisional targets until baseline variance permits an explicit decision:
+Preserve GRAIL-320's provisional targets until baseline variance permits an explicit decision:
 
 - At least 30% lower median whole-app CPU in live transcript, large editor, and playback; at least 30% lower physical/private memory for idle and large sessions.
 - Input-to-paint p95 and jank no worse than 5%; launch and sync/import/export throughput no worse than 5% without an accepted tradeoff.
@@ -267,7 +267,7 @@ Retirement checklist:
 - Keep shared UI/editor/data packages needed by web/mobile and preserve independent CLI/MCP/API contracts.
 - Inspect the dependency graph, packaged files, and running process tree. The native desktop must start and complete local workflows offline on a fresh supported machine without a hidden WebView.
 - Update contributor/dev commands, release tooling, support diagnostics, documentation, screenshots, and troubleshooting instructions.
-- Run final fresh-install, upgrade, current-data rollback, and unaffected-product checks; close G8 and ANLG-320 only when the actual outcome is achieved.
+- Run final fresh-install, upgrade, current-data rollback, and unaffected-product checks; close G8 and GRAIL-320 only when the actual outcome is achieved.
 
 ## 10. Decisions, risks, and next action
 

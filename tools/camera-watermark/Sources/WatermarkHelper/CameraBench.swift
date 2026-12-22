@@ -36,7 +36,7 @@ enum CameraBench {
   }
 
   private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    let queue = DispatchQueue(label: "so.anarlog.camera.bench")
+    let queue = DispatchQueue(label: "com.grail.camera.bench")
     let done = DispatchSemaphore(value: 0)
     private let compositor: Compositor
     private let count: Int

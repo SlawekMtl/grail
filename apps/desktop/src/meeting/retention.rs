@@ -162,7 +162,7 @@ fn find_session_dir_safe(dir: &Path, session_id: &str) -> Result<Option<PathBuf>
                 return Ok(Some(path));
             }
         }
-        if file_type.is_dir() && !anlg_fs_sync_core::is_uuid(name) {
+        if file_type.is_dir() && !grail_fs_sync_core::is_uuid(name) {
             subdirs.push(path);
         }
     }
@@ -189,7 +189,7 @@ fn validate_directory_chain(base: &Path, directory: &Path) -> Result<()> {
         reject_symlink(&current)?;
     }
     if base.exists() {
-        anlg_fs_sync_core::resolve_path_inside_base(base, directory).map_err(failure)?;
+        grail_fs_sync_core::resolve_path_inside_base(base, directory).map_err(failure)?;
     }
     Ok(())
 }
@@ -249,7 +249,7 @@ impl SessionDirectoryIndex {
                     Err("Audio storage directory is a symlink; cleanup refused.".to_owned())
                 });
             } else if file_type.is_dir() {
-                let is_uuid = anlg_fs_sync_core::is_uuid(&name);
+                let is_uuid = grail_fs_sync_core::is_uuid(&name);
                 entries.entry(name).or_insert_with(|| Ok(path.clone()));
                 if !is_uuid {
                     subdirs.push(path);
@@ -296,13 +296,13 @@ pub fn validate_session_audio_path(
     let directory = session_directory(vault, session)?;
     let sessions = vault.join("sessions");
     let canonical_dir =
-        anlg_fs_sync_core::resolve_path_inside_base(&sessions, &directory).map_err(failure)?;
+        grail_fs_sync_core::resolve_path_inside_base(&sessions, &directory).map_err(failure)?;
     let metadata = std::fs::symlink_metadata(audio_path).map_err(failure)?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err(failure("Finalized audio path is not a regular file."));
     }
     let canonical_audio =
-        anlg_fs_sync_core::resolve_path_inside_base(&canonical_dir, audio_path).map_err(failure)?;
+        grail_fs_sync_core::resolve_path_inside_base(&canonical_dir, audio_path).map_err(failure)?;
     if canonical_audio.parent() != Some(canonical_dir.as_path()) {
         return Err(failure(
             "Finalized audio path does not belong to the session directory.",
@@ -349,7 +349,7 @@ pub(crate) fn unlink_all_session_audio(directory: &Path) -> Result<bool> {
     {
         return Err(failure("Refusing audio cleanup through a symlink."));
     }
-    anlg_fs_sync_core::audio::delete_all(directory).map_err(failure)
+    grail_fs_sync_core::audio::delete_all(directory).map_err(failure)
 }
 
 pub(crate) fn unlink_session_audio_version(
@@ -360,7 +360,7 @@ pub(crate) fn unlink_session_audio_version(
     {
         return Err(failure("Refusing audio cleanup through a symlink."));
     }
-    anlg_fs_sync_core::audio::delete_version(directory, expected_sha256).map_err(failure)
+    grail_fs_sync_core::audio::delete_version(directory, expected_sha256).map_err(failure)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -370,7 +370,7 @@ pub(super) enum UnlinkTarget {
 }
 
 fn retention_session_columns() -> String {
-    let exempt_prefix = anlg_db_app::SESSION_AUDIO_RETENTION_EXEMPT_SETTING_PREFIX;
+    let exempt_prefix = grail_db_app::SESSION_AUDIO_RETENTION_EXEMPT_SETTING_PREFIX;
     format!(
         "id, CAST(unixepoch(created_at) * 1000 AS INTEGER) AS created_ms, \
          EXISTS (SELECT 1 FROM session_attachments a LEFT JOIN attachment_local_state l ON l.attachment_id = a.id WHERE a.session_id = sessions.id AND a.source_type = 'session_audio' AND a.source_id = 'primary' AND a.deleted_at IS NOT NULL AND (COALESCE(l.availability, 'present') != 'absent' OR COALESCE(l.pending_unlink, 0) != 0)) AS tombstone, \
@@ -464,7 +464,7 @@ impl RetentionCandidate {
     fn plan_action(
         &self,
         had_audio: bool,
-        primary_files: &[anlg_fs_sync_core::audio::AudioFileMetadata],
+        primary_files: &[grail_fs_sync_core::audio::AudioFileMetadata],
     ) -> RetentionAction {
         if !self.eligible() {
             return RetentionAction::Skip;
@@ -583,7 +583,7 @@ where
                 .begin_with("BEGIN IMMEDIATE")
                 .await
                 .map_err(failure)?;
-            anlg_db_app::reconcile_backed_up_session_audio_retention_exemptions(&mut tx)
+            grail_db_app::reconcile_backed_up_session_audio_retention_exemptions(&mut tx)
                 .await
                 .map_err(failure)?;
             tx.commit().await.map_err(failure)?;
@@ -708,7 +708,7 @@ where
                     }
                     let had_audio = directory_has_capture_audio(&directory).map_err(failure)?;
                     let primary_files =
-                        anlg_fs_sync_core::audio::primary_files_metadata(&directory)
+                        grail_fs_sync_core::audio::primary_files_metadata(&directory)
                             .map_err(failure)?;
                     Ok((had_audio, primary_files))
                 })
@@ -738,7 +738,7 @@ where
                 let id = session.clone();
                 runtime
                     .submit(move |services| async move {
-                        anlg_db_app::begin_session_audio_unlink(
+                        grail_db_app::begin_session_audio_unlink(
                             services.db.pool(),
                             id.0.as_ref(),
                             &target_sha,
@@ -757,7 +757,7 @@ where
                 let id = session.clone();
                 runtime
                     .submit(move |services| async move {
-                        anlg_db_app::finish_session_audio_unlink(
+                        grail_db_app::finish_session_audio_unlink(
                             services.db.pool(),
                             id.0.as_ref(),
                             &target_sha,

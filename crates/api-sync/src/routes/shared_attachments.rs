@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, Request, State},

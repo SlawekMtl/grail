@@ -24,7 +24,7 @@ const LIVE_POLL_INTERVAL: Duration = Duration::from_millis(1500);
 const LIVE_IDLE_UNLOAD: Duration = Duration::from_secs(30);
 const LIVE_UPDATE_PAGE: i64 = 256;
 const COMPACT_AFTER_UPDATES: u32 = 200;
-const TICKET_DOMAIN: &[u8] = b"anarlog-live-ticket-v1:";
+const TICKET_DOMAIN: &[u8] = b"grail-live-ticket-v1:";
 const MAX_LIVE_RPC_RESPONSE_BYTES: usize = MAX_LIVE_STATE_BYTES + 256 * 1024;
 const MAX_CONTROL_FRAME_BYTES: usize = 4096;
 

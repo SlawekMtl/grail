@@ -514,16 +514,16 @@ async fn process_stream_loop<S, Item, E, F>(
                     Ok(None) => {
                         if completions_seen >= expected_completions {
                             tracing::info!(
-                                anarlog.response.count = response_count,
+                                grail.response.count = response_count,
                                 "{context} completed"
                             );
                             break;
                         }
 
                         tracing::warn!(
-                            anarlog.response.count = response_count,
-                            anarlog.completions.expected = expected_completions,
-                            anarlog.completions.seen = completions_seen,
+                            grail.response.count = response_count,
+                            grail.completions.expected = expected_completions,
+                            grail.completions.seen = completions_seen,
                             "{context} ended without completion signal"
                         );
                         send_actor_message(
@@ -538,8 +538,8 @@ async fn process_stream_loop<S, Item, E, F>(
                     }
                     Err(elapsed) => {
                         tracing::warn!(
-                            anarlog.timeout.elapsed = ?elapsed,
-                            anarlog.response.count = response_count,
+                            grail.timeout.elapsed = ?elapsed,
+                            grail.response.count = response_count,
                             "{context} timeout"
                         );
                         send_actor_message(
@@ -569,8 +569,8 @@ fn send_actor_message(
 ) {
     if let Err(_error) = myself.send_message(message) {
         tracing::warn!(
-            anarlog.operation = context,
-            anarlog.message.kind = message_kind,
+            grail.operation = context,
+            grail.message.kind = message_kind,
             error.type = "actor_message_delivery_failed",
             "progressive_actor_message_delivery_failed"
         );

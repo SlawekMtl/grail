@@ -7,7 +7,7 @@ use axum::{Json, extract::State, http::HeaderMap};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use anlg_nango::{AuthOperation, NangoAuthWebhook, WebhookType};
+use grail_nango::{AuthOperation, NangoAuthWebhook, WebhookType};
 
 use crate::error::{NangoError, Result};
 use crate::state::AppState;
@@ -56,7 +56,7 @@ pub async fn nango_webhook(
         .and_then(|h| h.to_str().ok())
         .ok_or_else(|| NangoError::Auth("Missing X-Nango-Hmac-Sha256 header".to_string()))?;
 
-    let valid = anlg_nango::verify_webhook_signature(
+    let valid = grail_nango::verify_webhook_signature(
         &state.config.nango.nango_webhook_signing_key,
         body.as_bytes(),
         signature,
@@ -86,7 +86,7 @@ pub async fn nango_webhook(
 }
 
 fn handle_forward_webhook(state: &AppState, body: &str) -> Result<()> {
-    let forward: anlg_nango::NangoForwardWebhook =
+    let forward: grail_nango::NangoForwardWebhook =
         serde_json::from_str(body).map_err(|e| NangoError::BadRequest(e.to_string()))?;
 
     tracing::info!(
@@ -179,7 +179,7 @@ pub(crate) async fn handle_auth_webhook(state: &AppState, payload: NangoAuthWebh
             })?;
 
         tracing::info!(
-            anarlog.auth.operation = ?payload.operation,
+            grail.auth.operation = ?payload.operation,
             "nango connection upserted"
         );
 
@@ -203,7 +203,7 @@ mod tests {
     use wiremock::matchers::{body_json, method, path, path_regex, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    use anlg_nango::{
+    use grail_nango::{
         AuthOperation, NangoAuthWebhook, NangoWebhookEndUser, NangoWebhookError, WebhookType,
     };
 

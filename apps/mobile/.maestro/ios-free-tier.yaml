@@ -1,4 +1,4 @@
-appId: so.anarlog.mobile.dev
+appId: com.grail.mobile.dev
 name: iOS free-tier gates
 tags:
   - ios
@@ -53,7 +53,7 @@ tags:
 - tapOn: Transcription provider
 - assertVisible: Needs Pro\. (Choose On device or set up|Set up) a provider below\.
 - takeScreenshot: free-transcription-provider
-- openLink: anarlog-dev://settings/pro
+- openLink: grail-dev://settings/pro
 - extendedWaitUntil:
     visible: Open in “Grail Dev”\?
     timeout: 10000

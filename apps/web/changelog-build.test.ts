@@ -232,7 +232,7 @@ test("mobile publication requires verified availability for the matching version
 });
 
 test("website builds publish streams independently and keep unavailable mobile notes out of bundles", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "anarlog-changelog-"));
+  const directory = await mkdtemp(join(tmpdir(), "grail-changelog-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   t.mock.method(globalThis, "fetch", async () => Response.json([published]));
   for (const stream of ["desktop", "mobile"]) {

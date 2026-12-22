@@ -340,7 +340,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "anarlog-cli"
+name = "grail-cli"
 version = "0.1.0"
 dependencies = [
  "agent-access",
@@ -388,7 +388,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4b46cbb362ab8752921c97e041f5e366ee6297bd428a31275b9fcf1e380f7299"
 
 [[package]]
-name = "anlg-http-utils"
+name = "grail-http-utils"
 version = "0.1.0"
 
 [[package]]
@@ -4935,7 +4935,7 @@ dependencies = [
 name = "github-issues"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -5080,7 +5080,7 @@ dependencies = [
 name = "google-calendar"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "serde",
  "serde_json",
@@ -5093,7 +5093,7 @@ dependencies = [
 name = "google-mail"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -6701,7 +6701,7 @@ dependencies = [
 name = "linear"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -6837,7 +6837,7 @@ name = "llm-proxy"
 version = "0.1.0"
 dependencies = [
  "analytics",
- "anlg-http-utils",
+ "grail-http-utils",
  "api-env",
  "async-stream",
  "axum",
@@ -7077,7 +7077,7 @@ dependencies = [
 name = "meeting-import"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "dirs",
  "serde",
@@ -7365,7 +7365,7 @@ checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 name = "nango"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "hex",
  "hmac 0.13.0",
  "reqwest 0.13.2",
@@ -8232,7 +8232,7 @@ dependencies = [
 name = "openrouter"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "reqwest 0.13.2",
  "serde",
  "serde_json",
@@ -8439,7 +8439,7 @@ dependencies = [
 name = "outlook-calendar"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "serde",
  "serde_json",
@@ -8474,7 +8474,7 @@ name = "owhisper-client"
 version = "0.0.1"
 dependencies = [
  "am",
- "anlg-http-utils",
+ "grail-http-utils",
  "audio-utils",
  "base64 0.22.1",
  "bytes",
@@ -11171,7 +11171,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 name = "slack-web"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -12978,7 +12978,7 @@ name = "transcribe-proxy"
 version = "0.1.0"
 dependencies = [
  "analytics",
- "anlg-http-utils",
+ "grail-http-utils",
  "api-auth",
  "api-env",
  "audio-mime",
@@ -15827,7 +15827,7 @@ checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
 name = "zoom"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "serde",
  "serde_json",

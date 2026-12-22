@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
 export const BUCKET = "fastrepl-static-assets";
-export const PREFIX = "anarlog";
+export const PREFIX = "grail";
 
 export const sha256 = (bytes) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -32,9 +32,9 @@ export async function s3Put(
   credentials,
 ) {
   const { accountId, accessKeyId, secretAccessKey } = credentials ?? {
-    accountId: process.env.ANARLOG_R2_ACCOUNT_ID,
-    accessKeyId: process.env.ANARLOG_R2_ACCESS_KEY_ID,
-    secretAccessKey: process.env.ANARLOG_R2_SECRET_ACCESS_KEY,
+    accountId: process.env.GRAIL_R2_ACCOUNT_ID,
+    accessKeyId: process.env.GRAIL_R2_ACCESS_KEY_ID,
+    secretAccessKey: process.env.GRAIL_R2_SECRET_ACCESS_KEY,
   };
   if (
     !/^[a-f0-9]{32}$/.test(accountId ?? "") ||
@@ -42,7 +42,7 @@ export async function s3Put(
     !secretAccessKey
   ) {
     throw new Error(
-      "Set valid ANARLOG_R2_ACCOUNT_ID, ANARLOG_R2_ACCESS_KEY_ID and ANARLOG_R2_SECRET_ACCESS_KEY through Infisical",
+      "Set valid GRAIL_R2_ACCOUNT_ID, GRAIL_R2_ACCESS_KEY_ID and GRAIL_R2_SECRET_ACCESS_KEY through Infisical",
     );
   }
   const client = new AwsClient({

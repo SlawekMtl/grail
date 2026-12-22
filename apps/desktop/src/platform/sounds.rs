@@ -317,7 +317,7 @@ pub fn play_completion(name: &'static str) {
         let Some(samples) = render(name, COMPLETION_VOLUME) else {
             return;
         };
-        let Ok(stream) = anlg_audio_utils::open_default_playback_sink() else {
+        let Ok(stream) = grail_audio_utils::open_default_playback_sink() else {
             return;
         };
         let (Some(channels), Some(rate)) =

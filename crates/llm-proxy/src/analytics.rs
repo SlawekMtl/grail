@@ -1,4 +1,4 @@
-use anlg_analytics::{AnalyticsClient, AnalyticsPayload};
+use grail_analytics::{AnalyticsClient, AnalyticsPayload};
 
 #[derive(Debug, Clone)]
 pub struct GenerationEvent {
@@ -63,7 +63,7 @@ impl AnalyticsReporter for AnalyticsClient {
 
 #[cfg(test)]
 mod tests {
-    use anlg_analytics::AnalyticsClientBuilder;
+    use grail_analytics::AnalyticsClientBuilder;
     use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
 
     use super::*;

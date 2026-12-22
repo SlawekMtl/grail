@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde::Serialize;
@@ -14,7 +14,7 @@ impl RealtimeSttAdapter for SonioxAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         SonioxAdapter::is_supported_languages_live(languages)
@@ -92,7 +92,7 @@ impl RealtimeSttAdapter for SonioxAdapter {
             Err(_e) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "soniox_json_parse_failed"
                 );
                 return vec![];
@@ -253,8 +253,8 @@ fn partition_tokens_by_word_finality(
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
-    use anlg_ws_client::client::Message;
+    use grail_language::ISO639;
+    use grail_ws_client::client::Message;
     use owhisper_interface::stream::StreamResponse;
 
     use super::SonioxAdapter;
@@ -330,17 +330,17 @@ mod tests {
         let adapter = SonioxAdapter::default();
 
         for (languages, expected_hints, expect_strict) in [
-            (vec![anlg_language::ISO639::En], vec!["en"], Some(true)),
+            (vec![grail_language::ISO639::En], vec!["en"], Some(true)),
             (
-                vec![anlg_language::ISO639::En, anlg_language::ISO639::Ko],
+                vec![grail_language::ISO639::En, grail_language::ISO639::Ko],
                 vec!["en", "ko"],
                 None,
             ),
             (
                 vec![
-                    anlg_language::ISO639::En,
-                    anlg_language::ISO639::Es,
-                    anlg_language::ISO639::Fr,
+                    grail_language::ISO639::En,
+                    grail_language::ISO639::Es,
+                    grail_language::ISO639::Fr,
                 ],
                 vec!["en", "es", "fr"],
                 None,

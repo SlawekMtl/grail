@@ -1,24 +1,24 @@
 use std::path::{Path, PathBuf};
 
-pub use anlg_am::AmModel;
-use anlg_model_downloader::{DownloadableModel, Error};
-pub use anlg_transcribe_soniqo::SoniqoModel;
-pub use anlg_transcribe_speechanalyzer::AppleSpeechModel;
-pub use anlg_whisper_local_model::WhisperModel;
+pub use grail_am::AmModel;
+use grail_model_downloader::{DownloadableModel, Error};
+pub use grail_transcribe_soniqo::SoniqoModel;
+pub use grail_transcribe_speechanalyzer::AppleSpeechModel;
+pub use grail_whisper_local_model::WhisperModel;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Eq, Hash, PartialEq)]
 pub enum GgufLlmModel {
     Llama3p2_3bQ4,
     Gemma3_4bQ4,
     #[serde(alias = "HyprLLM")]
-    AnarlogLLM,
+    GrailLLM,
 }
 
 impl GgufLlmModel {
     pub fn file_name(&self) -> &str {
         match self {
             GgufLlmModel::Llama3p2_3bQ4 => "llm.gguf",
-            GgufLlmModel::AnarlogLLM => "hypr-llm.gguf",
+            GgufLlmModel::GrailLLM => "hypr-llm.gguf",
             GgufLlmModel::Gemma3_4bQ4 => "gemma-3-4b-it-Q4_K_M.gguf",
         }
     }
@@ -28,7 +28,7 @@ impl GgufLlmModel {
             GgufLlmModel::Llama3p2_3bQ4 => {
                 "https://models.anarlog.so/v0/lmstudio-community/Llama-3.2-3B-Instruct-GGUF/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf"
             }
-            GgufLlmModel::AnarlogLLM => {
+            GgufLlmModel::GrailLLM => {
                 "https://models.anarlog.so/v0/yujonglee/hypr-llm-sm/model_q4_k_m.gguf"
             }
             GgufLlmModel::Gemma3_4bQ4 => {
@@ -40,7 +40,7 @@ impl GgufLlmModel {
     pub fn model_size(&self) -> u64 {
         match self {
             GgufLlmModel::Llama3p2_3bQ4 => 2019377440,
-            GgufLlmModel::AnarlogLLM => 1107409056,
+            GgufLlmModel::GrailLLM => 1107409056,
             GgufLlmModel::Gemma3_4bQ4 => 2489894016,
         }
     }
@@ -48,7 +48,7 @@ impl GgufLlmModel {
     pub fn model_checksum(&self) -> u32 {
         match self {
             GgufLlmModel::Llama3p2_3bQ4 => 2831308098,
-            GgufLlmModel::AnarlogLLM => 4037351144,
+            GgufLlmModel::GrailLLM => 4037351144,
             GgufLlmModel::Gemma3_4bQ4 => 2760830291,
         }
     }
@@ -56,7 +56,7 @@ impl GgufLlmModel {
     pub fn display_name(&self) -> &'static str {
         match self {
             GgufLlmModel::Llama3p2_3bQ4 => "Llama 3.2 3B Q4",
-            GgufLlmModel::AnarlogLLM => "Grail LLM",
+            GgufLlmModel::GrailLLM => "Grail LLM",
             GgufLlmModel::Gemma3_4bQ4 => "Gemma 3 4B Q4",
         }
     }
@@ -123,7 +123,7 @@ impl LocalModel {
 
         models.extend([
             LocalModel::GgufLlm(GgufLlmModel::Llama3p2_3bQ4),
-            LocalModel::GgufLlm(GgufLlmModel::AnarlogLLM),
+            LocalModel::GgufLlm(GgufLlmModel::GrailLLM),
             LocalModel::GgufLlm(GgufLlmModel::Gemma3_4bQ4),
         ]);
 
@@ -155,7 +155,7 @@ impl LocalModel {
             LocalModel::Am(AmModel::ParakeetV3) => "am-parakeet-v3",
             LocalModel::Am(AmModel::WhisperLargeV3) => "am-whisper-large-v3",
             LocalModel::GgufLlm(GgufLlmModel::Llama3p2_3bQ4) => "llm-llama3-2-3b-q4",
-            LocalModel::GgufLlm(GgufLlmModel::AnarlogLLM) => "llm-hypr-llm",
+            LocalModel::GgufLlm(GgufLlmModel::GrailLLM) => "llm-hypr-llm",
             LocalModel::GgufLlm(GgufLlmModel::Gemma3_4bQ4) => "llm-gemma3-4b-q4",
         }
     }
@@ -227,7 +227,7 @@ impl DownloadableModel for GgufLlmModel {
         }
 
         let actual =
-            anlg_file::file_size(&path).map_err(|e| Error::OperationFailed(e.to_string()))?;
+            grail_file::file_size(&path).map_err(|e| Error::OperationFailed(e.to_string()))?;
         Ok(actual == self.model_size())
     }
 
@@ -287,13 +287,13 @@ impl DownloadableModel for LocalModel {
 
     fn is_downloaded(&self, models_base: &Path) -> Result<bool, Error> {
         match self {
-            LocalModel::Soniqo(model) => anlg_transcribe_soniqo::is_model_downloaded(*model)
+            LocalModel::Soniqo(model) => grail_transcribe_soniqo::is_model_downloaded(*model)
                 .map_err(|e| Error::OperationFailed(e.to_string())),
-            LocalModel::AppleSpeech(_) => match anlg_transcribe_speechanalyzer::settings_locale() {
-                Ok(locale) => anlg_transcribe_speechanalyzer::is_model_downloaded(&locale)
+            LocalModel::AppleSpeech(_) => match grail_transcribe_speechanalyzer::settings_locale() {
+                Ok(locale) => grail_transcribe_speechanalyzer::is_model_downloaded(&locale)
                     .map_err(|e| Error::OperationFailed(e.to_string())),
-                Err(anlg_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
-                | Err(anlg_transcribe_speechanalyzer::Error::UnsupportedPlatform) => Ok(false),
+                Err(grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
+                | Err(grail_transcribe_speechanalyzer::Error::UnsupportedPlatform) => Ok(false),
                 Err(error) => Err(Error::OperationFailed(error.to_string())),
             },
             LocalModel::Whisper(model) => {
@@ -327,12 +327,12 @@ impl DownloadableModel for LocalModel {
 
     fn delete_downloaded(&self, models_base: &Path) -> Result<(), Error> {
         match self {
-            LocalModel::Soniqo(model) => anlg_transcribe_soniqo::delete_model(*model)
+            LocalModel::Soniqo(model) => grail_transcribe_soniqo::delete_model(*model)
                 .map_err(|e| Error::DeleteFailed(e.to_string())),
             LocalModel::AppleSpeech(_) => {
-                let locale = anlg_transcribe_speechanalyzer::settings_locale()
+                let locale = grail_transcribe_speechanalyzer::settings_locale()
                     .map_err(|e| Error::DeleteFailed(e.to_string()))?;
-                anlg_transcribe_speechanalyzer::release_locale(&locale)
+                grail_transcribe_speechanalyzer::release_locale(&locale)
                     .map_err(|e| Error::DeleteFailed(e.to_string()))
             }
             LocalModel::Whisper(model) => {
@@ -365,14 +365,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn anarlog_llm_accepts_legacy_serialized_name() {
+    fn grail_llm_accepts_legacy_serialized_name() {
         assert_eq!(
             serde_json::from_str::<GgufLlmModel>("\"HyprLLM\"").unwrap(),
-            GgufLlmModel::AnarlogLLM,
+            GgufLlmModel::GrailLLM,
         );
         assert_eq!(
-            serde_json::to_string(&GgufLlmModel::AnarlogLLM).unwrap(),
-            "\"AnarlogLLM\"",
+            serde_json::to_string(&GgufLlmModel::GrailLLM).unwrap(),
+            "\"GrailLLM\"",
         );
     }
 

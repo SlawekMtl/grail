@@ -1,10 +1,10 @@
 import { Link, useHydrated } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import { ArrowRight, CaretDown } from "@anlg/ui/components/icons";
-import { DancingSticks } from "@anlg/ui/components/ui/dancing-sticks";
-import { Spinner } from "@anlg/ui/components/ui/spinner";
-import { cn } from "@anlg/utils";
+import { ArrowRight, CaretDown } from "@grail/ui/components/icons";
+import { DancingSticks } from "@grail/ui/components/ui/dancing-sticks";
+import { Spinner } from "@grail/ui/components/ui/spinner";
+import { cn } from "@grail/utils";
 
 import { Icon } from "@/components/icon";
 import { IphoneDownloadDialog } from "@/components/iphone-download-dialog";

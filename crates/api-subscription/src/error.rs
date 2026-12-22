@@ -38,6 +38,6 @@ impl IntoResponse for SubscriptionError {
             ),
         };
 
-        anlg_api_error::error_response(status, code, &message)
+        grail_api_error::error_response(status, code, &message)
     }
 }

@@ -3,18 +3,18 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use anlg_audio::{
+use grail_audio::{
     AudioProvider,
     meeting::{CaptureAuthority, CaptureEndReason, CaptureIdentity, MeetingLifecycleObserver},
 };
-use anlg_listener_core::{
+use grail_listener_core::{
     DegradedError, ListenerRuntime, LiveTranscriptSegment, SessionDataEvent, SessionErrorEvent,
     SessionLifecycleEvent, SessionProgressEvent, TranscriptionMode,
     actors::{RootActor, RootArgs, RootMsg, SessionParams, recorder::DELETE_ON_STOP},
 };
-use anlg_listener2_core::BatchFailureKind;
-use anlg_storage::StorageRuntime;
-use anlg_transcription_core::meeting::{MeetingAudioRouter, MeetingError, MeetingRuntime};
+use grail_listener2_core::BatchFailureKind;
+use grail_storage::StorageRuntime;
+use grail_transcription_core::meeting::{MeetingAudioRouter, MeetingError, MeetingRuntime};
 use desktop_runtime::{Result, RuntimeHandle, ServiceError, SessionId};
 use futures::future::BoxFuture;
 use ractor::{Actor, ActorRef};
@@ -1115,10 +1115,10 @@ struct Adapter {
 }
 
 impl StorageRuntime for Adapter {
-    fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
         self.storage.global_base()
     }
-    fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
         self.storage.vault_base()
     }
 }
@@ -1273,7 +1273,7 @@ impl ListenerRuntime for Adapter {
                 if delta
                     .new_words
                     .iter()
-                    .any(|word| word.state == anlg_transcript::WordState::Final)
+                    .any(|word| word.state == grail_transcript::WordState::Final)
                 {
                     let now = Instant::now();
                     active.last_final = now;
@@ -1409,17 +1409,17 @@ mod callback_tests {
 
     struct Storage;
     impl StorageRuntime for Storage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(PathBuf::new())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(PathBuf::new())
         }
     }
 
     fn test_meeting() -> (Arc<MeetingRuntime>, Arc<MeetingAudioRouter>) {
         let runtime = MeetingRuntime::new(PathBuf::from("/nonexistent"));
-        let audio: Arc<dyn AudioProvider> = Arc::new(anlg_audio_mock::MockAudio::new(0));
+        let audio: Arc<dyn AudioProvider> = Arc::new(grail_audio_mock::MockAudio::new(0));
         let router = MeetingAudioRouter::new(audio, runtime.clone());
         (runtime, router)
     }
@@ -2181,14 +2181,14 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         std::thread::sleep(Duration::from_millis(20));
         adapter.emit_data(SessionDataEvent::TranscriptDelta {
             session_id: "fixture".into(),
-            delta: Box::new(anlg_listener_core::LiveTranscriptDelta {
-                new_words: vec![anlg_transcript::FinalizedWord {
+            delta: Box::new(grail_listener_core::LiveTranscriptDelta {
+                new_words: vec![grail_transcript::FinalizedWord {
                     id: "w1".into(),
                     text: "hello".into(),
                     start_ms: 0,
                     end_ms: 100,
                     channel: 0,
-                    state: anlg_transcript::WordState::Final,
+                    state: grail_transcript::WordState::Final,
                     speaker_index: None,
                 }],
                 replaced_ids: Vec::new(),
@@ -2231,7 +2231,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
     #[tokio::test]
     async fn a_capture_that_fails_to_finish_frees_its_note() {
         let directory =
-            std::env::temp_dir().join(format!("anarlog-capture-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("grail-capture-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
             database: directory.join("db.sqlite"),
@@ -2288,7 +2288,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
                     .unwrap();
                 executor.block_on(async {
                     let directory = std::env::temp_dir()
-                        .join(format!("anarlog-capture-{}", uuid::Uuid::new_v4()));
+                        .join(format!("grail-capture-{}", uuid::Uuid::new_v4()));
                     std::fs::create_dir(&directory).unwrap();
                     let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
                         database: directory.join("db.sqlite"),
@@ -2372,7 +2372,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
     #[tokio::test]
     async fn inactive_failure_sets_error_incomplete_and_revision_with_failed_phase() {
         let directory =
-            std::env::temp_dir().join(format!("anarlog-capture-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("grail-capture-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
             database: directory.join("db.sqlite"),
@@ -2494,7 +2494,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
             Arc::new(|_| Box::pin(async { Err(failure("unused in teardown test")) }));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(0)),
+            Arc::new(grail_audio_mock::MockAudio::new(0)),
             Arc::new(Storage),
             resolver,
         )
@@ -2582,24 +2582,24 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
 
     struct DirStorage(PathBuf);
     impl StorageRuntime for DirStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.join("vault"))
         }
     }
 
     struct CountingAudio {
-        inner: anlg_audio_mock::MockAudio,
+        inner: grail_audio_mock::MockAudio,
         opens: Arc<std::sync::atomic::AtomicUsize>,
     }
 
     impl AudioProvider for CountingAudio {
         fn open_capture(
             &self,
-            config: anlg_audio::CaptureConfig,
-        ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+            config: grail_audio::CaptureConfig,
+        ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
             self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.inner.open_capture(config)
         }
@@ -2607,7 +2607,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
             &self,
             sample_rate: u32,
             chunk_size: usize,
-        ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+        ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
             self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.inner.open_speaker_capture(sample_rate, chunk_size)
         }
@@ -2616,7 +2616,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
             device: Option<String>,
             sample_rate: u32,
             chunk_size: usize,
-        ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+        ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
             self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.inner.open_mic_capture(device, sample_rate, chunk_size)
         }
@@ -2632,37 +2632,37 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         fn play_bytes(&self, bytes: &'static [u8]) -> std::sync::mpsc::Sender<()> {
             self.inner.play_bytes(bytes)
         }
-        fn probe_mic(&self, device: Option<String>) -> std::result::Result<(), anlg_audio::Error> {
+        fn probe_mic(&self, device: Option<String>) -> std::result::Result<(), grail_audio::Error> {
             self.inner.probe_mic(device)
         }
-        fn probe_speaker(&self) -> std::result::Result<(), anlg_audio::Error> {
+        fn probe_speaker(&self) -> std::result::Result<(), grail_audio::Error> {
             self.inner.probe_speaker()
         }
     }
 
-    struct SilentAudio(anlg_audio_mock::MockAudio);
+    struct SilentAudio(grail_audio_mock::MockAudio);
 
     impl AudioProvider for SilentAudio {
         fn open_capture(
             &self,
-            _config: anlg_audio::CaptureConfig,
-        ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
-            Ok(anlg_audio::CaptureStream::new(futures::stream::pending()))
+            _config: grail_audio::CaptureConfig,
+        ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
+            Ok(grail_audio::CaptureStream::new(futures::stream::pending()))
         }
         fn open_speaker_capture(
             &self,
             _sample_rate: u32,
             _chunk_size: usize,
-        ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
-            Ok(anlg_audio::CaptureStream::new(futures::stream::pending()))
+        ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
+            Ok(grail_audio::CaptureStream::new(futures::stream::pending()))
         }
         fn open_mic_capture(
             &self,
             _device: Option<String>,
             _sample_rate: u32,
             _chunk_size: usize,
-        ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
-            Ok(anlg_audio::CaptureStream::new(futures::stream::pending()))
+        ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
+            Ok(grail_audio::CaptureStream::new(futures::stream::pending()))
         }
         fn default_device_name(&self) -> String {
             self.0.default_device_name()
@@ -2676,10 +2676,10 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         fn play_bytes(&self, bytes: &'static [u8]) -> std::sync::mpsc::Sender<()> {
             self.0.play_bytes(bytes)
         }
-        fn probe_mic(&self, device: Option<String>) -> std::result::Result<(), anlg_audio::Error> {
+        fn probe_mic(&self, device: Option<String>) -> std::result::Result<(), grail_audio::Error> {
             self.0.probe_mic(device)
         }
-        fn probe_speaker(&self) -> std::result::Result<(), anlg_audio::Error> {
+        fn probe_speaker(&self) -> std::result::Result<(), grail_audio::Error> {
             self.0.probe_speaker()
         }
     }
@@ -2770,7 +2770,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
 
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(DirStorage(dir.path().to_path_buf())),
             batch_fixture_resolver(),
         )
@@ -2872,7 +2872,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
 
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(DirStorage(dir.path().to_path_buf())),
             batch_fixture_resolver(),
         )
@@ -2948,7 +2948,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let capture = CaptureService::spawn(
             runtime.clone(),
             Arc::new(CountingAudio {
-                inner: anlg_audio_mock::MockAudio::new(1),
+                inner: grail_audio_mock::MockAudio::new(1),
                 opens: opens.clone(),
             }),
             Arc::new(DirStorage(dir.path().to_path_buf())),
@@ -3051,7 +3051,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let capture = CaptureService::spawn(
             runtime.clone(),
             Arc::new(CountingAudio {
-                inner: anlg_audio_mock::MockAudio::new(1),
+                inner: grail_audio_mock::MockAudio::new(1),
                 opens: opens.clone(),
             }),
             Arc::new(DirStorage(dir.path().to_path_buf())),
@@ -3144,7 +3144,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let capture = CaptureService::spawn(
             runtime.clone(),
             Arc::new(CountingAudio {
-                inner: anlg_audio_mock::MockAudio::new(1),
+                inner: grail_audio_mock::MockAudio::new(1),
                 opens: opens.clone(),
             }),
             Arc::new(DirStorage(dir.path().to_path_buf())),
@@ -4471,12 +4471,12 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
     }
 
     impl StorageRuntime for ToggleFailStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.dir.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             if self.fail_vault.load(std::sync::atomic::Ordering::SeqCst) {
-                Err(anlg_storage::Error::DataDirUnavailable)
+                Err(grail_storage::Error::DataDirUnavailable)
             } else {
                 Ok(self.dir.join("vault"))
             }
@@ -4515,7 +4515,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let storage: Arc<dyn StorageRuntime> = Arc::new(DirStorage(dir.path().to_path_buf()));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage.clone(),
             batch_fixture_resolver(),
         )
@@ -4655,7 +4655,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let fail_vault = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(ToggleFailStorage {
                 dir: dir.path().to_path_buf(),
                 fail_vault: fail_vault.clone(),
@@ -4804,7 +4804,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let starts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(0)),
+            Arc::new(grail_audio_mock::MockAudio::new(0)),
             Arc::new(DirStorage(dir.path().to_path_buf())),
             Arc::new(move |session| {
                 let config = batch(session);
@@ -4947,7 +4947,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let storage: Arc<dyn StorageRuntime> = Arc::new(DirStorage(dir.path().to_path_buf()));
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(SilentAudio(anlg_audio_mock::MockAudio::new(0))),
+            Arc::new(SilentAudio(grail_audio_mock::MockAudio::new(0))),
             storage.clone(),
             Arc::new(move |session| {
                 let recovery = unused_recovery.clone();
@@ -5095,9 +5095,9 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let resolver: RecoveryResolver = Arc::new(move |session, path| {
             let base_url = resolver_url.clone();
             Box::pin(async move {
-                Ok(anlg_listener2_core::BatchParams {
+                Ok(grail_listener2_core::BatchParams {
                     session_id: session.0.to_string(),
-                    provider: anlg_listener2_core::BatchProvider::Deepgram,
+                    provider: grail_listener2_core::BatchProvider::Deepgram,
                     file_path: path.to_string_lossy().into_owned(),
                     model: Some("nova-3".into()),
                     base_url,
@@ -5294,9 +5294,9 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let resolver: RecoveryResolver = Arc::new(move |session, path| {
             let base_url = resolver_url.clone();
             Box::pin(async move {
-                Ok(anlg_listener2_core::BatchParams {
+                Ok(grail_listener2_core::BatchParams {
                     session_id: session.0.to_string(),
-                    provider: anlg_listener2_core::BatchProvider::Deepgram,
+                    provider: grail_listener2_core::BatchProvider::Deepgram,
                     file_path: path.to_string_lossy().into_owned(),
                     model: Some("nova-3".into()),
                     base_url,
@@ -5578,9 +5578,9 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         Arc::new(move |session, path| {
             let base_url = base_url.clone();
             Box::pin(async move {
-                Ok(anlg_listener2_core::BatchParams {
+                Ok(grail_listener2_core::BatchParams {
                     session_id: session.0.to_string(),
-                    provider: anlg_listener2_core::BatchProvider::Deepgram,
+                    provider: grail_listener2_core::BatchProvider::Deepgram,
                     file_path: path.to_string_lossy().into_owned(),
                     model: Some("nova-3".into()),
                     base_url,
@@ -5710,8 +5710,8 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
 
     #[test]
     fn a_batch_stopped_by_cancellation_is_a_cancellation_not_a_failure() {
-        let cancelled = anlg_listener2_core::Error::from(
-            anlg_listener2_core::BatchFailure::DirectRequestFailed {
+        let cancelled = grail_listener2_core::Error::from(
+            grail_listener2_core::BatchFailure::DirectRequestFailed {
                 provider: "deepgram".into(),
                 kind: BatchFailureKind::Cancelled,
                 message: "cancelled".into(),
@@ -5877,11 +5877,11 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         assert_eq!(
             reports[0]
                 .tags
-                .get("anarlog.error.stage")
+                .get("grail.error.stage")
                 .map(String::as_str),
             Some("inherited_repair")
         );
-        assert_eq!(reports[0].tags.get("anarlog.stt.provider.name"), None);
+        assert_eq!(reports[0].tags.get("grail.stt.provider.name"), None);
         assert_eq!(
             reports[0].tags.get("error.code").map(String::as_str),
             Some("provider_unavailable")
@@ -6091,9 +6091,9 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let resolver: RecoveryResolver = Arc::new(move |session, path| {
             let base_url = resolver_url.clone();
             Box::pin(async move {
-                Ok(anlg_listener2_core::BatchParams {
+                Ok(grail_listener2_core::BatchParams {
                     session_id: session.0.to_string(),
-                    provider: anlg_listener2_core::BatchProvider::Deepgram,
+                    provider: grail_listener2_core::BatchProvider::Deepgram,
                     file_path: path.to_string_lossy().into_owned(),
                     model: Some("nova-3".into()),
                     base_url,
@@ -6347,9 +6347,9 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let resolver_a: RecoveryResolver = Arc::new(move |session, path| {
             let base_url = resolver_url_a.clone();
             Box::pin(async move {
-                Ok(anlg_listener2_core::BatchParams {
+                Ok(grail_listener2_core::BatchParams {
                     session_id: session.0.to_string(),
-                    provider: anlg_listener2_core::BatchProvider::Deepgram,
+                    provider: grail_listener2_core::BatchProvider::Deepgram,
                     file_path: path.to_string_lossy().into_owned(),
                     model: Some("nova-3".into()),
                     base_url,
@@ -6446,9 +6446,9 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
                 if let Some(rx) = release_rx.lock().await.take() {
                     let _ = rx.await;
                 }
-                Ok(anlg_listener2_core::BatchParams {
+                Ok(grail_listener2_core::BatchParams {
                     session_id: session.0.to_string(),
-                    provider: anlg_listener2_core::BatchProvider::Deepgram,
+                    provider: grail_listener2_core::BatchProvider::Deepgram,
                     file_path: path.to_string_lossy().into_owned(),
                     model: Some("nova-3".into()),
                     base_url,
@@ -6626,7 +6626,7 @@ impl CaptureService {
         let staging_root = storage
             .global_base()
             .map(|base| base.join("meeting-capture"))
-            .unwrap_or_else(|_| std::env::temp_dir().join("anarlog-meeting-capture"));
+            .unwrap_or_else(|_| std::env::temp_dir().join("grail-meeting-capture"));
         let meeting_runtime = MeetingRuntime::new(staging_root);
         let meeting_router = MeetingAudioRouter::new(audio, meeting_runtime.clone());
 
@@ -7285,8 +7285,8 @@ async fn start(
         let stt_model = config.params.model.clone();
         let transcription_mode = match (config.setup, config.params.transcription_mode) {
             (Some(_), _) => "batch_only_setup_required",
-            (None, anlg_listener_core::TranscriptionMode::Live) => "live",
-            (None, anlg_listener_core::TranscriptionMode::Batch) => "batch",
+            (None, grail_listener_core::TranscriptionMode::Live) => "live",
+            (None, grail_listener_core::TranscriptionMode::Batch) => "batch",
         };
         let setup_reason = config.setup.map(crate::telemetry::setup_reason);
         if config.params.session_id != session.0.as_ref() {
@@ -7295,7 +7295,7 @@ async fn start(
             return Err(error);
         }
         if config.retention == Retention::Never
-            && config.params.transcription_mode == anlg_listener_core::TranscriptionMode::Batch
+            && config.params.transcription_mode == grail_listener_core::TranscriptionMode::Batch
         {
             let error = ServiceError::Unsupported(super::config::NEEDS_SAVED_AUDIO.into());
             report_start_failure("capture_start", None, &error, Some(stt_provider.as_ref()));
@@ -7644,7 +7644,7 @@ async fn start(
                 crate::telemetry::track("session_started", &properties);
                 Ok(())
             }
-            Err(anlg_listener_core::StartSessionError::CaptureEnded) => {
+            Err(grail_listener_core::StartSessionError::CaptureEnded) => {
                 let detached = shared
                     .lock()
                     .unwrap_or_else(|poison| poison.into_inner())
@@ -7678,14 +7678,14 @@ async fn start(
             }
             Err(error) => {
                 let reason = match error {
-                    anlg_listener_core::StartSessionError::SessionAlreadyRunning => {
+                    grail_listener_core::StartSessionError::SessionAlreadyRunning => {
                         "already_recording"
                     }
-                    anlg_listener_core::StartSessionError::FailedToResolveSessionsDir => "storage",
-                    anlg_listener_core::StartSessionError::FailedToStartSession => {
+                    grail_listener_core::StartSessionError::FailedToResolveSessionsDir => "storage",
+                    grail_listener_core::StartSessionError::FailedToStartSession => {
                         "recorder_start_failed"
                     }
-                    anlg_listener_core::StartSessionError::CaptureEnded => "capture_ended",
+                    grail_listener_core::StartSessionError::CaptureEnded => "capture_ended",
                 };
                 let error = failure(format!(
                     "Capture failed: {error:?}; recovery marker retained."

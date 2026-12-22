@@ -283,7 +283,7 @@ pub fn model_status(
     runtime.service(move |_| async move {
         let settings = crate::meeting::config::preferences(&runtime_for_read).await?;
         let provider = settings.text("current_llm_provider");
-        let hosted = matches!(provider.as_str(), "anarlog" | "hyprnote");
+        let hosted = matches!(provider.as_str(), "grail" | "hyprnote");
         let chosen = settings.value("intelligence_disabled") != &Value::Bool(true)
             && !provider.is_empty()
             && !settings.text("current_llm_model").is_empty();

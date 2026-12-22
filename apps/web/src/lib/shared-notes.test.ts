@@ -46,38 +46,38 @@ test("builds shared-note desktop links with only the supported schemes", () => {
 
   assert.equal(
     buildAccountShareDeepLink(shareId),
-    `anarlog://share/open?mode=account&share_id=${shareId}`,
+    `grail://share/open?mode=account&share_id=${shareId}`,
   );
   assert.equal(
-    buildAccountShareDeepLink(shareId, "anarlog-staging"),
-    `anarlog-staging://share/open?mode=account&share_id=${shareId}`,
+    buildAccountShareDeepLink(shareId, "grail-staging"),
+    `grail-staging://share/open?mode=account&share_id=${shareId}`,
   );
   assert.equal(
-    buildShareHandoffDeepLink(requestId, "anarlog-dev"),
-    `anarlog-dev://share/open?mode=handoff&request_id=${requestId}`,
+    buildShareHandoffDeepLink(requestId, "grail-dev"),
+    `grail-dev://share/open?mode=handoff&request_id=${requestId}`,
   );
   assert.equal(
     buildShareHandoffDeepLink(requestId, "hyprnote"),
     `hyprnote://share/open?mode=handoff&request_id=${requestId}`,
   );
   assert.equal(
-    buildShareHandoffDeepLink(requestId, "char" as "anarlog"),
-    `anarlog://share/open?mode=handoff&request_id=${requestId}`,
+    buildShareHandoffDeepLink(requestId, "char" as "grail"),
+    `grail://share/open?mode=handoff&request_id=${requestId}`,
   );
 });
 
 test("omits only the canonical stable scheme from shared-note web paths", () => {
   assert.equal(buildSharedNoteWebPath("/share/example/"), "/share/example/");
   assert.equal(
-    buildSharedNoteWebPath("/share/example/", "anarlog-staging"),
-    "/share/example/?scheme=anarlog-staging",
+    buildSharedNoteWebPath("/share/example/", "grail-staging"),
+    "/share/example/?scheme=grail-staging",
   );
   assert.equal(
     buildSharedNoteWebPath("/share/example/", "hyprnote"),
     "/share/example/?scheme=hyprnote",
   );
   assert.equal(
-    buildSharedNoteWebPath("/share/example/", "char" as "anarlog"),
+    buildSharedNoteWebPath("/share/example/", "char" as "grail"),
     "/share/example/",
   );
 });
@@ -684,8 +684,8 @@ test("parses handoff responses and rejects invalid timestamps", () => {
 
 test("Nightly share links preserve the selected app", () => {
   assert.equal(
-    buildSharedNoteWebPath("/share/example/", "anarlog-nightly"),
-    "/share/example/?scheme=anarlog-nightly",
+    buildSharedNoteWebPath("/share/example/", "grail-nightly"),
+    "/share/example/?scheme=grail-nightly",
   );
 });
 

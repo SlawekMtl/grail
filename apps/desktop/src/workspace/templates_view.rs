@@ -655,7 +655,7 @@ impl TemplatesView {
     }
 
     fn default_format() -> &'static str {
-        anlg_template_app::template_source(anlg_template_app::EditableTemplate::EnhanceFormat)
+        grail_template_app::template_source(grail_template_app::EditableTemplate::EnhanceFormat)
     }
 
     fn save_auto_format(&mut self, source: String, cx: &mut Context<Self>) {
@@ -2419,8 +2419,8 @@ mod tests {
         });
         assert_eq!((text.as_str(), initial.as_str()), (format, format));
         let prompt = |format: &str| {
-            anlg_template_app::render(anlg_template_app::Template::EnhanceSystem(
-                anlg_template_app::EnhanceSystem {
+            grail_template_app::render(grail_template_app::Template::EnhanceSystem(
+                grail_template_app::EnhanceSystem {
                     language: Some("en".into()),
                     format_override: format.into(),
                     dictionary_terms: Vec::new(),

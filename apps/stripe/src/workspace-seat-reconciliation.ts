@@ -305,7 +305,7 @@ export async function reconcileWorkspaceSeatEvent(
   }
 
   if (
-    subscription.metadata.anarlog_seat_event_id ===
+    subscription.metadata.grail_seat_event_id ===
     `${event.workspace_id}:${event.id}`
   ) {
     return {
@@ -406,7 +406,7 @@ export async function reconcileWorkspaceSeatEvent(
     subscription.id,
     {
       items: [{ id: item.id, quantity: event.quantity }],
-      metadata: { anarlog_seat_event_id: `${event.workspace_id}:${event.id}` },
+      metadata: { grail_seat_event_id: `${event.workspace_id}:${event.id}` },
       proration_date: prorationDate,
       proration_behavior: "create_prorations",
     },

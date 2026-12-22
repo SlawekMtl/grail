@@ -1,6 +1,6 @@
 use std::error::Error as StdError;
 
-use anlg_template_app::{
+use grail_template_app::{
     Template, TranscriptPatchSystem, TranscriptPatchUser, render as render_template,
 };
 use json_patch::Patch;
@@ -30,7 +30,7 @@ pub struct TranscriptPostprocessorResult {
 #[derive(Debug, thiserror::Error)]
 pub enum TranscriptPostprocessorError {
     #[error(transparent)]
-    Template(#[from] anlg_template_app::Error),
+    Template(#[from] grail_template_app::Error),
     #[error("transcript patch runner failed")]
     Runner(#[source] Box<dyn StdError + Send + Sync>),
     #[error("failed to parse json patch response: {0}")]

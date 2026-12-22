@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from "react";
 
-import { Avatar } from "@anlg/ui/components/avatar";
+import { Avatar } from "@grail/ui/components/avatar";
 import {
   ArrowsClockwise,
   CalendarDots,
   CircleNotch,
   Users,
   WarningCircle,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
-import { AnarlogLogo } from "@/components/anarlog-logo";
+import { GrailLogo } from "@/components/grail-logo";
 import { SharedNoteAudioPlayer } from "@/components/shared-note-audio-player";
 import {
   type SharedAttachmentResolver,
@@ -326,7 +326,7 @@ function SharedNoteShell({
         ])}
       >
         <a href="/" aria-label="Grail home" className="inline-flex">
-          <AnarlogLogo className="h-7 w-auto" />
+          <GrailLogo className="h-7 w-auto" />
         </a>
         {topActions ?? (
           <span className="text-xs text-stone-500">{headerLabel}</span>

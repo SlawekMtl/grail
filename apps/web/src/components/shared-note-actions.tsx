@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 import { sharedPrimaryButtonClassName } from "@/components/shared-note-viewer";
 import { getShareRouteToken } from "@/lib/share-route-privacy";
@@ -163,7 +163,7 @@ function SharedNoteActionButtons({
           type="button"
           className={sharedPrimaryButtonClassName}
           disabled={isPending}
-          aria-describedby={canEdit ? "open-in-anarlog-tooltip" : undefined}
+          aria-describedby={canEdit ? "open-in-grail-tooltip" : undefined}
           onClick={onOpen}
         >
           <span className="hidden sm:inline">
@@ -173,7 +173,7 @@ function SharedNoteActionButtons({
         </button>
         {canEdit && (
           <span
-            id="open-in-anarlog-tooltip"
+            id="open-in-grail-tooltip"
             role="tooltip"
             className={cn([
               "surface border-color-subtle text-color-muted pointer-events-none absolute top-full right-0 mt-2 w-max rounded-lg border px-2.5 py-1.5 text-xs shadow-lg",

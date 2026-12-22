@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anlg_audio::meeting::{CaptureIdentity, MeetingLifecycleObserver};
-use anlg_detect::meeting_camera::{
+use grail_audio::meeting::{CaptureIdentity, MeetingLifecycleObserver};
+use grail_detect::meeting_camera::{
     self, BackgroundEffect, BackgroundOutcome, BackgroundReading, NativeMeetingApp, Outcome,
 };
 use serde::{Deserialize, Serialize};
@@ -357,7 +357,7 @@ mod tests {
     fn unavailable_when_helper_binary_is_missing_and_refuses_enable() {
         let dir = tempfile::tempdir().unwrap();
         let prefs_path = dir.path().join("prefs.json");
-        let missing_helper = dir.path().join("missing-anarlog-camera");
+        let missing_helper = dir.path().join("missing-grail-camera");
         let camera = CameraWatermark::new(
             Some(prefs_path),
             Some(missing_helper),

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
-pub const ENDPOINT_DIR_NAME: &str = "anarlog-browser-meeting";
+pub const ENDPOINT_DIR_NAME: &str = "grail-browser-meeting";
 const MAX_FROM_CHROME: usize = 256 * 1024;
 const MAX_TO_CHROME: usize = 1024 * 1024;
 const FORWARDED: &[&str] = &[
@@ -322,7 +322,7 @@ mod tests {
             UnixListener::bind(&socket).unwrap(),
             json!({"type": "welcome", "protocol": 1}),
         );
-        record(dir.path(), "com.hyprnote.dev", &socket, "secret-1", ORIGIN);
+        record(dir.path(), "com.grail.dev", &socket, "secret-1", ORIGIN);
         record(
             dir.path(),
             "old",
@@ -393,7 +393,7 @@ mod tests {
             UnixListener::bind(&socket).unwrap(),
             json!({"type": "refused", "message": "Update Grail and the extension together."}),
         );
-        record(dir.path(), "com.hyprnote.dev", &socket, "secret-1", ORIGIN);
+        record(dir.path(), "com.grail.dev", &socket, "secret-1", ORIGIN);
         let mut output = Vec::new();
         run(
             Cursor::new(vec![]),
@@ -411,7 +411,7 @@ mod tests {
             ]
         );
 
-        let path = dir.path().join("com.hyprnote.dev.json");
+        let path = dir.path().join("com.grail.dev.json");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert!(endpoints(dir.path(), ORIGIN).is_empty());
     }

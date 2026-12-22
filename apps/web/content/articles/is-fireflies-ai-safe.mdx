@@ -19,7 +19,7 @@ For storage and residency in more depth, see [Where does Fireflies store data?](
 
 For a team that wants a searchable cloud recap workspace, Fireflies is a documented product: SOC 2 Type II, a [GDPR DPA](https://fireflies.ai/data-processing-agreement) (last updated March 6, 2026), vendor zero-data-retention for core meeting processing, and a public [security page](https://fireflies.ai/security). For a team that cannot send meeting speech to a US vendor, those badges do not change the architecture.
 
-![Fireflies' security page displaying SOC 2 Type II, GDPR, HIPAA, and Zero Data Retention claims](anarlog/blog/articles/is-fireflies-ai-safe/fireflies-security-compliance.png)
+![Fireflies' security page displaying SOC 2 Type II, GDPR, HIPAA, and Zero Data Retention claims](grail/blog/articles/is-fireflies-ai-safe/fireflies-security-compliance.png)
 *Fireflies' security and compliance claims. Source: [Fireflies security page](https://fireflies.ai/security).*
 
 What "safe" actually means here:
@@ -44,7 +44,7 @@ Consent is your job. Fireflies' [terms](https://fireflies.ai/terms-of-service) (
 - **Chat notice, pause, and leave.** An in-meeting chat notification, plus `/ff pause` and `/ff leave` on supported platforms.
 - **Desktop Take Notes.** Watermark, spoken consent message, and (on macOS) a chat message. Fireflies says those signals ship on by default in the first-use modal; if you turn one off, notice is on you.
 
-![The consent banner Fireflies shows when recording through its Google Meet SDK integration instead of sending a visible bot](anarlog/blog/articles/is-fireflies-ai-safe/fireflies-botfree-consent-banner.png)
+![The consent banner Fireflies shows when recording through its Google Meet SDK integration instead of sending a visible bot](grail/blog/articles/is-fireflies-ai-safe/fireflies-botfree-consent-banner.png)
 *Fireflies' bot-free consent banner. Source: [Fireflies](https://fireflies.ai/).*
 
 A bot on the roster is a consent, lobby, and procurement problem. A silent desktop recorder is a different consent problem. Neither is a substitute for your recording policy. In Germany, [section 201 StGB](https://www.gesetze-im-internet.de/stgb/__201.html) makes unauthorized recording of another person's non-public speech a criminal offense. See [Is AI note-taking legal?](/blog/is-ai-notetaking-legal/).
@@ -112,7 +112,7 @@ Use this as a configuration review, not a logo review. The longer questionnaire 
 9. **DPA / DPIA / Works Council.** Execute the DPA. Run an Article 35 DPIA if this is systematic processing of speech. Brief the Betriebsrat before a searchable employee-speech archive goes live.
 10. **Lock-in.** Can you export every transcript and recording you need, on the plan you bought, and keep working if the workspace is closed?
 
-![Fireflies' meeting recap sharing settings, with 'Teammates & anyone with the link' set as the default access level](anarlog/blog/library/products/fireflies/privacy/2026-09-22-recap-audience.png)
+![Fireflies' meeting recap sharing settings, with 'Teammates & anyone with the link' set as the default access level](grail/blog/library/products/fireflies/privacy/2026-09-22-recap-audience.png)
 *Fireflies' meeting recap sharing settings. Source: [Fireflies](https://fireflies.ai/).*
 
 The content license in the terms is perpetual, irrevocable, and sublicensable, scoped to providing the service, and it does not override the no-generative-AI-training clause. Section 18 generally caps liability at the greater of $100 or the preceding six months' fees, with exceptions for gross negligence, fraud, intentional misconduct, and liabilities the law will not let the parties exclude. Read the signed agreement.
@@ -127,7 +127,7 @@ Match the ban to the architecture. If the ban is only about **bots**, Fireflies 
 
 **What Grail does not offer:** no SOC 2, ISO 27001, or HIPAA/BAA certification; no certified EU Fastrepl cloud (hosted accounts, CloudSync ciphertext, sharing, and managed AI run in the United States today); no self-hosted CloudSync or auth backend; no conversation-intelligence CRM; no Google Drive export (Slack, Notion, and Linear automations are the native desktop integrations). Built-in on-device speech (Soniqo Parakeet, Apple Speech, whisper.cpp `.bin`) is **Apple Silicon only**. Windows and Linux desktop builds are **beta**. Local-only still requires consent, device encryption, and MDM locks if IT needs fail-closed cloud-off.
 
-![Grail's meeting summary view](anarlog/blog/library/products/anarlog/desktop/2026-08-20-meeting-summary.jpg)
+![Grail's meeting summary view](grail/blog/library/products/grail/desktop/2026-08-20-meeting-summary.jpg)
 
 *Grail keeps transcripts and notes in local SQLite. Source: Grail.*
 

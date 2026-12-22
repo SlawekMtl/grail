@@ -7,7 +7,7 @@ export function canResize(src: string) {
       !src.startsWith("/_vercel/") &&
       !src.startsWith("/.netlify/")) ||
       src.startsWith("https://static.anarlog.so/") ||
-      src.startsWith("https://static.fastrepl.com/anarlog/")) &&
+      src.startsWith("https://static.fastrepl.com/grail/")) &&
     !/\.(svg|gif)(?:$|[?#])/i.test(src)
   );
 }

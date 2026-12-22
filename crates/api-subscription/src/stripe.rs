@@ -70,8 +70,8 @@ pub(crate) async fn get_or_create_customer(
         .map_err(|e: stripe::StripeError| SubscriptionError::Stripe(e.to_string()))?;
     tracing::info!(
         service.peer.name = "stripe",
-        anarlog.stripe.operation = "create_customer",
-        anarlog.duration_ms = start.elapsed().as_millis() as u64,
+        grail.stripe.operation = "create_customer",
+        grail.duration_ms = start.elapsed().as_millis() as u64,
         "stripe_request_finished"
     );
 
@@ -124,7 +124,7 @@ async fn delete_unassigned_customer(stripe: &stripe::Client, customer_id: &str) 
         Err(error) => {
             tracing::error!(
                 error = %error,
-                anarlog.billing.customer.id = %customer_id,
+                grail.billing.customer.id = %customer_id,
                 "unassigned_stripe_customer_deletion_failed"
             );
         }
@@ -265,8 +265,8 @@ pub(crate) async fn create_trial_subscription(
         .map_err(|e: stripe::StripeError| SubscriptionError::Stripe(e.to_string()))?;
     tracing::info!(
         service.peer.name = "stripe",
-        anarlog.stripe.operation = "create_trial_subscription",
-        anarlog.duration_ms = start.elapsed().as_millis() as u64,
+        grail.stripe.operation = "create_trial_subscription",
+        grail.duration_ms = start.elapsed().as_millis() as u64,
         "stripe_request_finished"
     );
 

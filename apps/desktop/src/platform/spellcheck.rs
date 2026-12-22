@@ -662,7 +662,7 @@ mod windows_backend {
             let (tx, rx) = mpsc::channel::<Command>();
             let (ready_tx, ready_rx) = mpsc::channel::<bool>();
             thread::Builder::new()
-                .name("anarlog-spellcheck".into())
+                .name("grail-spellcheck".into())
                 .spawn(move || run_worker(rx, ready_tx))
                 .ok()?;
             if ready_rx.recv().ok() != Some(true) {

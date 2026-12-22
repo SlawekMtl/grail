@@ -7,7 +7,7 @@ use streaming::*;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_http::GRAIL_USER_AGENT;
 use axum::{
     Extension, Json, Router,
     extract::{FromRequestParts, State},
@@ -170,15 +170,15 @@ impl IntoResponse for ProxyError {
                 let error_type = status_code
                     .map(|code| code.to_string())
                     .unwrap_or_else(|| "llm_upstream_request_failed".to_string());
-                anlg_observability::mark_current_span_as_error(&error_type);
+                grail_observability::mark_current_span_as_error(&error_type);
                 if let Some(code) = status_code {
                     tracing::Span::current().record("http.response.status_code", code as i64);
                 }
                 tracing::error!(
                     error.type = %error_type,
-                    anarlog.upstream.status_code = ?status_code,
-                    anarlog.error.is_timeout = %is_timeout,
-                    anarlog.error.is_connect = %is_connect,
+                    grail.upstream.status_code = ?status_code,
+                    grail.error.is_timeout = %is_timeout,
+                    grail.error.is_connect = %is_connect,
                     "upstream_request_failed"
                 );
                 sentry::configure_scope(|scope| {
@@ -192,7 +192,7 @@ impl IntoResponse for ProxyError {
                 )
             }
             Self::Timeout => {
-                anlg_observability::mark_current_span_as_error("llm_upstream_timeout");
+                grail_observability::mark_current_span_as_error("llm_upstream_timeout");
                 tracing::error!("upstream_request_timeout");
                 sentry::configure_scope(|scope| {
                     scope.set_tag("error.type", "llm_upstream_timeout");
@@ -202,11 +202,11 @@ impl IntoResponse for ProxyError {
             Self::BodyRead(e) => {
                 let is_timeout = e.is_timeout();
                 let is_decode = e.is_decode();
-                anlg_observability::mark_current_span_as_error("response_body_read_failed");
+                grail_observability::mark_current_span_as_error("response_body_read_failed");
                 tracing::error!(
                     error.type = "response_body_read_failed",
-                    anarlog.error.is_timeout = %is_timeout,
-                    anarlog.error.is_decode = %is_decode,
+                    grail.error.is_timeout = %is_timeout,
+                    grail.error.is_decode = %is_decode,
                     "response_body_read_failed"
                 );
                 sentry::configure_scope(|scope| {
@@ -230,7 +230,7 @@ pub(crate) struct AppState {
 
 fn make_state(config: LlmProxyConfig) -> AppState {
     let client = Client::builder()
-        .user_agent(ANARLOG_USER_AGENT)
+        .user_agent(GRAIL_USER_AGENT)
         .read_timeout(config.timeout)
         .build()
         .expect("valid Grail user agent");
@@ -264,7 +264,7 @@ pub fn chat_completions_router(config: LlmProxyConfig) -> Router {
         .with_state(make_state(config))
 }
 
-use anlg_analytics::{AnalyticsOptOut, AuthenticatedUserId};
+use grail_analytics::{AnalyticsOptOut, AuthenticatedUserId};
 
 pub struct AnalyticsContext {
     pub user_id: Option<String>,
@@ -320,7 +320,7 @@ async fn completions_handler(
     name = "llm.completions",
     skip(state, spender, analytics_ctx, headers, request),
     fields(
-        anarlog.subsystem = "llm",
+        grail.subsystem = "llm",
         http.request.method = "POST",
         http.response.status_code = tracing::field::Empty,
         gen_ai.operation.name = "chat",
@@ -331,9 +331,9 @@ async fn completions_handler(
         gen_ai.usage.output_tokens = tracing::field::Empty,
         server.address = tracing::field::Empty,
         server.port = tracing::field::Empty,
-        anarlog.gen_ai.request.streaming = tracing::field::Empty,
-        anarlog.gen_ai.request.message_count = tracing::field::Empty,
-        anarlog.task.name = tracing::field::Empty,
+        grail.gen_ai.request.streaming = tracing::field::Empty,
+        grail.gen_ai.request.message_count = tracing::field::Empty,
+        grail.task.name = tracing::field::Empty,
         error.type = tracing::field::Empty,
         otel.kind = "client",
         otel.name = tracing::field::Empty,
@@ -349,7 +349,7 @@ async fn complete(
 ) -> Response {
     let start_time = Instant::now();
     let span = tracing::Span::current();
-    span.record("anarlog.subsystem", "llm");
+    span.record("grail.subsystem", "llm");
 
     let task = headers
         .get(crate::CHAR_TASK_HEADER)
@@ -375,9 +375,9 @@ async fn complete(
     let (server_address, server_port) = provider_endpoint(provider_base_url);
 
     span.record("gen_ai.provider.name", provider_name);
-    span.record("anarlog.gen_ai.request.streaming", stream);
+    span.record("grail.gen_ai.request.streaming", stream);
     span.record(
-        "anarlog.gen_ai.request.message_count",
+        "grail.gen_ai.request.message_count",
         request.messages.len() as i64,
     );
     if let Some(model) = models.first() {
@@ -387,7 +387,7 @@ async fn complete(
         span.record("otel.name", "chat");
     }
     if let Some(task_name) = task_name.as_deref() {
-        span.record("anarlog.task.name", task_name);
+        span.record("grail.task.name", task_name);
     }
     if let Some(server_address) = server_address.as_deref() {
         span.record("server.address", server_address);
@@ -397,11 +397,11 @@ async fn complete(
     }
 
     tracing::info!(
-        anarlog.gen_ai.request.streaming = %stream,
-        anarlog.gen_ai.request.tool_calling = %needs_tool_calling,
-        anarlog.task.name = %task_name.as_deref().unwrap_or("none"),
-        anarlog.gen_ai.request.message_count = %request.messages.len(),
-        anarlog.gen_ai.request.model_candidate_count = %models.len(),
+        grail.gen_ai.request.streaming = %stream,
+        grail.gen_ai.request.tool_calling = %needs_tool_calling,
+        grail.task.name = %task_name.as_deref().unwrap_or("none"),
+        grail.gen_ai.request.message_count = %request.messages.len(),
+        grail.gen_ai.request.model_candidate_count = %models.len(),
         gen_ai.provider.name = %provider_name,
         "llm_completion_request_received"
     );
@@ -413,31 +413,31 @@ async fn complete(
         if let Some(model) = models.first() {
             scope.set_tag("gen_ai.request.model", model);
         }
-        scope.set_tag("anarlog.gen_ai.request.streaming", stream.to_string());
+        scope.set_tag("grail.gen_ai.request.streaming", stream.to_string());
         scope.set_tag(
-            "anarlog.gen_ai.request.tool_calling",
+            "grail.gen_ai.request.tool_calling",
             needs_tool_calling.to_string(),
         );
         if let Some(task_name) = task_name.as_deref() {
-            scope.set_tag("anarlog.task.name", task_name);
+            scope.set_tag("grail.task.name", task_name);
         }
 
         let mut ctx = BTreeMap::new();
         ctx.insert(
-            "anarlog.gen_ai.request.model_candidate_count".into(),
+            "grail.gen_ai.request.model_candidate_count".into(),
             models.len().into(),
         );
         ctx.insert(
-            "anarlog.gen_ai.request.message_count".into(),
+            "grail.gen_ai.request.message_count".into(),
             request.messages.len().into(),
         );
         ctx.insert(
-            "anarlog.gen_ai.request.tool_calling".into(),
+            "grail.gen_ai.request.tool_calling".into(),
             needs_tool_calling.into(),
         );
         if let Some(task_name) = task_name.as_deref() {
             ctx.insert(
-                "anarlog.task.name".into(),
+                "grail.task.name".into(),
                 serde_json::Value::String(task_name.to_string()),
             );
         }
@@ -478,7 +478,7 @@ async fn complete(
                 req_builder = req_builder.header(key, value);
             }
 
-            anlg_observability::with_current_trace_context(req_builder)
+            grail_observability::with_current_trace_context(req_builder)
                 .json(&provider_request)
                 .send()
                 .await
@@ -487,7 +487,7 @@ async fn complete(
         .notify(|_err, dur: Duration| {
             tracing::warn!(
                 error.type = "llm_upstream_retryable",
-                anarlog.retry.delay_ms = dur.as_millis(),
+                grail.retry.delay_ms = dur.as_millis(),
                 gen_ai.provider.name = %provider.name(),
                 "retrying_llm_request"
             );
@@ -498,7 +498,7 @@ async fn complete(
             tracing::info!(
                 service.peer.name = %provider_name,
                 gen_ai.provider.name = %provider_name,
-                anarlog.duration_ms = upstream_request_started_at.elapsed().as_millis() as u64,
+                grail.duration_ms = upstream_request_started_at.elapsed().as_millis() as u64,
                 "llm_upstream_request_finished"
             );
         })
@@ -512,7 +512,7 @@ async fn complete(
                 .status()
                 .map(|status| status.as_u16().to_string())
                 .unwrap_or_else(|| "llm_upstream_request_failed".to_string());
-            anlg_observability::mark_current_span_as_error(&error_type);
+            grail_observability::mark_current_span_as_error(&error_type);
             tracing::error!(
                 error.type = %error_type,
                 service.peer.name = %provider_name,
@@ -521,11 +521,11 @@ async fn complete(
             return ProxyError::UpstreamRequest(e).into_response();
         }
         Err(_) => {
-            anlg_observability::mark_current_span_as_error("llm_upstream_timeout");
+            grail_observability::mark_current_span_as_error("llm_upstream_timeout");
             tracing::error!(
                 error.type = "llm_upstream_timeout",
                 service.peer.name = %provider_name,
-                anarlog.timeout_ms = state.config.timeout.as_millis() as u64,
+                grail.timeout_ms = state.config.timeout.as_millis() as u64,
                 "llm_upstream_timeout"
             );
             return ProxyError::Timeout.into_response();
@@ -533,8 +533,8 @@ async fn complete(
     };
 
     tracing::info!(
-        anarlog.subsystem = "llm",
-        anarlog.duration_ms = start_time.elapsed().as_millis() as u64,
+        grail.subsystem = "llm",
+        grail.duration_ms = start_time.elapsed().as_millis() as u64,
         "llm_completion_request_finished"
     );
 

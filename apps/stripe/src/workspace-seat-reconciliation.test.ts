@@ -216,7 +216,7 @@ describe("membership-driven Team billing", () => {
         id: "sub_team",
         params: {
           items: [{ id: "si_team", quantity: 3 }],
-          metadata: { anarlog_seat_event_id: "workspace-1:42" },
+          metadata: { grail_seat_event_id: "workspace-1:42" },
           proration_date: 1_750_000_500,
           proration_behavior: "create_prorations",
         },
@@ -498,7 +498,7 @@ describe("membership-driven Team billing", () => {
         id: "sub_team",
         params: {
           items: [{ id: "si_team", quantity: 3 }],
-          metadata: { anarlog_seat_event_id: "workspace-1:42" },
+          metadata: { grail_seat_event_id: "workspace-1:42" },
           proration_date: 1_750_003_000,
           proration_behavior: "create_prorations",
         },

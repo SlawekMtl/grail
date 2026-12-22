@@ -513,10 +513,10 @@ mod tests {
             time::Duration,
         };
 
-        const FILE: &str = "ANLG_REVEAL_TEST_FILE";
-        const RESULT: &str = "ANLG_REVEAL_TEST_RESULT";
-        const EXPECTED: &str = "ANLG_REVEAL_TEST_EXPECTED";
-        const FILE_MANAGER: &str = "ANLG_REVEAL_TEST_FILE_MANAGER";
+        const FILE: &str = "GRAIL_REVEAL_TEST_FILE";
+        const RESULT: &str = "GRAIL_REVEAL_TEST_RESULT";
+        const EXPECTED: &str = "GRAIL_REVEAL_TEST_EXPECTED";
+        const FILE_MANAGER: &str = "GRAIL_REVEAL_TEST_FILE_MANAGER";
         if let Some(file) = std::env::var_os(FILE) {
             let result = PathBuf::from(std::env::var_os(RESULT).unwrap());
             let expected = std::env::var(EXPECTED).unwrap();
@@ -542,7 +542,7 @@ mod tests {
         let opener = directory.path().join("xdg-open");
         crate::platform::process::write_test_script(
             &opener,
-            "#!/bin/sh\nprintf '%s' \"$1\" > \"$ANLG_REVEAL_TEST_RESULT\"\n",
+            "#!/bin/sh\nprintf '%s' \"$1\" > \"$GRAIL_REVEAL_TEST_RESULT\"\n",
         );
         let reveal = |bus: &str, expected: &str, file_manager: bool| {
             let result = directory.path().join("revealed");

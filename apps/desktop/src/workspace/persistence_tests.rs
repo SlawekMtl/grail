@@ -31,7 +31,7 @@ const AUTOMATIONS_ONLY: super::automation_runner::BriefAccess =
 
 #[test]
 fn channel_pins_and_recent_notes_live_in_shipping_store_json() {
-    use anlg_desktop_identity::store_json::StoreJson;
+    use grail_desktop_identity::store_json::StoreJson;
     block_on(async {
         let (directory, runtime) = start().await;
         let store = Arc::new(StoreJson::at(directory.path().join("store.json")));
@@ -319,7 +319,7 @@ fn picker_entities_include_catalog_folders_and_organizations() {
 
 fn opening_runtime(directory: &tempfile::TempDir) -> (RuntimeHandle, std::fs::File) {
     let held =
-        std::fs::File::create(directory.path().join("com.hyprnote.staging.running.lock")).unwrap();
+        std::fs::File::create(directory.path().join("com.grail.staging.running.lock")).unwrap();
     held.try_lock().unwrap();
     let (runtime, _ready) = RuntimeHandle::start_with(
         Profile {
@@ -329,7 +329,7 @@ fn opening_runtime(directory: &tempfile::TempDir) -> (RuntimeHandle, std::fs::Fi
             lock_wait: std::time::Duration::from_secs(30),
             ..desktop_runtime::Startup::shipping(
                 directory.path().to_path_buf(),
-                "com.hyprnote.staging",
+                "com.grail.staging",
             )
         },
     )
@@ -6011,7 +6011,7 @@ fn calendar_lists_events_and_unlinked_notes_on_their_start_day() {
 
 #[test]
 fn deleting_an_event_or_its_series_hides_it_from_the_timeline() {
-    use anlg_db_app::IgnoredCalendarItemKind;
+    use grail_db_app::IgnoredCalendarItemKind;
     block_on(async {
         let (_directory, runtime) = start().await;
         for (id, tracking, series, offset) in [

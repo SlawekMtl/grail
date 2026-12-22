@@ -2036,19 +2036,19 @@ fn add_participant(
                     .map_err(failure)?;
                     let owner = owner.ok_or_else(|| failure("This note is unavailable"))?;
                     let id = uuid::Uuid::new_v4().to_string();
-                    anlg_db_app::create_human(conn, &id, &owner, &name, "", &now)
+                    grail_db_app::create_human(conn, &id, &owner, &name, "", &now)
                         .await
                         .map_err(failure)?;
                     id.into()
                 }
             };
-            anlg_db_app::revive_excluded_session_participant(
+            grail_db_app::revive_excluded_session_participant(
                 conn, &session.0, &human, "manual", &now,
             )
             .await
             .map_err(failure)?;
             let id = uuid::Uuid::new_v4().to_string();
-            anlg_db_app::insert_manual_session_participant(
+            grail_db_app::insert_manual_session_participant(
                 conn, &id, &session.0, &human, "manual", &now,
             )
             .await
@@ -2109,7 +2109,7 @@ fn remove_participant(
                 .map_err(failure)?;
             }
         }
-        anlg_db_app::remove_session_participant_mapping(conn, &mapping, &now)
+        grail_db_app::remove_session_participant_mapping(conn, &mapping, &now)
             .await
             .map_err(failure)?;
         transaction.commit().await.map_err(failure)

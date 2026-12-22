@@ -3,7 +3,7 @@ mod storage;
 use std::io::{IsTerminal, Read};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anlg_supabase_auth::session::{AppMetadata, Session, SessionUser, UserMetadata};
+use grail_supabase_auth::session::{AppMetadata, Session, SessionUser, UserMetadata};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -15,8 +15,8 @@ use crate::{Error, Result, output};
 
 use self::storage::{AuthStore, Backend};
 
-const WEB_APP_URL: &str = "https://anarlog.so";
-const API_URL: &str = "https://api.anarlog.so";
+const WEB_APP_URL: &str = "http://localhost:3000";
+const API_URL: &str = "http://localhost:3001";
 const MAX_CALLBACK_BYTES: usize = 32 * 1024;
 
 pub async fn run(command: &AuthCommand, json: bool) -> Result<()> {
@@ -241,7 +241,7 @@ async fn exchange_code(code: &str, verifier: &str) -> Result<SessionTokens> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
-        .user_agent(format!("anarlog-cli/{}", crate::VERSION))
+        .user_agent(format!("grail-cli/{}", crate::VERSION))
         .build()
         .map_err(|error| Error::operation("complete login", error.to_string()))?;
     let response = client
@@ -277,7 +277,7 @@ async fn verify_and_build_session(tokens: SessionTokens) -> Result<Session> {
     let claims = decode_token_claims(&tokens.access_token)?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
-        .user_agent(format!("anarlog-cli/{}", crate::VERSION))
+        .user_agent(format!("grail-cli/{}", crate::VERSION))
         .build()
         .map_err(|error| Error::operation("verify login", error.to_string()))?;
     let response = client
@@ -487,25 +487,25 @@ impl Environment {
     fn for_executable(executable: &str) -> Self {
         if executable.contains("nightly") {
             return Self {
-                scheme: "anarlog-nightly",
-                bundle_id: "com.hyprnote.nightly",
+                scheme: "grail-nightly",
+                bundle_id: "com.grail.nightly",
             };
         }
         if executable.contains("staging") {
             return Self {
-                scheme: "anarlog-staging",
-                bundle_id: "com.hyprnote.staging",
+                scheme: "grail-staging",
+                bundle_id: "com.grail.staging",
             };
         }
         if executable.contains("dev") {
             return Self {
-                scheme: "anarlog-dev",
-                bundle_id: "com.hyprnote.dev",
+                scheme: "grail-dev",
+                bundle_id: "com.grail.dev",
             };
         }
         Self {
-            scheme: "anarlog",
-            bundle_id: "com.hyprnote.stable",
+            scheme: "grail",
+            bundle_id: "com.grail.stable",
         }
     }
 }
@@ -523,14 +523,14 @@ mod tests {
 
     #[test]
     fn each_channel_uses_its_own_login_callback_and_token_store() {
-        let environment = Environment::for_executable("anarlog-nightly");
-        assert_eq!(environment.scheme, "anarlog-nightly");
-        assert_eq!(environment.bundle_id, "com.hyprnote.nightly");
+        let environment = Environment::for_executable("grail-nightly");
+        assert_eq!(environment.scheme, "grail-nightly");
+        assert_eq!(environment.bundle_id, "com.grail.nightly");
         let request = LoginRequest::new();
         let url = login_url(environment.scheme, &request).unwrap();
         assert!(
             url.query_pairs()
-                .any(|(key, value)| key == "scheme" && value == "anarlog-nightly")
+                .any(|(key, value)| key == "scheme" && value == "grail-nightly")
         );
         assert!(!url.as_str().contains(&request.verifier));
         assert_eq!(
@@ -538,8 +538,8 @@ mod tests {
             URL_SAFE_NO_PAD.encode(Sha256::digest(request.verifier.as_bytes()))
         );
         assert_eq!(
-            Environment::for_executable("anarlog").bundle_id,
-            "com.hyprnote.stable"
+            Environment::for_executable("grail").bundle_id,
+            "com.grail.stable"
         );
         let request = LoginRequest {
             state: "login-state".into(),
@@ -547,8 +547,8 @@ mod tests {
             challenge: "challenge".into(),
         };
         assert_eq!(
-            login_url("anarlog", &request).unwrap().as_str(),
-            "https://anarlog.so/auth?flow=desktop&scheme=anarlog&desktop_state=login-state&code_challenge=challenge"
+            login_url("grail", &request).unwrap().as_str(),
+            "https://anarlog.so/auth?flow=desktop&scheme=grail&desktop_state=login-state&code_challenge=challenge"
         );
     }
 
@@ -556,8 +556,8 @@ mod tests {
     fn parses_desktop_code_callback() {
         assert_eq!(
             parse_callback_code(
-                "anarlog://auth/callback?code=one%2Dtime&state=login-state&method=google",
-                "anarlog",
+                "grail://auth/callback?code=one%2Dtime&state=login-state&method=google",
+                "grail",
                 "login-state"
             )
             .unwrap(),
@@ -569,13 +569,13 @@ mod tests {
     fn rejects_wrong_or_incomplete_callback_urls() {
         for callback in [
             "https://auth/callback?code=code&state=login-state",
-            "anarlog://auth/callback?code=&state=login-state",
-            "anarlog://auth/callback?code=code",
-            "anarlog://auth/callback?code=code&state=other-state",
-            "anarlog://auth/callback?code=one&code=two&state=login-state",
+            "grail://auth/callback?code=&state=login-state",
+            "grail://auth/callback?code=code",
+            "grail://auth/callback?code=code&state=other-state",
+            "grail://auth/callback?code=one&code=two&state=login-state",
         ] {
             assert!(
-                parse_callback_code(callback, "anarlog", "login-state").is_err(),
+                parse_callback_code(callback, "grail", "login-state").is_err(),
                 "accepted {callback}"
             );
         }
@@ -585,8 +585,8 @@ mod tests {
     fn rejects_a_pasted_token_callback_without_a_code() {
         assert!(
             parse_callback_code(
-                "anarlog://auth/callback?access_token=access&refresh_token=refresh&state=login-state",
-                "anarlog",
+                "grail://auth/callback?access_token=access&refresh_token=refresh&state=login-state",
+                "grail",
                 "login-state"
             )
             .is_err()

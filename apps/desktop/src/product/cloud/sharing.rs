@@ -612,7 +612,7 @@ impl Core {
             "SELECT EXISTS(SELECT 1 FROM workspace_memberships m JOIN workspaces w ON w.id = m.workspace_id WHERE m.workspace_id = ? AND m.user_id = ? AND (m.role IN ('owner', 'admin') OR (w.kind = 'shared' AND m.role <> '' AND ?)) AND m.deleted_at IS NULL AND w.deleted_at IS NULL)")
             .bind(&workspace).bind(account(lease)?).bind(owner == account(lease)?).fetch_one(services.db.pool()).await
             .map_err(|_| failure("Cannot verify workspace membership"))?;
-        let routed = anlg_db_app::local_library_remote_workspace(services.db.pool(), &workspace)
+        let routed = grail_db_app::local_library_remote_workspace(services.db.pool(), &workspace)
             .await
             .map_err(|_| failure("Cannot verify local library routing"))?;
         let personal = routed == account(lease)?;
@@ -680,7 +680,7 @@ impl Core {
             "prosemirror_json" => {
                 serde_json::from_str(&body).map_err(|_| failure("Meeting document is malformed"))?
             }
-            "markdown" => anlg_tiptap::md_to_tiptap_json(&body)
+            "markdown" => grail_tiptap::md_to_tiptap_json(&body)
                 .map_err(|_| failure("Meeting markdown is malformed"))?,
             _ => return Err(failure("Meeting document format cannot be shared")),
         };
@@ -1029,7 +1029,7 @@ impl Core {
             .join(path)
             .map_err(|_| failure("Invalid sharing URL"))?;
         url.set_fragment(Some(&format!("token={token}")));
-        if self.auth.transport.config.callback.scheme() != "anarlog" {
+        if self.auth.transport.config.callback.scheme() != "grail" {
             url.query_pairs_mut()
                 .append_pair("scheme", self.auth.transport.config.callback.scheme());
         }
@@ -1719,7 +1719,7 @@ pub(super) async fn refuse_device_home(
            ON a.id = ?1 AND json_extract(a.value_json, '$') = m.to_workspace_id
            WHERE m.session_id = ?2 AND m.phase = 'attachments')",
     )
-    .bind(anlg_db_app::DEVICE_HOME_SETTING_ID)
+    .bind(grail_db_app::DEVICE_HOME_SETTING_ID)
     .bind(session.0.as_ref())
     .fetch_one(executor)
     .await
@@ -2245,7 +2245,7 @@ impl CloudServices {
                 )
                 .await;
         }
-        let workspace = anlg_db_app::local_library_remote_workspace(services.db.pool(), &workspace)
+        let workspace = grail_db_app::local_library_remote_workspace(services.db.pool(), &workspace)
             .await
             .map_err(|_| failure("Cannot verify local library routing"))?;
         if uuid(&workspace).is_err() {
@@ -2509,7 +2509,7 @@ impl Core {
                 return Ok(());
             }
             ShareCommand::OpenWebCopy => {
-                let url = self.share_url(lease, share, "anarlog").await?;
+                let url = self.share_url(lease, share, "grail").await?;
                 let url = Url::parse(&url).map_err(|_| failure("Share URL is unavailable"))?;
                 return self.host.open_url(url).await;
             }
@@ -2672,7 +2672,7 @@ impl Core {
         .ok_or_else(|| failure("Publish the note before emailing it"))?;
         let body = serde_json::from_str(&body)
             .ok()
-            .and_then(|body| anlg_tiptap::tiptap_json_to_md(&body).ok())
+            .and_then(|body| grail_tiptap::tiptap_json_to_md(&body).ok())
             .ok_or_else(|| failure("The published note cannot be emailed"))?;
         let body = body.trim();
         if body.is_empty() || body.len() > 100 * 1024 {
@@ -2767,7 +2767,7 @@ pub(super) fn account_share_url(
         .map_err(|_| failure("Share URL is unavailable"))?;
     url.set_query(None);
     url.set_fragment(None);
-    if scheme != "anarlog" {
+    if scheme != "grail" {
         url.query_pairs_mut().append_pair("scheme", scheme);
     }
     Ok(url.to_string())
@@ -5037,7 +5037,7 @@ impl Core {
         let local_doc: Value = match local_body_format.as_str() {
             "prosemirror_json" => serde_json::from_str(&local_body_raw)
                 .map_err(|_| failure("Local summary JSON is malformed"))?,
-            "markdown" => anlg_tiptap::md_to_tiptap_json(&local_body_raw)
+            "markdown" => grail_tiptap::md_to_tiptap_json(&local_body_raw)
                 .map_err(|_| failure("Local summary markdown is malformed"))?,
             _ => return Ok(ReconciliationOutcome::Skipped),
         };

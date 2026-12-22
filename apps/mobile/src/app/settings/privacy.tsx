@@ -42,15 +42,15 @@ export default function PrivacySettings() {
     queryKey: ["provider", accountId, "llm"],
     queryFn: () => readProviderConfig(accountId, "llm"),
   });
-  const canUseAnarlog = auth.bypass || auth.billing.isPro;
+  const canUseGrail = auth.bypass || auth.billing.isPro;
   const activeRecipients = [
     ...(sttProvider.data &&
     sttProvider.data.provider !== ON_DEVICE_TRANSCRIPTION_PROVIDER &&
-    (sttProvider.data.provider !== "anarlog" || canUseAnarlog)
+    (sttProvider.data.provider !== "grail" || canUseGrail)
       ? [describeAiRecipient("stt", sttProvider.data)]
       : []),
     ...(llmProvider.data &&
-    (llmProvider.data.provider !== "anarlog" || canUseAnarlog)
+    (llmProvider.data.provider !== "grail" || canUseGrail)
       ? [describeAiRecipient("llm", llmProvider.data)]
       : []),
   ];

@@ -1,6 +1,6 @@
-(function installAnarlogMeetingChat(global) {
+(function installGrailMeetingChat(global) {
   "use strict";
-  if (global.anarlogMeetingChat) return;
+  if (global.grailMeetingChat) return;
 
   /**
    * Every Google Meet selector this uses, in one table, so a later build can take them from
@@ -21,7 +21,7 @@
   const SETTLE_MS = 3_000;
   const STEP_MS = 5_000;
   const ATTEMPTS = 3;
-  const sentKey = () => `anarlog-meeting-chat:${global.location.pathname}`;
+  const sentKey = () => `grail-meeting-chat:${global.location.pathname}`;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   async function waitFor(find, limit, every = 200) {
@@ -170,7 +170,7 @@
     return outcome;
   }
 
-  global.anarlogMeetingChat = {
+  global.grailMeetingChat = {
     MEET,
     post,
     cancel,

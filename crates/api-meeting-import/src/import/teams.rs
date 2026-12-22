@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 
-use anlg_meeting_import::{
+use grail_meeting_import::{
     meeting_file, meeting_has_content,
     teams::{CalendarEvent, TeamsClient},
 };
-use anlg_nango::OwnedNangoProxy;
+use grail_nango::OwnedNangoProxy;
 
 use super::{ImportResult, MAX_PAGES, recording_windows};
 
 pub async fn import_meetings(
-    client: &TeamsClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &TeamsClient<grail_nango::OwnedNangoHttpClient>,
     proxy: &OwnedNangoProxy,
     known_meeting_ids: &[String],
 ) -> Result<ImportResult, String> {
@@ -94,11 +94,11 @@ pub async fn import_meetings(
 }
 
 async fn import_one(
-    client: &TeamsClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &TeamsClient<grail_nango::OwnedNangoHttpClient>,
     proxy: &OwnedNangoProxy,
     event: &CalendarEvent,
     known: &HashSet<String>,
-) -> Result<Option<anlg_meeting_import::ImportedMeeting>, String> {
+) -> Result<Option<grail_meeting_import::ImportedMeeting>, String> {
     let Some(join_url) = event.join_url() else {
         return Ok(None);
     };
@@ -133,7 +133,7 @@ async fn download_transcript(
     proxy: &OwnedNangoProxy,
     meeting_id: &str,
     transcript_id: &str,
-) -> Vec<anlg_meeting_import::TranscriptSegment> {
+) -> Vec<grail_meeting_import::TranscriptSegment> {
     let path = format!(
         "/v1.0/me/onlineMeetings/{}/transcripts/{}/content?$format=text/vtt",
         urlencoding::encode(meeting_id),
@@ -152,5 +152,5 @@ async fn download_transcript(
     let Ok(body) = response.text().await else {
         return Vec::new();
     };
-    anlg_meeting_import::parse_vtt(&body)
+    grail_meeting_import::parse_vtt(&body)
 }

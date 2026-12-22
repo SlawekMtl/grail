@@ -446,7 +446,7 @@ pub fn load_calendar(
 pub struct CalendarOpen(pub SessionId);
 
 async fn resolve_event_session(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     event_id: &str,
     tracking: &str,
     provider: &str,
@@ -513,7 +513,7 @@ async fn resolve_event_session(
 }
 
 pub(super) async fn find_event_session(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     event_id: &str,
 ) -> Result<Option<SessionId>> {
     let rows = executor
@@ -635,7 +635,7 @@ fn event_session_insert_statement(
     folder: Option<&str>,
     schedule_guard: Option<(&str, i64)>,
     expected_rows: Option<u64>,
-) -> anlg_db_execute::TransactionStatement {
+) -> grail_db_execute::TransactionStatement {
     let mut params = vec![
         json!(id),
         json!(event_json.to_string()),
@@ -707,7 +707,7 @@ fn event_session_insert_statement(
 }
 
 async fn series_folder(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     event: &Value,
 ) -> Result<Option<Arc<str>>> {
     let series = event["recurrence_series_id"].as_str().unwrap_or("");
@@ -724,7 +724,7 @@ async fn series_folder(
 fn event_session_follow_up_statements(
     session_id: &str,
     participants: &[Value],
-) -> Vec<anlg_db_execute::TransactionStatement> {
+) -> Vec<grail_db_execute::TransactionStatement> {
     let mut statements = Vec::new();
     let mut emails = std::collections::HashSet::new();
     for person in participants {
@@ -773,7 +773,7 @@ pub(super) enum AtomicBriefCommit {
 }
 
 async fn load_scheduled_brief_event(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     event_id: &str,
 ) -> Result<Option<Value>> {
     let rows = executor
@@ -798,7 +798,7 @@ async fn load_scheduled_brief_event(
 }
 
 async fn classify_brief_commit_conflict(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     event_id: &str,
     expected_start_ms: Option<i64>,
     previous_started_at: &str,
@@ -2970,7 +2970,7 @@ impl CalendarView {
 
     fn choose_chip(&mut self, menu: ChipMenu, index: usize, cx: &mut Context<Self>) {
         use super::library::OpenNote;
-        use anlg_db_app::IgnoredCalendarItemKind;
+        use grail_db_app::IgnoredCalendarItemKind;
         self.menu = None;
         cx.emit(match menu {
             ChipMenu::Note(id) if index == 0 => OpenNote::Reveal(id),

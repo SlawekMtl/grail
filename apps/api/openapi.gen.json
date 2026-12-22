@@ -2506,7 +2506,7 @@
           {
             "name": "provider",
             "in": "query",
-            "description": "STT provider. Use 'anarlog' for automatic routing (default), or specify:\ndeepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, dashscope, mistral",
+            "description": "STT provider. Use 'grail' for automatic routing (default), or specify:\ndeepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, dashscope, mistral",
             "required": false,
             "schema": {
               "type": "string"
@@ -2625,7 +2625,7 @@
           {
             "name": "provider",
             "in": "query",
-            "description": "STT provider. Use 'anarlog' for automatic routing (default), or specify:\ndeepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, dashscope, mistral",
+            "description": "STT provider. Use 'grail' for automatic routing (default), or specify:\ndeepgram, soniox, assemblyai, gladia, elevenlabs, fireworks, openai, dashscope, mistral",
             "required": false,
             "schema": {
               "type": "string"
@@ -3405,7 +3405,7 @@
         "operationId": "get_devices",
         "parameters": [
           {
-            "name": "x-anarlog-device-approval",
+            "name": "x-grail-device-approval",
             "in": "header",
             "description": "`explicit-v1` when this client asks the user to approve each new device; other clients get no pending devices",
             "required": false,
@@ -3552,7 +3552,7 @@
             }
           },
           {
-            "name": "x-anarlog-device-name",
+            "name": "x-grail-device-name",
             "in": "header",
             "description": "Current device name",
             "required": false,
@@ -4612,7 +4612,7 @@
             }
           },
           {
-            "name": "x-anarlog-cloudsync-transports",
+            "name": "x-grail-cloudsync-transports",
             "in": "header",
             "description": "Comma-separated transports the client accepts; `accepted_replica` is required",
             "required": false,
@@ -5059,7 +5059,7 @@
             }
           },
           {
-            "name": "x-anarlog-cloudsync-transports",
+            "name": "x-grail-cloudsync-transports",
             "in": "header",
             "description": "Comma-separated transports the client accepts; `accepted_replica` is required",
             "required": false,

@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
-use anlg_db_core::Db;
+use grail_db_core::Db;
 use sqlx::migrate::{
     AppliedMigration, Migrate, MigrateError as SqlxMigrateError, Migration, MigrationType,
 };
@@ -86,7 +86,7 @@ impl AlterWindow {
         table_name: &'static str,
     ) -> Result<(), SqlxMigrateError> {
         debug_assert_eq!(self.state, AlterWindowState::Inactive);
-        anlg_db_core::cloudsync_begin_alter_on(&mut *conn, table_name)
+        grail_db_core::cloudsync_begin_alter_on(&mut *conn, table_name)
             .await
             .map_err(cloudsync_error)?;
         self.state = AlterWindowState::Open { table_name };
@@ -97,7 +97,7 @@ impl AlterWindow {
         match self.state {
             AlterWindowState::Inactive => Ok(()),
             AlterWindowState::Open { table_name } => {
-                anlg_db_core::cloudsync_commit_alter_on(&mut *conn, table_name)
+                grail_db_core::cloudsync_commit_alter_on(&mut *conn, table_name)
                     .await
                     .map_err(cloudsync_error)?;
                 self.state = AlterWindowState::Committed { table_name };
@@ -656,7 +656,7 @@ async fn resolve_alter_target(
     };
 
     let enabled = db.cloudsync_enabled()
-        && anlg_db_core::cloudsync_is_enabled_on(&mut *conn, table_name)
+        && grail_db_core::cloudsync_is_enabled_on(&mut *conn, table_name)
             .await
             .map_err(cloudsync_error)?;
 
@@ -797,7 +797,7 @@ fn is_no_transaction_step(sql: &str) -> bool {
 
 async fn ensure_schema_compat_table(conn: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
     sqlx::query(
-        "CREATE TABLE IF NOT EXISTS _anlg_schema_compat ( \
+        "CREATE TABLE IF NOT EXISTS _grail_schema_compat ( \
              id INTEGER PRIMARY KEY CHECK (id = 0), \
              min_supported_version INTEGER NOT NULL \
          )",
@@ -806,7 +806,7 @@ async fn ensure_schema_compat_table(conn: &mut SqliteConnection) -> Result<i64, 
     .await?;
 
     if let Some(min_supported_version) = sqlx::query_scalar::<_, i64>(
-        "SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0",
+        "SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0",
     )
     .fetch_optional(&mut *conn)
     .await?
@@ -815,12 +815,12 @@ async fn ensure_schema_compat_table(conn: &mut SqliteConnection) -> Result<i64, 
     }
 
     sqlx::query(
-        "INSERT OR IGNORE INTO _anlg_schema_compat (id, min_supported_version) VALUES (0, 0)",
+        "INSERT OR IGNORE INTO _grail_schema_compat (id, min_supported_version) VALUES (0, 0)",
     )
     .execute(&mut *conn)
     .await?;
 
-    sqlx::query_scalar("SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0")
+    sqlx::query_scalar("SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0")
         .fetch_one(&mut *conn)
         .await
 }
@@ -830,7 +830,7 @@ async fn raise_min_supported_version(
     version: i64,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "UPDATE _anlg_schema_compat \
+        "UPDATE _grail_schema_compat \
          SET min_supported_version = MAX(min_supported_version, ?1) \
          WHERE id = 0",
     )

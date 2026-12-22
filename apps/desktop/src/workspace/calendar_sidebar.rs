@@ -1867,8 +1867,8 @@ impl CalendarSidebar {
 fn apple_authorized() -> bool {
     #[cfg(target_os = "macos")]
     {
-        anlg_apple_calendar::Handle::authorization_status()
-            == anlg_apple_calendar::CalendarAuthStatus::Authorized
+        grail_apple_calendar::Handle::authorization_status()
+            == grail_apple_calendar::CalendarAuthStatus::Authorized
     }
     #[cfg(not(target_os = "macos"))]
     {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use anlg_audio::AudioProvider;
+use grail_audio::AudioProvider;
 use desktop_gpui::dictation::recorder::{Recorder, SAMPLE_RATE, Update};
 
 #[test]
@@ -13,7 +13,7 @@ fn records_the_mock_microphone_for_one_owner_at_a_time_then_removes_the_audio() 
         .build()
         .unwrap();
     let recorder = Recorder::new(runtime.handle().clone());
-    let audio: Arc<dyn AudioProvider> = Arc::new(anlg_audio_mock::MockAudio::new(1));
+    let audio: Arc<dyn AudioProvider> = Arc::new(grail_audio_mock::MockAudio::new(1));
     let heard = Arc::new(tokio::sync::Notify::new());
     let speech = heard.clone();
     recorder

@@ -17,26 +17,26 @@ const gpuiDir = path.dirname(packagingDir);
 const root = path.resolve(gpuiDir, "../..");
 const configDir = path.join(packagingDir, "config");
 
-export const HELPER_BIN = "anarlog-meeting-capture";
-export const APP_STORE_IDENTIFIER = "com.hyprnote.desktop";
+export const HELPER_BIN = "grail-meeting-capture";
+export const APP_STORE_IDENTIFIER = "com.grail.desktop";
 const CHANNELS = {
-  "com.hyprnote.stable": { host: "so.anarlog.browser_meeting", icon: "stable" },
-  "com.hyprnote.nightly": {
-    host: "so.anarlog.nightly.browser_meeting",
+  "com.grail.stable": { host: "com.grail.browser_meeting", icon: "stable" },
+  "com.grail.nightly": {
+    host: "com.grail.nightly.browser_meeting",
     icon: "staging",
   },
-  "com.hyprnote.staging": {
-    host: "so.anarlog.staging.browser_meeting",
+  "com.grail.staging": {
+    host: "com.grail.staging.browser_meeting",
     icon: "staging",
   },
-  "com.hyprnote.dev": { host: "so.anarlog.dev.browser_meeting", icon: "dev" },
+  "com.grail.dev": { host: "com.grail.dev.browser_meeting", icon: "dev" },
 };
 export const CAMERA_INPUTS = [
   "APPLE_TEAM_ID",
   "DEVELOPER_ID_APPLICATION",
-  "ANARLOG_CAMERA_APP_PROFILE",
-  "ANARLOG_CAMERA_EXTENSION_PROFILE",
-  "ANARLOG_CAMERA_VERSION",
+  "GRAIL_CAMERA_APP_PROFILE",
+  "GRAIL_CAMERA_EXTENSION_PROFILE",
+  "GRAIL_CAMERA_VERSION",
 ];
 
 export function channelFor(identifier) {
@@ -64,21 +64,21 @@ export function resolveChannelConfigPath(env) {
     }
     return path.resolve(root, explicit);
   }
-  const channel = env.ANARLOG_CHANNEL ?? env.CHANNEL;
+  const channel = env.GRAIL_CHANNEL ?? env.CHANNEL;
   if (channel) {
     return path.join(
       configDir,
       channel === "dev" ? "desktop.conf.json" : `desktop.conf.${channel}.json`,
     );
   }
-  throw new Error("DESKTOP_CONF_PATH or ANARLOG_CHANNEL is required");
+  throw new Error("DESKTOP_CONF_PATH or GRAIL_CHANNEL is required");
 }
 
 export function extensionIdFromKey(key) {
   const der = Buffer.from(key.trim(), "base64");
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(key.trim()) || der.length === 0) {
     throw new Error(
-      "ANARLOG_BROWSER_MEETING_EXTENSION_KEY must be base64 DER, without PEM headers",
+      "GRAIL_BROWSER_MEETING_EXTENSION_KEY must be base64 DER, without PEM headers",
     );
   }
   let publicKey;
@@ -86,15 +86,15 @@ export function extensionIdFromKey(key) {
     publicKey = createPublicKey({ key: der, format: "der", type: "spki" });
   } catch {
     throw new Error(
-      "ANARLOG_BROWSER_MEETING_EXTENSION_KEY is not an RSA public key (SubjectPublicKeyInfo); never pass the private key",
+      "GRAIL_BROWSER_MEETING_EXTENSION_KEY is not an RSA public key (SubjectPublicKeyInfo); never pass the private key",
     );
   }
   if (publicKey.asymmetricKeyType !== "rsa") {
-    throw new Error("ANARLOG_BROWSER_MEETING_EXTENSION_KEY must be an RSA key");
+    throw new Error("GRAIL_BROWSER_MEETING_EXTENSION_KEY must be an RSA key");
   }
   if (!publicKey.export({ format: "der", type: "spki" }).equals(der)) {
     throw new Error(
-      "ANARLOG_BROWSER_MEETING_EXTENSION_KEY must contain only the DER public key",
+      "GRAIL_BROWSER_MEETING_EXTENSION_KEY must contain only the DER public key",
     );
   }
   return [...createHash("sha256").update(der).digest("hex").slice(0, 32)]
@@ -103,12 +103,12 @@ export function extensionIdFromKey(key) {
 }
 
 export function pinnedExtension(env) {
-  const key = env.ANARLOG_BROWSER_MEETING_EXTENSION_KEY;
-  const expected = env.ANARLOG_BROWSER_MEETING_EXTENSION_ID;
+  const key = env.GRAIL_BROWSER_MEETING_EXTENSION_KEY;
+  const expected = env.GRAIL_BROWSER_MEETING_EXTENSION_ID;
   if (!key) {
     if (expected) {
       throw new Error(
-        "ANARLOG_BROWSER_MEETING_EXTENSION_ID needs ANARLOG_BROWSER_MEETING_EXTENSION_KEY to pin it",
+        "GRAIL_BROWSER_MEETING_EXTENSION_ID needs GRAIL_BROWSER_MEETING_EXTENSION_KEY to pin it",
       );
     }
     return null;
@@ -116,7 +116,7 @@ export function pinnedExtension(env) {
   const id = extensionIdFromKey(key);
   if (expected && expected !== id) {
     throw new Error(
-      `ANARLOG_BROWSER_MEETING_EXTENSION_KEY gives extension id ${id}, not ${expected}`,
+      `GRAIL_BROWSER_MEETING_EXTENSION_KEY gives extension id ${id}, not ${expected}`,
     );
   }
   return { key: key.trim(), id };
@@ -153,8 +153,8 @@ export function cameraSigning(env) {
     );
   }
   for (const name of [
-    "ANARLOG_CAMERA_APP_PROFILE",
-    "ANARLOG_CAMERA_EXTENSION_PROFILE",
+    "GRAIL_CAMERA_APP_PROFILE",
+    "GRAIL_CAMERA_EXTENSION_PROFILE",
   ]) {
     const file = env[name];
     if (
@@ -167,9 +167,9 @@ export function cameraSigning(env) {
       );
     }
   }
-  if (!/^\d+\.\d+\.\d+\/\d+(\.\d+){0,2}$/.test(env.ANARLOG_CAMERA_VERSION)) {
+  if (!/^\d+\.\d+\.\d+\/\d+(\.\d+){0,2}$/.test(env.GRAIL_CAMERA_VERSION)) {
     throw new Error(
-      'ANARLOG_CAMERA_VERSION must be "<major.minor.patch>/<numeric build>"',
+      'GRAIL_CAMERA_VERSION must be "<major.minor.patch>/<numeric build>"',
     );
   }
   return {
@@ -180,11 +180,11 @@ export function cameraSigning(env) {
       "--identity",
       identity,
       "--app-profile",
-      env.ANARLOG_CAMERA_APP_PROFILE,
+      env.GRAIL_CAMERA_APP_PROFILE,
       "--extension-profile",
-      env.ANARLOG_CAMERA_EXTENSION_PROFILE,
+      env.GRAIL_CAMERA_EXTENSION_PROFILE,
       "--version",
-      env.ANARLOG_CAMERA_VERSION,
+      env.GRAIL_CAMERA_VERSION,
     ],
   };
 }
@@ -244,7 +244,7 @@ function main(env) {
   );
   writeFileSync(
     path.join(extensionDir, "config.js"),
-    `globalThis.AnarlogMeetingConfig = { nativeHost: ${JSON.stringify(channel.host)} };\n`,
+    `globalThis.GrailMeetingConfig = { nativeHost: ${JSON.stringify(channel.host)} };\n`,
   );
   if (extension) {
     const manifestPath = path.join(extensionDir, "manifest.json");
@@ -275,7 +275,7 @@ function main(env) {
 
   const unpinned = extension
     ? []
-    : ["ANARLOG_BROWSER_MEETING_EXTENSION_KEY (extension id not pinned)"];
+    : ["GRAIL_BROWSER_MEETING_EXTENSION_KEY (extension id not pinned)"];
   for (const input of unpinned) {
     console.warn(`[meeting-helpers] missing ${input}`);
   }

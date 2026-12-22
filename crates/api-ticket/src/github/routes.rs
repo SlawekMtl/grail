@@ -1,7 +1,7 @@
-use anlg_api_auth::AuthContext;
-use anlg_api_nango::{GitHub, NangoConnectionState, NangoIntegrationId};
-use anlg_github_issues::{GitHubIssuesClient, IssueStateFilter};
-use anlg_ticket_interface::{CollectionPage, CollectionRef, TicketPage};
+use grail_api_auth::AuthContext;
+use grail_api_nango::{GitHub, NangoConnectionState, NangoIntegrationId};
+use grail_github_issues::{GitHubIssuesClient, IssueStateFilter};
+use grail_ticket_interface::{CollectionPage, CollectionRef, TicketPage};
 use axum::{Extension, Json};
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -69,7 +69,7 @@ pub async fn list_repos(
     let per_page = req.limit.unwrap_or(30);
 
     let repos = client
-        .list_repos(anlg_github_issues::ListReposRequest {
+        .list_repos(grail_github_issues::ListReposRequest {
             per_page: Some(per_page),
             page: Some(page),
             sort: Some("updated".to_string()),
@@ -139,7 +139,7 @@ pub async fn list_tickets(
     };
 
     let issues = client
-        .list_issues(anlg_github_issues::ListIssuesRequest {
+        .list_issues(grail_github_issues::ListIssuesRequest {
             owner: req.owner.clone(),
             repo: req.repo.clone(),
             state: state_filter,

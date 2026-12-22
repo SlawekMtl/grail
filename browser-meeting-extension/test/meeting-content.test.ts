@@ -25,11 +25,11 @@ it("stops on an explicit leave action or ended heading, not missing controls or 
   document.body.innerHTML =
     '<button aria-label="Leave call"><span>Leave</span></button>';
   document.querySelector("span")!.click();
-  expect(sendMessage).toHaveBeenCalledWith({ type: "anarlog_meeting_ended" });
+  expect(sendMessage).toHaveBeenCalledWith({ type: "grail_meeting_ended" });
   sendMessage.mockClear();
   document.body.innerHTML = "<h1>You left the meeting</h1>";
   await vi.waitFor(() =>
-    expect(sendMessage).toHaveBeenCalledWith({ type: "anarlog_meeting_ended" }),
+    expect(sendMessage).toHaveBeenCalledWith({ type: "grail_meeting_ended" }),
   );
 });
 
@@ -58,7 +58,7 @@ it("still notices the call ending while the Meet page keeps changing", async () 
   try {
     await vi.waitFor(() =>
       expect(sendMessage).toHaveBeenCalledWith({
-        type: "anarlog_meeting_ended",
+        type: "grail_meeting_ended",
       }),
     );
   } finally {
@@ -82,7 +82,7 @@ it("stops watching when the tab lets go, and watches again when it links again",
   });
   vm.runInContext(script, tab);
   vm.runInContext(
-    "anarlogMeetingMonitor.stop(); anarlogMeetingMonitor.stop()",
+    "grailMeetingMonitor.stop(); grailMeetingMonitor.stop()",
     tab,
   );
   document.body.innerHTML =
@@ -97,6 +97,6 @@ it("stops watching when the tab lets go, and watches again when it links again",
 
   vm.runInContext(script, tab);
   await vi.waitFor(() =>
-    expect(sendMessage).toHaveBeenCalledWith({ type: "anarlog_meeting_ended" }),
+    expect(sendMessage).toHaveBeenCalledWith({ type: "grail_meeting_ended" }),
   );
 });

@@ -14,10 +14,10 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
-const IP: &str = "x-anarlog-client-ip";
-const TIME: &str = "x-anarlog-client-ip-time";
-const SIGNATURE: &str = "x-anarlog-client-ip-signature";
-const DOMAIN: &[u8] = b"anarlog.gateway.client-ip.v1\0";
+const IP: &str = "x-grail-client-ip";
+const TIME: &str = "x-grail-client-ip-time";
+const SIGNATURE: &str = "x-grail-client-ip-signature";
+const DOMAIN: &[u8] = b"grail.gateway.client-ip.v1\0";
 
 fn now() -> u64 {
     SystemTime::now()

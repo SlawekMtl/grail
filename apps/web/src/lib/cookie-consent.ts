@@ -1,9 +1,9 @@
 import { hasGlobalPrivacyControl } from "./global-privacy-control.ts";
 
-export const COOKIE_CONSENT_NAME = "anlg_cookie_consent";
-export const COOKIE_CONSENT_SYNC_KEY = "anlg_cookie_consent_sync";
-export const COOKIE_CONSENT_CHANNEL_NAME = "anlg_cookie_consent";
-export const DOWNLOAD_ATTRIBUTION_STORAGE_KEY = "anarlog.download-attribution";
+export const COOKIE_CONSENT_NAME = "grail_cookie_consent";
+export const COOKIE_CONSENT_SYNC_KEY = "grail_cookie_consent_sync";
+export const COOKIE_CONSENT_CHANNEL_NAME = "grail_cookie_consent";
+export const DOWNLOAD_ATTRIBUTION_STORAGE_KEY = "grail.download-attribution";
 
 export type ConsentState = { analytics: boolean; marketing: boolean };
 export type ConsentChangeSource = "local" | "external";

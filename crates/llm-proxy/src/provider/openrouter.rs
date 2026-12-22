@@ -1,4 +1,4 @@
-use anlg_openrouter::{
+use grail_openrouter::{
     Client as OpenRouterClient, DataCollectionMode, Error as OpenRouterError, ProviderPreferences,
     ProviderSort, ProviderSortUnion,
 };

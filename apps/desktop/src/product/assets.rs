@@ -87,8 +87,8 @@ const IMAGES: &[(&str, &[u8])] = &[
         include_bytes!("icons/OpenCodeDark.svg"),
     ),
     (
-        "product/AnarlogIcon.png",
-        include_bytes!("../../assets/product/anarlog-icon.png"),
+        "product/GrailIcon.png",
+        include_bytes!("../../assets/product/grail-icon.png"),
     ),
 ];
 
@@ -201,7 +201,7 @@ brand_images!(
     ("soniox", "soniox-black.png"),
     ("pyannote", "pyannote-logo-black.png"),
     ("aquavoice", "aquavoice-black.png"),
-    ("anarlog", "anarlog-icon.png"),
+    ("grail", "grail-icon.png"),
     ("hubspot", "hubspot.svg"),
     ("attio", "attio.svg"),
     ("salesforce", "salesforce.svg"),

@@ -128,7 +128,7 @@ Grail has a **Post recording disclosure in meeting chat** toggle under Settings,
 
 The [security page](/security/) states the capture rule: "Nothing in the default product joins a meeting as a participant." Microphone plus system audio on the machine you used to join. Zoom's bot policy and RTMS approval screens do not apply to that path, including when a client hosts. They are Zoom's access-control for Zoom-mediated streams. They are not a substitute for recording consent. Do not use local capture to dodge a host who refused an app.
 
-Notes and transcripts sit in local SQLite (for example `~/Library/Application Support/anarlog/app.db` on macOS). Recording audio is a file in the application data folder, not a blob in the database. Audio on disk can be dropped after listening ends, but Don't save still holds the file while transcription is unfinished; or it can be kept for a day, three days, a week, a month, or indefinitely. IT can pin that choice with `managed_settings.json` ([security](/security/)). Markdown is an export. The database is the store for the note and transcript.
+Notes and transcripts sit in local SQLite (for example `~/Library/Application Support/grail/app.db` on macOS). Recording audio is a file in the application data folder, not a blob in the database. Audio on disk can be dropped after listening ends, but Don't save still holds the file while transcription is unfinished; or it can be kept for a day, three days, a week, a month, or indefinitely. IT can pin that choice with `managed_settings.json` ([security](/security/)). Markdown is an export. The database is the store for the note and transcript.
 
 Speech-to-text is a separate choice from summaries:
 
@@ -138,7 +138,7 @@ Speech-to-text is a separate choice from summaries:
 
 Meeting notes, speech captures, transcripts, and calendar connections are not training data for Fastrepl ([security](/security/)). If you send audio or text to Grail Cloud or to a key you brought, that provider's terms cover the hop.
 
-Enterprise is a different shape. The customer-hosted capture data plane includes a Zoom RTMS worker (`anarlog-enterprise-zoom-rtms-worker`) that runs in the customer's environment and needs a Zoom Developer Pack plus account-level app approval ([self-hosting docs](https://docs.anarlog.so/enterprise/self-hosting)). That worker is not the default desktop app.
+Enterprise is a different shape. The customer-hosted capture data plane includes a Zoom RTMS worker (`grail-enterprise-zoom-rtms-worker`) that runs in the customer's environment and needs a Zoom Developer Pack plus account-level app approval ([self-hosting docs](https://docs.anarlog.so/enterprise/self-hosting)). That worker is not the default desktop app.
 
 The community desktop client is MIT-licensed and readable on [GitHub](https://github.com/fastrepl/anarlog). Windows and Linux builds are beta; do not plan a fleet rollout on those as if they were the macOS client.
 

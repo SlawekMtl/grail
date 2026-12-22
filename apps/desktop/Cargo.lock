@@ -442,7 +442,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4b46cbb362ab8752921c97e041f5e366ee6297bd428a31275b9fcf1e380f7299"
 
 [[package]]
-name = "anlg-http-utils"
+name = "grail-http-utils"
 version = "0.1.0"
 
 [[package]]
@@ -3398,7 +3398,7 @@ dependencies = [
  "agent-access",
  "am",
  "analytics",
- "anlg-http-utils",
+ "grail-http-utils",
  "anyhow",
  "api-client",
  "apple-calendar",
@@ -5014,7 +5014,7 @@ dependencies = [
 name = "google-calendar"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "serde",
  "serde_json",
@@ -7462,7 +7462,7 @@ dependencies = [
 name = "meeting-import"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "dirs 6.0.0",
  "serde",
@@ -8952,7 +8952,7 @@ dependencies = [
 name = "outlook-calendar"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "serde",
  "serde_json",
@@ -8985,7 +8985,7 @@ name = "owhisper-client"
 version = "0.0.1"
 dependencies = [
  "am",
- "anlg-http-utils",
+ "grail-http-utils",
  "audio-utils",
  "base64 0.22.1",
  "bytes",
@@ -16679,7 +16679,7 @@ checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
 name = "zoom"
 version = "0.1.0"
 dependencies = [
- "anlg-http-utils",
+ "grail-http-utils",
  "chrono",
  "serde",
  "serde_json",

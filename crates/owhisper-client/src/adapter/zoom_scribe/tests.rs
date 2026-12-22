@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use futures_util::{SinkExt, StreamExt};
 use owhisper_interface::{ListenParams, stream::StreamResponse};
 use serde_json::{Value, json};
@@ -499,7 +499,7 @@ fn zoom_scribe_auto_detection_and_dictation_interim_are_independent_of_meeting_s
     let first = adapter.extra_headers();
     let second = adapter.extra_headers();
     assert_eq!(first[0].0, "x-zm-trackingid");
-    assert!(first[0].1.starts_with("zoom_ai_community_anarlog_"));
+    assert!(first[0].1.starts_with("zoom_ai_community_grail_"));
     assert_ne!(first[0].1, second[0].1);
 }
 
@@ -596,7 +596,7 @@ async fn zoom_scribe_fast_cleans_chinese_transcript_and_words_without_changing_t
         requests[0].headers["x-zm-trackingid"]
             .to_str()
             .unwrap()
-            .starts_with("zoom_ai_community_anarlog_")
+            .starts_with("zoom_ai_community_grail_")
     );
 }
 

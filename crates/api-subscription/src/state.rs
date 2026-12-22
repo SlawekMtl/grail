@@ -1,4 +1,4 @@
-use anlg_loops::LoopClient;
+use grail_loops::LoopClient;
 use stripe::Client as StripeClient;
 
 use crate::config::SubscriptionConfig;

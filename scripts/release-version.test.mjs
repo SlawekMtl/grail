@@ -22,7 +22,7 @@ import {
 } from "./release-version.mjs";
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), "anarlog-release-version-"));
+  const root = mkdtempSync(join(tmpdir(), "grail-release-version-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "apps/watch/apple"), { recursive: true });
   mkdirSync(join(root, "apps/mobile"), { recursive: true });
@@ -33,7 +33,7 @@ function fixture(t) {
   );
   writeFileSync(
     join(root, "apps/mobile/package.json"),
-    `${JSON.stringify({ name: "@anlg/mobile", version: "0.1.0" }, null, 2)}\n`,
+    `${JSON.stringify({ name: "@grail/mobile", version: "0.1.0" }, null, 2)}\n`,
   );
   setReleaseVersion("1.4.23", root);
   setMobileReleaseVersion("0.1.0", root);
@@ -56,7 +56,7 @@ test("a mobile version bump does not change desktop or watch", (t) => {
   const root = fixture(t);
   writeFileSync(
     join(root, "apps/mobile/package.json"),
-    '{\n  "name": "@anlg/mobile",\n  "version": "0.1.0",\n  "expo": { "buildFromSource": ["expo-audio"] }\n}\n',
+    '{\n  "name": "@grail/mobile",\n  "version": "0.1.0",\n  "expo": { "buildFromSource": ["expo-audio"] }\n}\n',
   );
   setMobileReleaseVersion("0.2.0", root);
   assert.equal(readMobileReleaseVersion(root), "0.2.0");
@@ -131,7 +131,7 @@ test("CI catches a stale mobile package version", (t) => {
   const root = fixture(t);
   writeFileSync(
     join(root, "apps/mobile/package.json"),
-    `${JSON.stringify({ name: "@anlg/mobile", version: "9.9.9" }, null, 2)}\n`,
+    `${JSON.stringify({ name: "@grail/mobile", version: "9.9.9" }, null, 2)}\n`,
   );
   assert.throws(
     () => checkMobileReleaseVersion(undefined, root),

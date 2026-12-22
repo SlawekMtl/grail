@@ -8,9 +8,9 @@ import {
   createAvatarGradient,
   createAvatarPixels,
   type AvatarRecipe,
-} from "@anlg/ui/lib/avatar";
+} from "@grail/ui/lib/avatar";
 
-import { ANARLOG_WORDMARK } from "./brand-assets.ts";
+import { GRAIL_WORDMARK } from "./brand-assets.ts";
 import { getOgFontFamilies } from "./og-font-catalog.ts";
 import { createSharedNoteParticipantPresentation } from "./shared-note-presentation.ts";
 
@@ -212,7 +212,7 @@ function formatDate(date: string | undefined) {
   });
 }
 
-function createAnarlogWordmark({
+function createGrailWordmark({
   x,
   y,
   width,
@@ -221,9 +221,9 @@ function createAnarlogWordmark({
   y: number;
   width: number;
 }) {
-  const height = (width * ANARLOG_WORDMARK.height) / ANARLOG_WORDMARK.width;
+  const height = (width * GRAIL_WORDMARK.height) / GRAIL_WORDMARK.width;
 
-  return `<svg data-wordmark="anarlog" aria-label="Grail" x="${x}" y="${y}" width="${width}" height="${height.toFixed(1)}" viewBox="0 0 ${ANARLOG_WORDMARK.width} ${ANARLOG_WORDMARK.height}" preserveAspectRatio="xMidYMid meet"><path d="${ANARLOG_WORDMARK.path}" fill="#000000"/></svg>`;
+  return `<svg data-wordmark="grail" aria-label="Grail" x="${x}" y="${y}" width="${width}" height="${height.toFixed(1)}" viewBox="0 0 ${GRAIL_WORDMARK.width} ${GRAIL_WORDMARK.height}" preserveAspectRatio="xMidYMid meet"><path d="${GRAIL_WORDMARK.path}" fill="#000000"/></svg>`;
 }
 
 function participantAvatarRecipe(seed: string): AvatarRecipe {
@@ -345,8 +345,8 @@ export function createBlogOgSvg(input: BlogOgImageInput) {
         `<text x="90" y="${descriptionStartY + index * 42}" fill="#57534e" font-family="${fonts.sans}" font-size="32" font-weight="500">${escapeXml(line)}</text>`,
     )
     .join("")}
-  <text x="86" y="552" fill="#756b5d" font-family="${fonts.sans}" font-size="26" font-weight="600">${escapeXml(meta || "anarlog")}</text>
-  ${createAnarlogWordmark({ x: 962, y: 516, width: 152 })}
+  <text x="86" y="552" fill="#756b5d" font-family="${fonts.sans}" font-size="26" font-weight="600">${escapeXml(meta || "grail")}</text>
+  ${createGrailWordmark({ x: 962, y: 516, width: 152 })}
 </svg>`;
 }
 
@@ -419,7 +419,7 @@ export function createSharedNoteOgSvg(
   <text x="${participantX}" y="${footerCenterY + 9}"${participantTextLength} fill="#37322d" font-family="${fonts.sans}" font-size="27" font-weight="600">${escapeXml(participantSummary)}</text>
   <circle cx="${separatorX}" cy="${footerCenterY}" r="3" fill="#9d9387"/>
   <text x="${dateX}" y="${footerCenterY + 9}" fill="#57534e" font-family="${fonts.sans}" font-size="27" font-weight="500">${escapeXml(date)}</text>
-  ${createAnarlogWordmark({
+  ${createGrailWordmark({
     x: CONTENT_RIGHT_X - WORDMARK_WIDTH,
     y: 477,
     width: WORDMARK_WIDTH,

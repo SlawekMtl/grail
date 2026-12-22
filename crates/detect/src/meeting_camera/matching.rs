@@ -364,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn anarlog_camera_never_matches_char_camera() {
+    fn grail_camera_never_matches_char_camera() {
         let row = labels(&[
             "Grail Camera, Checked, under Camera group, 2 of 4",
             "UTListTableCellView",

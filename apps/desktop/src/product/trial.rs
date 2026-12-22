@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use anlg_desktop_identity::webview_storage::{
+use grail_desktop_identity::webview_storage::{
     Snapshot, TRIAL_ENDED_SEEN, TRIAL_PAYMENT_REMINDER_SEEN, TRIAL_STARTED_SEEN, WebviewStorage,
 };
 use desktop_runtime::{RuntimeHandle, ServiceError};
@@ -95,7 +95,7 @@ fn shipping_seen(mirror: &Snapshot) -> impl Iterator<Item = String> + '_ {
     ]
     .into_iter()
     .flat_map(move |prefix| {
-        let key = prefix.strip_prefix("anarlog:").unwrap_or(prefix);
+        let key = prefix.strip_prefix("grail:").unwrap_or(prefix);
         mirror
             .with_prefix(prefix)
             .filter(|(_, value)| *value == "1")
@@ -443,7 +443,7 @@ fn icon(started: bool) -> impl IntoElement {
             inset: false,
         }])
         .child(
-            gpui::img("product/AnarlogIcon.png")
+            gpui::img("product/GrailIcon.png")
                 .size_full()
                 .when(!started, |image| image.grayscale(true).opacity(0.58)),
         )
@@ -916,15 +916,15 @@ mod tests {
         let mirror = Snapshot {
             id: "mirror".into(),
             entries: [
-                ("anarlog:trial_started_seen:user".into(), "1".into()),
+                ("grail:trial_started_seen:user".into(), "1".into()),
                 (
                     format!(
-                        "anarlog:trial_payment_reminder_seen:user:{}:7",
+                        "grail:trial_payment_reminder_seen:user:{}:7",
                         trial_end * 1000
                     ),
                     "1".into(),
                 ),
-                ("anarlog:trial_ended_seen:other".into(), "1".into()),
+                ("grail:trial_ended_seen:other".into(), "1".into()),
             ]
             .into(),
         };

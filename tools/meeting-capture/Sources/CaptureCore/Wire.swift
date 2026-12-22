@@ -95,7 +95,7 @@ public enum WireFrame {
 }
 
 public final class LiveOutput: @unchecked Sendable {
-  private let queue = DispatchQueue(label: "so.anarlog.meeting-capture.live")
+  private let queue = DispatchQueue(label: "com.grail.meeting-capture.live")
   private let slots: DispatchSemaphore
   private let write: (Data) -> Void
 

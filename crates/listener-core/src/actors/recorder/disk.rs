@@ -4,14 +4,14 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::time::Instant;
 
-use anlg_audio_utils::{
+use grail_audio_utils::{
     decode_vorbis_to_mono_wav_file, decode_vorbis_to_wav_file, ogg_has_identical_channels,
 };
 use ractor::ActorProcessingErr;
 
 use super::into_actor_err;
 #[cfg(test)]
-use anlg_audio_utils::mix_audio_f32;
+use grail_audio_utils::mix_audio_f32;
 
 const FINAL_AUDIO_FILE: &str = "audio.mp3";
 const WAV_FILE: &str = "audio.wav";
@@ -154,7 +154,7 @@ pub(super) fn finalize_disk_sink(sink: &mut DiskSink) -> Result<(), ActorProcess
 
     if sink.wav_path.exists() {
         let encoded_path = sink.wav_path.with_extension("mp3");
-        match anlg_mp3::encode_wav(&sink.wav_path, &encoded_path) {
+        match grail_mp3::encode_wav(&sink.wav_path, &encoded_path) {
             Ok(()) => {
                 sync_file(&encoded_path);
                 sync_dir(&encoded_path);
@@ -207,7 +207,7 @@ fn decode_mp3_to_wav(encoded_path: &Path, wav_path: &Path) -> Result<(), ActorPr
         std::fs::remove_file(&tmp_path)?;
     }
 
-    anlg_mp3::decode_to_wav(encoded_path, &tmp_path).map_err(into_actor_err)?;
+    grail_mp3::decode_to_wav(encoded_path, &tmp_path).map_err(into_actor_err)?;
 
     if wav_path.exists() {
         std::fs::remove_file(wav_path)?;
@@ -542,7 +542,7 @@ mod tests {
         let session_dir = dir.path().join("session");
         std::fs::create_dir_all(&session_dir).unwrap();
         std::fs::copy(
-            anlg_data::english_1::AUDIO_MP3_PATH,
+            grail_data::english_1::AUDIO_MP3_PATH,
             session_dir.join(FINAL_AUDIO_FILE),
         )
         .unwrap();
@@ -602,7 +602,7 @@ mod tests {
         std::fs::create_dir_all(&session_dir).unwrap();
         let encoded_path = session_dir.join(FINAL_AUDIO_FILE);
         let wav_path = session_dir.join(WAV_FILE);
-        std::fs::copy(anlg_data::english_1::AUDIO_MP3_PATH, &encoded_path).unwrap();
+        std::fs::copy(grail_data::english_1::AUDIO_MP3_PATH, &encoded_path).unwrap();
         write_test_wav(&wav_path, 128);
         let original_frames = decoded_frame_count(&encoded_path);
 
@@ -620,7 +620,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let session_dir = dir.path().join("session");
         std::fs::create_dir_all(&session_dir).unwrap();
-        std::fs::copy(anlg_data::english_1::AUDIO_PATH, session_dir.join(WAV_FILE)).unwrap();
+        std::fs::copy(grail_data::english_1::AUDIO_PATH, session_dir.join(WAV_FILE)).unwrap();
 
         let _sink = create_disk_sink(&session_dir).unwrap();
 
@@ -629,9 +629,9 @@ mod tests {
     }
 
     fn decoded_frame_count(path: &Path) -> usize {
-        use anlg_audio_utils::Source;
+        use grail_audio_utils::Source;
 
-        let source = anlg_audio_utils::source_from_path(path).unwrap();
+        let source = grail_audio_utils::source_from_path(path).unwrap();
         let channels = u16::from(source.channels()).max(1) as usize;
         source.count() / channels
     }

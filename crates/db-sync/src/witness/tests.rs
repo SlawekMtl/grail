@@ -188,7 +188,7 @@ fn derives_a_sibling_witness_endpoint_for_a_shared_workspace() {
 #[test]
 fn cancelled_replica_work_is_reported_as_an_interrupted_witness_operation() {
     assert_eq!(
-        replica_error(anlg_db_app::E2eeReplicaError::Cancelled).kind(),
+        replica_error(grail_db_app::E2eeReplicaError::Cancelled).kind(),
         io::ErrorKind::Interrupted
     );
 }
@@ -321,9 +321,9 @@ async fn cancellation_stops_a_stalled_witness_request_promptly() {
 
 #[tokio::test]
 async fn cancelled_witness_merge_does_not_advance_the_authenticated_cursor() {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
@@ -343,7 +343,7 @@ async fn cancelled_witness_merge_does_not_advance_the_authenticated_cursor() {
     let event = json!({
         "sequence": 1,
         "recordId": sealed.record_id,
-        "payloadHash": anlg_e2ee::payload_hash(&sealed.payload),
+        "payloadHash": grail_e2ee::payload_hash(&sealed.payload),
         "payload": sealed.payload,
     });
     let server = MockServer::start().await;
@@ -375,7 +375,7 @@ async fn cancelled_witness_merge_does_not_advance_the_authenticated_cursor() {
 
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     assert_eq!(
-        anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+        grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
             .await
             .unwrap(),
         0
@@ -440,9 +440,9 @@ async fn cancellation_stops_a_rate_limit_retry_sleep() {
 
 #[tokio::test]
 async fn empty_refresh_does_not_write_an_unchanged_cursor() {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
@@ -474,9 +474,9 @@ async fn empty_refresh_does_not_write_an_unchanged_cursor() {
 
 #[tokio::test]
 async fn merged_witness_pages_can_materialize_rows_before_refresh_completes() {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
@@ -513,7 +513,7 @@ async fn merged_witness_pages_can_materialize_rows_before_refresh_completes() {
             json!({
                 "sequence": index + 1,
                 "recordId": sealed.record_id,
-                "payloadHash": anlg_e2ee::payload_hash(&sealed.payload),
+                "payloadHash": grail_e2ee::payload_hash(&sealed.payload),
                 "payload": sealed.payload,
             })
         })
@@ -549,7 +549,7 @@ async fn merged_witness_pages_can_materialize_rows_before_refresh_completes() {
                 let pool = db.pool().clone();
                 let keys = keys.clone();
                 async move {
-                    anlg_db_app::apply_received_e2ee_replica_changes_with_witness(
+                    grail_db_app::apply_received_e2ee_replica_changes_with_witness(
                         &pool, &keys, true,
                     )
                     .await
@@ -583,10 +583,10 @@ async fn replica_transport_drains_ready_rows_and_preserves_incomplete_transcript
 }
 
 async fn check_replica_transport_hydrates_transcripts(many_rows: bool) {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     let db = Arc::new(db);
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
@@ -616,7 +616,7 @@ async fn check_replica_transport_hydrates_transcripts(many_rows: bool) {
         json!({
             "sequence": index + 1,
             "recordId": sealed.record_id,
-            "payloadHash": anlg_e2ee::payload_hash(&sealed.payload),
+            "payloadHash": grail_e2ee::payload_hash(&sealed.payload),
             "payload": sealed.payload,
         })
     })
@@ -638,7 +638,7 @@ async fn check_replica_transport_hydrates_transcripts(many_rows: bool) {
             events.push(json!({
                 "sequence": events.len() + 1,
                 "recordId": sealed.record_id,
-                "payloadHash": anlg_e2ee::payload_hash(&sealed.payload),
+                "payloadHash": grail_e2ee::payload_hash(&sealed.payload),
                 "payload": sealed.payload,
             }));
         }
@@ -682,7 +682,7 @@ async fn check_replica_transport_hydrates_transcripts(many_rows: bool) {
     .expect("replica sync blocked the next witness page on an incomplete transcript")
     .unwrap();
     assert_eq!(
-        anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+        grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
             .await
             .unwrap(),
         head_sequence
@@ -723,7 +723,7 @@ async fn check_replica_transport_hydrates_transcripts(many_rows: bool) {
             events.push(json!({
                 "sequence": events.len() + 1,
                 "recordId": deleted.record_id,
-                "payloadHash": anlg_e2ee::payload_hash(&deleted.payload),
+                "payloadHash": grail_e2ee::payload_hash(&deleted.payload),
                 "payload": deleted.payload,
             }));
         }
@@ -800,7 +800,7 @@ async fn check_replica_transport_hydrates_transcripts(many_rows: bool) {
         events.push(json!({
             "sequence": head_sequence + 1,
             "recordId": chunk.record_id,
-            "payloadHash": anlg_e2ee::payload_hash(&chunk.payload),
+            "payloadHash": grail_e2ee::payload_hash(&chunk.payload),
             "payload": chunk.payload,
         }));
         server.reset().await;
@@ -856,8 +856,8 @@ async fn check_replica_transport_hydrates_transcripts(many_rows: bool) {
 #[tokio::test]
 async fn initialization_publishes_local_edits_before_hydrating_conflicting_history() {
     for publish_status in [200, 500] {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO sessions (id, workspace_id, owner_user_id, title)
          VALUES ('session-1', 'user-a', 'user-a', 'Local edit')",
@@ -865,7 +865,7 @@ async fn initialization_publishes_local_edits_before_hydrating_conflicting_histo
         .execute(db.pool())
         .await
         .unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::parse(
+        let recovery_key = grail_e2ee::RecoveryKey::parse(
             "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
         )
         .unwrap();
@@ -876,7 +876,7 @@ async fn initialization_publishes_local_edits_before_hydrating_conflicting_histo
         hook.prepare_local_snapshot(db.pool(), &E2eeWitnessCancellation::default())
             .await
             .unwrap();
-        let uploads = anlg_db_app::pending_e2ee_witness_uploads(
+        let uploads = grail_db_app::pending_e2ee_witness_uploads(
             db.pool(),
             "user-a",
             &key,
@@ -905,7 +905,7 @@ async fn initialization_publishes_local_edits_before_hydrating_conflicting_histo
         let events = vec![json!({
             "sequence": 1,
             "recordId": remote_title.record_id,
-            "payloadHash": anlg_e2ee::payload_hash(&remote_title.payload),
+            "payloadHash": grail_e2ee::payload_hash(&remote_title.payload),
             "payload": remote_title.payload,
         })];
         let server = MockServer::start().await;
@@ -940,7 +940,7 @@ async fn initialization_publishes_local_edits_before_hydrating_conflicting_histo
                 db.pool(),
                 &keyring,
                 || async {
-                    anlg_db_app::apply_received_e2ee_replica_changes_with_witness(
+                    grail_db_app::apply_received_e2ee_replica_changes_with_witness(
                         db.pool(),
                         &keys,
                         true,
@@ -962,7 +962,7 @@ async fn initialization_publishes_local_edits_before_hydrating_conflicting_histo
                     .await
                     .unwrap();
             assert_eq!(title, "Local edit");
-            let pending = anlg_db_app::pending_e2ee_witness_uploads(
+            let pending = grail_db_app::pending_e2ee_witness_uploads(
                 db.pool(),
                 "user-a",
                 &key,
@@ -997,8 +997,8 @@ async fn initialization_publishes_local_edits_before_hydrating_conflicting_histo
 
 #[tokio::test]
 async fn initialized_witness_checks_status_then_publishes_before_refreshing() {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     sqlx::query(
         "INSERT INTO sessions (id, workspace_id, owner_user_id, title)
          VALUES ('session', 'user-a', 'user-a', 'Session')",
@@ -1006,12 +1006,12 @@ async fn initialized_witness_checks_status_then_publishes_before_refreshing() {
     .execute(db.pool())
     .await
     .unwrap();
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let key = recovery_key.workspace_key("user-a").unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(
+    grail_db_app::encrypt_e2ee_replica_changes(
         db.pool(),
         &HashMap::from([("user-a".to_string(), key.clone().into())]),
     )
@@ -1047,9 +1047,9 @@ async fn initialized_witness_checks_status_then_publishes_before_refreshing() {
 
 #[tokio::test]
 async fn replica_startup_materializes_notes_when_a_later_history_page_fails() {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
@@ -1073,7 +1073,7 @@ async fn replica_startup_materializes_notes_when_a_later_history_page_fails() {
             json!({
                 "sequence": index + 1,
                 "recordId": sealed.record_id,
-                "payloadHash": anlg_e2ee::payload_hash(&sealed.payload),
+                "payloadHash": grail_e2ee::payload_hash(&sealed.payload),
                 "payload": sealed.payload,
             })
         })
@@ -1114,7 +1114,7 @@ async fn replica_startup_materializes_notes_when_a_later_history_page_fails() {
         "Remote"
     );
     assert_eq!(
-        anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+        grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
             .await
             .unwrap(),
         2
@@ -1123,8 +1123,8 @@ async fn replica_startup_materializes_notes_when_a_later_history_page_fails() {
 
 #[tokio::test]
 async fn pending_local_state_is_retryable_after_a_failed_publish() {
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     sqlx::query(
         "INSERT INTO sessions (id, workspace_id, owner_user_id, title)
          VALUES ('session', 'user-a', 'user-a', 'Before')",
@@ -1132,17 +1132,17 @@ async fn pending_local_state_is_retryable_after_a_failed_publish() {
     .execute(db.pool())
     .await
     .unwrap();
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let key = recovery_key.workspace_key("user-a").unwrap();
     let keys = HashMap::from([("user-a".to_string(), key.clone().into())]);
-    anlg_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
+    grail_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
         .await
         .unwrap();
     loop {
-        let uploads = anlg_db_app::pending_e2ee_witness_uploads(
+        let uploads = grail_db_app::pending_e2ee_witness_uploads(
             db.pool(),
             "user-a",
             &key,
@@ -1154,7 +1154,7 @@ async fn pending_local_state_is_retryable_after_a_failed_publish() {
         if uploads.is_empty() {
             break;
         }
-        anlg_db_app::acknowledge_e2ee_witness_uploads(db.pool(), &key, &uploads)
+        grail_db_app::acknowledge_e2ee_witness_uploads(db.pool(), &key, &uploads)
             .await
             .unwrap();
     }
@@ -1163,7 +1163,7 @@ async fn pending_local_state_is_retryable_after_a_failed_publish() {
         .execute(db.pool())
         .await
         .unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
+    grail_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
         .await
         .unwrap();
 
@@ -1189,7 +1189,7 @@ async fn pending_local_state_is_retryable_after_a_failed_publish() {
         .unwrap();
     assert!(queued_after_failure > 0);
     assert!(
-        !anlg_db_app::pending_e2ee_witness_uploads(
+        !grail_db_app::pending_e2ee_witness_uploads(
             db.pool(),
             "user-a",
             &key,
@@ -1210,7 +1210,7 @@ async fn pending_local_state_is_retryable_after_a_failed_publish() {
         .unwrap();
     assert_eq!(queued_after_retry, 0);
     assert!(
-        anlg_db_app::pending_e2ee_witness_uploads(
+        grail_db_app::pending_e2ee_witness_uploads(
             db.pool(),
             "user-a",
             &key,
@@ -1253,8 +1253,8 @@ async fn stops_retrying_a_persistently_rate_limited_read() {
 #[tokio::test]
 async fn resumes_refresh_from_the_last_authenticated_page() {
     let dir = tempfile::tempdir().unwrap();
-    let db = anlg_db_core::Db::open(anlg_db_core::DbOpenOptions {
-        storage: anlg_db_core::DbStorage::Local(&dir.path().join("app.db")),
+    let db = grail_db_core::Db::open(grail_db_core::DbOpenOptions {
+        storage: grail_db_core::DbStorage::Local(&dir.path().join("app.db")),
         cloudsync_enabled: false,
         journal_mode_wal: true,
         foreign_keys: true,
@@ -1262,7 +1262,7 @@ async fn resumes_refresh_from_the_last_authenticated_page() {
     })
     .await
     .unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     sqlx::query(
         "INSERT INTO sessions (id, workspace_id, owner_user_id, title)
          VALUES ('session', 'user-a', 'user-a', 'Session')",
@@ -1270,18 +1270,18 @@ async fn resumes_refresh_from_the_last_authenticated_page() {
     .execute(db.pool())
     .await
     .unwrap();
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let key = recovery_key.workspace_key("user-a").unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(
+    grail_db_app::encrypt_e2ee_replica_changes(
         db.pool(),
         &HashMap::from([("user-a".to_string(), key.clone().into())]),
     )
     .await
     .unwrap();
-    let uploads = anlg_db_app::pending_e2ee_witness_uploads(
+    let uploads = grail_db_app::pending_e2ee_witness_uploads(
         db.pool(),
         "user-a",
         &key,
@@ -1339,7 +1339,7 @@ async fn resumes_refresh_from_the_last_authenticated_page() {
     );
     assert!(reconciliation_requested.load(Ordering::SeqCst));
     assert_eq!(
-        anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+        grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
             .await
             .unwrap(),
         3
@@ -1348,7 +1348,7 @@ async fn resumes_refresh_from_the_last_authenticated_page() {
     assert_eq!(client.refresh(db.pool(), &key).await.unwrap(), 1);
 
     assert_eq!(
-        anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+        grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
             .await
             .unwrap(),
         4
@@ -1360,8 +1360,8 @@ async fn resumes_refresh_from_the_last_authenticated_page() {
 async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() {
     for legacy_first in [false, true] {
         let dir = tempfile::tempdir().unwrap();
-        let db = anlg_db_core::Db::open(anlg_db_core::DbOpenOptions {
-            storage: anlg_db_core::DbStorage::Local(&dir.path().join("app.db")),
+        let db = grail_db_core::Db::open(grail_db_core::DbOpenOptions {
+            storage: grail_db_core::DbStorage::Local(&dir.path().join("app.db")),
             cloudsync_enabled: false,
             journal_mode_wal: true,
             foreign_keys: true,
@@ -1369,7 +1369,7 @@ async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() 
         })
         .await
         .unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO sessions (id, workspace_id, owner_user_id, title)
          VALUES ('session', 'user-a', 'user-a', 'Session')",
@@ -1377,18 +1377,18 @@ async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() 
         .execute(db.pool())
         .await
         .unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::parse(
+        let recovery_key = grail_e2ee::RecoveryKey::parse(
             "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
         )
         .unwrap();
         let key = recovery_key.workspace_key("user-a").unwrap();
-        anlg_db_app::encrypt_e2ee_replica_changes(
+        grail_db_app::encrypt_e2ee_replica_changes(
             db.pool(),
             &HashMap::from([("user-a".to_string(), key.clone().into())]),
         )
         .await
         .unwrap();
-        let mut uploads = anlg_db_app::pending_e2ee_witness_uploads(
+        let mut uploads = grail_db_app::pending_e2ee_witness_uploads(
             db.pool(),
             "user-a",
             &key,
@@ -1448,8 +1448,8 @@ async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() 
 
         let receiver_path = dir.path().join("receiver.db");
         let open_receiver = || {
-            anlg_db_core::Db::open(anlg_db_core::DbOpenOptions {
-                storage: anlg_db_core::DbStorage::Local(&receiver_path),
+            grail_db_core::Db::open(grail_db_core::DbOpenOptions {
+                storage: grail_db_core::DbStorage::Local(&receiver_path),
                 cloudsync_enabled: false,
                 journal_mode_wal: true,
                 foreign_keys: true,
@@ -1457,11 +1457,11 @@ async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() 
             })
         };
         let db = open_receiver().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         assert!(client.refresh(db.pool(), &key).await.is_err());
         let cursor = if legacy_first { 6 } else { 3 };
         assert_eq!(
-            anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+            grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
                 .await
                 .unwrap(),
             cursor
@@ -1470,7 +1470,7 @@ async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() 
         db.pool().close().await;
         let db = open_receiver().await.unwrap();
         let keys = HashMap::from([("user-a".to_string(), key.clone().into())]);
-        anlg_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
+        grail_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
             .await
             .unwrap();
         assert_eq!(
@@ -1492,7 +1492,7 @@ async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() 
             restarted.refresh(db.pool(), &key).await.unwrap(),
             (head - cursor) as usize
         );
-        anlg_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
+        grail_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
             .await
             .unwrap();
         assert_eq!(
@@ -1504,7 +1504,7 @@ async fn accepted_refresh_resumes_after_restart_without_exposing_partial_rows() 
         );
 
         assert_eq!(
-            anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+            grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
                 .await
                 .unwrap(),
             head
@@ -1684,21 +1684,21 @@ async fn accepted_sync_recovers_a_lost_receipt_without_losing_a_newer_offline_ed
         )
         .unwrap()
     };
-    let key = anlg_e2ee::RecoveryKey::parse(
+    let key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap()
     .workspace_key("user-a")
     .unwrap();
     let keys = HashMap::from([("user-a".to_string(), key.clone().into())]);
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     sqlx::query("INSERT INTO sessions(id, workspace_id, owner_user_id, title) VALUES('s','user-a','user-a','First')").execute(db.pool()).await.unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
+    grail_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
         .await
         .unwrap();
     assert!(make_client().initialize(db.pool(), &key).await.is_err());
-    let frozen = anlg_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
+    let frozen = grail_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
         .await
         .unwrap()
         .unwrap();
@@ -1706,11 +1706,11 @@ async fn accepted_sync_recovers_a_lost_receipt_without_losing_a_newer_offline_ed
         .execute(db.pool())
         .await
         .unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
+    grail_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
         .await
         .unwrap();
     assert_eq!(
-        anlg_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
+        grail_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
             .await
             .unwrap()
             .unwrap()
@@ -1719,15 +1719,15 @@ async fn accepted_sync_recovers_a_lost_receipt_without_losing_a_newer_offline_ed
     );
     make_client().initialize(db.pool(), &key).await.unwrap();
     assert!(
-        anlg_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
+        grail_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
             .await
             .unwrap()
             .is_none()
     );
-    let fresh = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&fresh).await.unwrap();
+    let fresh = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&fresh).await.unwrap();
     make_client().initialize(fresh.pool(), &key).await.unwrap();
-    anlg_db_app::apply_received_e2ee_replica_changes_with_witness(fresh.pool(), &keys, true)
+    grail_db_app::apply_received_e2ee_replica_changes_with_witness(fresh.pool(), &keys, true)
         .await
         .unwrap();
     assert_eq!(
@@ -1763,17 +1763,17 @@ async fn cloud_acceptance_preserves_offline_notes_and_speaker_conflicts_in_eithe
             "user-a",
         )
         .unwrap();
-        let key = anlg_e2ee::RecoveryKey::generate()
+        let key = grail_e2ee::RecoveryKey::generate()
             .unwrap()
             .workspace_key("user-a")
             .unwrap();
         let keys = HashMap::from([("user-a".to_string(), key.clone().into())]);
         let devices = [
-            anlg_db_core::Db::connect_memory_plain().await.unwrap(),
-            anlg_db_core::Db::connect_memory_plain().await.unwrap(),
+            grail_db_core::Db::connect_memory_plain().await.unwrap(),
+            grail_db_core::Db::connect_memory_plain().await.unwrap(),
         ];
         for db in &devices {
-            anlg_db_app::prepare_schema(db).await.unwrap();
+            grail_db_app::prepare_schema(db).await.unwrap();
         }
         let document = |first: &str, second: &str| {
             json!({"type":"doc","content":
@@ -1790,12 +1790,12 @@ async fn cloud_acceptance_preserves_offline_notes_and_speaker_conflicts_in_eithe
             .bind(document("first", "second")).execute(devices[0].pool()).await.unwrap();
         sqlx::query("INSERT INTO transcripts(id,workspace_id,session_id,words_json,speaker_hints_json) VALUES('t','user-a','s',?,?)")
             .bind(&words).bind(hints("original")).execute(devices[0].pool()).await.unwrap();
-        anlg_db_app::encrypt_e2ee_replica_changes(devices[0].pool(), &keys)
+        grail_db_app::encrypt_e2ee_replica_changes(devices[0].pool(), &keys)
             .await
             .unwrap();
         for db in &devices {
             client.initialize(db.pool(), &key).await.unwrap();
-            anlg_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
+            grail_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
                 .await
                 .unwrap();
         }
@@ -1815,7 +1815,7 @@ async fn cloud_acceptance_preserves_offline_notes_and_speaker_conflicts_in_eithe
                 .execute(db.pool())
                 .await
                 .unwrap();
-            anlg_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
+            grail_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
                 .await
                 .unwrap();
         }
@@ -1827,12 +1827,12 @@ async fn cloud_acceptance_preserves_offline_notes_and_speaker_conflicts_in_eithe
         }
         let winner = if order[1] == 0 { "alice" } else { "bob" };
         let loser = if order[0] == 0 { "alice" } else { "bob" };
-        let fresh = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&fresh).await.unwrap();
+        let fresh = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&fresh).await.unwrap();
         client.initialize(fresh.pool(), &key).await.unwrap();
         for db in [&devices[0], &devices[1], &fresh] {
             client.refresh(db.pool(), &key).await.unwrap();
-            anlg_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
+            grail_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
                 .await
                 .unwrap();
             let (body, stored_words, stored_hints): (String, String, String) = sqlx::query_as(
@@ -1849,13 +1849,13 @@ async fn cloud_acceptance_preserves_offline_notes_and_speaker_conflicts_in_eithe
                 serde_json::from_str::<serde_json::Value>(&hints(winner)).unwrap()
             );
             assert!(
-                anlg_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
+                grail_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
                     .await
                     .unwrap()
                     .is_none()
             );
         }
-        let conflicts = anlg_db_app::list_e2ee_field_conflicts(
+        let conflicts = grail_db_app::list_e2ee_field_conflicts(
             devices[order[1]].pool(),
             "transcripts",
             "t",
@@ -1891,20 +1891,20 @@ async fn running_legacy_clients_reprobe_after_cloud_cutover() {
             "user-a",
         )
         .unwrap();
-        let key = anlg_e2ee::RecoveryKey::parse(
+        let key = grail_e2ee::RecoveryKey::parse(
             "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
         )
         .unwrap()
         .workspace_key("user-a")
         .unwrap();
         let keys = HashMap::from([("user-a".to_string(), key.clone().into())]);
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         client.initialize(db.pool(), &key).await.unwrap();
         if pending_edit {
             sqlx::query("INSERT INTO sessions(id,workspace_id,owner_user_id,title) VALUES('s','user-a','user-a','Offline')")
                 .execute(db.pool()).await.unwrap();
-            anlg_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
+            grail_db_app::encrypt_e2ee_replica_changes(db.pool(), &keys)
                 .await
                 .unwrap();
         }
@@ -1924,21 +1924,21 @@ async fn running_legacy_clients_reprobe_after_cloud_cutover() {
             .await;
         client.publish_and_refresh(db.pool(), &key).await.unwrap();
         assert!(
-            anlg_db_app::e2ee_cloud_authority_enabled(db.pool(), "user-a")
+            grail_db_app::e2ee_cloud_authority_enabled(db.pool(), "user-a")
                 .await
                 .unwrap()
         );
         assert!(
-            anlg_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
+            grail_db_app::pending_e2ee_cloud_batch(db.pool(), "user-a", false)
                 .await
                 .unwrap()
                 .is_none()
         );
         if pending_edit {
-            let fresh = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-            anlg_db_app::prepare_schema(&fresh).await.unwrap();
+            let fresh = grail_db_core::Db::connect_memory_plain().await.unwrap();
+            grail_db_app::prepare_schema(&fresh).await.unwrap();
             client.initialize(fresh.pool(), &key).await.unwrap();
-            anlg_db_app::apply_received_e2ee_replica_changes_with_witness(
+            grail_db_app::apply_received_e2ee_replica_changes_with_witness(
                 fresh.pool(),
                 &keys,
                 true,
@@ -2024,16 +2024,16 @@ async fn idle_accepted_sync_round_performs_single_witness_read() {
         .mount(&server)
         .await;
 
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
-    anlg_db_app::configure_e2ee_cloud_authority(db.pool(), "user-a", Some(0))
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::configure_e2ee_cloud_authority(db.pool(), "user-a", Some(0))
         .await
         .unwrap();
-    anlg_db_app::advance_e2ee_witness_cursor(db.pool(), "user-a", 1)
+    grail_db_app::advance_e2ee_witness_cursor(db.pool(), "user-a", 1)
         .await
         .unwrap();
 
@@ -2118,12 +2118,12 @@ async fn accepted_sync_batches_multiple_rows_and_skips_redundant_get_after_publi
         .mount(&server)
         .await;
 
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     for id in ["s1", "s2"] {
         sqlx::query(
             "INSERT INTO sessions(id, workspace_id, owner_user_id, title) VALUES(?, 'user-a', 'user-a', 'Session')",
@@ -2153,7 +2153,7 @@ async fn accepted_sync_batches_multiple_rows_and_skips_redundant_get_after_publi
     assert_eq!(responder.gets.load(Ordering::SeqCst), 1);
     assert_eq!(responder.posts.load(Ordering::SeqCst), 1);
     assert_eq!(
-        anlg_db_app::e2ee_witness_cursor(db.pool(), "user-a")
+        grail_db_app::e2ee_witness_cursor(db.pool(), "user-a")
             .await
             .unwrap(),
         *responder.head.lock().unwrap()
@@ -2216,16 +2216,16 @@ async fn adaptive_replica_sync_relaxes_to_heartbeat_while_watch_healthy() {
         .mount(&server)
         .await;
 
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
-    let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
-    anlg_db_app::prepare_schema(&db).await.unwrap();
-    anlg_db_app::configure_e2ee_cloud_authority(db.pool(), "user-a", Some(0))
+    let db = Arc::new(grail_db_core::Db::connect_memory_plain().await.unwrap());
+    grail_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::configure_e2ee_cloud_authority(db.pool(), "user-a", Some(0))
         .await
         .unwrap();
-    anlg_db_app::advance_e2ee_witness_cursor(db.pool(), "user-a", 1)
+    grail_db_app::advance_e2ee_witness_cursor(db.pool(), "user-a", 1)
         .await
         .unwrap();
 
@@ -2292,16 +2292,16 @@ async fn adaptive_replica_sync_relaxes_to_heartbeat_while_watch_healthy() {
 
 #[tokio::test]
 async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits() {
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let workspace_key = recovery_key.workspace_key("user-a").unwrap();
-    let keyring = anlg_e2ee::WorkspaceKeyring::new(workspace_key.clone());
+    let keyring = grail_e2ee::WorkspaceKeyring::new(workspace_key.clone());
 
-    let seed_db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&seed_db).await.unwrap();
-    anlg_db_app::configure_e2ee_cloud_authority(seed_db.pool(), "user-a", Some(0))
+    let seed_db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&seed_db).await.unwrap();
+    grail_db_app::configure_e2ee_cloud_authority(seed_db.pool(), "user-a", Some(0))
         .await
         .unwrap();
     sqlx::query("INSERT INTO sessions(id, workspace_id, owner_user_id, title) VALUES('s1', 'user-a', 'user-a', 'Initial Title')")
@@ -2309,10 +2309,10 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
         .await
         .unwrap();
     let keys_map = HashMap::from([("user-a".to_string(), keyring.clone())]);
-    anlg_db_app::encrypt_e2ee_replica_changes(seed_db.pool(), &keys_map)
+    grail_db_app::encrypt_e2ee_replica_changes(seed_db.pool(), &keys_map)
         .await
         .unwrap();
-    let batch1 = anlg_db_app::pending_e2ee_cloud_batch(seed_db.pool(), "user-a", false)
+    let batch1 = grail_db_app::pending_e2ee_cloud_batch(seed_db.pool(), "user-a", false)
         .await
         .unwrap()
         .unwrap();
@@ -2320,7 +2320,7 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
     let mut initial_events = Vec::new();
     for event in &batch1.events {
         seq += 1;
-        initial_events.push(anlg_db_app::E2eeWitnessEvent {
+        initial_events.push(grail_db_app::E2eeWitnessEvent {
             sequence: seq,
             record_id: event.record_id.clone(),
             workspace_id: "user-a".to_string(),
@@ -2328,7 +2328,7 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
             payload: event.payload.clone(),
         });
     }
-    anlg_db_app::merge_e2ee_witness_events_with_keyring(
+    grail_db_app::merge_e2ee_witness_events_with_keyring(
         seed_db.pool(),
         &keyring,
         "user-a",
@@ -2336,10 +2336,10 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
     )
     .await
     .unwrap();
-    anlg_db_app::acknowledge_e2ee_cloud_batch(seed_db.pool(), "user-a", &batch1)
+    grail_db_app::acknowledge_e2ee_cloud_batch(seed_db.pool(), "user-a", &batch1)
         .await
         .unwrap();
-    anlg_db_app::advance_e2ee_witness_cursor(seed_db.pool(), "user-a", seq)
+    grail_db_app::advance_e2ee_witness_cursor(seed_db.pool(), "user-a", seq)
         .await
         .unwrap();
     let initial_seq = seq;
@@ -2348,17 +2348,17 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
         .execute(seed_db.pool())
         .await
         .unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(seed_db.pool(), &keys_map)
+    grail_db_app::encrypt_e2ee_replica_changes(seed_db.pool(), &keys_map)
         .await
         .unwrap();
-    let batch1b = anlg_db_app::pending_e2ee_cloud_batch(seed_db.pool(), "user-a", false)
+    let batch1b = grail_db_app::pending_e2ee_cloud_batch(seed_db.pool(), "user-a", false)
         .await
         .unwrap()
         .unwrap();
     let mut update_events = Vec::new();
     for event in &batch1b.events {
         seq += 1;
-        update_events.push(anlg_db_app::E2eeWitnessEvent {
+        update_events.push(grail_db_app::E2eeWitnessEvent {
             sequence: seq,
             record_id: event.record_id.clone(),
             workspace_id: "user-a".to_string(),
@@ -2366,7 +2366,7 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
             payload: event.payload.clone(),
         });
     }
-    anlg_db_app::merge_e2ee_witness_events_with_keyring(
+    grail_db_app::merge_e2ee_witness_events_with_keyring(
         seed_db.pool(),
         &keyring,
         "user-a",
@@ -2374,28 +2374,28 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
     )
     .await
     .unwrap();
-    anlg_db_app::acknowledge_e2ee_cloud_batch(seed_db.pool(), "user-a", &batch1b)
+    grail_db_app::acknowledge_e2ee_cloud_batch(seed_db.pool(), "user-a", &batch1b)
         .await
         .unwrap();
-    anlg_db_app::advance_e2ee_witness_cursor(seed_db.pool(), "user-a", seq)
+    grail_db_app::advance_e2ee_witness_cursor(seed_db.pool(), "user-a", seq)
         .await
         .unwrap();
     let snapshot_seq = seq;
-    let snapshot_payload = anlg_db_app::export_e2ee_workspace_snapshot(seed_db.pool(), "user-a")
+    let snapshot_payload = grail_db_app::export_e2ee_workspace_snapshot(seed_db.pool(), "user-a")
         .await
         .unwrap()
         .unwrap();
-    let snapshot_bytes = anlg_e2ee::seal_snapshot(&workspace_key, &snapshot_payload).unwrap();
-    let snapshot_sha = anlg_e2ee::bytes_sha256(&snapshot_bytes);
+    let snapshot_bytes = grail_e2ee::seal_snapshot(&workspace_key, &snapshot_payload).unwrap();
+    let snapshot_sha = grail_e2ee::bytes_sha256(&snapshot_bytes);
 
     sqlx::query("INSERT INTO sessions(id, workspace_id, owner_user_id, title) VALUES('s2', 'user-a', 'user-a', 'Tail Session')")
         .execute(seed_db.pool())
         .await
         .unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(seed_db.pool(), &keys_map)
+    grail_db_app::encrypt_e2ee_replica_changes(seed_db.pool(), &keys_map)
         .await
         .unwrap();
-    let batch2 = anlg_db_app::pending_e2ee_cloud_batch(seed_db.pool(), "user-a", false)
+    let batch2 = grail_db_app::pending_e2ee_cloud_batch(seed_db.pool(), "user-a", false)
         .await
         .unwrap()
         .unwrap();
@@ -2537,8 +2537,8 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
         .mount(&server)
         .await;
 
-    let fresh_db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&fresh_db).await.unwrap();
+    let fresh_db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&fresh_db).await.unwrap();
     let fresh_hook = Arc::new(crate::E2eeSyncHook::default());
     fresh_hook
         .set_personal_workspace("user-a", &recovery_key)
@@ -2569,12 +2569,12 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
     assert_eq!(s1_title, "Remote Snapshot Title");
     assert_eq!(s2_title, "Tail Session");
 
-    let dormant_db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&dormant_db).await.unwrap();
-    anlg_db_app::configure_e2ee_cloud_authority(dormant_db.pool(), "user-a", Some(0))
+    let dormant_db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&dormant_db).await.unwrap();
+    grail_db_app::configure_e2ee_cloud_authority(dormant_db.pool(), "user-a", Some(0))
         .await
         .unwrap();
-    anlg_db_app::merge_e2ee_witness_events_with_keyring(
+    grail_db_app::merge_e2ee_witness_events_with_keyring(
         dormant_db.pool(),
         &keyring,
         "user-a",
@@ -2582,10 +2582,10 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
     )
     .await
     .unwrap();
-    anlg_db_app::advance_e2ee_witness_cursor(dormant_db.pool(), "user-a", initial_seq)
+    grail_db_app::advance_e2ee_witness_cursor(dormant_db.pool(), "user-a", initial_seq)
         .await
         .unwrap();
-    anlg_db_app::apply_received_e2ee_replica_changes_with_witness(
+    grail_db_app::apply_received_e2ee_replica_changes_with_witness(
         dormant_db.pool(),
         &keys_map,
         true,
@@ -2600,7 +2600,7 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
         .execute(dormant_db.pool())
         .await
         .unwrap();
-    anlg_db_app::encrypt_e2ee_replica_changes(dormant_db.pool(), &keys_map)
+    grail_db_app::encrypt_e2ee_replica_changes(dormant_db.pool(), &keys_map)
         .await
         .unwrap();
     let dormant_hook = Arc::new(crate::E2eeSyncHook::default());
@@ -2640,7 +2640,7 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
             .unwrap();
     assert_eq!(dormant_offline, "Offline Note");
     let conflicts =
-        anlg_db_app::list_e2ee_field_conflicts(dormant_db.pool(), "sessions", "s1", false)
+        grail_db_app::list_e2ee_field_conflicts(dormant_db.pool(), "sessions", "s1", false)
             .await
             .unwrap();
     assert!(
@@ -2654,16 +2654,16 @@ async fn bootstrap_from_snapshot_and_410_recovery_preserves_unsent_local_edits()
 #[tokio::test]
 async fn opportunistic_snapshot_publish_uploads_and_commits_above_threshold() {
     let server = MockServer::start().await;
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let workspace_key = recovery_key.workspace_key("user-a").unwrap();
-    let keyring = anlg_e2ee::WorkspaceKeyring::new(workspace_key.clone());
+    let keyring = grail_e2ee::WorkspaceKeyring::new(workspace_key.clone());
 
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
-    anlg_db_app::configure_e2ee_cloud_authority(db.pool(), "user-a", Some(0))
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::configure_e2ee_cloud_authority(db.pool(), "user-a", Some(0))
         .await
         .unwrap();
     let sealed = workspace_key
@@ -2679,21 +2679,21 @@ async fn opportunistic_snapshot_publish_uploads_and_commits_above_threshold() {
             json!("Snapshotted"),
         )
         .unwrap();
-    anlg_db_app::merge_e2ee_witness_events_with_keyring(
+    grail_db_app::merge_e2ee_witness_events_with_keyring(
         db.pool(),
         &keyring,
         "user-a",
-        &[anlg_db_app::E2eeWitnessEvent {
+        &[grail_db_app::E2eeWitnessEvent {
             sequence: 5,
             record_id: sealed.record_id,
             workspace_id: "user-a".to_string(),
-            payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+            payload_hash: grail_e2ee::payload_hash(&sealed.payload),
             payload: sealed.payload,
         }],
     )
     .await
     .unwrap();
-    anlg_db_app::advance_e2ee_witness_cursor(db.pool(), "user-a", 5)
+    grail_db_app::advance_e2ee_witness_cursor(db.pool(), "user-a", 5)
         .await
         .unwrap();
 
@@ -2783,7 +2783,7 @@ async fn opportunistic_snapshot_publish_uploads_and_commits_above_threshold() {
     server.verify().await;
 
     let bytes = uploaded_bytes.lock().unwrap().clone();
-    let decoded = anlg_e2ee::open_snapshot(&keyring, "user-a", 5, &bytes).unwrap();
+    let decoded = grail_e2ee::open_snapshot(&keyring, "user-a", 5, &bytes).unwrap();
     assert_eq!(decoded.records.len(), 1);
     assert_eq!(decoded.snapshot_sequence, 5);
 }
@@ -3034,7 +3034,7 @@ impl Respond for PeerReplicaEndpoint {
                 let mut map = self.cluster.workspaces.lock().unwrap();
                 let ws = map.entry(workspace_id).or_default();
                 let bytes = ws.pending_snapshot_uploads.remove(&object_key).unwrap();
-                assert_eq!(anlg_e2ee::bytes_sha256(&bytes), sha);
+                assert_eq!(grail_e2ee::bytes_sha256(&bytes), sha);
                 ws.snapshot = Some(ClusterSnapshot {
                     snapshot_sequence: seq,
                     bytes,
@@ -3203,7 +3203,7 @@ async fn mount_peer_mock(
 async fn e2e_two_devices_converge_live_across_peer_wakes_and_offline_restarts() {
     use sqlx::Connection as _;
 
-    let recovery = anlg_e2ee::RecoveryKey::parse(
+    let recovery = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
@@ -3227,11 +3227,11 @@ async fn e2e_two_devices_converge_live_across_peer_wakes_and_offline_restarts() 
     };
 
     let db_a = Arc::new(
-        anlg_db_core::Db::connect_local_plain(&path_a)
+        grail_db_core::Db::connect_local_plain(&path_a)
             .await
             .unwrap(),
     );
-    anlg_db_app::prepare_schema(&db_a).await.unwrap();
+    grail_db_app::prepare_schema(&db_a).await.unwrap();
     sqlx::query("INSERT INTO sessions(id, workspace_id, owner_user_id, title) VALUES('s-live', 'user-a', 'user-a', 'Live Init')")
         .execute(db_a.pool())
         .await
@@ -3260,11 +3260,11 @@ async fn e2e_two_devices_converge_live_across_peer_wakes_and_offline_restarts() 
     );
 
     let db_b = Arc::new(
-        anlg_db_core::Db::connect_local_plain(&path_b)
+        grail_db_core::Db::connect_local_plain(&path_b)
             .await
             .unwrap(),
     );
-    anlg_db_app::prepare_schema(&db_b).await.unwrap();
+    grail_db_app::prepare_schema(&db_b).await.unwrap();
     let hook_b = Arc::new(crate::E2eeSyncHook::default());
     hook_b.set_personal_workspace("user-a", &recovery).unwrap();
     hook_b.set_replica_witness(
@@ -3355,17 +3355,17 @@ async fn e2e_two_devices_converge_live_across_peer_wakes_and_offline_restarts() 
     drop(db_b);
 
     let db_a = Arc::new(
-        anlg_db_core::Db::connect_local_plain(&path_a)
+        grail_db_core::Db::connect_local_plain(&path_a)
             .await
             .unwrap(),
     );
-    anlg_db_app::prepare_schema(&db_a).await.unwrap();
+    grail_db_app::prepare_schema(&db_a).await.unwrap();
     let db_b = Arc::new(
-        anlg_db_core::Db::connect_local_plain(&path_b)
+        grail_db_core::Db::connect_local_plain(&path_b)
             .await
             .unwrap(),
     );
-    anlg_db_app::prepare_schema(&db_b).await.unwrap();
+    grail_db_app::prepare_schema(&db_b).await.unwrap();
 
     assert_eq!(
         hook_a.sync_replica_transport(db_a.pool()).await.unwrap(),
@@ -3417,39 +3417,39 @@ async fn e2e_two_devices_converge_live_across_peer_wakes_and_offline_restarts() 
 #[tokio::test]
 async fn e2e_shared_workspace_snapshot_bootstrap_and_dormant_410_recovery() {
     let ws = "ws-shared-1";
-    let retired_key = anlg_e2ee::RecoveryKey::parse(
+    let retired_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap()
     .workspace_key(ws)
     .unwrap();
-    let active_key = anlg_e2ee::RecoveryKey::parse(
+    let active_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
     )
     .unwrap()
     .workspace_key(ws)
     .unwrap();
-    let mut member_keyring = anlg_e2ee::WorkspaceKeyring::new(active_key.clone());
+    let mut member_keyring = grail_e2ee::WorkspaceKeyring::new(active_key.clone());
     member_keyring.insert_retired(retired_key.clone());
-    let mut owner_keyring = anlg_e2ee::WorkspaceKeyring::new(retired_key.clone());
+    let mut owner_keyring = grail_e2ee::WorkspaceKeyring::new(retired_key.clone());
 
     let cluster = PeerClusterState::new(1);
     let peer_addr = mount_peer_mock(Arc::clone(&cluster), 0).await;
     let endpoint = format!("http://{peer_addr}/sync/e2ee/witness/{ws}");
 
     let dir = tempfile::tempdir().unwrap();
-    let db_owner = anlg_db_core::Db::connect_local_plain(dir.path().join("owner.db"))
+    let db_owner = grail_db_core::Db::connect_local_plain(dir.path().join("owner.db"))
         .await
         .unwrap();
-    anlg_db_app::prepare_schema(&db_owner).await.unwrap();
-    let db_dormant = anlg_db_core::Db::connect_local_plain(dir.path().join("dormant.db"))
+    grail_db_app::prepare_schema(&db_owner).await.unwrap();
+    let db_dormant = grail_db_core::Db::connect_local_plain(dir.path().join("dormant.db"))
         .await
         .unwrap();
-    anlg_db_app::prepare_schema(&db_dormant).await.unwrap();
-    let db_fresh = anlg_db_core::Db::connect_local_plain(dir.path().join("fresh.db"))
+    grail_db_app::prepare_schema(&db_dormant).await.unwrap();
+    let db_fresh = grail_db_core::Db::connect_local_plain(dir.path().join("fresh.db"))
         .await
         .unwrap();
-    anlg_db_app::prepare_schema(&db_fresh).await.unwrap();
+    grail_db_app::prepare_schema(&db_fresh).await.unwrap();
 
     for (db, personal_ws) in [
         (&db_owner, "owner"),
@@ -3501,7 +3501,7 @@ async fn e2e_shared_workspace_snapshot_bootstrap_and_dormant_410_recovery() {
     hook_owner
         .set_workspaces(
             "owner",
-            &anlg_e2ee::RecoveryKey::parse(
+            &grail_e2ee::RecoveryKey::parse(
                 "anarlog-e2ee-v1:CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
             )
             .unwrap(),
@@ -3529,7 +3529,7 @@ async fn e2e_shared_workspace_snapshot_bootstrap_and_dormant_410_recovery() {
     hook_dormant
         .set_workspaces(
             "member-d",
-            &anlg_e2ee::RecoveryKey::parse(
+            &grail_e2ee::RecoveryKey::parse(
                 "anarlog-e2ee-v1:CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
             )
             .unwrap(),
@@ -3549,7 +3549,7 @@ async fn e2e_shared_workspace_snapshot_bootstrap_and_dormant_410_recovery() {
     hook_owner
         .set_workspaces(
             "owner",
-            &anlg_e2ee::RecoveryKey::parse(
+            &grail_e2ee::RecoveryKey::parse(
                 "anarlog-e2ee-v1:CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
             )
             .unwrap(),
@@ -3605,7 +3605,7 @@ async fn e2e_shared_workspace_snapshot_bootstrap_and_dormant_410_recovery() {
     hook_fresh
         .set_workspaces(
             "member-c",
-            &anlg_e2ee::RecoveryKey::parse(
+            &grail_e2ee::RecoveryKey::parse(
                 "anarlog-e2ee-v1:CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
             )
             .unwrap(),
@@ -3659,12 +3659,12 @@ async fn e2e_shared_workspace_snapshot_bootstrap_and_dormant_410_recovery() {
 #[tokio::test]
 async fn multi_page_history_replay_survives_fast_merge_before_delayed_prefetch() {
     let server = MockServer::start().await;
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let workspace_key = recovery_key.workspace_key("user-a").unwrap();
-    let keyring = anlg_e2ee::WorkspaceKeyring::new(workspace_key.clone());
+    let keyring = grail_e2ee::WorkspaceKeyring::new(workspace_key.clone());
 
     let m1 = workspace_key
         .seal_field_at(
@@ -3733,13 +3733,13 @@ async fn multi_page_history_replay_survives_fast_merge_before_delayed_prefetch()
                 {
                     "sequence": 1,
                     "recordId": m1.record_id,
-                    "payloadHash": anlg_e2ee::payload_hash(&m1.payload),
+                    "payloadHash": grail_e2ee::payload_hash(&m1.payload),
                     "payload": m1.payload,
                 },
                 {
                     "sequence": 2,
                     "recordId": e1.record_id,
-                    "payloadHash": anlg_e2ee::payload_hash(&e1.payload),
+                    "payloadHash": grail_e2ee::payload_hash(&e1.payload),
                     "payload": e1.payload,
                 }
             ]
@@ -3765,13 +3765,13 @@ async fn multi_page_history_replay_survives_fast_merge_before_delayed_prefetch()
                         {
                             "sequence": 3,
                             "recordId": m2.record_id,
-                            "payloadHash": anlg_e2ee::payload_hash(&m2.payload),
+                            "payloadHash": grail_e2ee::payload_hash(&m2.payload),
                             "payload": m2.payload,
                         },
                         {
                             "sequence": 4,
                             "recordId": e2.record_id,
-                            "payloadHash": anlg_e2ee::payload_hash(&e2.payload),
+                            "payloadHash": grail_e2ee::payload_hash(&e2.payload),
                             "payload": e2.payload,
                         }
                     ]
@@ -3780,8 +3780,8 @@ async fn multi_page_history_replay_survives_fast_merge_before_delayed_prefetch()
         .mount(&server)
         .await;
 
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     let client = E2eeWitnessClient::new(
         E2eeWitnessConfig {
             endpoint: format!("{}/sync/e2ee/witness/user-a", server.uri()),
@@ -3798,7 +3798,7 @@ async fn multi_page_history_replay_survives_fast_merge_before_delayed_prefetch()
     assert_eq!(merged, 4);
 
     let keys = HashMap::from([("user-a".to_string(), keyring)]);
-    anlg_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
+    grail_db_app::apply_received_e2ee_replica_changes_with_witness(db.pool(), &keys, true)
         .await
         .unwrap();
     let s1: String = sqlx::query_scalar("SELECT title FROM sessions WHERE id = 's1'")
@@ -3816,7 +3816,7 @@ async fn multi_page_history_replay_survives_fast_merge_before_delayed_prefetch()
 #[tokio::test]
 async fn initial_sync_falls_back_to_history_when_optional_snapshot_fails() {
     let server = MockServer::start().await;
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
@@ -3889,13 +3889,13 @@ async fn initial_sync_falls_back_to_history_when_optional_snapshot_fails() {
                 {
                     "sequence": 1,
                     "recordId": m1.record_id,
-                    "payloadHash": anlg_e2ee::payload_hash(&m1.payload),
+                    "payloadHash": grail_e2ee::payload_hash(&m1.payload),
                     "payload": m1.payload,
                 },
                 {
                     "sequence": 2,
                     "recordId": e1.record_id,
-                    "payloadHash": anlg_e2ee::payload_hash(&e1.payload),
+                    "payloadHash": grail_e2ee::payload_hash(&e1.payload),
                     "payload": e1.payload,
                 }
             ]
@@ -3923,13 +3923,13 @@ async fn initial_sync_falls_back_to_history_when_optional_snapshot_fails() {
                 {
                     "sequence": 1999,
                     "recordId": m2.record_id,
-                    "payloadHash": anlg_e2ee::payload_hash(&m2.payload),
+                    "payloadHash": grail_e2ee::payload_hash(&m2.payload),
                     "payload": m2.payload,
                 },
                 {
                     "sequence": 2000,
                     "recordId": e2.record_id,
-                    "payloadHash": anlg_e2ee::payload_hash(&e2.payload),
+                    "payloadHash": grail_e2ee::payload_hash(&e2.payload),
                     "payload": e2.payload,
                 }
             ]
@@ -3938,8 +3938,8 @@ async fn initial_sync_falls_back_to_history_when_optional_snapshot_fails() {
         .mount(&server)
         .await;
 
-    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     let hook = Arc::new(crate::E2eeSyncHook::default());
     hook.set_personal_workspace("user-a", &recovery_key)
         .unwrap();
@@ -4025,17 +4025,17 @@ async fn replica_sync_with_healthy_wait_uploads_local_edit_before_heartbeat() {
         .mount(&server)
         .await;
 
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(
-        anlg_db_core::Db::connect_local_plain(&dir.path().join("local.db"))
+        grail_db_core::Db::connect_local_plain(&dir.path().join("local.db"))
             .await
             .unwrap(),
     );
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     let hook = Arc::new(crate::E2eeSyncHook::default());
     hook.set_personal_workspace("user-a", &recovery_key)
         .unwrap();
@@ -4165,17 +4165,17 @@ async fn replica_sync_worker_emits_outcomes_for_idle_background_and_manual_syncs
         .mount(&server)
         .await;
 
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(
-        anlg_db_core::Db::connect_local_plain(&dir.path().join("local.db"))
+        grail_db_core::Db::connect_local_plain(&dir.path().join("local.db"))
             .await
             .unwrap(),
     );
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     let hook = Arc::new(crate::E2eeSyncHook::default());
     hook.set_personal_workspace("user-a", &recovery_key)
         .unwrap();
@@ -4357,17 +4357,17 @@ async fn replica_sync_worker_emits_background_completion_for_prequeued_startup_u
         .mount(&server)
         .await;
 
-    let recovery_key = anlg_e2ee::RecoveryKey::parse(
+    let recovery_key = grail_e2ee::RecoveryKey::parse(
         "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
     )
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(
-        anlg_db_core::Db::connect_local_plain(&dir.path().join("local.db"))
+        grail_db_core::Db::connect_local_plain(&dir.path().join("local.db"))
             .await
             .unwrap(),
     );
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     let hook = Arc::new(crate::E2eeSyncHook::default());
     hook.set_personal_workspace("user-a", &recovery_key)
         .unwrap();
@@ -4377,7 +4377,7 @@ async fn replica_sync_worker_emits_background_completion_for_prequeued_startup_u
         .await
         .unwrap();
     let encrypted =
-        anlg_db_app::encrypt_e2ee_replica_changes_bounded_deferring_active_captures_cancellable(
+        grail_db_app::encrypt_e2ee_replica_changes_bounded_deferring_active_captures_cancellable(
             db.pool(),
             &hook.snapshot(),
             64,

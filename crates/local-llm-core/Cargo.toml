@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-file = { workspace = true }
-anlg-lmstudio = { workspace = true }
-anlg-local-model = { workspace = true }
+grail-file = { workspace = true }
+grail-lmstudio = { workspace = true }
+grail-local-model = { workspace = true }
 
 serde = { workspace = true }
 thiserror = { workspace = true }

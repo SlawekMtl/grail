@@ -2,7 +2,7 @@
 
 Lofi mockups for Grail mobile v1 (originals were hand-drawn wireframes, 2026-07-26, recreated here as SVG).
 
-Linear project: https://linear.app/fastrepl-inc/project/anarlog-mobile-3ccc6cca38c1
+Linear project: https://linear.app/fastrepl-inc/project/grail-mobile-3ccc6cca38c1
 
 ## Home — session timeline (`home.svg`)
 
@@ -23,4 +23,4 @@ Linear project: https://linear.app/fastrepl-inc/project/anarlog-mobile-3ccc6cca3
 ## Direction
 
 - Local-first: reads and writes go to the on-device SQLite database (canonical schema from `crates/db-app`, transport via `crates/mobile-bridge`), never gated on network.
-- Scope bias per ANLG-70: meeting recall, notes, summaries, transcripts, lightweight capture.
+- Scope bias per GRAIL-70: meeting recall, notes, summaries, transcripts, lightweight capture.

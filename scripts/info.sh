@@ -8,8 +8,8 @@ has_app_data() {
     [ -n "$(ls -A "$1" 2>/dev/null)" ]
 }
 
-stable_app_folder="$app_support/anarlog"
-if has_app_data "$app_support/hyprnote" && ! has_app_data "$app_support/anarlog"; then
+stable_app_folder="$app_support/grail"
+if has_app_data "$app_support/hyprnote" && ! has_app_data "$app_support/grail"; then
     stable_app_folder="$app_support/hyprnote"
 fi
 

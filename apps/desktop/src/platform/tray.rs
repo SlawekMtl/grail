@@ -13,7 +13,7 @@ use desktop_runtime::{Result, ServiceError};
 
 pub use schedule::{ScheduleEvent, agenda_sections, menu_bar_title};
 
-const TRAY_ID: &str = "anlg-tray";
+const TRAY_ID: &str = "grail-tray";
 
 static VISIBLE: AtomicBool = AtomicBool::new(true);
 
@@ -47,9 +47,9 @@ pub(crate) fn menu_event(event: tray_icon::menu::MenuEvent) {
     let _ = MENU_EVENTS.0.send(event);
 }
 
-const QUIT_ID: &str = "anlg_tray_quit";
+const QUIT_ID: &str = "grail_tray_quit";
 
-const AGENDA_PREFIX: &str = "anlg_tray_agenda_";
+const AGENDA_PREFIX: &str = "grail_tray_agenda_";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrayAction {
@@ -174,28 +174,28 @@ impl TrayModel {
         }
         items.extend([
             TrayItem::Check {
-                id: "anlg_tray_show_events".into(),
+                id: "grail_tray_show_events".into(),
                 label: tr("Show events in menu bar").into_owned(),
                 checked: state.show_events,
             },
             TrayItem::Separator,
-            item("anlg_tray_open", tr("Open Grail"), true),
+            item("grail_tray_open", tr("Open Grail"), true),
             item(
-                "anlg_tray_start",
+                "grail_tray_start",
                 tr("Start a new meeting"),
                 !state.recording,
             ),
-            item("anlg_tray_settings", tr("Settings"), true),
+            item("grail_tray_settings", tr("Settings"), true),
             TrayItem::Separator,
-            item("anlg_tray_version", version_label(), false),
+            item("grail_tray_version", version_label(), false),
             item(
-                "anlg_tray_check_update",
+                "grail_tray_check_update",
                 state.update.label_for(locale),
                 state.update.enabled(),
             ),
             TrayItem::Separator,
-            item("anlg_tray_hide", tr("Hide"), true),
-            item("anlg_tray_quit", tr("Quit"), true),
+            item("grail_tray_hide", tr("Hide"), true),
+            item("grail_tray_quit", tr("Quit"), true),
         ]);
         let icon = if state.recording && !state.degraded {
             TrayIcon::Recording((now_ms / RECORDING_FRAME_MS) as usize % RECORDING_FRAMES.len())
@@ -235,12 +235,12 @@ pub fn action_for(model: &TrayModel, id: &str) -> Option<TrayAction> {
         return Some(TrayAction::Agenda(event.into()));
     }
     Some(match id {
-        "anlg_tray_show_events" => TrayAction::ToggleShowEvents,
-        "anlg_tray_open" => TrayAction::Open,
-        "anlg_tray_start" => TrayAction::StartMeeting,
-        "anlg_tray_settings" => TrayAction::Settings,
-        "anlg_tray_check_update" => TrayAction::CheckUpdate,
-        "anlg_tray_hide" => TrayAction::Hide,
+        "grail_tray_show_events" => TrayAction::ToggleShowEvents,
+        "grail_tray_open" => TrayAction::Open,
+        "grail_tray_start" => TrayAction::StartMeeting,
+        "grail_tray_settings" => TrayAction::Settings,
+        "grail_tray_check_update" => TrayAction::CheckUpdate,
+        "grail_tray_hide" => TrayAction::Hide,
         QUIT_ID => TrayAction::Quit,
         _ => return None,
     })
@@ -632,10 +632,10 @@ mod tests {
         let model = TrayModel::new(&idle, 0.);
         assert_eq!(model.icon, TrayIcon::Default);
         assert_eq!(
-            action_for(&model, "anlg_tray_start"),
+            action_for(&model, "grail_tray_start"),
             Some(TrayAction::StartMeeting)
         );
-        assert_eq!(action_for(&model, "anlg_tray_version"), None);
+        assert_eq!(action_for(&model, "grail_tray_version"), None);
 
         let recording = TrayState {
             recording: true,
@@ -643,7 +643,7 @@ mod tests {
         };
         let model = TrayModel::new(&recording, 600.);
         assert_eq!(model.icon, TrayIcon::Recording(2));
-        assert_eq!(action_for(&model, "anlg_tray_start"), None);
+        assert_eq!(action_for(&model, "grail_tray_start"), None);
 
         let degraded_update = TrayState {
             degraded: true,
@@ -659,7 +659,7 @@ mod tests {
             ..idle.clone()
         };
         assert_eq!(
-            action_for(&TrayModel::new(&downloading, 0.), "anlg_tray_check_update"),
+            action_for(&TrayModel::new(&downloading, 0.), "grail_tray_check_update"),
             None
         );
         let failed = TrayState {
@@ -669,7 +669,7 @@ mod tests {
         let model = TrayModel::new(&failed, 0.);
         assert_eq!(model.icon, TrayIcon::Default);
         assert_eq!(
-            action_for(&model, "anlg_tray_check_update"),
+            action_for(&model, "grail_tray_check_update"),
             Some(TrayAction::CheckUpdate)
         );
     }
@@ -682,7 +682,7 @@ mod tests {
             menu.items()
                 .into_iter()
                 .find_map(|item| match item {
-                    MenuItemKind::MenuItem(item) if item.id().0 == "anlg_tray_check_update" => {
+                    MenuItemKind::MenuItem(item) if item.id().0 == "grail_tray_check_update" => {
                         Some((item.text(), item.is_enabled()))
                     }
                     _ => None,
@@ -765,7 +765,7 @@ mod tests {
         };
         let model = TrayModel::new(&state, 0.);
         assert_eq!(
-            action_for(&model, "anlg_tray_agenda_event-1"),
+            action_for(&model, "grail_tray_agenda_event-1"),
             Some(TrayAction::Agenda("event-1".into()))
         );
         assert_eq!(model.title.as_deref(), Some("Standup • in 1m"));
@@ -776,7 +776,7 @@ mod tests {
             },
             0.,
         );
-        assert_eq!(action_for(&hidden, "anlg_tray_agenda_event-1"), None);
+        assert_eq!(action_for(&hidden, "grail_tray_agenda_event-1"), None);
         assert_eq!(hidden.title, None);
     }
 
@@ -828,31 +828,31 @@ mod tests {
                 _ => None,
             })
         }
-        assert_eq!(label(&en, "anlg_tray_settings"), Some("Settings"));
+        assert_eq!(label(&en, "grail_tray_settings"), Some("Settings"));
         assert_eq!(
-            label(&en, "anlg_tray_check_update"),
+            label(&en, "grail_tray_check_update"),
             Some("Restart to Apply Update")
         );
-        assert_eq!(label(&ko, "anlg_tray_settings"), Some("설정"));
+        assert_eq!(label(&ko, "grail_tray_settings"), Some("설정"));
         assert_eq!(
-            label(&ko, "anlg_tray_show_events"),
+            label(&ko, "grail_tray_show_events"),
             Some("메뉴 막대에 일정 표시")
         );
-        assert_eq!(label(&ko, "anlg_tray_open"), Some("Grail 열기"));
-        assert_eq!(label(&ko, "anlg_tray_start"), Some("새 회의 시작"));
+        assert_eq!(label(&ko, "grail_tray_open"), Some("Grail 열기"));
+        assert_eq!(label(&ko, "grail_tray_start"), Some("새 회의 시작"));
         assert_eq!(
-            label(&ko, "anlg_tray_check_update"),
+            label(&ko, "grail_tray_check_update"),
             Some("재시작하여 업데이트 적용")
         );
-        assert_eq!(label(&en, "anlg_tray_hide"), Some("Hide"));
-        assert_eq!(label(&en, "anlg_tray_quit"), Some("Quit"));
-        assert_eq!(action_for(&en, "anlg_tray_hide"), Some(TrayAction::Hide));
-        assert_eq!(action_for(&en, "anlg_tray_quit"), Some(TrayAction::Quit));
-        assert_eq!(label(&ko, "anlg_tray_hide"), Some("가리기"));
-        assert_eq!(label(&ko, "anlg_tray_quit"), Some("종료"));
+        assert_eq!(label(&en, "grail_tray_hide"), Some("Hide"));
+        assert_eq!(label(&en, "grail_tray_quit"), Some("Quit"));
+        assert_eq!(action_for(&en, "grail_tray_hide"), Some(TrayAction::Hide));
+        assert_eq!(action_for(&en, "grail_tray_quit"), Some(TrayAction::Quit));
+        assert_eq!(label(&ko, "grail_tray_hide"), Some("가리기"));
+        assert_eq!(label(&ko, "grail_tray_quit"), Some("종료"));
         assert_ne!(
-            label(&ko, "anlg_tray_settings"),
-            label(&en, "anlg_tray_settings")
+            label(&ko, "grail_tray_settings"),
+            label(&en, "grail_tray_settings")
         );
     }
 

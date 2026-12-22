@@ -10,10 +10,10 @@ const requestId = "12345678-1234-4234-9234-123456789abc";
 
 test("desktop callback rejects unknown schemes and carries encoded results", () => {
   assert.throws(() => drivePickerCallback("https", requestId, "result"));
-  assert.throws(() => drivePickerCallback("anarlog", "invalid", "result"));
+  assert.throws(() => drivePickerCallback("grail", "invalid", "result"));
   assert.equal(
     new URL(
-      drivePickerCallback("anarlog-dev", requestId, "result"),
+      drivePickerCallback("grail-dev", requestId, "result"),
     ).searchParams.get("return_to"),
     `drive-picker:${requestId}:result`,
   );
@@ -24,7 +24,7 @@ test("direct OAuth handoff binds the same tab and clears authorization codes bef
   let cleared = "";
   const location = {
     pathname: "/app/google-drive-picker",
-    search: "?flow=desktop&scheme=anarlog-dev&callback_port=1425",
+    search: "?flow=desktop&scheme=grail-dev&callback_port=1425",
     hash: "",
   };
   const auth = new URL(

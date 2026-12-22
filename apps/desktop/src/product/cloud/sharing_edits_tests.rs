@@ -118,7 +118,7 @@ fn config(server: &MockServer, namespace: &str) -> CloudConfig {
         api: server.uri().parse().unwrap(),
         web: server.uri().parse().unwrap(),
         anon_key: "fixture-anon".into(),
-        callback: "anarlog-dev://auth/callback".parse().unwrap(),
+        callback: "grail-dev://auth/callback".parse().unwrap(),
         secrets: SecretNames::Sandbox(namespace.into()),
         device_fingerprint: "fixture-device".into(),
         device_name: "Fixture device".into(),
@@ -5705,7 +5705,7 @@ async fn same_revision_cache_refresh_preserves_cleared_web_edit_base_and_seriali
             body: base_doc.clone(),
         }),
     };
-    let paths = anlg_attachment_sync_core::TransferPaths::new(
+    let paths = grail_attachment_sync_core::TransferPaths::new(
         directory.path().join("cache"),
         directory.path().join("data"),
     );
@@ -5866,7 +5866,7 @@ async fn web_edit_receipt_repairs_web_edit_base_on_refresh_without_resurrecting_
             api: api_server.uri().parse().unwrap(),
             web: api_server.uri().parse().unwrap(),
             anon_key: "fixture-anon".into(),
-            callback: "anarlog-dev://auth/callback".parse().unwrap(),
+            callback: "grail-dev://auth/callback".parse().unwrap(),
             secrets: SecretNames::Sandbox("fixture".into()),
             device_fingerprint: "fixture-device".into(),
             device_name: "Fixture device".into(),
@@ -6378,7 +6378,7 @@ async fn recovers_unmarked_legacy_cache_web_edit_base_via_locked_read_without_re
         .mount_as_scoped(&server)
         .await;
 
-    let paths = anlg_attachment_sync_core::TransferPaths::new(
+    let paths = grail_attachment_sync_core::TransferPaths::new(
         directory.path().join("cache"),
         directory.path().join("data"),
     );
@@ -6760,7 +6760,7 @@ async fn share_sync_status_round_trips_the_stored_clean_and_conflict_spellings()
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    let migration = anlg_db_app::APP_MIGRATION_STEPS
+    let migration = grail_db_app::APP_MIGRATION_STEPS
         .iter()
         .find(|step| step.id == "20260717191000_session_share_sync_state")
         .unwrap();

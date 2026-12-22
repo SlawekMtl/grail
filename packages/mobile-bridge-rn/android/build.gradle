@@ -51,7 +51,7 @@ def supportsNamespace() {
 
 android {
   if (supportsNamespace()) {
-    namespace "so.anarlog.mobilebridge"
+    namespace "com.grail.mobilebridge"
 
     sourceSets {
       main {
@@ -139,7 +139,7 @@ if (isNewArchitectureEnabled()) {
   react {
     jsRootDir = file("../src/")
     libraryName = "MobileBridge"
-    codegenJavaPackageName = "so.anarlog.mobilebridge"
+    codegenJavaPackageName = "com.grail.mobilebridge"
   }
 }
 

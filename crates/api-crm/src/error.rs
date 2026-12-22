@@ -1,4 +1,4 @@
-use anlg_api_nango::{NangoConnectionError, NangoConnectionState, is_provider_auth_failure};
+use grail_api_nango::{NangoConnectionError, NangoConnectionState, is_provider_auth_failure};
 use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -25,7 +25,7 @@ pub enum CrmError {
     Internal(String),
 
     #[error(transparent)]
-    NangoConnection(#[from] anlg_api_nango::NangoConnectionError),
+    NangoConnection(#[from] grail_api_nango::NangoConnectionError),
 }
 
 fn contains_exact_token(haystack: &str, token: &str) -> bool {
@@ -120,7 +120,7 @@ impl IntoResponse for CrmError {
             Self::NangoConnection(err) => return err.into_response(),
         };
 
-        anlg_api_error::error_response(status, code, &message)
+        grail_api_error::error_response(status, code, &message)
     }
 }
 
@@ -140,13 +140,13 @@ mod tests {
             .mount(&server)
             .await;
 
-        let config = anlg_api_nango::NangoConfig::new(
-            &anlg_api_env::NangoEnv {
+        let config = grail_api_nango::NangoConfig::new(
+            &grail_api_env::NangoEnv {
                 nango_api_base: Some(server.uri()),
                 nango_api_key: "fixture-key".to_string(),
                 nango_webhook_signing_key: "fixture-signing".to_string(),
             },
-            &anlg_api_env::SupabaseEnv {
+            &grail_api_env::SupabaseEnv {
                 supabase_url: server.uri(),
                 supabase_anon_key: "fixture-anon".to_string(),
                 supabase_service_role_key: "service-key".to_string(),

@@ -9,7 +9,7 @@ use owhisper_client::BatchSttAdapter;
 use owhisper_interface::batch::Response;
 use tokio::sync::Notify;
 
-use anlg_transcribe_core::TARGET_SAMPLE_RATE;
+use grail_transcribe_core::TARGET_SAMPLE_RATE;
 
 use super::super::BatchParams;
 use super::*;
@@ -24,7 +24,7 @@ impl BatchSttAdapter for HangingHttpAdapter {
 
     fn is_supported_languages(
         &self,
-        _languages: &[anlg_language::Language],
+        _languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         true
@@ -59,7 +59,7 @@ impl BatchSttAdapter for RecordingAdapter {
 
     fn is_supported_languages(
         &self,
-        _languages: &[anlg_language::Language],
+        _languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         true
@@ -118,7 +118,7 @@ impl BatchSttAdapter for RateLimitedAdapter {
 
     fn is_supported_languages(
         &self,
-        _languages: &[anlg_language::Language],
+        _languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         true
@@ -399,7 +399,7 @@ async fn oversized_audio_is_uploaded_one_segment_at_a_time() {
         model: None,
         base_url: "https://openrouter.ai/api/v1".to_string(),
         api_key: "test".to_string(),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         keywords: vec![],
         num_speakers: None,
         min_speakers: None,
@@ -434,13 +434,13 @@ async fn oversized_audio_is_uploaded_one_segment_at_a_time() {
 }
 
 #[tokio::test]
-async fn compresses_oversized_legacy_wav_before_anarlog_upload() {
+async fn compresses_oversized_legacy_wav_before_grail_upload() {
     let source = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     write_test_wav_samples(source.path(), TARGET_SAMPLE_RATE as usize);
     let source_size = std::fs::metadata(source.path()).unwrap().len();
     let max_bytes = source_size / 2;
 
-    let upload = prepare_anarlog_batch_upload(source.path().to_str().unwrap(), max_bytes)
+    let upload = prepare_grail_batch_upload(source.path().to_str().unwrap(), max_bytes)
         .await
         .unwrap();
 
@@ -450,13 +450,13 @@ async fn compresses_oversized_legacy_wav_before_anarlog_upload() {
 }
 
 #[tokio::test]
-async fn keeps_anarlog_uploads_that_fit_without_reencoding() {
+async fn keeps_grail_uploads_that_fit_without_reencoding() {
     let source = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     write_test_wav(source.path());
     let source_path = source.path().to_path_buf();
     let max_bytes = std::fs::metadata(&source_path).unwrap().len();
 
-    let upload = prepare_anarlog_batch_upload(source_path.to_str().unwrap(), max_bytes)
+    let upload = prepare_grail_batch_upload(source_path.to_str().unwrap(), max_bytes)
         .await
         .unwrap();
 
@@ -486,7 +486,7 @@ async fn direct_provider_timeout_cancels_non_responding_request() {
         model: Some("whisper-1".to_string()),
         base_url: format!("http://{address}/v1"),
         api_key: "test".to_string(),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         keywords: vec![],
         num_speakers: None,
         min_speakers: None,
@@ -500,7 +500,7 @@ async fn direct_provider_timeout_cancels_non_responding_request() {
             model: Some("whisper-1".to_string()),
             channels: 1,
             sample_rate: TARGET_SAMPLE_RATE,
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         },
         Duration::from_secs(5),
@@ -543,7 +543,7 @@ async fn rate_limited_direct_request_is_retried_until_it_succeeds() {
         model: None,
         base_url: "https://generativelanguage.googleapis.com/v1beta".to_string(),
         api_key: "test".to_string(),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         keywords: vec![],
         num_speakers: None,
         min_speakers: None,
@@ -665,8 +665,8 @@ fn parakeet_batch_reads_bounded_contiguous_chunks_from_disk() {
 #[test]
 fn soniqo_chunk_strategy_preserves_each_model_input_contract() {
     for model in [
-        anlg_transcribe_soniqo::SoniqoModel::ParakeetStreaming,
-        anlg_transcribe_soniqo::SoniqoModel::ParakeetBatch,
+        grail_transcribe_soniqo::SoniqoModel::ParakeetStreaming,
+        grail_transcribe_soniqo::SoniqoModel::ParakeetBatch,
     ] {
         assert_eq!(
             soniqo_chunk_strategy(model),
@@ -677,9 +677,9 @@ fn soniqo_chunk_strategy_preserves_each_model_input_contract() {
     }
 
     for model in [
-        anlg_transcribe_soniqo::SoniqoModel::Omnilingual,
-        anlg_transcribe_soniqo::SoniqoModel::Qwen3Small,
-        anlg_transcribe_soniqo::SoniqoModel::Qwen3Large,
+        grail_transcribe_soniqo::SoniqoModel::Omnilingual,
+        grail_transcribe_soniqo::SoniqoModel::Qwen3Small,
+        grail_transcribe_soniqo::SoniqoModel::Qwen3Large,
     ] {
         assert_eq!(
             soniqo_chunk_strategy(model),
@@ -692,7 +692,7 @@ fn soniqo_chunk_strategy_preserves_each_model_input_contract() {
 fn channel_spooling_stops_cooperatively_when_cancelled() {
     let source_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     write_test_wav_samples(source_file.path(), TARGET_SAMPLE_RATE as usize);
-    let source = anlg_audio_utils::source_from_path(source_file.path()).unwrap();
+    let source = grail_audio_utils::source_from_path(source_file.path()).unwrap();
     let cancellation_checks = std::cell::Cell::new(0usize);
 
     let error = resample_audio_to_channel_files_until("source.wav", source, || {
@@ -749,7 +749,7 @@ fn channel_spooling_preserves_channel_order_without_retaining_audio() {
         writer.write_sample(sample).unwrap();
     }
     writer.finalize().unwrap();
-    let source = anlg_audio_utils::source_from_path(&source_path).unwrap();
+    let source = grail_audio_utils::source_from_path(&source_path).unwrap();
 
     let channels = resample_audio_to_channel_files(source_path.to_str().unwrap(), source).unwrap();
 
@@ -784,7 +784,7 @@ fn channel_spooling_discards_effectively_identical_duplicate_channel() {
         writer.write_sample(sample).unwrap();
     }
     writer.finalize().unwrap();
-    let source = anlg_audio_utils::source_from_path(&source_path).unwrap();
+    let source = grail_audio_utils::source_from_path(&source_path).unwrap();
 
     let channels = resample_audio_to_channel_files(source_path.to_str().unwrap(), source).unwrap();
 
@@ -806,7 +806,7 @@ fn channel_spooling_rejects_unsupported_channel_count_before_reading_audio() {
     )
     .unwrap();
     writer.finalize().unwrap();
-    let source = anlg_audio_utils::source_from_path(source_file.path()).unwrap();
+    let source = grail_audio_utils::source_from_path(source_file.path()).unwrap();
 
     let error = match resample_audio_to_channel_files("source.wav", source) {
         Ok(_) => panic!("unsupported channel count should fail"),
@@ -870,7 +870,7 @@ fn soniqo_progress_caps_before_completion() {
 #[test]
 fn collect_soniqo_channel_transcripts_keeps_channel_slots() {
     let transcripts = collect_soniqo_channel_transcripts([
-        Ok(anlg_transcribe_soniqo::FileTranscript::new(
+        Ok(grail_transcribe_soniqo::FileTranscript::new(
             "hello".to_string(),
             1.0,
         )),
@@ -887,15 +887,15 @@ fn collect_soniqo_channel_transcripts_keeps_channel_slots() {
 fn collect_soniqo_channel_transcripts_preserves_later_channel_index() {
     let transcripts = collect_soniqo_channel_transcripts([
         Err("first failed".to_string()),
-        Ok(anlg_transcribe_soniqo::FileTranscript::new(
+        Ok(grail_transcribe_soniqo::FileTranscript::new(
             "system audio".to_string(),
             1.0,
         )),
     ])
     .unwrap();
 
-    let response = anlg_transcribe_soniqo::batch_response_from_channels(
-        anlg_transcribe_soniqo::SoniqoModel::ParakeetBatch,
+    let response = grail_transcribe_soniqo::batch_response_from_channels(
+        grail_transcribe_soniqo::SoniqoModel::ParakeetBatch,
         transcripts,
     );
     let alternative = &response.results.channels[1].alternatives[0];
@@ -989,7 +989,7 @@ async fn zoom_scribe_compression_retry_keeps_the_usage_data_opt_out() {
             move |headers: HeaderMap, Json(payload): Json<serde_json::Value>| async move {
                 seen.lock().unwrap().push(
                     headers
-                        .get("x-anarlog-usage-data")
+                        .get("x-grail-usage-data")
                         .map(|value| value.to_str().unwrap().to_owned()),
                 );
                 if payload["file"]
@@ -1011,8 +1011,8 @@ async fn zoom_scribe_compression_retry_keeps_the_usage_data_opt_out() {
     let server = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    anlg_host::set_first_party_api(&format!("http://{address}"));
-    anlg_host::set_usage_data_shared(false);
+    grail_host::set_first_party_api(&format!("http://{address}"));
+    grail_host::set_usage_data_shared(false);
     let source = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     write_test_wav_samples(source.path(), TARGET_SAMPLE_RATE as usize);
     let output = run_direct_batch_for_adapter_kind(
@@ -1036,7 +1036,7 @@ async fn zoom_scribe_compression_retry_keeps_the_usage_data_opt_out() {
     )
     .await
     .unwrap();
-    anlg_host::set_first_party_api("");
+    grail_host::set_first_party_api("");
     server.abort();
     assert_eq!(
         output.response.results.channels[0].alternatives[0].transcript,
@@ -1050,7 +1050,7 @@ async fn zoom_scribe_compression_retry_keeps_the_usage_data_opt_out() {
 
 #[tokio::test]
 async fn zoom_scribe_preserves_stereo_through_conversion_and_413_415_retry() {
-    use anlg_audio_utils::Source;
+    use grail_audio_utils::Source;
     use axum::{Json, routing::post};
     use base64::{Engine, engine::general_purpose::STANDARD};
     for rejection in [
@@ -1071,7 +1071,7 @@ async fn zoom_scribe_preserves_stereo_through_conversion_and_413_415_retry() {
                 let bytes = STANDARD.decode(audio.split_once(',').unwrap().1).unwrap();
                 let compressed = tempfile::Builder::new().suffix(".mp3").tempfile().unwrap();
                 std::fs::write(compressed.path(), bytes).unwrap();
-                let decoded = anlg_audio_utils::source_from_path(compressed.path()).unwrap();
+                let decoded = grail_audio_utils::source_from_path(compressed.path()).unwrap();
                 assert_eq!(u16::from(decoded.channels()), 2);
                 Json(serde_json::json!({"result":{"segments":[
                     {"start":0.1,"end":0.4,"text":"microphone", "channel":0,"speaker":"Speaker 1"},
@@ -1169,7 +1169,7 @@ impl BatchSttAdapter for ChannelLevelAdapter {
 
     fn is_supported_languages(
         &self,
-        _languages: &[anlg_language::Language],
+        _languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         true
@@ -1298,7 +1298,7 @@ fn hosted_split_keeps_sparse_remote_channel() {
 
     let local = resample_audio_to_channel_files_with(
         path,
-        anlg_audio_utils::source_from_path(path).unwrap(),
+        grail_audio_utils::source_from_path(path).unwrap(),
         || false,
         ChannelCollapse::MeanDifference,
     )
@@ -1307,7 +1307,7 @@ fn hosted_split_keeps_sparse_remote_channel() {
 
     let hosted = resample_audio_to_channel_files_with(
         path,
-        anlg_audio_utils::source_from_path(path).unwrap(),
+        grail_audio_utils::source_from_path(path).unwrap(),
         || false,
         ChannelCollapse::Identical,
     )
@@ -1338,7 +1338,7 @@ fn hosted_split_keeps_distinct_speech_under_shared_audio() {
 
     let files = resample_audio_to_channel_files_with(
         path,
-        anlg_audio_utils::source_from_path(path).unwrap(),
+        grail_audio_utils::source_from_path(path).unwrap(),
         || false,
         ChannelCollapse::Identical,
     )
@@ -1354,7 +1354,7 @@ fn hosted_split_collapses_duplicated_channels() {
 
     let files = resample_audio_to_channel_files_with(
         path,
-        anlg_audio_utils::source_from_path(path).unwrap(),
+        grail_audio_utils::source_from_path(path).unwrap(),
         || false,
         ChannelCollapse::Identical,
     )
@@ -1444,7 +1444,7 @@ async fn stereo_recording_is_uploaded_one_channel_at_a_time() {
         model: None,
         base_url: "https://api.groq.com/openai/v1".to_string(),
         api_key: upload_key.to_string(),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         keywords: vec![],
         num_speakers: None,
         min_speakers: None,
@@ -1554,7 +1554,7 @@ async fn channel_split_stops_before_uploading_when_cancelled() {
         model: None,
         base_url: "https://api.groq.com/openai/v1".to_string(),
         api_key: upload_key.to_string(),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         keywords: vec![],
         num_speakers: None,
         min_speakers: None,
@@ -1645,7 +1645,7 @@ async fn channel_split_drop_aborts_in_flight_split_and_cleans_up_temp_files() {
         model: None,
         base_url: "https://api.groq.com/openai/v1".to_string(),
         api_key: upload_key.to_string(),
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         keywords: vec![],
         num_speakers: None,
         min_speakers: None,

@@ -11,21 +11,21 @@ use super::{LanguageQuality, LanguageSupport};
 pub struct DashScopeAdapter;
 
 impl DashScopeAdapter {
-    pub fn language_support_live(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_live(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
     }
 
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::NotSupported
     }
 
-    pub fn is_supported_languages_live(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_live(languages: &[grail_language::Language]) -> bool {
         Self::language_support_live(languages).is_supported()
     }
 
-    pub fn is_supported_languages_batch(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_batch(languages: &[grail_language::Language]) -> bool {
         Self::language_support_batch(languages).is_supported()
     }
 

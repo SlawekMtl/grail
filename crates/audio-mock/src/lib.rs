@@ -13,11 +13,11 @@ use tokio::time::{Duration, MissedTickBehavior};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::sync::CancellationToken;
 
-pub use anlg_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
+pub use grail_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
 
 const MOCK_MIC_DEVICE_NAME: &str = "mock-mic";
-const MOCK_MIC_AUDIO_ENV: &str = "ANLG_MOCK_MIC_AUDIO";
-const MOCK_SPK_AUDIO_ENV: &str = "ANLG_MOCK_SPK_AUDIO";
+const MOCK_MIC_AUDIO_ENV: &str = "GRAIL_MOCK_MIC_AUDIO";
+const MOCK_SPK_AUDIO_ENV: &str = "GRAIL_MOCK_SPK_AUDIO";
 const MOCK_PLAYBACK_ENV: &str = "MOCK_PLAYBACK";
 
 struct AudioPaths {
@@ -28,12 +28,12 @@ struct AudioPaths {
 fn audio_paths_for_selection(selection: u32) -> AudioPaths {
     match selection {
         1 => AudioPaths {
-            mic: anlg_data::english_10::AUDIO_MIC_MP3_PATH,
-            spk: anlg_data::english_10::AUDIO_SPK_MP3_PATH,
+            mic: grail_data::english_10::AUDIO_MIC_MP3_PATH,
+            spk: grail_data::english_10::AUDIO_SPK_MP3_PATH,
         },
         _ => AudioPaths {
-            mic: anlg_data::english_10::AUDIO_MIC_MP3_PATH,
-            spk: anlg_data::english_10::AUDIO_SPK_MP3_PATH,
+            mic: grail_data::english_10::AUDIO_MIC_MP3_PATH,
+            spk: grail_data::english_10::AUDIO_SPK_MP3_PATH,
         },
     }
 }
@@ -229,7 +229,7 @@ fn start_stereo_playback(mic: &MockAudioData, spk: &MockAudioData, stop: Arc<Ato
     std::thread::spawn(move || {
         use rodio::Player;
 
-        match anlg_audio_utils::open_default_playback_sink() {
+        match grail_audio_utils::open_default_playback_sink() {
             Ok(stream) => {
                 let player = Player::connect_new(stream.mixer());
                 player.append(MonoPlaybackSource {

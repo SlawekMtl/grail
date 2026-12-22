@@ -1513,7 +1513,7 @@ impl ChatView {
                                         .cursor_pointer()
                                         .on_click(|_, _, cx| {
                                             let base = std::env::var("VITE_WEB_APP_URL")
-                                                .unwrap_or_else(|_| "https://anarlog.so".into());
+                                                .unwrap_or_else(|_| "http://localhost:3000".into());
                                             cx.open_url(&format!(
                                                 "{}/docs/faq/local-llm-setup#context-length-error",
                                                 base.trim_end_matches('/')

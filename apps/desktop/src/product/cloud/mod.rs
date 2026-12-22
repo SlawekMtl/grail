@@ -36,7 +36,7 @@ pub use sharing::{
 
 use std::{path::PathBuf, sync::Arc};
 
-use anlg_attachment_sync_core::DownloadControl;
+use grail_attachment_sync_core::DownloadControl;
 use desktop_runtime::{Result, RuntimeHandle, ServiceError, Services, SessionId};
 use futures::future::BoxFuture;
 use reqwest::{Method, Url};
@@ -188,11 +188,11 @@ impl CloudServices {
         Ok(Self { runtime, core })
     }
 
-    pub fn sync_status(&self) -> anlg_db_sync::ReplicaSyncStatus {
+    pub fn sync_status(&self) -> grail_db_sync::ReplicaSyncStatus {
         self.core.sync.replica_status()
     }
 
-    pub fn workspace_key(&self, remote_ws_id: &str) -> Option<anlg_e2ee::WorkspaceKey> {
+    pub fn workspace_key(&self, remote_ws_id: &str) -> Option<grail_e2ee::WorkspaceKey> {
         let account_id = self.core.auth.identity().account_id;
         self.core
             .sync
@@ -260,8 +260,8 @@ impl CloudServices {
     pub(crate) fn set_test_workspace_key(
         &self,
         workspace_id: &str,
-        recovery_key: &anlg_e2ee::RecoveryKey,
-    ) -> std::result::Result<(), anlg_e2ee::Error> {
+        recovery_key: &grail_e2ee::RecoveryKey,
+    ) -> std::result::Result<(), grail_e2ee::Error> {
         let account_id = self.core.auth.identity().account_id;
         self.core.sync.set_test_workspace_key(
             account_id.as_deref().unwrap_or(workspace_id),
@@ -859,7 +859,7 @@ impl Core {
                         self.auth.transport.config.device_fingerprint.clone(),
                     ),
                     (
-                        "x-anarlog-device-name",
+                        "x-grail-device-name",
                         self.auth.transport.config.device_name.clone(),
                     ),
                 ],

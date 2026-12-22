@@ -1,7 +1,7 @@
 use super::google_drive::{DriveConnectionRequest, DriveError, DriveFolder, folder, proxy};
 use crate::{GoogleDrive, NangoIntegrationId, state::AppState};
-use anlg_api_auth::AuthContext;
-use anlg_nango::{CreateConnectionRequest, EndUser, IntegrationCredentials};
+use grail_api_auth::AuthContext;
+use grail_nango::{CreateConnectionRequest, EndUser, IntegrationCredentials};
 use axum::{
     Extension, Json,
     extract::State,
@@ -32,7 +32,7 @@ struct SelectionState {
 fn mac(secret: &str, value: &str) -> Hmac<Sha256> {
     let mut result =
         Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
-    result.update(b"anarlog-drive-selection-v1:");
+    result.update(b"grail-drive-selection-v1:");
     result.update(value.as_bytes());
     result
 }
@@ -303,9 +303,9 @@ async fn complete_with_urls(
         end_user: Some(EndUser { id: auth.claims.sub.clone(), email: existing.end_user.as_ref().and_then(|u| u.email.clone()), display_name: existing.end_user.and_then(|u| u.display_name), tags: existing.tags }),
     }).await.map_err(|error| {
         let (kind, status) = match &error {
-            anlg_nango::Error::Api(status, _) => ("provider_response", Some(*status)),
-            anlg_nango::Error::Request(error) if error.is_decode() => ("response_decode", None),
-            anlg_nango::Error::Request(error) if error.is_timeout() => ("timeout", None),
+            grail_nango::Error::Api(status, _) => ("provider_response", Some(*status)),
+            grail_nango::Error::Request(error) if error.is_decode() => ("response_decode", None),
+            grail_nango::Error::Request(error) if error.is_timeout() => ("timeout", None),
             _ => ("request", None),
         };
         tracing::error!(stage = "drive_connection_import", error.type = kind, upstream_status = status, "google_drive_selection_failed");

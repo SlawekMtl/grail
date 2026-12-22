@@ -33,7 +33,7 @@ impl BatchSttAdapter for OpenAIAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         OpenAIAdapter::is_supported_languages_batch(languages)
@@ -625,8 +625,8 @@ mod tests {
         let options = build_transcription_options(
             &ListenParams {
                 languages: vec![
-                    anlg_language::ISO639::En.into(),
-                    anlg_language::ISO639::Ko.into(),
+                    grail_language::ISO639::En.into(),
+                    grail_language::ISO639::Ko.into(),
                 ],
                 ..Default::default()
             },

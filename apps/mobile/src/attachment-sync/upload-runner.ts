@@ -3,8 +3,8 @@ import {
   createAttachmentBackupClient,
   isAttachmentBackupDeleteCancelled,
   isAttachmentBackupDependencyAppeared,
-} from "@anlg/supabase/attachment-backups";
-import { uploadPrivateAttachment } from "@anlg/supabase/storage";
+} from "@grail/supabase/attachment-backups";
+import { uploadPrivateAttachment } from "@grail/supabase/storage";
 
 import { retainSessionAudioReader } from "@/audio/audio-file-readers";
 import {

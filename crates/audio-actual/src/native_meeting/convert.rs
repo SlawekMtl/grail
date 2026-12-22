@@ -1,8 +1,8 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use anlg_audio::CaptureFrame;
-use anlg_audio::meeting::NATIVE_SAMPLE_RATE;
+use grail_audio::CaptureFrame;
+use grail_audio::meeting::NATIVE_SAMPLE_RATE;
 
 use super::wire::Track;
 

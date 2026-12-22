@@ -10,7 +10,7 @@ import {
   Prohibit,
   SignIn,
   WarningCircle,
-} from "@anlg/ui/components/icons";
+} from "@grail/ui/components/icons";
 
 import { useShareRouteContinuation } from "@/components/share-route-continuation";
 import {

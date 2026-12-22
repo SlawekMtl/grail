@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use anlg_db_core::Db;
+use grail_db_core::Db;
 use futures_util::StreamExt;
 
 use super::e2ee_sync::E2eeSyncHook;
@@ -120,7 +120,7 @@ async fn watch_witness(
         } else {
             tokio::time::sleep(WATCH_POLL_PACING).await;
         }
-        let cursor = match anlg_db_app::e2ee_witness_cursor(db.pool(), witness.workspace_id()).await
+        let cursor = match grail_db_app::e2ee_witness_cursor(db.pool(), witness.workspace_id()).await
         {
             Ok(cursor) => cursor,
             Err(error) => {

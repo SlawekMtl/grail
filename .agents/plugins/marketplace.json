@@ -5,10 +5,10 @@
   },
   "plugins": [
     {
-      "name": "anarlog",
+      "name": "grail",
       "source": {
         "source": "local",
-        "path": "./agent-plugins/anarlog"
+        "path": "./agent-plugins/grail"
       },
       "policy": {
         "installation": "AVAILABLE",

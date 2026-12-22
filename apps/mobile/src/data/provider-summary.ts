@@ -85,7 +85,7 @@ export function summaryRequest(
   if (provider.provider === "azure_ai") headers["api-key"] = provider.apiKey;
   if (provider.provider === "github_copilot")
     Object.assign(headers, COPILOT_HEADERS);
-  if (provider.provider === "anarlog") {
+  if (provider.provider === "grail") {
     baseUrl = `${apiUrl}/llm`;
     headers["x-char-task"] = task;
     Object.assign(headers, usageDataHeaders);

@@ -1,4 +1,4 @@
-import { hasSummaryContent, resolveSummaryDocument } from "@anlg/utils/session";
+import { hasSummaryContent, resolveSummaryDocument } from "@grail/utils/session";
 
 import {
   docToPlainText,

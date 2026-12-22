@@ -104,7 +104,7 @@ impl Harness {
             Profile {
                 database: base.join("app.db"),
             },
-            Startup::shipping(base, "com.hyprnote.staging"),
+            Startup::shipping(base, "com.grail.staging"),
         )
         .unwrap();
         let mut state = runtime.state();
@@ -160,7 +160,7 @@ impl Harness {
             cx.set_global(FilesGlobal(Rc::new(NoFiles)));
             #[cfg(debug_assertions)]
             cx.set_global(desktop_gpui::meeting::capture::TestCapture {
-                audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+                audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             });
             launch(&runtime, cx);
         });

@@ -9,10 +9,10 @@ const COOLDOWN: Duration = Duration::from_secs(10 * 60);
 const DEFAULT_THRESHOLD_SECS: u64 = 15;
 
 pub const DEFAULT_IGNORED: &[&str] = &[
-    "com.hyprnote.dev",
-    "com.hyprnote.stable",
-    "com.hyprnote.nightly",
-    "com.hyprnote.staging",
+    "com.grail.dev",
+    "com.grail.stable",
+    "com.grail.nightly",
+    "com.grail.staging",
     "com.electron.wispr-flow",
     "com.seewillow.WillowMac",
     "com.superduper.superwhisper",
@@ -146,7 +146,7 @@ impl Detection {
 pub fn parse_ids(text: &str) -> Vec<String> {
     let mut ids = Vec::new();
     for item in serde_json::from_str::<Vec<serde_json::Value>>(text).unwrap_or_default() {
-        if let Some(id) = item.as_str().map(anlg_detect::mic_app_id)
+        if let Some(id) = item.as_str().map(grail_detect::mic_app_id)
             && !ids.iter().any(|known| known == id)
         {
             ids.push(id.to_owned());

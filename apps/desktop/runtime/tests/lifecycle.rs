@@ -53,7 +53,7 @@ async fn a_schema_from_a_newer_app_is_rejected_before_bootstrap() {
             services
                 .executor
                 .execute(
-                    "UPDATE _anlg_schema_compat SET min_supported_version = 99999999999999 WHERE id = 0".into(),
+                    "UPDATE _grail_schema_compat SET min_supported_version = 99999999999999 WHERE id = 0".into(),
                     vec![],
                 )
                 .await
@@ -81,13 +81,13 @@ async fn shipping_data_with_sqlite_sync_state_opens_in_place() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("app.db");
     {
-        let db = anlg_db_core::open_app_db(anlg_db_core::DbStorage::Local(&database), 1)
+        let db = grail_db_core::open_app_db(grail_db_core::DbStorage::Local(&database), 1)
             .await
             .unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         db.cloudsync_init("e2ee_records", None, None).await.unwrap();
         assert!(
-            anlg_db_core::database_uses_cloudsync_schema(&db)
+            grail_db_core::database_uses_cloudsync_schema(&db)
                 .await
                 .unwrap()
         );
@@ -95,7 +95,7 @@ async fn shipping_data_with_sqlite_sync_state_opens_in_place() {
     }
     let (runtime, ready) = RuntimeHandle::start_with(
         Profile { database },
-        Startup::shipping(dir.path().to_path_buf(), "com.hyprnote.stable"),
+        Startup::shipping(dir.path().to_path_buf(), "com.grail.stable"),
     )
     .unwrap();
     ready.receive().await.unwrap();
@@ -124,14 +124,14 @@ async fn shipping_data_waits_for_the_replaced_app_then_applies_its_reset() {
     let database = dir.path().join("app.db");
     std::fs::write(&database, "replaced app's database").unwrap();
     std::fs::write(dir.path().join("app.db.reset-requested"), "").unwrap();
-    let held = std::fs::File::create(dir.path().join("com.hyprnote.staging.running.lock")).unwrap();
+    let held = std::fs::File::create(dir.path().join("com.grail.staging.running.lock")).unwrap();
     held.try_lock().unwrap();
 
     let (runtime, ready) = RuntimeHandle::start_with(
         Profile { database },
         Startup {
             lock_wait: Duration::from_secs(30),
-            ..Startup::shipping(dir.path().to_path_buf(), "com.hyprnote.staging")
+            ..Startup::shipping(dir.path().to_path_buf(), "com.grail.staging")
         },
     )
     .unwrap();
@@ -170,7 +170,7 @@ async fn quitting_while_waiting_for_the_replaced_app_stops_without_opening() {
         Profile {
             database: dir.path().join("app.db"),
         },
-        Startup::shipping(dir.path().to_path_buf(), "com.hyprnote.stable"),
+        Startup::shipping(dir.path().to_path_buf(), "com.grail.stable"),
     )
     .unwrap();
     let mut status = runtime.startup();
@@ -205,7 +205,7 @@ async fn shipping_data_with_an_unfinished_storage_move_stays_closed_and_untouche
     )
     .unwrap();
     std::fs::write(base.join("app.db.reset-requested"), "").unwrap();
-    let takeover = anlg_desktop_identity::takeover::Takeover {
+    let takeover = grail_desktop_identity::takeover::Takeover {
         version: "1.6.0".into(),
         at: "2026-11-21T09:30:00Z".into(),
         bundle: None,
@@ -217,7 +217,7 @@ async fn shipping_data_with_an_unfinished_storage_move_stays_closed_and_untouche
             },
             Startup {
                 takeover: Some(takeover.clone()),
-                ..Startup::shipping(base.clone(), "com.hyprnote.staging")
+                ..Startup::shipping(base.clone(), "com.grail.staging")
             },
         )
         .unwrap()
@@ -227,14 +227,14 @@ async fn shipping_data_with_an_unfinished_storage_move_stays_closed_and_untouche
     assert!(ready.receive().await.is_err());
     assert_eq!(
         *runtime.startup().borrow(),
-        StartupStatus::UnfinishedMove(anlg_desktop_identity::vault::UnfinishedMove {
+        StartupStatus::UnfinishedMove(grail_desktop_identity::vault::UnfinishedMove {
             from: custom.clone(),
             to: base.clone(),
         })
     );
     assert!(base.join("app.db.reset-requested").exists());
     assert!(!base.join("app.db").exists());
-    assert_eq!(anlg_desktop_identity::takeover::read(&base).unwrap(), None);
+    assert_eq!(grail_desktop_identity::takeover::read(&base).unwrap(), None);
     assert!(custom.join("sessions/s1/audio.wav").exists());
     drop(runtime);
 
@@ -242,7 +242,7 @@ async fn shipping_data_with_an_unfinished_storage_move_stays_closed_and_untouche
     let (runtime, ready) = start();
     ready.receive().await.unwrap();
     assert_eq!(
-        anlg_desktop_identity::takeover::read(&base).unwrap(),
+        grail_desktop_identity::takeover::read(&base).unwrap(),
         Some(takeover)
     );
     runtime.shutdown().await.unwrap();

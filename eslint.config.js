@@ -31,7 +31,7 @@ export default defineConfig(
                 "@hugeicons/*",
               ],
               message:
-                "Use @anlg/ui/components/icons so interface icons come from the shared Hugeicons set.",
+                "Use @grail/ui/components/icons so interface icons come from the shared Hugeicons set.",
             },
             {
               group: ["iconify-icon", "@iconify-icon/*", "@iconify/react"],
@@ -47,7 +47,7 @@ export default defineConfig(
           selector:
             "JSXOpeningElement[name.name='Streamdown']:not(:has(JSXAttribute[name.name='icons']))",
           message:
-            "Pass streamdownIcons from @anlg/ui/components/streamdown-icons so markdown controls use Hugeicons.",
+            "Pass streamdownIcons from @grail/ui/components/streamdown-icons so markdown controls use Hugeicons.",
         },
       ],
     },

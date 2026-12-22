@@ -31,11 +31,11 @@ fn probed(result: std::result::Result<(), impl std::fmt::Display>) -> Status {
 
 #[derive(Clone)]
 pub struct NativePermissions {
-    audio: Arc<dyn anlg_audio::AudioProvider>,
+    audio: Arc<dyn grail_audio::AudioProvider>,
 }
 
 impl NativePermissions {
-    pub fn new(audio: Arc<dyn anlg_audio::AudioProvider>) -> Self {
+    pub fn new(audio: Arc<dyn grail_audio::AudioProvider>) -> Self {
         Self { audio }
     }
 
@@ -65,7 +65,7 @@ impl NativePermissions {
 
     #[cfg(target_os = "macos")]
     fn system_audio(&self) -> Status {
-        match anlg_tcc::audio_capture_permission_status() {
+        match grail_tcc::audio_capture_permission_status() {
             0 => Status::Granted,
             2 => Status::Denied(NOT_REQUESTED.into()),
             _ => Status::Denied("System audio recording denied in System Settings".into()),
@@ -91,7 +91,7 @@ impl NativePermissions {
             Permission::Microphone => request_microphone(),
             #[cfg(target_os = "macos")]
             Permission::ScreenRecording => {
-                if anlg_tcc::request_screen_capture_permission() {
+                if grail_tcc::request_screen_capture_permission() {
                     Status::Granted
                 } else {
                     screen_recording_status()
@@ -208,13 +208,13 @@ fn screen_recording_status() -> Status {
     if screen_recording_granted() {
         return Status::Granted;
     }
-    missing_screen_recording_access(anlg_tcc::screen_capture_permission_status())
+    missing_screen_recording_access(grail_tcc::screen_capture_permission_status())
 }
 
 #[cfg(target_os = "macos")]
 fn missing_screen_recording_access(tcc: isize) -> Status {
     match tcc {
-        anlg_tcc::NEVER_ASKED => Status::Denied(NOT_REQUESTED.into()),
+        grail_tcc::NEVER_ASKED => Status::Denied(NOT_REQUESTED.into()),
         _ => Status::Denied("Enable Screen Recording for Grail in System Settings".into()),
     }
 }
@@ -226,7 +226,7 @@ pub(super) fn enable_screen_recording() -> Result<()> {
     }
     enable_screen_recording_with(
         screen_recording_status(),
-        anlg_tcc::request_screen_capture_permission,
+        grail_tcc::request_screen_capture_permission,
         super::os::open,
     )
 }
@@ -251,7 +251,7 @@ fn enable_screen_recording_with(
 #[cfg(target_os = "macos")]
 #[test]
 fn denied_or_unknown_screen_recording_access_opens_the_privacy_pane_without_prompting() {
-    for tcc in [anlg_tcc::DENIED, anlg_tcc::TCC_ERROR] {
+    for tcc in [grail_tcc::DENIED, grail_tcc::TCC_ERROR] {
         let mut opened = None;
         enable_screen_recording_with(
             missing_screen_recording_access(tcc),
@@ -287,7 +287,7 @@ fn accessibility(request: bool) -> Status {
 }
 
 pub static ACCESSIBILITY_PANE: std::sync::LazyLock<&str> =
-    std::sync::LazyLock::new(|| accessibility_pane(&anlg_host::os_version()));
+    std::sync::LazyLock::new(|| accessibility_pane(&grail_host::os_version()));
 
 pub fn accessibility_pane(os_version: &str) -> &'static str {
     let mut parts = os_version
@@ -307,7 +307,7 @@ fn accessibility(_: bool) -> Status {
 
 #[cfg(target_os = "macos")]
 fn calendar(request: bool) -> Status {
-    use anlg_apple_calendar::{CalendarAuthStatus, Handle};
+    use grail_apple_calendar::{CalendarAuthStatus, Handle};
     let status = if request {
         if Handle::request_full_access() {
             CalendarAuthStatus::Authorized

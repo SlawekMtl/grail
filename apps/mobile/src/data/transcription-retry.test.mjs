@@ -147,7 +147,7 @@ const mocks = {
     return {ai_language: f.language ?? 'en', spoken_languages: [], personalization_dictionary_terms: []};
   }`,
   "@/lib/ids": `import {randomUUID} from 'node:crypto'; export const id = randomUUID; export const nowIso = () => new Date().toISOString();`,
-  "@/lib/env": `export const env = {apiUrl: 'https://api.anarlog.test'};`,
+  "@/lib/env": `export const env = {apiUrl: 'https://api.grail.test'};`,
   "@/lib/analytics": `export function captureAnalytics() {}`,
   "@/lib/error-reporting": `export function captureOperationalError(error) { globalThis.transcriptionRetryFixture.failures.push(error); }`,
   "./provider-transcription": `export async function requestProviderTranscription(file, _contentType, _provider, _preferences, signal) {
@@ -206,7 +206,7 @@ const { grantAiDataSharingConsent, revokeAiDataSharingConsent } =
   await import("../settings/privacy-store.ts");
 
 await grantAiDataSharingConsent([
-  "stt:anarlog",
+  "stt:grail",
   "stt:dashscope",
   "stt:openai",
   "stt:deepgram",
@@ -319,19 +319,19 @@ test("hosted batch uploads mark usage data off only while it is off, and own-key
     assert.equal(fixture.pending, false);
   };
   const hosted = {
-    provider: "anarlog",
+    provider: "grail",
     model: "cloud",
     apiKey: "synthetic-token",
   };
 
   await setPrivacyPreference("analytics", false);
   await transcribeWith(hosted);
-  assert.equal(fixture.hostedUploads.at(-1)["x-anarlog-usage-data"], "off");
+  assert.equal(fixture.hostedUploads.at(-1)["x-grail-usage-data"], "off");
 
   await setPrivacyPreference("analytics", true);
   await transcribeWith(hosted);
   assert.equal(fixture.hostedUploads.length, 2);
-  assert.equal(fixture.hostedUploads.at(-1)["x-anarlog-usage-data"], undefined);
+  assert.equal(fixture.hostedUploads.at(-1)["x-grail-usage-data"], undefined);
 
   await setPrivacyPreference("analytics", false);
   await transcribeWith({
@@ -995,7 +995,7 @@ test("retryPendingTranscriptions skips local-only audio while manual transcripti
 
 test("on-device transcription stores Apple's words without AI consent or a network request, and keeps background runtime until they're saved", async (t) => {
   await revokeAiDataSharingConsent();
-  t.after(() => grantAiDataSharingConsent(["stt:anarlog", "stt:openai"]));
+  t.after(() => grantAiDataSharingConsent(["stt:grail", "stt:openai"]));
   fixture.sessionId = "on-device-recording";
   fixture.pending = true;
   fixture.provider = {

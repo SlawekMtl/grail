@@ -4,8 +4,8 @@ import {
   ShareNetwork,
   User,
   type Icon,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { ACCOUNT_TABS, type AccountTabId } from "@/lib/account-tabs";
 

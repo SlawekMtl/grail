@@ -129,7 +129,7 @@ impl CloudHost for NativeHost {
             let file = crate::platform::os::dialog(|| {
                 crate::platform::os::file_dialog()
                     .set_title("Save your Grail recovery key securely")
-                    .set_file_name("anarlog-recovery-key.txt")
+                    .set_file_name("grail-recovery-key.txt")
                     .add_filter("Text files", &["txt"])
                     .save_file()
             })
@@ -176,7 +176,7 @@ pub fn import_recovery() -> BoxFuture<'static, Result<Zeroizing<String>>> {
             if contents.len() > 1024 {
                 return Err(failure("Recovery-key file is too large"));
             }
-            anlg_e2ee::RecoveryKey::parse(&contents)
+            grail_e2ee::RecoveryKey::parse(&contents)
                 .map_err(|_| failure("Invalid recovery key"))?;
             Ok(contents)
         })

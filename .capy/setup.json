@@ -13,7 +13,7 @@
   "commands": [
     {
       "name": "typecheck",
-      "command": "pnpm -F @anlg/ui build && pnpm -r typecheck"
+      "command": "pnpm -F @grail/ui build && pnpm -r typecheck"
     },
     {
       "name": "lint",
@@ -29,11 +29,11 @@
     },
     {
       "name": "web-check",
-      "command": "pnpm -F @anlg/ui build && pnpm -F @anlg/supabase typecheck && pnpm -F @anlg/supabase test && pnpm -F @anlg/web typecheck && pnpm -F @anlg/web test && pnpm -F @anlg/web media:figures:check"
+      "command": "pnpm -F @grail/ui build && pnpm -F @grail/supabase typecheck && pnpm -F @grail/supabase test && pnpm -F @grail/web typecheck && pnpm -F @grail/web test && pnpm -F @grail/web media:figures:check"
     },
     {
       "name": "cargo-check",
-      "command": "cargo check --locked -p api -p anarlog-cli"
+      "command": "cargo check --locked -p api -p grail-cli"
     },
     {
       "name": "desktop-check",
@@ -41,11 +41,11 @@
     },
     {
       "name": "env-api",
-      "command": "infisical export --env=dev --secret-overriding=false --format=dotenv --output-file=apps/api/.env --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/anarlog/ai"
+      "command": "infisical export --env=dev --secret-overriding=false --format=dotenv --output-file=apps/api/.env --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/grail/ai"
     },
     {
       "name": "env-web",
-      "command": "infisical export --env=dev --secret-overriding=false --format=dotenv --output-file=apps/web/.env --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/anarlog/web"
+      "command": "infisical export --env=dev --secret-overriding=false --format=dotenv --output-file=apps/web/.env --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/grail/web"
     },
     {
       "name": "supabase-start",
@@ -58,7 +58,7 @@
     },
     {
       "name": "dev-api",
-      "command": "[ -f apps/api/.env ] || infisical export --env=dev --secret-overriding=false --format=dotenv --output-file=apps/api/.env --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/anarlog/ai && infisical run --env=dev --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/supabase -- env PC_DISABLE_TUI=1 pnpm dev:api",
+      "command": "[ -f apps/api/.env ] || infisical export --env=dev --secret-overriding=false --format=dotenv --output-file=apps/api/.env --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/grail/ai && infisical run --env=dev --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf --path=/supabase -- env PC_DISABLE_TUI=1 pnpm dev:api",
       "port": 3001
     },
     {

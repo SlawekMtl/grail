@@ -241,7 +241,7 @@ pub struct NativePort {
     suspended: bool,
     active: bool,
     #[cfg(target_os = "macos")]
-    listener: Option<anlg_shortcut_macos::Listener>,
+    listener: Option<grail_shortcut_macos::Listener>,
 }
 
 impl NativePort {
@@ -304,14 +304,14 @@ impl NativePort {
 
     #[cfg(target_os = "macos")]
     fn listen(&mut self, shortcut: &str) -> Result<()> {
-        use anlg_shortcut_macos::{HotKey, Modifier, Modifiers, Options, Output};
+        use grail_shortcut_macos::{HotKey, Modifier, Modifiers, Options, Output};
         let modifier = if shortcut == "Fn" {
             Modifier::Fn
         } else {
             Modifier::RightCommand
         };
         let sender = self.sender.clone();
-        let listener = anlg_shortcut_macos::Listener::start(
+        let listener = grail_shortcut_macos::Listener::start(
             HotKey::new(None, Modifiers::from_slice(&[modifier])),
             Options {
                 double_tap_lock_enabled: false,

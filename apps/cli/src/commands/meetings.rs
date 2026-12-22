@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use crate::cli::{DocumentKind, ExportFormat, MeetingCommand, MeetingSource};
 use crate::{Args, Error, Result, cloud::CloudClient, db, output};
-use anlg_agent_access::{
+use grail_agent_access::{
     Document, Folder, FolderPage, GetMeetingInput, GetMeetingTranscriptInput,
     GetRecurringMeetingHistoryInput, ListFoldersInput, ListMeetingsInput, Meeting, MeetingExport,
     MeetingListItem, MeetingPage, TranscriptPage,
 };
 
 pub enum DataSource {
-    Local(Arc<anlg_db_core::Db>),
+    Local(Arc<grail_db_core::Db>),
     Cloud(CloudClient),
 }
 
@@ -28,10 +28,10 @@ impl DataSource {
 
     async fn list_meetings(
         &self,
-        input: anlg_agent_access::ListMeetingsInput,
+        input: grail_agent_access::ListMeetingsInput,
     ) -> Result<MeetingPage> {
         match self {
-            Self::Local(db) => anlg_agent_access::list_meetings(db.pool(), input)
+            Self::Local(db) => grail_agent_access::list_meetings(db.pool(), input)
                 .await
                 .map_err(Into::into),
             Self::Cloud(_) if input.folder_path.is_some() => Err(local_only("--folder")),
@@ -41,7 +41,7 @@ impl DataSource {
 
     async fn list_folders(&self, input: ListFoldersInput) -> Result<FolderPage> {
         match self {
-            Self::Local(db) => anlg_agent_access::list_folders(db.pool(), input)
+            Self::Local(db) => grail_agent_access::list_folders(db.pool(), input)
                 .await
                 .map_err(Into::into),
             Self::Cloud(_) => Err(local_only("meetings folders")),
@@ -50,7 +50,7 @@ impl DataSource {
 
     async fn get_meeting(&self, input: GetMeetingInput) -> Result<Meeting> {
         match self {
-            Self::Local(db) => anlg_agent_access::get_meeting(db.pool(), input)
+            Self::Local(db) => grail_agent_access::get_meeting(db.pool(), input)
                 .await
                 .map_err(Into::into),
             Self::Cloud(client) => client.get_meeting(input).await,
@@ -62,7 +62,7 @@ impl DataSource {
         input: GetMeetingTranscriptInput,
     ) -> Result<TranscriptPage> {
         match self {
-            Self::Local(db) => anlg_agent_access::get_meeting_transcript(db.pool(), input)
+            Self::Local(db) => grail_agent_access::get_meeting_transcript(db.pool(), input)
                 .await
                 .map_err(Into::into),
             Self::Cloud(client) => client.get_meeting_transcript(input).await,
@@ -74,7 +74,7 @@ impl DataSource {
         input: GetRecurringMeetingHistoryInput,
     ) -> Result<MeetingPage> {
         match self {
-            Self::Local(db) => anlg_agent_access::get_recurring_meeting_history(db.pool(), input)
+            Self::Local(db) => grail_agent_access::get_recurring_meeting_history(db.pool(), input)
                 .await
                 .map_err(Into::into),
             Self::Cloud(client) => client.get_recurring_meeting_history(input).await,
@@ -83,7 +83,7 @@ impl DataSource {
 
     async fn get_meeting_export(&self, meeting_id: String) -> Result<MeetingExport> {
         match self {
-            Self::Local(db) => anlg_agent_access::get_meeting_export(db.pool(), meeting_id)
+            Self::Local(db) => grail_agent_access::get_meeting_export(db.pool(), meeting_id)
                 .await
                 .map_err(Into::into),
             Self::Cloud(client) => client.get_meeting_export(meeting_id).await,
@@ -173,7 +173,7 @@ pub async fn run(source: &DataSource, command: MeetingCommand, json: bool) -> Re
                 match &source {
                     DataSource::Local(db) => output::json(
                         "meetings.get",
-                        &anlg_agent_access::local_meeting(db.pool(), meeting).await?,
+                        &grail_agent_access::local_meeting(db.pool(), meeting).await?,
                         None,
                     )?,
                     DataSource::Cloud(_) => output::json("meetings.get", &meeting, None)?,
@@ -271,7 +271,7 @@ pub async fn run(source: &DataSource, command: MeetingCommand, json: bool) -> Re
             if matches!(format, ExportFormat::Json)
                 && let DataSource::Local(db) = source
             {
-                let meeting = anlg_agent_access::get_local_meeting_export(db.pool(), id).await?;
+                let meeting = grail_agent_access::get_local_meeting_export(db.pool(), id).await?;
                 let content = if json {
                     output::json("meetings.export", &meeting, None)?
                 } else {

@@ -12,8 +12,8 @@ import {
   FileXls,
   Image,
   X,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import {
   useAttachmentEditingEnabled,

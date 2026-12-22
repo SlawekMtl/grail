@@ -1,4 +1,4 @@
-mod anarlog;
+mod grail;
 mod passthrough;
 mod session;
 
@@ -18,7 +18,7 @@ use axum::{
 use owhisper_client::Provider;
 use sentry::SentryFutureExt;
 
-use crate::anarlog_routing::{RoutingMode, should_use_anarlog_routing};
+use crate::grail_routing::{RoutingMode, should_use_grail_routing};
 use crate::provider_selector::SelectedProvider;
 use crate::query_params::{QueryParams, QueryValue};
 use crate::relay::{
@@ -29,7 +29,7 @@ use crate::session_gate::SessionPermit;
 
 use super::AppState;
 
-use anlg_analytics::{AnalyticsOptOut, AuthenticatedUserId};
+use grail_analytics::{AnalyticsOptOut, AuthenticatedUserId};
 
 pub enum ProxyBuildError {
     SessionInitFailed(String),
@@ -148,12 +148,12 @@ impl LiveCandidate {
 fn record_session_observability(
     span: &tracing::Span,
     provider: Provider,
-    is_anarlog_routing: bool,
+    is_grail_routing: bool,
     params: &QueryParams,
 ) {
     let provider_name = format!("{:?}", provider).to_lowercase();
-    let routing_strategy = if is_anarlog_routing {
-        "anarlog"
+    let routing_strategy = if is_grail_routing {
+        "grail"
     } else {
         "direct"
     };
@@ -167,32 +167,32 @@ fn record_session_observability(
         .collect::<Vec<_>>()
         .join(",");
 
-    span.record("anarlog.stt.provider.name", provider_name.as_str());
-    span.record("anarlog.stt.routing_strategy", routing_strategy);
-    span.record("anarlog.stt.model", model);
-    span.record("anarlog.audio.sample_rate_hz", sample_rate);
-    span.record("anarlog.audio.channel_count", channels as i64);
+    span.record("grail.stt.provider.name", provider_name.as_str());
+    span.record("grail.stt.routing_strategy", routing_strategy);
+    span.record("grail.stt.model", model);
+    span.record("grail.audio.sample_rate_hz", sample_rate);
+    span.record("grail.audio.channel_count", channels as i64);
     if !languages_str.is_empty() {
-        span.record("anarlog.stt.language_codes", languages_str.as_str());
+        span.record("grail.stt.language_codes", languages_str.as_str());
     }
 
     tracing::info!(
         parent: span,
-        anarlog.stt.provider.name = %provider_name,
-        anarlog.stt.routing_strategy = %routing_strategy,
-        anarlog.stt.model = %model,
-        anarlog.audio.sample_rate_hz = sample_rate,
-        anarlog.audio.channel_count = channels,
+        grail.stt.provider.name = %provider_name,
+        grail.stt.routing_strategy = %routing_strategy,
+        grail.stt.model = %model,
+        grail.audio.sample_rate_hz = sample_rate,
+        grail.audio.channel_count = channels,
         "stt_ws_session_started"
     );
 
     sentry::configure_scope(|scope| {
-        scope.set_tag("anarlog.stt.provider.name", &provider_name);
-        scope.set_tag("anarlog.stt.routing_strategy", routing_strategy);
-        scope.set_tag("anarlog.stt.model", model);
+        scope.set_tag("grail.stt.provider.name", &provider_name);
+        scope.set_tag("grail.stt.routing_strategy", routing_strategy);
+        scope.set_tag("grail.stt.model", model);
         let languages: Vec<_> = languages.iter().map(|l| l.iso639().to_string()).collect();
         if !languages.is_empty() {
-            scope.set_tag("anarlog.stt.language_codes", languages.join(","));
+            scope.set_tag("grail.stt.language_codes", languages.join(","));
         }
 
         let keywords = params
@@ -205,17 +205,17 @@ fn record_session_observability(
             .unwrap_or(0);
 
         let mut ctx = BTreeMap::new();
-        ctx.insert("anarlog.audio.sample_rate_hz".into(), sample_rate.into());
-        ctx.insert("anarlog.audio.channel_count".into(), channels.into());
-        ctx.insert("anarlog.stt.keyword_count".into(), keywords.into());
-        ctx.insert("anarlog.stt.language_count".into(), languages.len().into());
-        scope.set_context("anarlog.stt.request", sentry::protocol::Context::Other(ctx));
+        ctx.insert("grail.audio.sample_rate_hz".into(), sample_rate.into());
+        ctx.insert("grail.audio.channel_count".into(), channels.into());
+        ctx.insert("grail.stt.keyword_count".into(), keywords.into());
+        ctx.insert("grail.stt.language_count".into(), languages.len().into());
+        scope.set_context("grail.stt.request", sentry::protocol::Context::Other(ctx));
     });
 }
 
 fn record_selection_failure(span: &tracing::Span, resp: Response) -> Response {
     span.record("http.response.status_code", resp.status().as_u16() as i64);
-    anlg_observability::mark_span_as_error(span, "provider_selection_failed");
+    grail_observability::mark_span_as_error(span, "provider_selection_failed");
     tracing::warn!(
         parent: span,
         error.type = "provider_selection_failed",
@@ -229,11 +229,11 @@ fn record_session_init_failure(span: &tracing::Span, provider: Provider) -> Resp
         "http.response.status_code",
         StatusCode::BAD_GATEWAY.as_u16() as i64,
     );
-    anlg_observability::mark_span_as_error(span, "session_init_failed");
+    grail_observability::mark_span_as_error(span, "session_init_failed");
     tracing::error!(
         parent: span,
         error.type = "session_init_failed",
-        anarlog.stt.provider.name = ?provider,
+        grail.stt.provider.name = ?provider,
         "session_init_failed"
     );
     sentry::configure_scope(|scope| {
@@ -320,7 +320,7 @@ impl RecordedFailure {
             Self::WithheldProviderError { provider, error }
             | Self::Synthetic { provider, error } => (provider, error),
             Self::None => (
-                "anarlog".to_string(),
+                "grail".to_string(),
                 TerminalProviderError::synthetic(503, "provider unavailable"),
             ),
         }
@@ -351,7 +351,7 @@ fn handle_upgrade_with_failover(
                     LiveCandidate::Deferred { selected } => {
                         let provider = selected.provider();
                         let provider_name = format!("{:?}", provider).to_lowercase();
-                        match anarlog::build_proxy(
+                        match grail::build_proxy(
                             &state,
                             &selected,
                             &params,
@@ -363,9 +363,9 @@ fn handle_upgrade_with_failover(
                             Err(ProxyBuildError::SessionInitFailed(_)) => {
                                 tracing::warn!(
                                     error.type = "session_init_failed",
-                                    anarlog.stt.provider.name = %provider_name,
-                                    anarlog.attempt.number = attempt + 1,
-                                    anarlog.remaining_provider_count = remaining,
+                                    grail.stt.provider.name = %provider_name,
+                                    grail.attempt.number = attempt + 1,
+                                    grail.remaining_provider_count = remaining,
                                     "streaming_session_init_failed_trying_next"
                                 );
                                 recorded_failure.record_synthetic(
@@ -380,9 +380,9 @@ fn handle_upgrade_with_failover(
                             Err(ProxyBuildError::ProxyError(_)) => {
                                 tracing::warn!(
                                     error.type = "invalid_provider_request",
-                                    anarlog.stt.provider.name = %provider_name,
-                                    anarlog.attempt.number = attempt + 1,
-                                    anarlog.remaining_provider_count = remaining,
+                                    grail.stt.provider.name = %provider_name,
+                                    grail.attempt.number = attempt + 1,
+                                    grail.remaining_provider_count = remaining,
                                     "streaming_candidate_build_failed_trying_next"
                                 );
                                 recorded_failure.record_synthetic(
@@ -403,12 +403,12 @@ fn handle_upgrade_with_failover(
                     Ok(connected) => {
                         if attempt > 0 {
                             tracing::info!(
-                                anarlog.stt.provider.name = %provider_name,
-                                anarlog.attempt.number = attempt + 1,
+                                grail.stt.provider.name = %provider_name,
+                                grail.attempt.number = attempt + 1,
                                 "streaming_upstream_fallback_succeeded"
                             );
                             sentry::configure_scope(|scope| {
-                                scope.set_tag("anarlog.stt.provider.name", &provider_name);
+                                scope.set_tag("grail.stt.provider.name", &provider_name);
                             });
                         }
                         let Some(socket) = client_socket.take() else {
@@ -433,17 +433,17 @@ fn handle_upgrade_with_failover(
                                 if remaining > 0 {
                                     tracing::warn!(
                                         error.type = error_type,
-                                        anarlog.stt.provider.name = %provider_name,
-                                        anarlog.attempt.number = attempt + 1,
-                                        anarlog.remaining_provider_count = remaining,
+                                        grail.stt.provider.name = %provider_name,
+                                        grail.attempt.number = attempt + 1,
+                                        grail.remaining_provider_count = remaining,
                                         "streaming_upstream_startup_failed_trying_next"
                                     );
                                 } else {
                                     tracing::warn!(
                                         error.type = error_type,
-                                        anarlog.stt.provider.name = %provider_name,
-                                        anarlog.attempt.number = attempt + 1,
-                                        anarlog.remaining_provider_count = remaining,
+                                        grail.stt.provider.name = %provider_name,
+                                        grail.attempt.number = attempt + 1,
+                                        grail.remaining_provider_count = remaining,
                                         "streaming_upstream_startup_failed"
                                     );
                                 }
@@ -480,9 +480,9 @@ fn handle_upgrade_with_failover(
                         if can_failover && remaining > 0 {
                             tracing::warn!(
                                 error.type = error_type,
-                                anarlog.stt.provider.name = %provider_name,
-                                anarlog.attempt.number = attempt + 1,
-                                anarlog.remaining_provider_count = remaining,
+                                grail.stt.provider.name = %provider_name,
+                                grail.attempt.number = attempt + 1,
+                                grail.remaining_provider_count = remaining,
                                 "streaming_upstream_connect_failed_trying_next"
                             );
                             recorded_failure.record_synthetic(provider_name, connect_error);
@@ -491,8 +491,8 @@ fn handle_upgrade_with_failover(
 
                         tracing::error!(
                             error.type = "websocket_proxy_error",
-                            anarlog.stt.provider.name = %provider_name,
-                            anarlog.attempt.number = attempt + 1,
+                            grail.stt.provider.name = %provider_name,
+                            grail.attempt.number = attempt + 1,
                             "websocket_proxy_error"
                         );
                         if let Some(socket) = client_socket.take() {
@@ -524,14 +524,14 @@ fn handle_upgrade_with_failover(
     name = "stt.ws.upgrade",
     skip(state, permit, analytics_ctx, ws, params),
     fields(
-        anarlog.subsystem = "stt",
+        grail.subsystem = "stt",
         http.response.status_code = tracing::field::Empty,
-        anarlog.stt.provider.name = tracing::field::Empty,
-        anarlog.stt.routing_strategy = tracing::field::Empty,
-        anarlog.stt.model = tracing::field::Empty,
-        anarlog.stt.language_codes = tracing::field::Empty,
-        anarlog.audio.sample_rate_hz = tracing::field::Empty,
-        anarlog.audio.channel_count = tracing::field::Empty,
+        grail.stt.provider.name = tracing::field::Empty,
+        grail.stt.routing_strategy = tracing::field::Empty,
+        grail.stt.model = tracing::field::Empty,
+        grail.stt.language_codes = tracing::field::Empty,
+        grail.audio.sample_rate_hz = tracing::field::Empty,
+        grail.audio.channel_count = tracing::field::Empty,
         error.type = tracing::field::Empty,
         otel.status_code = tracing::field::Empty
     )
@@ -544,37 +544,37 @@ pub async fn handler(
     mut params: QueryParams,
 ) -> Response {
     let span = tracing::Span::current();
-    span.record("anarlog.subsystem", "stt");
+    span.record("grail.subsystem", "stt");
 
-    let is_anarlog_routing = should_use_anarlog_routing(params.get_first("provider"));
+    let is_grail_routing = should_use_grail_routing(params.get_first("provider"));
 
-    if state.config.eu_residency && !is_anarlog_routing {
+    if state.config.eu_residency && !is_grail_routing {
         return record_selection_failure(
             &span,
-            super::eu_unavailable_response(super::EU_ANARLOG_ROUTING_ONLY),
+            super::eu_unavailable_response(super::EU_GRAIL_ROUTING_ONLY),
         );
     }
 
-    if is_anarlog_routing {
+    if is_grail_routing {
         if state.router.is_none() {
-            tracing::warn!(parent: &span, "anarlog_routing_not_configured");
+            tracing::warn!(parent: &span, "grail_routing_not_configured");
             return record_selection_failure(
                 &span,
-                (StatusCode::BAD_REQUEST, "anarlog routing is not configured").into_response(),
+                (StatusCode::BAD_REQUEST, "grail routing is not configured").into_response(),
             );
         }
 
         params.remove_first("provider");
         let mut provider_chain =
-            state.resolve_anarlog_provider_chain_for_mode(RoutingMode::Live, &params);
+            state.resolve_grail_provider_chain_for_mode(RoutingMode::Live, &params);
         if provider_chain.is_empty() {
             match state.selector.select(None) {
                 Ok(default_provider) => provider_chain.push(default_provider),
                 Err(_) => {
                     tracing::warn!(
                         parent: &span,
-                        anarlog.stt.language_codes = ?params.get_languages(),
-                        "anarlog_routing_failed"
+                        grail.stt.language_codes = ?params.get_languages(),
+                        "grail_routing_failed"
                     );
                     return record_selection_failure(
                         &span,
@@ -599,7 +599,7 @@ pub async fn handler(
                 continue;
             }
 
-            match anarlog::build_proxy(&state, &selected, &params, analytics_ctx.clone()).await {
+            match grail::build_proxy(&state, &selected, &params, analytics_ctx.clone()).await {
                 Ok(proxy) => {
                     candidates.push(LiveCandidate::Ready {
                         provider,
@@ -612,9 +612,9 @@ pub async fn handler(
                         tracing::warn!(
                             parent: &span,
                             error.type = "session_init_failed",
-                            anarlog.stt.provider.name = ?provider,
-                            anarlog.attempt.number = idx + 1,
-                            anarlog.remaining_provider_count = remaining,
+                            grail.stt.provider.name = ?provider,
+                            grail.attempt.number = idx + 1,
+                            grail.remaining_provider_count = remaining,
                             "streaming_session_init_failed_trying_next"
                         );
                     }
@@ -624,9 +624,9 @@ pub async fn handler(
                         tracing::warn!(
                             parent: &span,
                             error.type = "invalid_provider_request",
-                            anarlog.stt.provider.name = ?provider,
-                            anarlog.attempt.number = idx + 1,
-                            anarlog.remaining_provider_count = remaining,
+                            grail.stt.provider.name = ?provider,
+                            grail.attempt.number = idx + 1,
+                            grail.remaining_provider_count = remaining,
                             "streaming_candidate_build_failed_trying_next"
                         );
                     }
@@ -687,14 +687,14 @@ mod tests {
 
     #[test]
     fn stt_sessions_with_usage_data_off_report_no_analytics() {
-        let supabase = anlg_api_env::SupabaseEnv {
+        let supabase = grail_api_env::SupabaseEnv {
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             supabase_service_role_key: String::new(),
         };
         let config = crate::config::SttProxyConfig::new(&crate::Env::default(), &supabase)
             .with_analytics(Arc::new(
-                anlg_analytics::AnalyticsClientBuilder::default().build(),
+                grail_analytics::AnalyticsClientBuilder::default().build(),
             ));
         let context = |opted_out| AnalyticsContext {
             user_id: Some("user-1".to_string()),
@@ -729,12 +729,12 @@ mod tests {
                         });
                         let span = tracing::info_span!(
                             "stt.ws.upgrade",
-                            anarlog.stt.provider.name = tracing::field::Empty,
-                            anarlog.stt.routing_strategy = tracing::field::Empty,
-                            anarlog.stt.model = tracing::field::Empty,
-                            anarlog.stt.language_codes = tracing::field::Empty,
-                            anarlog.audio.sample_rate_hz = tracing::field::Empty,
-                            anarlog.audio.channel_count = tracing::field::Empty,
+                            grail.stt.provider.name = tracing::field::Empty,
+                            grail.stt.routing_strategy = tracing::field::Empty,
+                            grail.stt.model = tracing::field::Empty,
+                            grail.stt.language_codes = tracing::field::Empty,
+                            grail.audio.sample_rate_hz = tracing::field::Empty,
+                            grail.audio.channel_count = tracing::field::Empty,
                         );
                         record_session_observability(&span, Provider::Deepgram, false, &params);
                         drop(span);
@@ -754,8 +754,8 @@ mod tests {
         };
 
         let unknown = transaction_for("Alice Smith");
-        assert!(unknown.contains(r#""anarlog.stt.model":"other""#));
+        assert!(unknown.contains(r#""grail.stt.model":"other""#));
         assert!(!unknown.contains("Alice"));
-        assert!(transaction_for("nova-3").contains(r#""anarlog.stt.model":"nova-3""#));
+        assert!(transaction_for("nova-3").contains(r#""grail.stt.model":"nova-3""#));
     }
 }

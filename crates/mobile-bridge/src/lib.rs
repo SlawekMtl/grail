@@ -33,15 +33,15 @@ fn block_on<F: Future>(runtime: &tokio::runtime::Runtime, future: F) -> F::Outpu
 }
 
 struct BridgeState {
-    db: Arc<anlg_db_core::Db>,
-    executor: anlg_db_execute::DbExecutor,
-    live_query_runtime: Arc<anlg_db_reactive::LiveQueryRuntime<ListenerSink>>,
+    db: Arc<grail_db_core::Db>,
+    executor: grail_db_execute::DbExecutor,
+    live_query_runtime: Arc<grail_db_reactive::LiveQueryRuntime<ListenerSink>>,
     listener_delivery: ListenerDelivery,
     runtime: Arc<tokio::runtime::Runtime>,
     subscriptions: HashMap<String, ListenerSink>,
-    e2ee_sync_hook: Arc<anlg_db_sync::E2eeSyncHook>,
-    replica_sync: anlg_db_sync::ReplicaSyncTask,
-    witness_watch: anlg_db_sync::WitnessWatchTask,
+    e2ee_sync_hook: Arc<grail_db_sync::E2eeSyncHook>,
+    replica_sync: grail_db_sync::ReplicaSyncTask,
+    witness_watch: grail_db_sync::WitnessWatchTask,
     attachment_storage: Option<attachment::AttachmentStorage>,
 }
 
@@ -75,15 +75,15 @@ impl MobileDbBridge {
             ListenerDelivery::spawn().map_err(|error| BridgeError::OpenFailed {
                 reason: error.to_string(),
             })?;
-        let e2ee_sync_hook = Arc::new(anlg_db_sync::E2eeSyncHook::default());
+        let e2ee_sync_hook = Arc::new(grail_db_sync::E2eeSyncHook::default());
         db.set_cloudsync_sync_hook(e2ee_sync_hook.clone());
-        let executor = anlg_db_execute::DbExecutor::new(std::sync::Arc::clone(&db));
+        let executor = grail_db_execute::DbExecutor::new(std::sync::Arc::clone(&db));
         let (live_query_runtime, replica_sync, witness_watch) = {
             let _guard = runtime.enter();
             (
-                Arc::new(anlg_db_reactive::LiveQueryRuntime::new(Arc::clone(&db))),
-                anlg_db_sync::spawn_replica_sync(Arc::clone(&db), Arc::clone(&e2ee_sync_hook)),
-                anlg_db_sync::spawn_witness_watch(Arc::clone(&db), Arc::clone(&e2ee_sync_hook)),
+                Arc::new(grail_db_reactive::LiveQueryRuntime::new(Arc::clone(&db))),
+                grail_db_sync::spawn_replica_sync(Arc::clone(&db), Arc::clone(&e2ee_sync_hook)),
+                grail_db_sync::spawn_witness_watch(Arc::clone(&db), Arc::clone(&e2ee_sync_hook)),
             )
         };
 
@@ -119,7 +119,7 @@ impl MobileDbBridge {
     ) -> Result<String, BridgeError> {
         let params = parse_params_json(&params_json)?;
         let method = method
-            .parse::<anlg_db_execute::ProxyQueryMethod>()
+            .parse::<grail_db_execute::ProxyQueryMethod>()
             .map_err(execute_error)?;
         let (runtime, executor) =
             self.with_state(|state| Ok((Arc::clone(&state.runtime), state.executor.clone())))?;
@@ -129,7 +129,7 @@ impl MobileDbBridge {
     }
 
     pub fn execute_transaction(&self, statements_json: String) -> Result<String, BridgeError> {
-        let statements: Vec<anlg_db_execute::TransactionStatement> =
+        let statements: Vec<grail_db_execute::TransactionStatement> =
             serde_json::from_str(&statements_json).map_err(|error| {
                 BridgeError::InvalidTransactionStatementsJson {
                     reason: error.to_string(),
@@ -338,7 +338,7 @@ impl MobileDbBridge {
         )
         .map_err(reactive_error)?;
 
-        if let anlg_db_reactive::DependencyAnalysis::NonReactive { reason } = &registration.analysis
+        if let grail_db_reactive::DependencyAnalysis::NonReactive { reason } = &registration.analysis
         {
             eprintln!(
                 "[mobile-bridge] live query subscription is non-reactive for SQL {:?}: {}",
@@ -476,7 +476,7 @@ impl MobileDbBridge {
     }
 
     pub fn configure_cloudsync(&self, config_json: String) -> Result<(), BridgeError> {
-        let config: anlg_db_core::CloudsyncRuntimeConfig = serde_json::from_str(&config_json)
+        let config: grail_db_core::CloudsyncRuntimeConfig = serde_json::from_str(&config_json)
             .map_err(|error| BridgeError::InvalidCloudsyncConfigJson {
                 reason: error.to_string(),
             })?;
@@ -495,7 +495,7 @@ impl MobileDbBridge {
 
     pub fn generate_e2ee_recovery_key(&self) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().map_err(cloudsync_error)?;
+        let recovery_key = grail_e2ee::RecoveryKey::generate().map_err(cloudsync_error)?;
         Ok(recovery_key.expose_code().to_string())
     }
 
@@ -505,7 +505,7 @@ impl MobileDbBridge {
     ) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
         let recovery_key =
-            anlg_e2ee::RecoveryKey::parse(&recovery_key_code).map_err(cloudsync_error)?;
+            grail_e2ee::RecoveryKey::parse(&recovery_key_code).map_err(cloudsync_error)?;
         let member_public_key = recovery_key
             .member_identity_key()
             .map_err(cloudsync_error)?
@@ -519,7 +519,7 @@ impl MobileDbBridge {
 
     pub fn generate_e2ee_device_enrollment_key(&self) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
-        let key = anlg_e2ee::DeviceEnrollmentKey::generate().map_err(cloudsync_error)?;
+        let key = grail_e2ee::DeviceEnrollmentKey::generate().map_err(cloudsync_error)?;
         Ok(key.expose_code().to_string())
     }
 
@@ -528,13 +528,13 @@ impl MobileDbBridge {
         key_code: String,
     ) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
-        let key = anlg_e2ee::DeviceEnrollmentKey::parse(&key_code).map_err(cloudsync_error)?;
+        let key = grail_e2ee::DeviceEnrollmentKey::parse(&key_code).map_err(cloudsync_error)?;
         Ok(key.public_key())
     }
 
     pub fn generate_e2ee_device_enrollment_approver(&self) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
-        let approver = anlg_e2ee::DeviceEnrollmentApprover::generate().map_err(cloudsync_error)?;
+        let approver = grail_e2ee::DeviceEnrollmentApprover::generate().map_err(cloudsync_error)?;
         Ok(approver.expose_code().to_string())
     }
 
@@ -543,14 +543,14 @@ impl MobileDbBridge {
         approver_key_code: String,
     ) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
-        let approver = anlg_e2ee::DeviceEnrollmentApprover::parse(&approver_key_code)
+        let approver = grail_e2ee::DeviceEnrollmentApprover::parse(&approver_key_code)
             .map_err(cloudsync_error)?;
         Ok(approver.public_key())
     }
 
     pub fn generate_e2ee_device_enrollment_nonce(&self) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
-        let nonce = anlg_e2ee::DeviceEnrollmentNonce::generate().map_err(cloudsync_error)?;
+        let nonce = grail_e2ee::DeviceEnrollmentNonce::generate().map_err(cloudsync_error)?;
         Ok(nonce.encode())
     }
 
@@ -560,8 +560,8 @@ impl MobileDbBridge {
         nonce: String,
     ) -> Result<String, BridgeError> {
         self.with_state(|_| Ok(()))?;
-        let key = anlg_e2ee::DeviceEnrollmentKey::parse(&key_code).map_err(cloudsync_error)?;
-        let nonce = anlg_e2ee::DeviceEnrollmentNonce::parse(&nonce).map_err(cloudsync_error)?;
+        let key = grail_e2ee::DeviceEnrollmentKey::parse(&key_code).map_err(cloudsync_error)?;
+        let nonce = grail_e2ee::DeviceEnrollmentNonce::parse(&nonce).map_err(cloudsync_error)?;
         serde_json::to_string(&serde_json::json!({
             "commitment": key.commitment(&nonce),
             "pickupToken": key.pickup_token(),
@@ -585,7 +585,7 @@ impl MobileDbBridge {
         let request_id = uuid::Uuid::parse_str(request_id.trim())
             .map(|value| value.to_string())
             .map_err(cloudsync_error)?;
-        anlg_e2ee::device_enrollment_code(
+        grail_e2ee::device_enrollment_code(
             &account_user_id,
             &request_id,
             &public_key,
@@ -611,10 +611,10 @@ impl MobileDbBridge {
         let request_id = uuid::Uuid::parse_str(request_id.trim())
             .map(|value| value.to_string())
             .map_err(cloudsync_error)?;
-        let approver = anlg_e2ee::DeviceEnrollmentApprover::parse(&approver_key_code)
+        let approver = grail_e2ee::DeviceEnrollmentApprover::parse(&approver_key_code)
             .map_err(cloudsync_error)?;
         let recovery_key =
-            anlg_e2ee::RecoveryKey::parse(&recovery_key_code).map_err(cloudsync_error)?;
+            grail_e2ee::RecoveryKey::parse(&recovery_key_code).map_err(cloudsync_error)?;
         let package = approver
             .seal_recovery_key(
                 &recovery_key,
@@ -641,8 +641,8 @@ impl MobileDbBridge {
         let request_id = uuid::Uuid::parse_str(request_id.trim())
             .map(|value| value.to_string())
             .map_err(cloudsync_error)?;
-        let key = anlg_e2ee::DeviceEnrollmentKey::parse(&key_code).map_err(cloudsync_error)?;
-        let package: anlg_e2ee::DeviceEnrollmentPackage =
+        let key = grail_e2ee::DeviceEnrollmentKey::parse(&key_code).map_err(cloudsync_error)?;
+        let package: grail_e2ee::DeviceEnrollmentPackage =
             serde_json::from_str(&package_json).map_err(cloudsync_error)?;
         let recovery_key = key
             .open_approved_recovery_key(
@@ -663,7 +663,7 @@ impl MobileDbBridge {
         recovery_key_code: String,
     ) -> Result<String, BridgeError> {
         let recovery_key =
-            anlg_e2ee::RecoveryKey::parse(&recovery_key_code).map_err(cloudsync_error)?;
+            grail_e2ee::RecoveryKey::parse(&recovery_key_code).map_err(cloudsync_error)?;
         let (runtime, db, e2ee_sync_hook) = self.with_state(|state| {
             Ok((
                 Arc::clone(&state.runtime),
@@ -679,31 +679,31 @@ impl MobileDbBridge {
             e2ee_sync_hook
                 .set_personal_workspace(&workspace_id, &recovery_key)
                 .map_err(cloudsync_error)?;
-            let claimed = match anlg_db_app::cloudsync_workspace_is_claimed_by(
+            let claimed = match grail_db_app::cloudsync_workspace_is_claimed_by(
                 db.pool(),
                 &workspace_id,
             )
             .await
             {
                 Ok(claimed) => claimed,
-                Err(error) if anlg_db_sync::is_permanent_cloudsync_workspace_rejection(&error) => {
+                Err(error) if grail_db_sync::is_permanent_cloudsync_workspace_rejection(&error) => {
                     e2ee_sync_hook.clear();
                     return Ok("account_mismatch".to_string());
                 }
                 Err(error) => return Err(cloudsync_error(error)),
             };
             if !claimed {
-                if anlg_db_app::local_library_holds_other_account_rows(db.pool(), &workspace_id)
+                if grail_db_app::local_library_holds_other_account_rows(db.pool(), &workspace_id)
                     .await
                     .map_err(cloudsync_error)?
                 {
                     e2ee_sync_hook.clear();
                     return Ok("account_mismatch".to_string());
                 }
-                match anlg_db_app::claim_cloudsync_workspace(db.pool(), &workspace_id).await {
+                match grail_db_app::claim_cloudsync_workspace(db.pool(), &workspace_id).await {
                     Ok(()) => {}
                     Err(error)
-                        if anlg_db_sync::is_permanent_cloudsync_workspace_rejection(&error) =>
+                        if grail_db_sync::is_permanent_cloudsync_workspace_rejection(&error) =>
                     {
                         e2ee_sync_hook.clear();
                         return Ok("account_mismatch".to_string());
@@ -711,15 +711,15 @@ impl MobileDbBridge {
                     Err(error) => return Err(cloudsync_error(error)),
                 }
             }
-            let witness = anlg_db_sync::E2eeWitnessClient::new(
-                anlg_db_sync::E2eeWitnessConfig {
+            let witness = grail_db_sync::E2eeWitnessClient::new(
+                grail_db_sync::E2eeWitnessConfig {
                     endpoint: witness_endpoint,
                     access_token: witness_access_token,
                 },
                 &workspace_id,
             )
             .map_err(cloudsync_error)?;
-            let cancellation = anlg_db_sync::E2eeWitnessCancellation::default();
+            let cancellation = grail_db_sync::E2eeWitnessCancellation::default();
             e2ee_sync_hook
                 .prepare_local_snapshot(db.pool(), &cancellation)
                 .await
@@ -752,7 +752,7 @@ impl MobileDbBridge {
         }
         if block_on(
             &runtime,
-            anlg_db_app::local_library_holds_other_account_rows(db.pool(), &account_user_id),
+            grail_db_app::local_library_holds_other_account_rows(db.pool(), &account_user_id),
         )
         .map_err(cloudsync_error)?
         {
@@ -763,7 +763,7 @@ impl MobileDbBridge {
         self.stop_cloudsync()?;
         block_on(
             &runtime,
-            anlg_db_app::connect_local_library(
+            grail_db_app::connect_local_library(
                 db.pool(),
                 &account_user_id,
                 &expected_library_workspace_id,
@@ -854,7 +854,7 @@ impl MobileDbBridge {
             let keys = e2ee_sync_hook.snapshot();
             let local_work_pending = block_on(
                 &runtime,
-                anlg_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(
+                grail_db_app::has_pending_e2ee_dirty_rows_deferring_active_captures(
                     live_query_runtime.db().pool(),
                     &keys,
                 ),
@@ -1129,7 +1129,7 @@ mod tests {
                 "all".to_string(),
             )
             .unwrap();
-        let result: anlg_db_execute::ProxyQueryResult = serde_json::from_str(&result_json).unwrap();
+        let result: grail_db_execute::ProxyQueryResult = serde_json::from_str(&result_json).unwrap();
 
         assert_eq!(
             result.rows,
@@ -1423,7 +1423,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        let parsed = anlg_e2ee::RecoveryKey::parse(&recovery_key).unwrap();
+        let parsed = grail_e2ee::RecoveryKey::parse(&recovery_key).unwrap();
 
         assert_eq!(identity["keyId"], parsed.key_id());
         assert_eq!(
@@ -1461,7 +1461,7 @@ mod tests {
                 bridge.generate_e2ee_device_enrollment_approver().unwrap(),
             )
             .unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
         let package = bridge
             .seal_e2ee_device_enrollment(
                 account_user_id.to_string(),
@@ -1513,7 +1513,7 @@ mod tests {
         let commitment = request["commitment"].as_str().unwrap().to_string();
         assert_eq!(
             request["pickupToken"],
-            anlg_e2ee::DeviceEnrollmentKey::parse(&key_code)
+            grail_e2ee::DeviceEnrollmentKey::parse(&key_code)
                 .unwrap()
                 .pickup_token()
         );
@@ -1530,7 +1530,7 @@ mod tests {
 
         assert_eq!(
             code(&requester_nonce).unwrap(),
-            anlg_e2ee::device_enrollment_code(
+            grail_e2ee::device_enrollment_code(
                 account_user_id,
                 request_id,
                 &public_key,
@@ -1546,7 +1546,7 @@ mod tests {
     #[test]
     fn configuring_a_replica_does_not_wait_for_the_network() {
         let (_dir, bridge) = new_bridge(None);
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
 
         let result = bridge
             .configure_e2ee_replica(
@@ -1587,7 +1587,7 @@ mod tests {
             .with_state(|state| Ok(Arc::clone(&state.e2ee_sync_hook)))
             .unwrap();
         hook.begin_activity("recording".to_string(), "session".to_string());
-        let key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let key = grail_e2ee::RecoveryKey::generate().unwrap();
         hook.set_personal_workspace("user-a", &key).unwrap();
         assert!(
             bridge
@@ -1617,7 +1617,7 @@ mod tests {
                 serde_json::json!([library]).to_string(),
             )
             .unwrap();
-        let key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let key = grail_e2ee::RecoveryKey::generate().unwrap();
 
         let result = bridge
             .configure_e2ee_replica(
@@ -1654,12 +1654,12 @@ mod tests {
             .with_state(|state| Ok(Arc::clone(&state.e2ee_sync_hook)))
             .unwrap();
         hook.begin_activity("status-test".to_string(), "manual-status".to_string());
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
         hook.set_personal_workspace("user-a", &recovery_key)
             .unwrap();
         hook.set_replica_witness(
-            anlg_db_sync::E2eeWitnessClient::new(
-                anlg_db_sync::E2eeWitnessConfig {
+            grail_db_sync::E2eeWitnessClient::new(
+                grail_db_sync::E2eeWitnessConfig {
                     endpoint: "http://127.0.0.1:9/sync/e2ee/witness/user-a".to_string(),
                     access_token: "access-token".to_string(),
                 },
@@ -1697,7 +1697,7 @@ mod tests {
                 "[]".to_string(),
             )
             .unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
 
         let result = bridge
             .configure_e2ee_replica(
@@ -1721,7 +1721,7 @@ mod tests {
                 r#"["{\"workspace_id\":\"user-a\",\"account_user_id\":\"user-a\"}"]"#.to_string(),
             )
             .unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
 
         let result = bridge
             .configure_e2ee_replica(
@@ -1757,7 +1757,7 @@ mod tests {
                 r#"["not-json"]"#.to_string(),
             )
             .unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
 
         let result = bridge
             .configure_e2ee_replica(

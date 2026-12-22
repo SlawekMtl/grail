@@ -2,11 +2,11 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
 
-use anlg_agent_access::{DEFAULT_TRANSCRIPT_LIMIT, MAX_TRANSCRIPT_LIMIT};
+use grail_agent_access::{DEFAULT_TRANSCRIPT_LIMIT, MAX_TRANSCRIPT_LIMIT};
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "anarlog",
+    name = "grail",
     version = crate::VERSION,
     about = "Access Grail from the command line"
 )]
@@ -14,7 +14,7 @@ pub struct Args {
     #[arg(
         long,
         global = true,
-        env = "ANARLOG_BASE",
+        env = "GRAIL_BASE",
         hide_env_values = true,
         value_name = "DIR"
     )]
@@ -23,7 +23,7 @@ pub struct Args {
     #[arg(
         long,
         global = true,
-        env = "ANARLOG_DB_PATH",
+        env = "GRAIL_DB_PATH",
         hide_env_values = true,
         value_name = "FILE"
     )]
@@ -97,7 +97,7 @@ pub enum Command {
     /// Browse and export meetings
     Meetings {
         /// Choose local data, hosted Cloud snapshots, or Cloud only when no local database exists
-        #[arg(long, env = "ANARLOG_SOURCE", value_enum, default_value_t = MeetingSource::Local)]
+        #[arg(long, env = "GRAIL_SOURCE", value_enum, default_value_t = MeetingSource::Local)]
         source: MeetingSource,
         #[command(subcommand)]
         command: MeetingCommand,
@@ -255,7 +255,7 @@ pub enum MeetingCommand {
     Folders {
         #[arg(short, long, help = "Case-insensitive folder path substring")]
         query: Option<String>,
-        #[arg(long, default_value_t = anlg_agent_access::DEFAULT_FOLDER_LIST_LIMIT, value_parser = clap::value_parser!(u32).range(1..=200), help = "Maximum results (1-200)")]
+        #[arg(long, default_value_t = grail_agent_access::DEFAULT_FOLDER_LIST_LIMIT, value_parser = clap::value_parser!(u32).range(1..=200), help = "Maximum results (1-200)")]
         limit: u32,
         #[arg(long, default_value_t = 0, help = "Number of results to skip")]
         offset: u32,
@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn parses_meeting_and_auth_arguments() {
         let args = Args::parse_from([
-            "anarlog", "--json", "meetings", "list", "--query", "planning", "--limit", "10",
+            "grail", "--json", "meetings", "list", "--query", "planning", "--limit", "10",
         ]);
 
         assert!(args.json);
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!(query.as_deref(), Some("planning"));
         assert_eq!(limit, 10);
         let Command::Meetings { command, .. } =
-            Args::parse_from(["anarlog", "meetings", "list", "--folder", "Projects/Launch"])
+            Args::parse_from(["grail", "meetings", "list", "--folder", "Projects/Launch"])
                 .command
         else {
             panic!("expected meetings command");
@@ -343,7 +343,7 @@ mod tests {
         assert_eq!(folder.as_deref(), Some("Projects/Launch"));
 
         let Command::Meetings { command, .. } =
-            Args::parse_from(["anarlog", "meetings", "folders", "--query", "acme"]).command
+            Args::parse_from(["grail", "meetings", "folders", "--query", "acme"]).command
         else {
             panic!("expected meetings command");
         };
@@ -357,7 +357,7 @@ mod tests {
         ));
 
         let Command::Meetings { command, .. } = Args::parse_from([
-            "anarlog",
+            "grail",
             "meetings",
             "export",
             "meeting-1",
@@ -377,26 +377,26 @@ mod tests {
         ));
 
         assert!(matches!(
-            Args::parse_from(["anarlog", "auth", "login"]).command,
+            Args::parse_from(["grail", "auth", "login"]).command,
             Command::Auth {
                 command: AuthCommand::Login
             }
         ));
         assert!(matches!(
-            Args::parse_from(["anarlog", "auth", "status"]).command,
+            Args::parse_from(["grail", "auth", "status"]).command,
             Command::Auth {
                 command: AuthCommand::Status
             }
         ));
         assert!(matches!(
-            Args::parse_from(["anarlog", "auth", "logout"]).command,
+            Args::parse_from(["grail", "auth", "logout"]).command,
             Command::Auth {
                 command: AuthCommand::Logout
             }
         ));
 
         let Command::Meetings { command, .. } = Args::parse_from([
-            "anarlog",
+            "grail",
             "meetings",
             "transcript",
             "meeting-1",
@@ -419,7 +419,7 @@ mod tests {
         ));
 
         let Command::Meetings { command, .. } = Args::parse_from([
-            "anarlog",
+            "grail",
             "meetings",
             "history",
             "meeting-1",
@@ -436,14 +436,14 @@ mod tests {
         ));
 
         let Command::Meetings { source, .. } =
-            Args::parse_from(["anarlog", "meetings", "--source", "cloud", "list"]).command
+            Args::parse_from(["grail", "meetings", "--source", "cloud", "list"]).command
         else {
             panic!("expected meetings command");
         };
         assert_eq!(source, MeetingSource::Cloud);
 
         let Command::Meetings { source, .. } =
-            Args::parse_from(["anarlog", "meetings", "--source", "auto", "list"]).command
+            Args::parse_from(["grail", "meetings", "--source", "auto", "list"]).command
         else {
             panic!("expected meetings command");
         };
@@ -460,7 +460,7 @@ mod tests {
         assert!(help.contains("proposals"));
 
         let Command::Meetings { command, .. } = Args::parse_from([
-            "anarlog",
+            "grail",
             "meetings",
             "export",
             "meeting-1",
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn export_force_requires_an_output_path() {
         assert!(
-            Args::try_parse_from(["anarlog", "meetings", "export", "meeting-1", "--force"])
+            Args::try_parse_from(["grail", "meetings", "export", "meeting-1", "--force"])
                 .is_err()
         );
     }
@@ -492,8 +492,8 @@ mod tests {
     fn public_docs_and_skill_cover_the_command_contract() {
         let docs = include_str!("../../../docs/reference/cli.mdx");
         let skill = concat!(
-            include_str!("../../../skills/anarlog/references/cli.md"),
-            include_str!("../../../skills/anarlog/references/setup.md"),
+            include_str!("../../../skills/grail/references/cli.md"),
+            include_str!("../../../skills/grail/references/setup.md"),
         );
         let command = Args::command();
         let mut paths = Vec::new();

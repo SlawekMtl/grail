@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use anlg_db_core::CloudsyncTableSpec;
+use grail_db_core::CloudsyncTableSpec;
 
 mod binding;
 mod library;
@@ -44,7 +44,7 @@ const CLOUDSYNC_FULL_RESYNC_RESET_APPLIED_ID: &str = "cloudsync_full_resync_rese
 const CLOUDSYNC_FULL_RESYNC_RECEIVE_ONLY_RESET_APPLIED_ID: &str =
     "cloudsync_full_resync_receive_only_reset_applied";
 const CLOUDSYNC_RECOVERY_PROTOCOL_VERSION: u32 = 1;
-const CLOUDSYNC_RECOVERY_BARRIER_TABLE: &str = "__anarlog_cloudsync_control";
+const CLOUDSYNC_RECOVERY_BARRIER_TABLE: &str = "__grail_cloudsync_control";
 const CLOUDSYNC_RECOVERY_BARRIER_FIELD: &str = "$snapshot_barrier";
 
 #[derive(Debug)]
@@ -141,14 +141,14 @@ pub fn cloudsync_alter_guard_required(table_name: &str) -> bool {
 }
 
 pub async fn retire_legacy_cloudsync_tables(
-    db: &anlg_db_core::Db,
-) -> Result<usize, anlg_cloudsync::Error> {
+    db: &grail_db_core::Db,
+) -> Result<usize, grail_cloudsync::Error> {
     if !db.cloudsync_enabled() {
         return Ok(0);
     }
     let mut retired = 0;
     for spec in cloudsync_table_registry() {
-        if anlg_db_core::cloudsync_is_enabled_on(db.pool(), &spec.table_name).await? {
+        if grail_db_core::cloudsync_is_enabled_on(db.pool(), &spec.table_name).await? {
             db.cloudsync_cleanup(&spec.table_name).await?;
             retired += 1;
         }

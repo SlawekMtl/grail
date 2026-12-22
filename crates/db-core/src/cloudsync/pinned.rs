@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_cloudsync::{OwnedSqliteConnection, ReservedConnection};
+use grail_cloudsync::{OwnedSqliteConnection, ReservedConnection};
 use sqlx::pool::PoolConnection;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -39,7 +39,7 @@ impl OwnedSqliteConnection for PinnedCloudsyncConnection {
 pub(crate) async fn reserve_pinned_connection(
     pool: &SqlitePool,
     slot: &Arc<Mutex<Option<PoolConnection<Sqlite>>>>,
-) -> Result<ReservedConnection<PinnedCloudsyncConnection>, anlg_cloudsync::Error> {
+) -> Result<ReservedConnection<PinnedCloudsyncConnection>, grail_cloudsync::Error> {
     let mut pinned = Arc::clone(slot).lock_owned().await;
     if pinned.is_none() {
         *pinned = Some(pool.acquire().await?);

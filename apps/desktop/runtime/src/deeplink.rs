@@ -7,10 +7,10 @@ use uuid::Uuid;
 use crate::{Result, ServiceError};
 
 const SCHEMES: &[&str] = &[
-    "anarlog",
-    "anarlog-staging",
-    "anarlog-nightly",
-    "anarlog-dev",
+    "grail",
+    "grail-staging",
+    "grail-nightly",
+    "grail-dev",
     "hyprnote",
     "hyprnote-staging",
     "hyprnote-nightly",
@@ -295,19 +295,19 @@ mod tests {
         ] {
             assert!(
                 DeepLink::parse(&format!(
-                    "anarlog://share/open?mode=account&share_id={ID}{suffix}"
+                    "grail://share/open?mode=account&share_id={ID}{suffix}"
                 ))
                 .is_err()
             );
         }
-        assert!(DeepLink::parse(&format!("anarlog://share/open?{}", "x=1&".repeat(200))).is_err());
-        assert!(DeepLink::parse("anarlog://integration/callback?status=success").is_err());
+        assert!(DeepLink::parse(&format!("grail://share/open?{}", "x=1&".repeat(200))).is_err());
+        assert!(DeepLink::parse("grail://integration/callback?status=success").is_err());
     }
 
     #[test]
     fn auth_callback_keeps_only_well_formed_download_labels() {
         let labels = |query: &str| match DeepLink::parse(&format!(
-            "anarlog://auth/callback?code=c&state=s{query}"
+            "grail://auth/callback?code=c&state=s{query}"
         ))
         .unwrap()
         {
@@ -354,19 +354,19 @@ mod tests {
     #[test]
     fn startup_and_live_links_require_ack_and_share_waits_for_signin() {
         let mut inbox = DeepLinkInbox::default();
-        let first = inbox.push("anarlog://billing/refresh").unwrap();
+        let first = inbox.push("grail://billing/refresh").unwrap();
         inbox
-            .push(&format!("anarlog://share/open?mode=account&share_id={ID}"))
+            .push(&format!("grail://share/open?mode=account&share_id={ID}"))
             .unwrap();
         assert_eq!(inbox.pending(false).count(), 1);
         assert_eq!(inbox.pending(true).count(), 1);
         assert!(inbox.acknowledge(first));
         assert!(!inbox.acknowledge(first));
         for _ in 0..63 {
-            inbox.push("anarlog://billing/refresh").unwrap();
+            inbox.push("grail://billing/refresh").unwrap();
         }
         assert!(matches!(
-            inbox.push("anarlog://billing/refresh"),
+            inbox.push("grail://billing/refresh"),
             Err(ServiceError::Busy)
         ));
     }

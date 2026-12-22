@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 import { BookFounderCall } from "@/components/book-founder-call";
 import { EnterpriseCtaLink } from "@/components/enterprise-cta-link";

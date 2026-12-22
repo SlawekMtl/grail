@@ -1,4 +1,4 @@
-appId: so.anarlog.mobile.dev
+appId: com.grail.mobile.dev
 name: Sign-in sheet
 ---
 - launchApp:

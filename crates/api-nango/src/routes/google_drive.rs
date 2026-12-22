@@ -1,5 +1,5 @@
-use anlg_api_auth::AuthContext;
-use anlg_nango::OwnedNangoProxy;
+use grail_api_auth::AuthContext;
+use grail_nango::OwnedNangoProxy;
 use axum::{
     Extension, Json,
     extract::State,
@@ -23,7 +23,7 @@ impl IntoResponse for DriveError {
         match self {
             Self::Connection(error) => error.into_response(),
             Self::Request(status, message) => {
-                anlg_api_error::error_response(status, "google_drive_error", message)
+                grail_api_error::error_response(status, "google_drive_error", message)
             }
         }
     }
@@ -33,8 +33,8 @@ impl From<NangoConnectionError> for DriveError {
         Self::Connection(error)
     }
 }
-impl From<anlg_nango::Error> for DriveError {
-    fn from(_: anlg_nango::Error) -> Self {
+impl From<grail_nango::Error> for DriveError {
+    fn from(_: grail_nango::Error) -> Self {
         provider_error()
     }
 }
@@ -254,7 +254,7 @@ async fn find_export(
         .map(|id| format!("corpora=drive&driveId={}", urlencoding::encode(id)))
         .unwrap_or_else(|| "corpora=user".to_string());
     let query = format!(
-        "'{}' in parents and trashed = false and appProperties has {{ key='anarlog_meeting_id' and value='{}' }} and mimeType = '{}'",
+        "'{}' in parents and trashed = false and appProperties has {{ key='grail_meeting_id' and value='{}' }} and mimeType = '{}'",
         folder.id,
         meeting_id,
         format.mime_type()
@@ -281,7 +281,7 @@ fn export_file(file_id: String) -> DriveExportFile {
 
 fn verify_export_file(value: &Value, req: &DriveExportRequest) -> Result<(), DriveError> {
     if value["trashed"] == true
-        || value["appProperties"]["anarlog_meeting_id"] != req.meeting_id
+        || value["appProperties"]["grail_meeting_id"] != req.meeting_id
         || !value["parents"]
             .as_array()
             .is_some_and(|parents| parents.iter().any(|p| p == &req.folder_id))
@@ -320,7 +320,7 @@ pub async fn export_markdown(
             None => {
                 let created = response(proxy.post("/drive/v3/files?supportsAllDrives=true&fields=id", serde_json::to_vec(&json!({
                     "name": req.filename.trim_end_matches(".md"), "mimeType": req.format.mime_type(), "parents": [req.folder_id],
-                    "appProperties": { "anarlog_meeting_id": req.meeting_id }
+                    "appProperties": { "grail_meeting_id": req.meeting_id }
                 })).map_err(|_| provider_error())?, "application/json")?.timeout(std::time::Duration::from_secs(30)).send().await?).await?;
                 created["id"]
                     .as_str()
@@ -334,7 +334,7 @@ pub async fn export_markdown(
     if existing.status() == StatusCode::NOT_FOUND && req.format == DriveExportFormat::Markdown {
         let created = proxy.post("/drive/v3/files?supportsAllDrives=true", serde_json::to_vec(&json!({
             "id": req.file_id, "name": req.filename, "mimeType": "text/markdown", "parents": [req.folder_id],
-            "appProperties": { "anarlog_meeting_id": req.meeting_id }
+            "appProperties": { "grail_meeting_id": req.meeting_id }
         })).map_err(|_| provider_error())?, "application/json")?.timeout(std::time::Duration::from_secs(30)).send().await?;
         if created.status() != StatusCode::CONFLICT {
             response(created).await?;
@@ -514,11 +514,11 @@ mod tests {
         Mock::given(method("GET")).and(path("/proxy/drive/v3/files/file"))
             .respond_with(move |_: &wiremock::Request| {
                 if reads.fetch_add(1, Ordering::SeqCst) == 0 { ResponseTemplate::new(404) } else {
-                    ResponseTemplate::new(200).set_body_json(json!({"id":"file", "parents":["folder"],"mimeType":"text/markdown","appProperties":{"anarlog_meeting_id":"meeting-1"}}))
+                    ResponseTemplate::new(200).set_body_json(json!({"id":"file", "parents":["folder"],"mimeType":"text/markdown","appProperties":{"grail_meeting_id":"meeting-1"}}))
                 }
             }).mount(&server).await;
         Mock::given(method("POST")).and(path("/proxy/drive/v3/files"))
-            .and(body_json(json!({"id":"file","name":"회의.md","mimeType":"text/markdown","parents":["folder"],"appProperties":{"anarlog_meeting_id":"meeting-1"}})))
+            .and(body_json(json!({"id":"file","name":"회의.md","mimeType":"text/markdown","parents":["folder"],"appProperties":{"grail_meeting_id":"meeting-1"}})))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":"file"}))).expect(1).mount(&server).await;
         Mock::given(method("PATCH"))
             .and(path("/proxy/drive/v3/files/file"))
@@ -545,7 +545,7 @@ mod tests {
         mock_folder(&server, true, true).await;
         Mock::given(method("GET")).and(path("/proxy/drive/v3/files"))
             .and(query_param("corpora", "drive"))
-            .and(query_param("q", "'folder' in parents and trashed = false and appProperties has { key='anarlog_meeting_id' and value='meeting-1' } and mimeType = 'application/vnd.google-apps.document'"))
+            .and(query_param("q", "'folder' in parents and trashed = false and appProperties has { key='grail_meeting_id' and value='meeting-1' } and mimeType = 'application/vnd.google-apps.document'"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"files":[]})))
             .expect(1).mount(&server).await;
         let (status, value) = post(app, "/google-drive/prepare-export", json!({"connection_id":"connection", "folder_id":"folder", "meeting_id":"meeting-1", "format":"google_docs"})).await;
@@ -583,13 +583,13 @@ mod tests {
             .mount(&server)
             .await;
         Mock::given(method("POST")).and(path("/proxy/drive/v3/files"))
-            .and(body_json(json!({"name":"회의", "mimeType":"application/vnd.google-apps.document", "parents":["folder"], "appProperties":{"anarlog_meeting_id":"meeting-1"}})))
+            .and(body_json(json!({"name":"회의", "mimeType":"application/vnd.google-apps.document", "parents":["folder"], "appProperties":{"grail_meeting_id":"meeting-1"}})))
             .respond_with(move |_: &wiremock::Request| {
                 created.store(true, Ordering::SeqCst);
                 ResponseTemplate::new(502)
             }).expect(1).mount(&server).await;
         Mock::given(method("GET")).and(path("/proxy/drive/v3/files/doc"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":"doc", "mimeType":"application/vnd.google-apps.document", "parents":["folder"], "appProperties":{"anarlog_meeting_id":"meeting-1"}}))).mount(&server).await;
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":"doc", "mimeType":"application/vnd.google-apps.document", "parents":["folder"], "appProperties":{"grail_meeting_id":"meeting-1"}}))).mount(&server).await;
         Mock::given(method("PATCH"))
             .and(path("/proxy/drive/v3/files/doc"))
             .and(body_json(json!({"name":"회의"})))
@@ -627,8 +627,8 @@ mod tests {
             markdown: "summary".into(),
         };
         for file in [
-            json!({"parents":["other"],"appProperties":{"anarlog_meeting_id":"meeting-1"},"mimeType":"text/markdown"}),
-            json!({"parents":["folder"],"appProperties":{"anarlog_meeting_id":"other"},"mimeType":"text/markdown"}),
+            json!({"parents":["other"],"appProperties":{"grail_meeting_id":"meeting-1"},"mimeType":"text/markdown"}),
+            json!({"parents":["folder"],"appProperties":{"grail_meeting_id":"other"},"mimeType":"text/markdown"}),
         ] {
             assert!(verify_export_file(&file, &req).is_err());
         }

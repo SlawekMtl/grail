@@ -6,15 +6,15 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[cfg(feature = "onnx")]
     #[error(transparent)]
-    AnlgOnnxError(#[from] anlg_onnx::Error),
+    GrailOnnxError(#[from] grail_onnx::Error),
 
     #[cfg(feature = "onnx")]
     #[error(transparent)]
-    OrtError(#[from] anlg_onnx::ort::Error),
+    OrtError(#[from] grail_onnx::ort::Error),
 
     #[cfg(feature = "onnx")]
     #[error(transparent)]
-    ShapeError(#[from] anlg_onnx::ndarray::ShapeError),
+    ShapeError(#[from] grail_onnx::ndarray::ShapeError),
 
     #[error("knf error: {0}")]
     KnfError(String),

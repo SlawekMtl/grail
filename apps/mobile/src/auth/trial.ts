@@ -17,7 +17,7 @@ export async function enrollInTrial({
     ...(await usageDataHeaders?.()),
     Authorization: `Bearer ${accessToken}`,
     ...(appVersion
-      ? { "x-anarlog-client-version": `mobile@${appVersion}` }
+      ? { "x-grail-client-version": `mobile@${appVersion}` }
       : {}),
   });
   const base = apiUrl.replace(/\/+$/, "");

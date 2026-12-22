@@ -10,9 +10,9 @@ use std::{
     },
 };
 
-use anlg_attachment_sync_core::{enqueue_attachment_hydration, valid_sha256};
-use anlg_db_execute::TransactionStatement;
-use anlg_fs_sync_core::FsSyncCore;
+use grail_attachment_sync_core::{enqueue_attachment_hydration, valid_sha256};
+use grail_db_execute::TransactionStatement;
+use grail_fs_sync_core::FsSyncCore;
 use desktop_runtime::{CancellationToken, RuntimeHandle, ServiceError, SessionId};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -22,7 +22,7 @@ pub use crate::product::cloud::attachments::{
     set_attachment_cloud_sync_enabled,
 };
 
-pub const MAX_BYTES: u64 = anlg_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
+pub const MAX_BYTES: u64 = grail_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
 const COPY_BUFFER_BYTES: usize = 64 * 1024;
 const CACHE_LIMIT: usize = 128;
 const MAX_CONCURRENT_RESOLVES: usize = 3;

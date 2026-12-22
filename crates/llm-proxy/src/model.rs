@@ -64,13 +64,13 @@ pub struct SelectableModel {
     pub owned_by: &'static str,
 }
 
-pub const ANARLOG_MODELS: &[SelectableModel] = &[
+pub const GRAIL_MODELS: &[SelectableModel] = &[
     SelectableModel {
         id: "Auto",
         label: "Pro (Cloud)",
         input_modalities: &["text", "image"],
         object: "model",
-        owned_by: "anarlog",
+        owned_by: "grail",
     },
     SelectableModel {
         id: MODEL_LATEST_SONNET,
@@ -224,8 +224,8 @@ const EU_ONLY_MODELS: &[SelectableModel] = &[
     },
 ];
 
-pub fn anarlog_eu_models() -> Vec<SelectableModel> {
-    ANARLOG_MODELS
+pub fn grail_eu_models() -> Vec<SelectableModel> {
+    GRAIL_MODELS
         .iter()
         .chain(EU_ONLY_MODELS)
         .filter(|model| {
@@ -498,7 +498,7 @@ mod tests {
             needs_tool_calling: false,
             has_audio,
         };
-        let listed: Vec<_> = anarlog_eu_models().iter().map(|model| model.id).collect();
+        let listed: Vec<_> = grail_eu_models().iter().map(|model| model.id).collect();
         assert_eq!(listed.len(), EU_SELECTABLE_MODELS.len() + 1);
 
         for requested in listed.iter().map(|id| Some(*id)).chain([None]) {

@@ -1,4 +1,4 @@
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{Extension, Json, extract::State};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -79,7 +79,7 @@ pub async fn create_session(
                 ));
             }
 
-            let reconnect_req = anlg_nango::ReconnectSessionRequest {
+            let reconnect_req = grail_nango::ReconnectSessionRequest {
                 connection_id: connection_id.to_string(),
                 integration_id: body.integration_id.clone(),
                 integrations_config_defaults: crate::integrations::integrations_config_defaults(
@@ -96,7 +96,7 @@ pub async fn create_session(
                         connection_id: Some(connection_id.to_string()),
                     }));
                 }
-                Err(anlg_nango::Error::Api(status @ (404 | 410), _response_body)) => {
+                Err(grail_nango::Error::Api(status @ (404 | 410), _response_body)) => {
                     tracing::warn!(
                         upstream.status_code = status,
                         "reconnect session failed with missing connection, cleaning stale local row"
@@ -118,7 +118,7 @@ pub async fn create_session(
                 .lookup_connection(&auth.token, &user_id, &body.integration_id)
                 .await?
             {
-                let reconnect_req = anlg_nango::ReconnectSessionRequest {
+                let reconnect_req = grail_nango::ReconnectSessionRequest {
                     connection_id: existing.connection_id.clone(),
                     integration_id: body.integration_id.clone(),
                     integrations_config_defaults: crate::integrations::integrations_config_defaults(
@@ -135,9 +135,9 @@ pub async fn create_session(
                             connection_id: Some(existing.connection_id),
                         }));
                     }
-                    Err(anlg_nango::Error::Api(status @ (404 | 410), _response_body)) => {
+                    Err(grail_nango::Error::Api(status @ (404 | 410), _response_body)) => {
                         tracing::warn!(
-                            anarlog.connection.status = %existing.status,
+                            grail.connection.status = %existing.status,
                             upstream.status_code = status,
                             "reconnect session failed with missing connection, cleaning stale local row"
                         );
@@ -166,8 +166,8 @@ pub async fn create_session(
         tags.insert("end_user_email".to_string(), e.clone());
     }
 
-    let req = anlg_nango::CreateConnectSessionRequest {
-        end_user: anlg_nango::EndUser {
+    let req = grail_nango::CreateConnectSessionRequest {
+        end_user: grail_nango::EndUser {
             id: user_id,
             display_name: None,
             email,
@@ -194,13 +194,13 @@ pub async fn create_session(
     }))
 }
 
-fn log_nango_session_error(stage: &'static str, err: &anlg_nango::Error) {
+fn log_nango_session_error(stage: &'static str, err: &grail_nango::Error) {
     let status = match err {
-        anlg_nango::Error::Api(status, _) => Some(*status),
+        grail_nango::Error::Api(status, _) => Some(*status),
         _ => None,
     };
     tracing::warn!(
-        anarlog.error.stage = stage,
+        grail.error.stage = stage,
         upstream.status_code = status,
         "nango_session_creation_failed"
     );

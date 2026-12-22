@@ -1,4 +1,4 @@
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{Extension, Json, extract::State};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -57,7 +57,7 @@ pub async fn delete_connection(
         .await
     {
         Ok(()) => {}
-        Err(anlg_nango::Error::Api(404, _response_body)) => {
+        Err(grail_nango::Error::Api(404, _response_body)) => {
             tracing::warn!("nango connection already deleted, cleaning local row");
         }
         Err(err) => return Err(err.into()),

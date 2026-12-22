@@ -63,7 +63,7 @@ impl StoreJson {
         let encoded = serde_json::to_string(&object).map_err(invalid_data)?;
         store.insert(scope.to_string(), Value::String(encoded));
         let content = serde_json::to_string_pretty(&store).map_err(invalid_data)?;
-        anlg_storage::fs::atomic_write(&self.path, &content)?;
+        grail_storage::fs::atomic_write(&self.path, &content)?;
         Ok(true)
     }
 

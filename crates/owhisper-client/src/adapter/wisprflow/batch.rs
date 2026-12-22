@@ -15,7 +15,7 @@ impl BatchSttAdapter for WisprFlowAdapter {
     fn provider_name(&self) -> &'static str {
         "wisprflow"
     }
-    fn is_supported_languages(&self, _: &[anlg_language::Language], _: Option<&str>) -> bool {
+    fn is_supported_languages(&self, _: &[grail_language::Language], _: Option<&str>) -> bool {
         true
     }
     fn transcribe_file<'a, P: AsRef<Path> + Send + 'a>(
@@ -74,13 +74,13 @@ impl BatchSttAdapter for WisprFlowAdapter {
 }
 
 fn encode(path: &Path) -> Result<Vec<u8>, Error> {
-    use anlg_audio_utils::Source;
-    let source = anlg_audio_utils::source_from_path(path)
+    use grail_audio_utils::Source;
+    let source = grail_audio_utils::source_from_path(path)
         .map_err(|e| Error::AudioProcessing(e.to_string()))?;
     let channels = usize::from(u16::from(source.channels()));
-    let samples = anlg_audio_utils::resample_audio(source, 16_000)
+    let samples = grail_audio_utils::resample_audio(source, 16_000)
         .map_err(|e| Error::AudioProcessing(e.to_string()))?;
-    let mono: Vec<f32> = anlg_audio_utils::mono_frames(samples.into_iter(), channels).collect();
+    let mono: Vec<f32> = grail_audio_utils::mono_frames(samples.into_iter(), channels).collect();
     if mono.len() > 16_000 * 360 {
         return Err(Error::AudioProcessing(
             "Wispr Flow accepts at most six minutes per request.".into(),
@@ -98,7 +98,7 @@ fn encode(path: &Path) -> Result<Vec<u8>, Error> {
             },
         )
         .map_err(|e| Error::AudioProcessing(e.to_string()))?;
-        for sample in anlg_audio_utils::f32_to_i16_samples(&mono) {
+        for sample in grail_audio_utils::f32_to_i16_samples(&mono) {
             writer
                 .write_sample(sample)
                 .map_err(|e| Error::AudioProcessing(e.to_string()))?;

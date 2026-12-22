@@ -1712,7 +1712,7 @@ enum EventScheduleCheck {
 }
 
 async fn verify_event_still_due_on_executor(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     event_id: &str,
     expected_start_ms: Option<i64>,
 ) -> Result<EventScheduleCheck> {
@@ -1763,7 +1763,7 @@ async fn verify_event_still_due(
 }
 
 async fn verify_session_event_still_due_on_executor(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     session: &SessionId,
     event_id: Option<&str>,
     expected_start_ms: Option<i64>,
@@ -1826,7 +1826,7 @@ async fn verify_session_event_still_due(
 }
 
 async fn classify_empty_brief_save_miss(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     session: &SessionId,
     event_id: Option<&str>,
     start_ms: Option<i64>,
@@ -2298,7 +2298,7 @@ async fn mark_brief(runtime: &RuntimeHandle, session: SessionId, body: String) -
 }
 
 fn markdown_body(markdown: &str) -> Option<String> {
-    anlg_tiptap::md_to_tiptap_json(markdown)
+    grail_tiptap::md_to_tiptap_json(markdown)
         .ok()
         .map(|doc| doc.to_string())
 }

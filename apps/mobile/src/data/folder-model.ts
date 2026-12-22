@@ -1,4 +1,4 @@
-import { ancestorFolderPaths, normalizeFolderPath } from "@anlg/utils/folders";
+import { ancestorFolderPaths, normalizeFolderPath } from "@grail/utils/folders";
 
 export const FOLDER_PATHS_SQL = `
   SELECT folder_path

@@ -1,12 +1,12 @@
 use std::collections::HashSet;
 
-use anlg_meeting_import::{meeting_file, meeting_has_content, webex::WebexClient};
-use anlg_nango::OwnedNangoProxy;
+use grail_meeting_import::{meeting_file, meeting_has_content, webex::WebexClient};
+use grail_nango::OwnedNangoProxy;
 
 use super::{ImportResult, MAX_PAGES, download_vtt};
 
 pub async fn import_meetings(
-    client: &WebexClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &WebexClient<grail_nango::OwnedNangoHttpClient>,
     proxy: &OwnedNangoProxy,
     known_meeting_ids: &[String],
 ) -> Result<ImportResult, String> {
@@ -64,7 +64,7 @@ pub async fn import_meetings(
 async fn download_transcript_by_id(
     proxy: &OwnedNangoProxy,
     transcript_id: &str,
-) -> Vec<anlg_meeting_import::TranscriptSegment> {
+) -> Vec<grail_meeting_import::TranscriptSegment> {
     let path = format!(
         "/v1/meetingTranscripts/{}/download?format=vtt",
         urlencoding::encode(transcript_id)
@@ -82,5 +82,5 @@ async fn download_transcript_by_id(
     let Ok(body) = response.text().await else {
         return Vec::new();
     };
-    anlg_meeting_import::parse_vtt(&body)
+    grail_meeting_import::parse_vtt(&body)
 }

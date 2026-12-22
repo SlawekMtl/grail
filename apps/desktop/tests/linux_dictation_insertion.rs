@@ -6,7 +6,7 @@ use desktop_gpui::dictation::insertion::{Insertion, NativeInsertion};
 use gtk::prelude::*;
 
 #[test]
-#[ignore = "requires an isolated X11 display and AT-SPI session bus (https://linear.app/fastrepl-inc/issue/ANLG-320/replace-the-taurireact-desktop-with-rust-and-gpui-on-macos-windows-and)"]
+#[ignore = "requires an isolated X11 display and AT-SPI session bus (https://linear.app/fastrepl-inc/issue/GRAIL-320/replace-the-taurireact-desktop-with-rust-and-gpui-on-macos-windows-and)"]
 fn inserts_into_the_focused_field_and_replaces_its_selection() {
     gtk::init().unwrap();
     let window = gtk::Window::new(gtk::WindowType::Toplevel);

@@ -1,4 +1,4 @@
-use anlg_api_nango::{NangoConnectionError, NangoConnectionState, is_provider_auth_failure};
+use grail_api_nango::{NangoConnectionError, NangoConnectionState, is_provider_auth_failure};
 use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -85,7 +85,7 @@ pub enum CalendarError {
     Internal(String),
 
     #[error(transparent)]
-    NangoConnection(#[from] anlg_api_nango::NangoConnectionError),
+    NangoConnection(#[from] grail_api_nango::NangoConnectionError),
 }
 
 impl IntoResponse for CalendarError {
@@ -126,7 +126,7 @@ impl IntoResponse for CalendarError {
             Self::NangoConnection(err) => return err.into_response(),
         };
 
-        anlg_api_error::error_response(status, code, &message)
+        grail_api_error::error_response(status, code, &message)
     }
 }
 
@@ -136,7 +136,7 @@ mod tests {
 
     #[tokio::test]
     async fn provider_statuses_map_to_the_condition_they_report() {
-        let nango = anlg_nango::NangoClient::builder()
+        let nango = grail_nango::NangoClient::builder()
             .api_key("fixture-key")
             .api_base("http://127.0.0.1:1")
             .build()
@@ -171,7 +171,7 @@ mod tests {
                 StatusCode::INTERNAL_SERVER_ERROR,
             ),
         ] {
-            let error = anlg_google_calendar::Error::Http(Box::new(anlg_nango::Error::Api(
+            let error = grail_google_calendar::Error::Http(Box::new(grail_nango::Error::Api(
                 status,
                 body.to_string(),
             )));
@@ -184,7 +184,7 @@ mod tests {
 
     #[tokio::test]
     async fn unavailable_outlook_mailbox_is_actionable_without_requesting_reauthorization() {
-        let nango = anlg_nango::NangoClient::builder()
+        let nango = grail_nango::NangoClient::builder()
             .api_key("fixture-key")
             .api_base("http://127.0.0.1:1")
             .build()

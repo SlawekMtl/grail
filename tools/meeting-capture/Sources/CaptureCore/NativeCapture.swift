@@ -45,7 +45,7 @@ private final class LivePCM {
 
 public final class AudioOutput: @unchecked Sendable {
   public static let liveLatency = 0.5
-  private let writer = DispatchQueue(label: "so.anarlog.meeting-capture.writer")
+  private let writer = DispatchQueue(label: "com.grail.meeting-capture.writer")
   private let slots = DispatchSemaphore(value: 32)
   private let errorLock = NSLock()
   private var failure: Error?

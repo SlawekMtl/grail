@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use anlg_listener_core::LiveTranscriptDelta;
-use anlg_listener2_core::BatchFailureKind;
-use anlg_transcript::{
+use grail_listener_core::LiveTranscriptDelta;
+use grail_listener2_core::BatchFailureKind;
+use grail_transcript::{
     IdentityAssignment, IdentityScope, RenderTranscriptInput, RenderTranscriptWordInput,
 };
 use desktop_runtime::{Result, ServiceError};
@@ -30,8 +30,8 @@ impl From<ServiceError> for TranscriptionError {
     }
 }
 
-impl From<anlg_listener2_core::Error> for TranscriptionError {
-    fn from(error: anlg_listener2_core::Error) -> Self {
+impl From<grail_listener2_core::Error> for TranscriptionError {
+    fn from(error: grail_listener2_core::Error) -> Self {
         match error.kind() {
             BatchFailureKind::Cancelled => ServiceError::Cancelled.into(),
             kind => Self {

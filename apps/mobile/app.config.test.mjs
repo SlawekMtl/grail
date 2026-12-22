@@ -15,20 +15,20 @@ const expectedVariants = {
   dev: {
     name: "Grail Dev",
     icon: "./assets/images/icon-dev.png",
-    scheme: "anarlog-dev",
-    bundleIdentifier: "so.anarlog.mobile.dev",
+    scheme: "grail-dev",
+    bundleIdentifier: "com.grail.mobile.dev",
   },
   staging: {
     name: "Grail Staging",
     icon: "./assets/images/icon-staging.png",
-    scheme: "anarlog-staging",
-    bundleIdentifier: "so.anarlog.mobile.staging",
+    scheme: "grail-staging",
+    bundleIdentifier: "com.grail.mobile.staging",
   },
   stable: {
     name: "Grail",
     icon: "./assets/images/icon.png",
-    scheme: "anarlog",
-    bundleIdentifier: "so.anarlog.mobile",
+    scheme: "grail",
+    bundleIdentifier: "com.grail.mobile",
   },
 };
 

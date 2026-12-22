@@ -9,9 +9,9 @@ const firstHeaderValue = (value: string | null) =>
 export const getRequestHost = (headers: Headers, proxySecret?: string) => {
   if (
     proxySecret &&
-    headers.get("x-anarlog-workspace-share-token") === proxySecret
+    headers.get("x-grail-workspace-share-token") === proxySecret
   ) {
-    return firstHeaderValue(headers.get("x-anarlog-workspace-share-host"));
+    return firstHeaderValue(headers.get("x-grail-workspace-share-host"));
   }
 
   return (

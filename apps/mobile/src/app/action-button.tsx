@@ -20,7 +20,7 @@ import {
 } from "@/quick-actions/action-button-setup";
 import { createStyleHook, useColors } from "@/settings/theme-provider";
 
-import { AnarlogShortcutsButton } from "../../modules/quick-actions";
+import { GrailShortcutsButton } from "../../modules/quick-actions";
 
 export default function ActionButtonScreen() {
   const styles = useStyles();
@@ -119,7 +119,7 @@ export default function ActionButtonScreen() {
             title="Assign Start Listening"
             description="In iPhone Settings, tap Action Button, swipe to Shortcut, tap Choose a Shortcut, then pick Grail › Start Listening."
           >
-            <AnarlogShortcutsButton style={styles.shortcutsButton} />
+            <GrailShortcutsButton style={styles.shortcutsButton} />
           </SetupStep>
           <SetupStep
             number={3}

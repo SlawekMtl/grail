@@ -1,6 +1,6 @@
 use std::{path::Path, sync::Arc};
 
-use anlg_listener2_core::{BatchEvent, BatchParams, BatchProvider, BatchRuntime, run_batch};
+use grail_listener2_core::{BatchEvent, BatchParams, BatchProvider, BatchRuntime, run_batch};
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use owhisper_interface::batch::Response;
 
@@ -24,7 +24,7 @@ pub struct Target {
 }
 
 impl Target {
-    pub fn languages(&self, request: &Request) -> Vec<anlg_language::Language> {
+    pub fn languages(&self, request: &Request) -> Vec<grail_language::Language> {
         transcription_languages(
             &self.provider.to_string(),
             &self.model,
@@ -59,7 +59,7 @@ pub fn choose(selected: Selected, fallback: Option<Target>) -> Result<Target> {
                 "{} is not available for batch transcription. Using {} instead.",
                 selected.label,
                 match fallback.provider {
-                    BatchProvider::Anarlog => "Pro cloud transcription",
+                    BatchProvider::Grail => "Pro cloud transcription",
                     BatchProvider::Soniqo => "Soniqo batch transcription",
                     _ => "on-device transcription",
                 }
@@ -86,7 +86,7 @@ const LOCAL_AVAILABLE: bool = cfg!(all(target_os = "macos", target_arch = "aarch
 
 fn language_provider(provider: &str) -> &str {
     match provider {
-        "local_file" => "anarlog",
+        "local_file" => "grail",
         "custom" | "cloudflare_workers_ai" => "deepgram",
         "apple_speech" => "apple-speech",
         provider => provider,
@@ -107,7 +107,7 @@ impl Request {
         keywords
     }
 
-    pub fn languages(&self) -> Vec<anlg_language::Language> {
+    pub fn languages(&self) -> Vec<grail_language::Language> {
         transcription_languages(
             &self.preferences.text("current_stt_provider"),
             &self.preferences.text("current_stt_model"),
@@ -177,7 +177,7 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
         }
         _ => None,
     };
-    let languages_supported = anlg_listener2_core::is_supported_languages_batch(
+    let languages_supported = grail_listener2_core::is_supported_languages_batch(
         language_provider(&provider),
         Some(&model),
         &request.languages(),
@@ -206,7 +206,7 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
             .filter(|access| access.is_paid && !access.access_token.is_empty());
         match cloud {
             Some(access) => Some(Target {
-                provider: BatchProvider::Anarlog,
+                provider: BatchProvider::Grail,
                 model: "cloud".into(),
                 base_url: format!("{}/stt", services.api_url.trim_end_matches('/')),
                 api_key: access.access_token,
@@ -227,7 +227,7 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
         && languages_supported
         && fallback
             .as_ref()
-            .is_some_and(|fallback| matches!(fallback.provider, BatchProvider::Anarlog))
+            .is_some_and(|fallback| matches!(fallback.provider, BatchProvider::Grail))
     {
         return Err(Setup::Model.into());
     }
@@ -363,7 +363,7 @@ mod tests {
     #[test]
     fn the_selected_provider_is_used_only_when_it_supports_the_languages() {
         let deepgram = target(BatchProvider::Deepgram, "nova-3");
-        let cloud = target(BatchProvider::Anarlog, "cloud");
+        let cloud = target(BatchProvider::Grail, "cloud");
         let model = |target: Result<Target>| target.unwrap().model;
         assert_eq!(
             model(choose(

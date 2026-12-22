@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anlg_listener_core::LiveTranscriptDelta;
-use anlg_transcript::{FinalizedWord, WordState};
+use grail_listener_core::LiveTranscriptDelta;
+use grail_transcript::{FinalizedWord, WordState};
 use desktop_runtime::{CancellationToken, Profile, RuntimeHandle, ServiceError, SessionId};
 use serde_json::{Value, json};
 
@@ -220,7 +220,7 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     assert_eq!(capture.retention, Retention::Never);
     assert_eq!(capture.params.languages.len(), 2);
     fixture
-        .setting("current_stt_provider", json!("anarlog"))
+        .setting("current_stt_provider", json!("grail"))
         .await;
     fixture.setting("current_stt_model", json!("cloud")).await;
     services.cloud = Arc::new(|| {
@@ -246,7 +246,7 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     let downloaded = services.capture(fixture.session.clone()).await.unwrap();
     assert!(matches!(
         downloaded.params.effective_transcription_mode(),
-        anlg_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Batch
     ));
     fixture
         .setting("current_stt_model", json!("local-file"))
@@ -258,7 +258,7 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     assert!(local.params.api_key.is_empty());
     assert!(matches!(
         local.params.effective_transcription_mode(),
-        anlg_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Batch
     ));
     fixture.close().await;
 }
@@ -272,7 +272,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     let audio_only = |config: super::capture::CaptureConfig| {
         assert_eq!(
             config.params.transcription_mode,
-            anlg_listener_core::TranscriptionMode::Batch
+            grail_listener_core::TranscriptionMode::Batch
         );
         assert_eq!(config.params.retain_audio, Some(true));
         assert!(config.params.base_url.is_empty() && config.params.api_key.is_empty());
@@ -323,7 +323,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     services.local = Arc::new(|request| {
         Box::pin(async move {
             assert_eq!(request.model, "soniqo-parakeet-streaming");
-            Ok(anlg_transcribe_soniqo::LOCAL_BASE_URL.into())
+            Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into())
         })
     });
     services.on_device = Arc::new(|| {
@@ -339,7 +339,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     assert_eq!(fallback.setup, None);
     assert_eq!(
         fallback.params.base_url,
-        anlg_transcribe_soniqo::LOCAL_BASE_URL
+        grail_transcribe_soniqo::LOCAL_BASE_URL
     );
     let batch = services
         .batch(fixture.session.clone(), "/fixture/audio.wav".into())
@@ -385,7 +385,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     fixture.setting("spoken_languages", json!("")).await;
 
     fixture
-        .setting("current_stt_provider", json!("anarlog"))
+        .setting("current_stt_provider", json!("grail"))
         .await;
     fixture.setting("current_stt_model", json!("cloud")).await;
     services.cloud = Arc::new(|| {
@@ -439,7 +439,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
         Some(Setup::Plan)
     );
     services.local =
-        Arc::new(|_| Box::pin(async { Ok(anlg_transcribe_soniqo::LOCAL_BASE_URL.into()) }));
+        Arc::new(|_| Box::pin(async { Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into()) }));
     services.on_device = Arc::new(|| {
         Box::pin(async {
             OnDeviceStatus {
@@ -496,7 +496,7 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
     });
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         services.start_resolver(),
     )
@@ -654,7 +654,7 @@ async fn a_saved_summary_completes_the_meeting_note_or_the_welcome_demo() {
         .sql(
             "UPDATE sessions SET event_json = ? WHERE id = ?",
             vec![
-                json!(json!({ "tracking_id": "anarlog-onboarding-demo-v1" }).to_string()),
+                json!(json!({ "tracking_id": "grail-onboarding-demo-v1" }).to_string()),
                 json!(fixture.session),
             ],
         )
@@ -833,7 +833,7 @@ async fn provider_admission_failure_exits_preparing_and_allows_retry() {
     let services = fixture.providers("http://127.0.0.1");
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         services.start_resolver(),
     )
@@ -860,12 +860,12 @@ async fn provider_admission_failure_exits_preparing_and_allows_retry() {
 async fn retrying_capture_prepare_replaces_the_lifecycle_marker() {
     let fixture = Fixture::new().await;
     let config = super::capture::CaptureConfig {
-        params: anlg_listener_core::actors::SessionParams {
+        params: grail_listener_core::actors::SessionParams {
             session_id: fixture.session.0.to_string(),
             retain_audio: Some(true),
             languages: Vec::new(),
             onboarding: false,
-            transcription_mode: anlg_listener_core::TranscriptionMode::Live,
+            transcription_mode: grail_listener_core::TranscriptionMode::Live,
             model: "nova-3".into(),
             base_url: String::new(),
             api_key: String::new(),
@@ -977,12 +977,12 @@ async fn retrying_capture_prepare_replaces_the_lifecycle_marker() {
 async fn retrying_after_a_backward_clock_keeps_the_earlier_pending_target() {
     let fixture = Fixture::new().await;
     let config = super::capture::CaptureConfig {
-        params: anlg_listener_core::actors::SessionParams {
+        params: grail_listener_core::actors::SessionParams {
             session_id: fixture.session.0.to_string(),
             retain_audio: Some(true),
             languages: Vec::new(),
             onboarding: false,
-            transcription_mode: anlg_listener_core::TranscriptionMode::Live,
+            transcription_mode: grail_listener_core::TranscriptionMode::Live,
             model: "nova-3".into(),
             base_url: String::new(),
             api_key: String::new(),
@@ -1621,7 +1621,7 @@ async fn startup_recovery_keeps_retained_archive_when_primary_retry_was_dont_sav
     let services = fixture.providers(&server.url);
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         services.start_resolver(),
     )
@@ -1737,12 +1737,12 @@ async fn startup_recovery_preserves_nested_retained_archive_past_unreadable_sibl
 async fn same_millisecond_retry_assigns_distinct_chunk_stamp_and_preserves_earlier_chunks() {
     let fixture = Fixture::new().await;
     let config = super::capture::CaptureConfig {
-        params: anlg_listener_core::actors::SessionParams {
+        params: grail_listener_core::actors::SessionParams {
             session_id: fixture.session.0.to_string(),
             retain_audio: Some(true),
             languages: Vec::new(),
             onboarding: false,
-            transcription_mode: anlg_listener_core::TranscriptionMode::Live,
+            transcription_mode: grail_listener_core::TranscriptionMode::Live,
             model: "nova-3".into(),
             base_url: String::new(),
             api_key: String::new(),
@@ -1895,7 +1895,7 @@ async fn dont_save_retry_over_discarded_retained_archive_keeps_catalog_status_di
     let services = fixture.providers(&server.url);
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         services.start_resolver(),
     )
@@ -2555,7 +2555,7 @@ async fn healthy_retry_stop_finalizes_immediately_without_waiting_on_slow_inheri
     });
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         Arc::new(move |session| {
             let start = start.clone();
@@ -2680,7 +2680,7 @@ async fn retry_stop_finalizes_current_capture_when_inherited_repair_fails() {
         Arc::new(|_, _| Box::pin(async { Err(super::model::failure("no words")) }));
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         Arc::new(move |session| {
             let start = start.clone();
@@ -2811,14 +2811,14 @@ async fn retry_stop_advances_past_a_full_page_of_failed_inherited_chunks() {
     });
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         Arc::new(move |session| {
             let start = start.clone();
             let recovery = recovery.clone();
             Box::pin(async move {
                 let mut config = start(session).await?;
-                config.params.transcription_mode = anlg_listener_core::TranscriptionMode::Batch;
+                config.params.transcription_mode = grail_listener_core::TranscriptionMode::Batch;
                 config.recovery = Some(recovery);
                 Ok(config)
             })
@@ -2936,7 +2936,7 @@ async fn dont_save_retry_over_retained_archive_survives_startup_cleanup() {
     let services = fixture.providers(&server.url);
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         services.start_resolver(),
     )
@@ -2956,7 +2956,7 @@ async fn dont_save_retry_over_retained_archive_survives_startup_cleanup() {
     drop(capture);
 
     let sessions = fixture.directory.join("sessions");
-    anlg_listener_core::actors::recorder::recover_interrupted_captures(&sessions).unwrap();
+    grail_listener_core::actors::recorder::recover_interrupted_captures(&sessions).unwrap();
     assert!(audio.exists());
     fixture.close().await;
 }
@@ -2994,7 +2994,7 @@ async fn native_streaming_capture_saves_transcript_and_releases_dont_save_audio(
     let services = fixture.providers(&server.url);
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         services.start_resolver(),
     )
@@ -3061,13 +3061,13 @@ async fn interrupted_mock_capture_recovers_through_configured_batch_provider() {
     let start = services.start_resolver();
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         Arc::new(move |session| {
             let start = start.clone();
             Box::pin(async move {
                 let mut config = start(session).await?;
-                config.params.transcription_mode = anlg_listener_core::TranscriptionMode::Batch;
+                config.params.transcription_mode = grail_listener_core::TranscriptionMode::Batch;
                 config.recovery = None;
                 Ok(config)
             })
@@ -3126,27 +3126,27 @@ async fn interrupted_mock_capture_recovers_through_configured_batch_provider() {
     fixture.close().await;
 }
 
-struct LosesAudio(anlg_audio_mock::MockAudio);
+struct LosesAudio(grail_audio_mock::MockAudio);
 
-impl anlg_audio::AudioProvider for LosesAudio {
+impl grail_audio::AudioProvider for LosesAudio {
     fn open_capture(
         &self,
-        config: anlg_audio::CaptureConfig,
-    ) -> Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+        config: grail_audio::CaptureConfig,
+    ) -> Result<grail_audio::CaptureStream, grail_audio::Error> {
         let lost = [
-            anlg_audio::CaptureChannel::Speaker,
-            anlg_audio::CaptureChannel::Mic,
+            grail_audio::CaptureChannel::Speaker,
+            grail_audio::CaptureChannel::Mic,
         ]
         .map(|channel| {
-            Ok(anlg_audio::CaptureEvent::ChannelFailed {
+            Ok(grail_audio::CaptureEvent::ChannelFailed {
                 channel,
-                error: anlg_audio::Error::SpeakerStreamSetupFailed,
+                error: grail_audio::Error::SpeakerStreamSetupFailed,
             })
         });
         let events = futures::stream::unfold(self.0.open_capture(config)?, |mut capture| async {
             capture.next_event().await.map(|event| (event, capture))
         });
-        Ok(anlg_audio::CaptureStream::with_events(
+        Ok(grail_audio::CaptureStream::with_events(
             events
                 .take(5)
                 .chain(futures::stream::iter(lost))
@@ -3157,7 +3157,7 @@ impl anlg_audio::AudioProvider for LosesAudio {
         &self,
         sample_rate: u32,
         chunk_size: usize,
-    ) -> Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+    ) -> Result<grail_audio::CaptureStream, grail_audio::Error> {
         self.0.open_speaker_capture(sample_rate, chunk_size)
     }
     fn open_mic_capture(
@@ -3165,7 +3165,7 @@ impl anlg_audio::AudioProvider for LosesAudio {
         device: Option<String>,
         sample_rate: u32,
         chunk_size: usize,
-    ) -> Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+    ) -> Result<grail_audio::CaptureStream, grail_audio::Error> {
         self.0.open_mic_capture(device, sample_rate, chunk_size)
     }
     fn default_device_name(&self) -> String {
@@ -3180,10 +3180,10 @@ impl anlg_audio::AudioProvider for LosesAudio {
     fn play_bytes(&self, bytes: &'static [u8]) -> std::sync::mpsc::Sender<()> {
         self.0.play_bytes(bytes)
     }
-    fn probe_mic(&self, device: Option<String>) -> Result<(), anlg_audio::Error> {
+    fn probe_mic(&self, device: Option<String>) -> Result<(), grail_audio::Error> {
         self.0.probe_mic(device)
     }
-    fn probe_speaker(&self) -> Result<(), anlg_audio::Error> {
+    fn probe_speaker(&self) -> Result<(), grail_audio::Error> {
         self.0.probe_speaker()
     }
 }
@@ -3203,7 +3203,7 @@ async fn audio_lost_for_the_rest_of_a_recording_keeps_what_was_captured() {
         .await;
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(LosesAudio(anlg_audio_mock::MockAudio::new(1))),
+        Arc::new(LosesAudio(grail_audio_mock::MockAudio::new(1))),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         fixture.providers(&server.url).start_resolver(),
     )
@@ -3274,13 +3274,13 @@ async fn batch_capture_saves_its_recording_when_a_chunk_has_no_speech() {
         let start = services.start_resolver();
         let capture = super::capture::CaptureService::spawn(
             fixture.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(FixtureStorage(fixture.directory.clone())),
             Arc::new(move |session| {
                 let start = start.clone();
                 Box::pin(async move {
                     let mut config = start(session).await?;
-                    config.params.transcription_mode = anlg_listener_core::TranscriptionMode::Batch;
+                    config.params.transcription_mode = grail_listener_core::TranscriptionMode::Batch;
                     Ok(config)
                 })
             }),
@@ -4122,7 +4122,7 @@ async fn transcribe_now_without_a_provider_choice_uses_an_installed_engine_for_i
 
     assert!(matches!(
         target("en").await,
-        Ok(anlg_listener2_core::BatchProvider::Soniqo)
+        Ok(grail_listener2_core::BatchProvider::Soniqo)
     ));
     assert_eq!(
         super::config::Setup::of(&target("ja").await.unwrap_err()),
@@ -4172,7 +4172,7 @@ async fn transcription_falling_back_from_zoom_sends_the_app_languages() {
         .unwrap();
     assert!(matches!(
         target.provider,
-        anlg_listener2_core::BatchProvider::WhisperLocal
+        grail_listener2_core::BatchProvider::WhisperLocal
     ));
     assert_eq!(
         target
@@ -4191,7 +4191,7 @@ async fn dictation_keeps_an_undownloaded_on_device_model_off_pro_cloud() {
 
     let fixture = Fixture::new().await;
     fixture
-        .setting("current_stt_provider", json!("anarlog"))
+        .setting("current_stt_provider", json!("grail"))
         .await;
     fixture
         .setting("current_stt_model", json!("local-file"))
@@ -4232,17 +4232,17 @@ async fn apple_speech_readiness_targets_the_meeting_language_not_the_primary_loc
         .unwrap(),
         "en-US"
     );
-    let korean: anlg_language::Language = "ko".parse().unwrap();
+    let korean: grail_language::Language = "ko".parse().unwrap();
     assert!(matches!(
         crate::product::local::models::apple_speech_locale(&german_primary, &[korean]),
-        Err(anlg_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
+        Err(grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
     ));
     fixture.close().await;
 }
 
 #[test]
 fn an_apple_speech_fallback_must_have_every_language_it_transcribes_in_batch() {
-    let languages = |codes: &[&str]| -> Vec<anlg_language::Language> {
+    let languages = |codes: &[&str]| -> Vec<grail_language::Language> {
         codes.iter().map(|code| code.parse().unwrap()).collect()
     };
     let ready = |preferred: &[&str], codes: &[&str], batch: bool| {
@@ -4385,7 +4385,7 @@ async fn a_recovery_transcription_that_never_answers_gives_up_and_keeps_the_chun
 
     assert_eq!(
         error.kind,
-        Some(anlg_listener2_core::BatchFailureKind::Timeout)
+        Some(grail_listener2_core::BatchFailureKind::Timeout)
     );
     assert!(
         error
@@ -4407,8 +4407,8 @@ async fn startup_recovery_removes_audio_a_killed_recovery_derived_and_keeps_its_
     let chunk = chunks.join("1000-0-1000-0.mp3");
     silent_chunk(&chunk);
     let derived = [
-        chunks.join("anarlog_channel_a1b2c3.wav"),
-        chunks.join("anarlog_channel_d4e5f6.wav"),
+        chunks.join("grail_channel_a1b2c3.wav"),
+        chunks.join("grail_channel_d4e5f6.wav"),
     ];
     for file in &derived {
         std::fs::write(file, b"resampled channel").unwrap();
@@ -7242,14 +7242,14 @@ async fn provider_corrections_preserve_unknown_word_metadata() {
 
 fn summary_context() -> super::ai::SummaryContext {
     super::ai::SummaryContext {
-        system: anlg_template_app::EnhanceSystem {
+        system: grail_template_app::EnhanceSystem {
             language: Some("en".into()),
             format_override: "Use headings and preserve decisions.".into(),
             dictionary_terms: Vec::new(),
             brief: false,
         },
-        user: anlg_template_app::EnhanceUser {
-            session: anlg_template_app::Session {
+        user: grail_template_app::EnhanceUser {
+            session: grail_template_app::Session {
                 title: Some("Fixture".into()),
                 started_at: None,
                 ended_at: None,
@@ -7939,19 +7939,19 @@ async fn small_context_models_summarize_hour_long_meetings_from_condensed_parts(
     assert_eq!(prompts.lock().unwrap().len(), 1);
 
     let mut context = summary_context();
-    let mut segments: Vec<anlg_template_app::Segment> = (0..600)
-        .map(|index| anlg_template_app::Segment {
+    let mut segments: Vec<grail_template_app::Segment> = (0..600)
+        .map(|index| grail_template_app::Segment {
             text: format!("Item {index}: Bob will own the pricing page and report back on Thursday with numbers."),
             speaker: ["Alice", "Bob"][index % 2].into(),
             start_ms: None,
         })
         .collect();
-    segments.push(anlg_template_app::Segment {
+    segments.push(grail_template_app::Segment {
         text: "가격 페이지 논의 ".repeat(400),
         speaker: "Chen".into(),
         start_ms: None,
     });
-    context.user.transcripts = vec![anlg_template_app::Transcript {
+    context.user.transcripts = vec![grail_template_app::Transcript {
         segments,
         started_at: None,
         ended_at: None,
@@ -8019,10 +8019,10 @@ fn generated_summaries_leave_a_blank_line_before_each_section_that_follows_conte
             "orderedList"
         ]
     );
-    let exported = anlg_tiptap::tiptap_json_to_md(&document).unwrap();
+    let exported = grail_tiptap::tiptap_json_to_md(&document).unwrap();
     assert_eq!(
-        anlg_tiptap::md_to_tiptap_json(&exported).unwrap(),
-        anlg_tiptap::md_to_tiptap_json(markdown).unwrap()
+        grail_tiptap::md_to_tiptap_json(&exported).unwrap(),
+        grail_tiptap::md_to_tiptap_json(markdown).unwrap()
     );
 }
 
@@ -8205,7 +8205,7 @@ struct FixtureStorage(PathBuf);
 
 #[test]
 fn recovery_chunks_align_resumed_capture_and_overlap_offsets() {
-    let chunk = anlg_listener_core::actors::recorder::RecoveryAudioChunk {
+    let chunk = grail_listener_core::actors::recorder::RecoveryAudioChunk {
         id: "chunk".into(),
         path: "unused.mp3".into(),
         capture_started_at: 105_000,
@@ -8226,11 +8226,11 @@ fn recovery_chunks_align_resumed_capture_and_overlap_offsets() {
     );
 }
 
-impl anlg_storage::StorageRuntime for FixtureStorage {
-    fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+impl grail_storage::StorageRuntime for FixtureStorage {
+    fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
         Ok(self.0.clone())
     }
-    fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
         Ok(self.0.clone())
     }
 }
@@ -8241,17 +8241,17 @@ async fn native_capture_uses_fixture_audio_and_keeps_unresolved_batch_marker() {
     let fixture = Fixture::new().await;
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
         Arc::new(|session| {
             Box::pin(async move {
                 Ok(super::capture::CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -8350,7 +8350,7 @@ fn playback_centers_both_recording_channels_without_clipping() {
         vec![1., 0., 0., 1., 0.8, 0.2, 1., 1.],
     );
     let centered = super::playback::Centered(source);
-    assert_eq!(anlg_audio_utils::Source::channels(&centered).get(), 1);
+    assert_eq!(grail_audio_utils::Source::channels(&centered).get(), 1);
     assert_eq!(centered.collect::<Vec<_>>(), vec![0.5, 0.5, 0.5, 1.]);
 }
 
@@ -8461,7 +8461,7 @@ async fn scaleway_requires_its_own_key_and_keeps_requests_on_the_project_endpoin
             .unwrap();
             assert!(matches!(
                 target.provider,
-                anlg_listener2_core::BatchProvider::Scaleway
+                grail_listener2_core::BatchProvider::Scaleway
             ));
         }
 
@@ -8519,9 +8519,9 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
                 .unwrap()
                 .push((request.model.clone(), request.batch));
             let endpoint = if request.model == "apple-speech" {
-                anlg_transcribe_speechanalyzer::LOCAL_BASE_URL
+                grail_transcribe_speechanalyzer::LOCAL_BASE_URL
             } else {
-                anlg_transcribe_soniqo::LOCAL_BASE_URL
+                grail_transcribe_soniqo::LOCAL_BASE_URL
             };
             Box::pin(async move { Ok(endpoint.into()) })
         });
@@ -8535,7 +8535,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
     }
 
     fixture
-        .setting("current_stt_provider", json!("anarlog"))
+        .setting("current_stt_provider", json!("grail"))
         .await;
     fixture.setting("current_stt_model", json!("")).await;
     let capture = services.capture(fixture.session.clone()).await.unwrap();
@@ -8546,7 +8546,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
     assert_eq!(capture.params.api_key, "paid-token");
     assert_eq!(
         capture.params.effective_transcription_mode(),
-        anlg_listener_core::TranscriptionMode::Live
+        grail_listener_core::TranscriptionMode::Live
     );
     let batch = services
         .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
@@ -8554,7 +8554,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
         .unwrap();
     assert!(matches!(
         batch.provider,
-        anlg_listener2_core::BatchProvider::Anarlog
+        grail_listener2_core::BatchProvider::Grail
     ));
 
     fixture
@@ -8568,7 +8568,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
     assert_eq!(openai.params.api_key, "byok-key");
     assert_eq!(
         openai.params.effective_transcription_mode(),
-        anlg_listener_core::TranscriptionMode::Live
+        grail_listener_core::TranscriptionMode::Live
     );
     let openai_batch = services
         .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
@@ -8576,7 +8576,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
         .unwrap();
     assert!(matches!(
         openai_batch.provider,
-        anlg_listener2_core::BatchProvider::OpenAI
+        grail_listener2_core::BatchProvider::OpenAI
     ));
 
     for (provider, model, expected_base, expected_mode, expected_adapter) in [
@@ -8584,35 +8584,35 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
             "scaleway",
             "whisper-large-v3",
             "https://api.scaleway.ai/v1",
-            anlg_listener_core::TranscriptionMode::Batch,
+            grail_listener_core::TranscriptionMode::Batch,
             owhisper_client::AdapterKind::Scaleway,
         ),
         (
             "elevenlabs",
             "scribe_v3",
             "https://api.elevenlabs.io",
-            anlg_listener_core::TranscriptionMode::Batch,
+            grail_listener_core::TranscriptionMode::Batch,
             owhisper_client::AdapterKind::ElevenLabs,
         ),
         (
             "elevenlabs",
             "scribe_v3_live",
             "https://api.elevenlabs.io",
-            anlg_listener_core::TranscriptionMode::Live,
+            grail_listener_core::TranscriptionMode::Live,
             owhisper_client::AdapterKind::ElevenLabs,
         ),
         (
             "assemblyai",
             "assemblyai-stt-3-7",
             "https://api.assemblyai.com",
-            anlg_listener_core::TranscriptionMode::Batch,
+            grail_listener_core::TranscriptionMode::Batch,
             owhisper_client::AdapterKind::AssemblyAI,
         ),
         (
             "assemblyai",
             "assemblyai-stt-3-7-realtime",
             "https://api.assemblyai.com",
-            anlg_listener_core::TranscriptionMode::Live,
+            grail_listener_core::TranscriptionMode::Live,
             owhisper_client::AdapterKind::AssemblyAI,
         ),
     ] {
@@ -8638,14 +8638,14 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
         assert_eq!(batch.model.as_deref(), Some(model));
     }
 
-    let expected_soniqo_live = if anlg_transcribe_soniqo::SoniqoModel::ParakeetStreaming
+    let expected_soniqo_live = if grail_transcribe_soniqo::SoniqoModel::ParakeetStreaming
         .supports_live_on_current_platform()
     {
-        anlg_listener_core::TranscriptionMode::Live
+        grail_listener_core::TranscriptionMode::Live
     } else {
-        anlg_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Batch
     };
-    for provider in ["soniqo", "anarlog"] {
+    for provider in ["soniqo", "grail"] {
         fixture
             .setting("current_stt_provider", json!(provider))
             .await;
@@ -8655,7 +8655,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
         let soniqo = services.capture(fixture.session.clone()).await.unwrap();
         assert_eq!(
             soniqo.params.base_url,
-            anlg_transcribe_soniqo::LOCAL_BASE_URL
+            grail_transcribe_soniqo::LOCAL_BASE_URL
         );
         assert_eq!(
             soniqo.params.effective_transcription_mode(),
@@ -8667,7 +8667,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
             .unwrap();
         assert!(matches!(
             soniqo_batch.provider,
-            anlg_listener2_core::BatchProvider::Soniqo
+            grail_listener2_core::BatchProvider::Soniqo
         ));
     }
 
@@ -8680,11 +8680,11 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
     let soniqo_batch_capture = services.capture(fixture.session.clone()).await.unwrap();
     assert_eq!(
         soniqo_batch_capture.params.base_url,
-        anlg_transcribe_soniqo::LOCAL_BASE_URL
+        grail_transcribe_soniqo::LOCAL_BASE_URL
     );
     assert_eq!(
         soniqo_batch_capture.params.effective_transcription_mode(),
-        anlg_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Batch
     );
     let soniqo_batch_recovery = services
         .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
@@ -8692,10 +8692,10 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
         .unwrap();
     assert!(matches!(
         soniqo_batch_recovery.provider,
-        anlg_listener2_core::BatchProvider::Soniqo
+        grail_listener2_core::BatchProvider::Soniqo
     ));
 
-    for provider in ["apple_speech", "anarlog"] {
+    for provider in ["apple_speech", "grail"] {
         fixture
             .setting("current_stt_provider", json!(provider))
             .await;
@@ -8705,7 +8705,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
         let apple = services.capture(fixture.session.clone()).await.unwrap();
         assert_eq!(
             apple.params.base_url,
-            anlg_transcribe_speechanalyzer::LOCAL_BASE_URL
+            grail_transcribe_speechanalyzer::LOCAL_BASE_URL
         );
         let apple_batch = services
             .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
@@ -8713,7 +8713,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
             .unwrap();
         assert!(matches!(
             apple_batch.provider,
-            anlg_listener2_core::BatchProvider::AppleSpeech
+            grail_listener2_core::BatchProvider::AppleSpeech
         ));
     }
     assert!(
@@ -8754,7 +8754,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
     }
 
     fixture
-        .setting("current_llm_provider", json!("anarlog"))
+        .setting("current_llm_provider", json!("grail"))
         .await;
     fixture.setting("current_llm_model", json!("Auto")).await;
     let resolver = services.ai_resolver();
@@ -8849,7 +8849,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
     );
     assert_eq!(
         nim.params.transcription_mode,
-        anlg_listener_core::TranscriptionMode::Live
+        grail_listener_core::TranscriptionMode::Live
     );
     fixture
         .setting("spoken_languages", json!(["en", "de"]))
@@ -8936,17 +8936,17 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
         (
             "soniqo",
             "soniqo-parakeet-streaming",
-            anlg_transcribe_soniqo::LOCAL_BASE_URL,
+            grail_transcribe_soniqo::LOCAL_BASE_URL,
         ),
         (
             "soniqo",
             "soniqo-parakeet-batch",
-            anlg_transcribe_soniqo::LOCAL_BASE_URL,
+            grail_transcribe_soniqo::LOCAL_BASE_URL,
         ),
         (
             "apple_speech",
             "apple-speech",
-            anlg_transcribe_speechanalyzer::LOCAL_BASE_URL,
+            grail_transcribe_speechanalyzer::LOCAL_BASE_URL,
         ),
     ] {
         fixture
@@ -8999,7 +8999,7 @@ async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
 
 #[test]
 fn resolve_chunk_target_prefers_started_capture_before_tolerance() {
-    let chunk = anlg_listener_core::actors::recorder::RecoveryAudioChunk {
+    let chunk = grail_listener_core::actors::recorder::RecoveryAudioChunk {
         id: "10001-0-1000-0.mp3".into(),
         path: "10001-0-1000-0.mp3".into(),
         capture_started_at: 10_001,
@@ -9051,7 +9051,7 @@ fn resolve_chunk_target_prefers_started_capture_before_tolerance() {
     let target = super::recovery::resolve_chunk_target(&chunk, &primary, &inherited).unwrap();
     assert_eq!(target.transcript.as_ref(), "older");
 
-    let legacy_pre_start = anlg_listener_core::actors::recorder::RecoveryAudioChunk {
+    let legacy_pre_start = grail_listener_core::actors::recorder::RecoveryAudioChunk {
         id: "9900-0-1000-0.mp3".into(),
         path: "9900-0-1000-0.mp3".into(),
         capture_started_at: 9_900,
@@ -9077,7 +9077,7 @@ fn resolve_chunk_target_prefers_started_capture_before_tolerance() {
             .unwrap();
     assert_eq!(target.transcript.as_ref(), "older");
 
-    let legacy_post_start = anlg_listener_core::actors::recorder::RecoveryAudioChunk {
+    let legacy_post_start = grail_listener_core::actors::recorder::RecoveryAudioChunk {
         id: "10050-0-1000-0.mp3".into(),
         path: "10050-0-1000-0.mp3".into(),
         capture_started_at: 10_050,
@@ -9255,7 +9255,7 @@ async fn a_chatgpt_plan_connection_summarizes_and_answers_chat_with_local_tools(
         .respond_with(stream(&[
             json!({"type": "response.output_item.added", "output_index": 0, "item": {
                 "type": "function_call", "call_id": "call_plan", "name": "list_meetings",
-                "namespace": "anarlog", "arguments": "{}"
+                "namespace": "grail", "arguments": "{}"
             }}),
             json!({"type": "response.completed", "response": {}}),
         ]))
@@ -9309,7 +9309,7 @@ async fn a_chatgpt_plan_connection_summarizes_and_answers_chat_with_local_tools(
         (&call["name"], &call["namespace"], &call["call_id"]),
         (
             &json!("list_meetings"),
-            &json!("anarlog"),
+            &json!("grail"),
             &json!("call_plan")
         )
     );
@@ -9385,7 +9385,7 @@ async fn litellm_voice_uses_the_intelligence_gateway_and_keeps_its_key_on_that_g
     assert_eq!(capture.params.api_key, "sk-virtual-fixture");
     assert_eq!(
         capture.params.effective_transcription_mode(),
-        anlg_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Batch
     );
     let batch = services
         .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
@@ -9393,12 +9393,12 @@ async fn litellm_voice_uses_the_intelligence_gateway_and_keeps_its_key_on_that_g
         .unwrap();
     assert!(matches!(
         batch.provider,
-        anlg_listener2_core::BatchProvider::LiteLlm
+        grail_listener2_core::BatchProvider::LiteLlm
     ));
     assert_eq!(batch.model.as_deref(), Some("team-transcribe"));
     assert!(matches!(
         super::config::batch_provider("litellm", "local-file"),
-        Ok(anlg_listener2_core::BatchProvider::LiteLlm)
+        Ok(grail_listener2_core::BatchProvider::LiteLlm)
     ));
     assert!(
         reads
@@ -9671,7 +9671,7 @@ async fn openrouter_voice_uses_the_intelligence_key_only_when_shared_picked_and_
     assert_eq!(capture.params.api_key, "sk-or-v1-fixture");
     assert_eq!(
         capture.params.effective_transcription_mode(),
-        anlg_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Batch
     );
     let batch = services
         .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
@@ -9679,7 +9679,7 @@ async fn openrouter_voice_uses_the_intelligence_key_only_when_shared_picked_and_
         .unwrap();
     assert!(matches!(
         batch.provider,
-        anlg_listener2_core::BatchProvider::OpenRouter
+        grail_listener2_core::BatchProvider::OpenRouter
     ));
     assert_eq!(batch.base_url, "https://eu.openrouter.ai/api/v1");
     assert_eq!(batch.api_key, "sk-or-v1-fixture");

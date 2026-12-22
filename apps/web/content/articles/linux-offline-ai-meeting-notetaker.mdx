@@ -9,7 +9,7 @@ date: "2026-11-28"
 
 Linux engineers who want automated meeting notes usually hit three walls at once: popular bot-free desktop apps like Granola have no Linux build, browser-bot SaaS tools inject an unwanted guest into Zoom or Teams and archive audio in vendor clouds, and Electron or WebView wrappers chew through RAM while lagging on large note libraries.
 
-[Grail](/) distributes a Linux desktop beta for both x64 and ARM64 with local SQLite storage (`app.db`), separate local audio files, clean Markdown exports, a bundled `--json` CLI and stdio MCP server, and MIT-licensed community client code. Today's stable Linux packages (Grail 2.0, `desktop_v2.0.16` as of December 15, 2026) install the single-process native Rust + GPUI 2.0 rebuild (`apps/desktop-gpui`), which is what the stable download, the APT repository and the Arch `anarlog-bin` PKGBUILD all serve. Just as important, we document plainly how offline speech-to-text works on Linux today versus Apple Silicon Macs, without hiding hardware limits behind vague "local AI" marketing.
+[Grail](/) distributes a Linux desktop beta for both x64 and ARM64 with local SQLite storage (`app.db`), separate local audio files, clean Markdown exports, a bundled `--json` CLI and stdio MCP server, and MIT-licensed community client code. Today's stable Linux packages (Grail 2.0, `desktop_v2.0.16` as of December 15, 2026) install the single-process native Rust + GPUI 2.0 rebuild (`apps/desktop-gpui`), which is what the stable download, the APT repository and the Arch `grail-bin` PKGBUILD all serve. Just as important, we document plainly how offline speech-to-text works on Linux today versus Apple Silicon Macs, without hiding hardware limits behind vague "local AI" marketing.
 
 Disclosure: I am a co-founder of Grail.
 
@@ -27,7 +27,7 @@ Grail narrows that gap with a packaged Linux desktop client (the native Rust + G
 
 ## How does Grail run on Linux, and how do you install it?
 
-Grail distributes Linux x64 and ARM64 beta packages through a signed APT repository (`https://anarlog.so/apt`), direct `.deb` and AppImage downloads, and an Arch `anarlog-bin` PKGBUILD. The published APT index, the Arch `anarlog-bin` recipe (`pkgver=2.0.16` as of December 15, 2026), and the current stable download links all install Grail 2.0's single-process native Rust + GPUI build (`apps/desktop-gpui`, `desktop_v2.0.16`), which replaced the earlier Tauri (WebKitGTK) 1.4.x Linux builds.
+Grail distributes Linux x64 and ARM64 beta packages through a signed APT repository (`https://anarlog.so/apt`), direct `.deb` and AppImage downloads, and an Arch `grail-bin` PKGBUILD. The published APT index, the Arch `grail-bin` recipe (`pkgver=2.0.16` as of December 15, 2026), and the current stable download links all install Grail 2.0's single-process native Rust + GPUI build (`apps/desktop-gpui`, `desktop_v2.0.16`), which replaced the earlier Tauri (WebKitGTK) 1.4.x Linux builds.
 
 Per the [desktop installation guide](https://docs.anarlog.so/desktop-installation), Linux support is currently in **beta**, so test your audio routing and capture workflow before relying on it for critical calls and include your OS and Grail version when filing issues.
 
@@ -37,20 +37,20 @@ Add Grail's signed repository to install the current stable Grail 2.0 Linux buil
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://anarlog.so/apt/anarlog-archive-keyring.asc \
-  | sudo tee /etc/apt/keyrings/anarlog.asc > /dev/null
-sudo chmod a+r /etc/apt/keyrings/anarlog.asc
+curl -fsSL https://anarlog.so/apt/grail-archive-keyring.asc \
+  | sudo tee /etc/apt/keyrings/grail.asc > /dev/null
+sudo chmod a+r /etc/apt/keyrings/grail.asc
 
-sudo tee /etc/apt/sources.list.d/anarlog.sources > /dev/null <<'EOF'
+sudo tee /etc/apt/sources.list.d/grail.sources > /dev/null <<'EOF'
 Types: deb
 URIs: https://anarlog.so/apt
 Suites: stable
 Components: main
-Signed-By: /etc/apt/keyrings/anarlog.asc
+Signed-By: /etc/apt/keyrings/grail.asc
 EOF
 
 sudo apt update
-sudo apt install anarlog
+sudo apt install grail
 ```
 
 ### 2. Direct `.deb`, AppImage, or Arch Linux PKGBUILD
@@ -58,23 +58,23 @@ sudo apt install anarlog
 - **Downloaded `.deb` (x64 or ARM64, current stable Grail 2.0):**
 
 ```bash
-sudo apt install ./anarlog-*.deb
+sudo apt install ./grail-*.deb
 ```
 
 - **Portable AppImage (x64 or ARM64, current stable Grail 2.0):**
 
 ```bash
-chmod +x ./anarlog-*.AppImage
-./anarlog-*.AppImage
+chmod +x ./grail-*.AppImage
+./grail-*.AppImage
 ```
 
 The `WEBKIT_DISABLE_DMABUF_RENDERER` and `WEBKIT_DISABLE_COMPOSITING_MODE` environment variables were workarounds for black windows on Wayland with an NVIDIA GPU in the older **Tauri 1.4.x** WebKitGTK builds (`apps/desktop/src-tauri/src/startup.rs`). They target the WebKitGTK renderer only and do not apply to the native GPUI renderer in the current stable Grail 2.0 Linux packages.
 
-- **Arch Linux (`anarlog-bin`, current stable Grail 2.0):**
+- **Arch Linux (`grail-bin`, current stable Grail 2.0):**
 
 ```bash
 git clone https://github.com/fastrepl/anarlog.git
-cd anarlog/packaging/aur/anarlog-bin
+cd grail/packaging/aur/anarlog-bin
 makepkg -si
 ```
 
@@ -88,7 +88,7 @@ The native GPUI `2.0` desktop app (`apps/desktop-gpui`), along with Grail's comm
 
 In our Linux benchmarks, moving from Tauri `1.4.35` to the GPUI `2.0` build (`apps/desktop-gpui`) cut cold-launch time by 91.4% (`379.2 ms` vs `4,404.7 ms`), idle memory by 86.0% (`251.5 MiB` vs `1,794.3 MiB`), and idle CPU by 72.3% (`4.548 s` vs `16.439 s`).
 
-Our [GPUI cross-platform benchmark post](/blog/rebuilding-anarlog-in-gpui/) measured Tauri `1.4.35` against the GPUI `2.0` build on an Ubuntu 22.04/24.04 KVM guest (8-core Xeon, `5,000`-note fixture with `2,500` summaries and a `20,000`-word stress note, signed out, sync off, Light theme, `1280x800` window):
+Our [GPUI cross-platform benchmark post](/blog/rebuilding-grail-in-gpui/) measured Tauri `1.4.35` against the GPUI `2.0` build on an Ubuntu 22.04/24.04 KVM guest (8-core Xeon, `5,000`-note fixture with `2,500` summaries and a `20,000`-word stress note, signed out, sync off, Light theme, `1280x800` window):
 
 | Linux benchmark | Tauri `1.4.35` | GPUI `2.0` | Delta |
 | --- | --- | --- | --- |
@@ -130,14 +130,14 @@ If your company allows approved cloud inference rather than strictly air-gapped 
 
 ## Where does Grail store notes, transcripts, and audio on Linux, and how do CLI and MCP work?
 
-Canonical sessions, memos, summaries, participants, and transcripts live in local SQLite (defaulting to `~/.local/share/anarlog/app.db` or `$XDG_DATA_HOME/anarlog/app.db` on new stable installs), audio recordings stay as separate local files beside `app.db`, and Markdown, CLI, and stdio MCP sit on top as portable interfaces. Upgraded or customized installs may keep legacy or custom folders (such as `~/.local/share/hyprnote/app.db`, `~/.local/share/com.hyprnote.stable/app.db`, or `~/.local/share/com.hyprnote.dev/app.db` on dev builds), so confirm the resolved active `database.path` with `anarlog --json doctor` or in **Settings -> General -> Storage** (**Data location**, plus **Notes database** if separate).
+Canonical sessions, memos, summaries, participants, and transcripts live in local SQLite (defaulting to `~/.local/share/grail/app.db` or `$XDG_DATA_HOME/grail/app.db` on new stable installs), audio recordings stay as separate local files beside `app.db`, and Markdown, CLI, and stdio MCP sit on top as portable interfaces. Upgraded or customized installs may keep legacy or custom folders (such as `~/.local/share/hyprnote/app.db`, `~/.local/share/com.grail.stable/app.db`, or `~/.local/share/com.grail.dev/app.db` on dev builds), so confirm the resolved active `database.path` with `grail --json doctor` or in **Settings -> General -> Storage** (**Data location**, plus **Notes database** if separate).
 
 Important storage and automation details for Linux workflows:
 
 - **Audio file retention controls:** Under **Settings -> Meetings -> Audio file retention**, choose `Don't save`, `1 day`, `3 days`, `1 week`, `1 month`, or `Forever`. Recordings live as separate local files rather than bloating SQLite blobs.
-- **Markdown is an export format:** Grail exports clean Markdown or JSON from the desktop UI or via `anarlog meetings export MEETING_ID --format markdown --output meeting.md`, while SQLite remains the canonical store so full-text search and structured queries stay fast.
-- **Bundled CLI and zero-port stdio MCP:** Installing the CLI from **Settings -> Integrations -> Advanced -> CLI & MCP** (to `~/.local/bin/anarlog`, or building `apps/cli` with `cargo install --locked --path apps/cli`) unlocks `anarlog --json` reads and `anarlog mcp` over stdio for Claude Code, Cursor, or local Linux scripts, with no open network ports and human-reviewed edit proposals. See our [Claude Code and Cursor MCP guide](/blog/claude-code-cursor-mcp-meeting-notes/) for exact configs.
-- **Fail-closed MDM policy locks:** IT teams managing Linux engineering fleets can deploy `managed_settings.json` (`schema_version: 1`) in the same folder as the active `app.db` (default `~/.local/share/anarlog/managed_settings.json`) per the [managed deployment docs](https://docs.anarlog.so/enterprise/managed-deployment). SQLite triggers lock managed keys against in-app edits, and Grail refuses to start if an existing `managed_settings.json` is unreadable, malformed JSON, over 64 KiB, or fails schema/value validation. Deploy `managed_settings.json` with OS-level read-only permissions via MDM, because Grail relies on OS file permissions rather than cryptographic tamper detection and unlocks keys if the policy file is removed.
+- **Markdown is an export format:** Grail exports clean Markdown or JSON from the desktop UI or via `grail meetings export MEETING_ID --format markdown --output meeting.md`, while SQLite remains the canonical store so full-text search and structured queries stay fast.
+- **Bundled CLI and zero-port stdio MCP:** Installing the CLI from **Settings -> Integrations -> Advanced -> CLI & MCP** (to `~/.local/bin/grail`, or building `apps/cli` with `cargo install --locked --path apps/cli`) unlocks `grail --json` reads and `grail mcp` over stdio for Claude Code, Cursor, or local Linux scripts, with no open network ports and human-reviewed edit proposals. See our [Claude Code and Cursor MCP guide](/blog/claude-code-cursor-mcp-meeting-notes/) for exact configs.
+- **Fail-closed MDM policy locks:** IT teams managing Linux engineering fleets can deploy `managed_settings.json` (`schema_version: 1`) in the same folder as the active `app.db` (default `~/.local/share/grail/managed_settings.json`) per the [managed deployment docs](https://docs.anarlog.so/enterprise/managed-deployment). SQLite triggers lock managed keys against in-app edits, and Grail refuses to start if an existing `managed_settings.json` is unreadable, malformed JSON, over 64 KiB, or fails schema/value validation. Deploy `managed_settings.json` with OS-level read-only permissions via MDM, because Grail relies on OS file permissions rather than cryptographic tamper detection and unlocks keys if the policy file is removed.
 
 ## How does Grail on Linux compare with Meetily, Granola, Otter, Fireflies, and manual whisper.cpp scripts?
 
@@ -145,7 +145,7 @@ On Linux, Grail stands out by offering a packaged Linux desktop client (the nati
 
 | Tool | Linux desktop availability | Offline transcription on Linux | Canonical storage | Capture and automation tradeoffs |
 | --- | --- | --- | --- | --- |
-| **Grail** | Beta packages (`x64`/`ARM64` APT, `.deb`, AppImage, Arch `anarlog-bin`) install the native Rust + GPUI `2.0` build, the current stable release | Local Deepgram-compatible server via **Custom** STT with API key (plus Ollama/LM Studio/Unsloth for summaries) | Local SQLite (`app.db`); separate audio files; Markdown export | Bot-free capture, `--json` CLI, zero-port stdio MCP, `managed_settings.json` MDM |
+| **Grail** | Beta packages (`x64`/`ARM64` APT, `.deb`, AppImage, Arch `grail-bin`) install the native Rust + GPUI `2.0` build, the current stable release | Local Deepgram-compatible server via **Custom** STT with API key (plus Ollama/LM Studio/Unsloth for summaries) | Local SQLite (`app.db`); separate audio files; Markdown export | Bot-free capture, `--json` CLI, zero-port stdio MCP, `managed_settings.json` MDM |
 | **Meetily** | Build from source (prebuilt binaries focus on macOS/Windows) | Built-in local Parakeet or Whisper + Ollama | Local SQLite database | MIT open source, strong local pipeline; lacks Grail's bundled CLI/MCP proposal workflow and MDM file |
 | **Granola** | No Linux desktop client | Not available on Linux | Vendor cloud workspace | Bot-free on macOS/Windows, cloud-locked notes |
 | **Otter and Fireflies** | Browser / web apps | Cloud transcription | Vendor cloud workspace | Default to cloud meeting bots and hosted archives |
@@ -161,7 +161,7 @@ Run a quick five-step preflight check before your first live Linux work call to 
 2. **Verify both local AI endpoints offline:** Confirm your local Deepgram-compatible server URL and non-empty API key (or placeholder key for unauthenticated local servers) respond under **Settings -> Voice** and your Ollama, LM Studio, or Unsloth server responds under **Settings -> Intelligence** with Wi-Fi disabled.
 3. **Confirm zero-egress settings if required:** Stay signed out of Grail Cloud, avoid AI Chat `web_search` prompts, and lock `managed_settings.json` keys (`cloud_sync_enabled`, `telemetry_consent`, `crash_reporting_consent`, `automatic_updates`, and `intelligence_disabled` if needed).
 4. **Disclose capture and obtain required consent:** Bot-free recording does not remove legal notice or all-party consent rules. See [Is AI note-taking legal?](/blog/is-ai-notetaking-legal/) and our [GDPR guide](/blog/gdpr-compliant-ai-notetaker/).
-5. **Back up your resolved active database directory:** Run `anarlog --json doctor` (and/or check **Settings -> General -> Storage -> Data location**, plus **Notes database** if separate) to verify your active `database.path` (typically `~/.local/share/anarlog/app.db` on fresh stable installs, though upgraded or dev installs can use `~/.local/share/hyprnote/app.db`, `~/.local/share/com.hyprnote.stable/app.db`, or `~/.local/share/com.hyprnote.dev/app.db`), and include that directory and any retained local recordings in your workstation backup or disk encryption policy.
+5. **Back up your resolved active database directory:** Run `grail --json doctor` (and/or check **Settings -> General -> Storage -> Data location**, plus **Notes database** if separate) to verify your active `database.path` (typically `~/.local/share/grail/app.db` on fresh stable installs, though upgraded or dev installs can use `~/.local/share/hyprnote/app.db`, `~/.local/share/com.grail.stable/app.db`, or `~/.local/share/com.grail.dev/app.db`), and include that directory and any retained local recordings in your workstation backup or disk encryption policy.
 
 Ready to test a local-first meeting notetaker on Linux? [Download Grail](/download/) (MIT-licensed Grail 2.0, the native Rust + GPUI Linux build for x64 and ARM64) or check the [Linux installation docs](https://docs.anarlog.so/desktop-installation) and [offline setup checklist](https://docs.anarlog.so/offline).
 

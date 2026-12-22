@@ -7,7 +7,7 @@ mod schema;
 pub use error::MigrateError;
 pub use schema::{DbSchema, MigrationScope, MigrationStep};
 
-use anlg_db_core::Db;
+use grail_db_core::Db;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MigrationProgress {
@@ -34,7 +34,7 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::*;
-    use anlg_db_core::{DbOpenOptions, DbStorage};
+    use grail_db_core::{DbOpenOptions, DbStorage};
     use sqlx::Connection;
 
     struct TempDbPath(PathBuf);
@@ -44,7 +44,7 @@ mod tests {
             static NEXT_ID: AtomicU64 = AtomicU64::new(0);
             let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
-                "anlg-db-migrate-{label}-{}-{id}.db",
+                "grail-db-migrate-{label}-{}-{id}.db",
                 std::process::id()
             ));
             let _ = std::fs::remove_file(&path);
@@ -260,7 +260,7 @@ mod tests {
             .unwrap();
 
         let floor: i64 = sqlx::query_scalar(
-            "SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0",
+            "SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0",
         )
         .fetch_one(db.pool())
         .await
@@ -315,7 +315,7 @@ mod tests {
         ));
 
         let floor: i64 = sqlx::query_scalar(
-            "SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0",
+            "SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0",
         )
         .fetch_one(db.pool())
         .await
@@ -347,7 +347,7 @@ mod tests {
         ));
 
         let floor: i64 = sqlx::query_scalar(
-            "SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0",
+            "SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0",
         )
         .fetch_one(db.pool())
         .await
@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(child_count, 0);
 
         let floor: i64 = sqlx::query_scalar(
-            "SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0",
+            "SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0",
         )
         .fetch_one(db.pool())
         .await

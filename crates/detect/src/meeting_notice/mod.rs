@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use anlg_audio::meeting::{CaptureAuthority, CaptureIdentity, NoticeOutcome};
+use grail_audio::meeting::{CaptureAuthority, CaptureIdentity, NoticeOutcome};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -15,7 +15,7 @@ use crate::{
 pub const MEETING_DISCLOSURE_MESSAGE: &str =
     "I'm using Grail to record and transcribe this meeting. https://anarlog.so";
 
-pub const MEETING_DISCLOSURE_MESSAGE_VERSION: &str = "anarlog-disclosure-v1";
+pub const MEETING_DISCLOSURE_MESSAGE_VERSION: &str = "grail-disclosure-v1";
 
 pub const DISCOVERY_ATTEMPTS: usize = 30;
 
@@ -146,7 +146,7 @@ pub trait NoticeStore: Send + Sync + 'static {
 
 impl NoticeStore for sqlx::SqlitePool {
     async fn claim(&self, capture: &CaptureIdentity, now_ms: i64) -> Result<bool, String> {
-        anlg_db_app::claim_meeting_notice(
+        grail_db_app::claim_meeting_notice(
             self,
             &capture.account_id,
             &capture.session_id,
@@ -164,10 +164,10 @@ impl NoticeStore for sqlx::SqlitePool {
         now_ms: i64,
     ) -> Result<bool, String> {
         let settlement = match settlement {
-            Settlement::Sent => anlg_db_app::MeetingNoticeSettlement::Sent,
-            Settlement::Unconfirmed => anlg_db_app::MeetingNoticeSettlement::Unconfirmed,
+            Settlement::Sent => grail_db_app::MeetingNoticeSettlement::Sent,
+            Settlement::Unconfirmed => grail_db_app::MeetingNoticeSettlement::Unconfirmed,
         };
-        anlg_db_app::settle_meeting_notice(
+        grail_db_app::settle_meeting_notice(
             self,
             &capture.account_id,
             &capture.session_id,
@@ -180,7 +180,7 @@ impl NoticeStore for sqlx::SqlitePool {
     }
 
     async fn release(&self, capture: &CaptureIdentity) -> Result<bool, String> {
-        anlg_db_app::release_meeting_notice(
+        grail_db_app::release_meeting_notice(
             self,
             &capture.account_id,
             &capture.session_id,
@@ -191,9 +191,9 @@ impl NoticeStore for sqlx::SqlitePool {
     }
 
     async fn record(&self, capture: &CaptureIdentity, delivery: Delivery) -> Result<(), String> {
-        anlg_db_app::insert_disclosure_delivery(
+        grail_db_app::insert_disclosure_delivery(
             self,
-            &anlg_db_app::DisclosureDelivery {
+            &grail_db_app::DisclosureDelivery {
                 id: uuid::Uuid::new_v4().to_string(),
                 session_id: capture.session_id.clone(),
                 capture_id: capture.capture_id.clone(),

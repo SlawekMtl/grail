@@ -249,8 +249,8 @@ pub fn stored_format_for_locale(
     } else {
         normalized
     };
-    anlg_template_app::render(anlg_template_app::Template::EnhanceSystem(
-        anlg_template_app::EnhanceSystem {
+    grail_template_app::render(grail_template_app::Template::EnhanceSystem(
+        grail_template_app::EnhanceSystem {
             language: Some("en".into()),
             format_override: stored.clone(),
             dictionary_terms: Vec::new(),

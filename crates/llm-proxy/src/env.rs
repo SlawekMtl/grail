@@ -1,4 +1,4 @@
-pub use anlg_api_env::OpenRouterEnv as Env;
+pub use grail_api_env::OpenRouterEnv as Env;
 
 pub struct ApiKey(pub String);
 

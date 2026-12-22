@@ -125,4 +125,4 @@ A meeting notetaker that gives complete control without getting in your way. Cle
 
 ## Public images
 
-Use bucket-relative keys such as `anarlog/blog/articles/<slug>/<file>.png` in Markdown images and `<Image src="..." />`. The shared image component resolves these against `https://static.fastrepl.com`. In TypeScript use `assetUrl` from `@/lib/asset-url`. Keep absolute URLs for external media and `/...` paths for bundled files.
+Use bucket-relative keys such as `grail/blog/articles/<slug>/<file>.png` in Markdown images and `<Image src="..." />`. The shared image component resolves these against `https://static.fastrepl.com`. In TypeScript use `assetUrl` from `@/lib/asset-url`. Keep absolute URLs for external media and `/...` paths for bundled files.

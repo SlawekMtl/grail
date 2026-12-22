@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use anlg_calendar::CalendarProviderType;
+use grail_calendar::CalendarProviderType;
 use desktop_runtime::{CancellationToken, LibraryQuery, Profile, RuntimeHandle, ServiceError};
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
@@ -2118,13 +2118,13 @@ async fn onboarding_on_device_choice_saves_apple_speech_and_intelligence_unless_
             &fresh,
             &["app_settings"],
             "current_llm_provider",
-            "\"anarlog\"",
+            "\"grail\"",
         ));
         false
     })
     .await;
     assert!(hosted.is_err());
-    assert_eq!(choices(&fresh).await, ["", "", "anarlog", ""]);
+    assert_eq!(choices(&fresh).await, ["", "", "grail", ""]);
     assert!(onboarding::use_on_device(&fresh, || false).await.unwrap());
     assert_eq!(
         choices(&fresh).await,
@@ -2180,7 +2180,7 @@ async fn runtime(root: &std::path::Path) -> RuntimeHandle {
 #[tokio::test]
 async fn channel_onboarding_follows_shipping_store_json() {
     use crate::product::onboarding;
-    use anlg_desktop_identity::store_json::StoreJson;
+    use grail_desktop_identity::store_json::StoreJson;
     let root = tempfile::tempdir().unwrap();
     let runtime = runtime(root.path()).await;
     let needed = || async {
@@ -3009,8 +3009,8 @@ async fn resuming_listening_on_canonical_import_uses_local_self_without_overwrit
                 anchor: "w3".into(),
                 human_id: "h-charlie".into(),
                 scope: SpeakerScope::AllUnnumbered {
-                    key: anlg_transcript::SegmentKey {
-                        channel: anlg_transcript::ChannelProfile::DirectMic,
+                    key: grail_transcript::SegmentKey {
+                        channel: grail_transcript::ChannelProfile::DirectMic,
                         speaker_index: None,
                         speaker_human_id: None,
                     },

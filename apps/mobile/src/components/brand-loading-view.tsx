@@ -135,7 +135,7 @@ export function BrandLoadingView({
           <View style={styles.wordmarkClip}>
             <Image
               contentFit="contain"
-              source={require("../../assets/images/anarlog-wordmark.png")}
+              source={require("../../assets/images/grail-wordmark.png")}
               style={styles.inkImage}
             />
             <Animated.View style={[styles.wordmarkCover, coverStyle]} />
@@ -143,7 +143,7 @@ export function BrandLoadingView({
           <Animated.View style={[styles.cursor, cursorStyle]}>
             <Image
               contentFit="contain"
-              source={require("../../assets/images/anarlog-underscore.svg")}
+              source={require("../../assets/images/grail-underscore.svg")}
               style={styles.cursorImage}
             />
           </Animated.View>

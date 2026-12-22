@@ -251,7 +251,7 @@ Use the official Grail wordmark SVG for website and public-facing artifacts.
 Do not re-render the wordmark as text in any font or alter its letterforms.
 
 - The website serves the black wordmark from `public/logo.svg` through the
-  `AnarlogLogo` component.
+  `GrailLogo` component.
 - Public documentation uses `docs/logo/light.svg` on light backgrounds and
   the white `docs/logo/dark.svg` variant on dark backgrounds.
 - Preserve the wordmark's aspect ratio and provide the accessible name

@@ -7,7 +7,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
-pub const TRACKING_ID: &str = "anarlog-onboarding-demo-v1";
+pub const TRACKING_ID: &str = "grail-onboarding-demo-v1";
 pub const URL: &str = "https://anarlog.so/onboarding-demo/";
 const ORIGIN: &str = "https://anarlog.so";
 const COMPLETE_PATH: &str = "/onboarding-demo/complete";

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 
-use anlg_bundle::{is_app_bundle, read_bundle_info};
+use grail_bundle::{is_app_bundle, read_bundle_info};
 use cidre::core_audio as ca;
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};

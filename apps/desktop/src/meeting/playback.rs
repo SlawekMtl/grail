@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use anlg_audio_utils::{Source, open_default_playback_sink, source_from_path};
+use grail_audio_utils::{Source, open_default_playback_sink, source_from_path};
 use desktop_runtime::{Result, ServiceError};
 use rodio::Player;
 
@@ -19,7 +19,7 @@ impl<S: Source> Iterator for Centered<S> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let channels = usize::from(self.0.channels().get());
-        anlg_audio_utils::mono_frames(&mut self.0, channels).next()
+        grail_audio_utils::mono_frames(&mut self.0, channels).next()
     }
 }
 

@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use anlg_db_app::IgnoredCalendarItemKind;
+use grail_db_app::IgnoredCalendarItemKind;
 use desktop_runtime::{Reply, Result, RuntimeHandle, SessionId};
 use gpui::{App, Context, Entity, Task};
 use serde_json::json;
@@ -39,7 +39,7 @@ pub fn soft_delete(
     runtime.submit(move |services| async move {
         let pool = services.db.pool();
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.map_err(failure)?;
-        let Some(row) = anlg_db_app::load_session_delete_row(&mut tx, &id.0)
+        let Some(row) = grail_db_app::load_session_delete_row(&mut tx, &id.0)
             .await
             .map_err(failure)?
         else {
@@ -60,7 +60,7 @@ pub fn soft_delete(
         }
         if let Some(tracking) = tracking.filter(|tracking| !tracking.is_empty()) {
             let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-            anlg_db_app::update_ignored_calendar_item(
+            grail_db_app::update_ignored_calendar_item(
                 pool,
                 IgnoredCalendarItemKind::Events,
                 &tracking,
@@ -83,7 +83,7 @@ pub fn restore(runtime: &RuntimeHandle, id: SessionId, tombstone: Arc<str>) -> R
             .await
             .map_err(failure)?;
         let restored = tombstone_rows(&mut tx, &id.0, &tombstone, true).await?;
-        let alive = anlg_db_app::session_is_alive(&mut tx, &id.0)
+        let alive = grail_db_app::session_is_alive(&mut tx, &id.0)
             .await
             .map_err(failure)?;
         tx.commit().await.map_err(failure)?;
@@ -102,14 +102,14 @@ async fn tombstone_rows(
     restore: bool,
 ) -> Result<u64> {
     for table in CHILD_TABLES {
-        anlg_db_app::update_session_child_tombstone(tx, table, id, tombstone, restore)
+        grail_db_app::update_session_child_tombstone(tx, table, id, tombstone, restore)
             .await
             .map_err(failure)?;
     }
-    anlg_db_app::update_entity_mentions_tombstone(tx, id, tombstone, restore)
+    grail_db_app::update_entity_mentions_tombstone(tx, id, tombstone, restore)
         .await
         .map_err(failure)?;
-    anlg_db_app::update_sessions_tombstone(tx, id, tombstone, restore)
+    grail_db_app::update_sessions_tombstone(tx, id, tombstone, restore)
         .await
         .map_err(failure)
 }
@@ -135,7 +135,7 @@ fn finalize(
         let session_id = id.0.clone();
         tokio::task::spawn_blocking(move || {
             let path = fs.resolve_session_dir(&session_id).map_err(failure)?;
-            anlg_fs_sync_core::session::delete_session_dir(&path).map_err(failure)
+            grail_fs_sync_core::session::delete_session_dir(&path).map_err(failure)
         })
         .await
         .map_err(failure)??;
@@ -1685,11 +1685,11 @@ mod tests {
         };
 
         struct TestStorage(PathBuf);
-        impl anlg_storage::StorageRuntime for TestStorage {
-            fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        impl grail_storage::StorageRuntime for TestStorage {
+            fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
-            fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
         }
@@ -1933,12 +1933,12 @@ mod tests {
                 let recovery = recovery.clone();
                 Box::pin(async move {
                     Ok(CaptureConfig {
-                        params: anlg_listener_core::actors::SessionParams {
+                        params: grail_listener_core::actors::SessionParams {
                             session_id: session.0.to_string(),
                             retain_audio: Some(true),
                             languages: Vec::new(),
                             onboarding: false,
-                            transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                            transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                             model: "fixture-batch".into(),
                             base_url: "http://127.0.0.1:1".into(),
                             api_key: String::new(),
@@ -1962,7 +1962,7 @@ mod tests {
         };
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(TestStorage(vault.to_path_buf())),
             start_resolver,
         )

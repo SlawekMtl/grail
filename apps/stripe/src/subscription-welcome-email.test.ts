@@ -27,7 +27,7 @@ function invoiceEvent(overrides: Partial<Stripe.Invoice> = {}): Stripe.Event {
           quote_details: null,
           subscription_details: {
             metadata: null,
-            subscription: "sub_anarlog_pro",
+            subscription: "sub_grail_pro",
           },
         },
         ...overrides,

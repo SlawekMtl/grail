@@ -47,7 +47,7 @@ const IGNORED_ERROR_MARKERS: &[&str] = &[
 ];
 
 const WEBVIEW_CONSOLE_LOGGERS: &[&str] = &[
-    "anarlog.webview.console",
+    "grail.webview.console",
     "hyprnote.webview.console",
     "tauri_plugin_tracing::ext",
 ];
@@ -296,11 +296,11 @@ pub fn sanitize_sentry_event(mut event: Event<'static>) -> Option<Event<'static>
         }
         matches!(
             key.as_str(),
-            "anarlog.error.stage"
-                | "anarlog.honeycomb.span_id"
-                | "anarlog.honeycomb.trace_id"
-                | "anarlog.operation"
-                | "anarlog.surface"
+            "grail.error.stage"
+                | "grail.honeycomb.span_id"
+                | "grail.honeycomb.trace_id"
+                | "grail.operation"
+                | "grail.surface"
                 | "error.code"
                 | "error.type"
                 | "http.response.status_code"
@@ -351,7 +351,7 @@ pub fn sanitize_sentry_event(mut event: Event<'static>) -> Option<Event<'static>
         event.message = Some(grouping_key.clone());
         event
             .tags
-            .insert("anarlog.operation".to_string(), grouping_key.clone());
+            .insert("grail.operation".to_string(), grouping_key.clone());
         let mut fingerprint = vec!["server_error".to_string(), grouping_key];
         fingerprint.extend(
             ["error.type", "http.route"]
@@ -493,12 +493,12 @@ mod tests {
                         frame(
                             "build_script_build::main",
                             "build.rs",
-                            "C:\\src\\anarlog\\apps\\api\\build.rs",
+                            "C:\\src\\grail\\apps\\api\\build.rs",
                         ),
                         frame(
                             "build_script_build::main",
                             "build.rs",
-                            "/Users/alice/src/anarlog/apps/api/build.rs",
+                            "/Users/alice/src/grail/apps/api/build.rs",
                         ),
                     ],
                     ..Default::default()
@@ -670,7 +670,7 @@ mod tests {
         let sanitized = sanitize_sentry_event(event).unwrap();
         assert_eq!(sanitized.message.as_deref(), Some("database_write_failed"));
         assert_eq!(
-            sanitized.tags.get("anarlog.operation").map(String::as_str),
+            sanitized.tags.get("grail.operation").map(String::as_str),
             Some("database_write_failed")
         );
         assert_eq!(
@@ -711,7 +711,7 @@ mod tests {
         assert_eq!(
             sanitized.tags,
             [
-                ("anarlog.operation", "api_error_response"),
+                ("grail.operation", "api_error_response"),
                 ("error.type", "e2ee_witness_unavailable"),
                 ("http.response.status_code", "502"),
                 ("http.route", "/sync/e2ee/witness/{user}"),

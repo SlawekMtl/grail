@@ -7,9 +7,9 @@ edition = "2024"
 tempfile = { workspace = true }
 
 [dependencies]
-anlg-download-interface = { workspace = true }
-anlg-file = { workspace = true }
-anlg-language = { workspace = true }
+grail-download-interface = { workspace = true }
+grail-file = { workspace = true }
+grail-language = { workspace = true }
 
 reqwest = { workspace = true, features = ["json", "query"] }
 serde = { workspace = true, features = ["derive"] }

@@ -3,7 +3,7 @@ import Foundation
 
 /// Owns AX IPC on a serial queue, separate from capture callbacks and audio writes.
 public final class MeetingAXObserver {
-  private let queue = DispatchQueue(label: "so.anarlog.meeting-capture.accessibility")
+  private let queue = DispatchQueue(label: "com.grail.meeting-capture.accessibility")
   private let timer: DispatchSourceTimer
 
   public init(

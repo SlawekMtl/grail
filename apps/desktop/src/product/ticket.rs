@@ -45,16 +45,16 @@ struct SystemReminders;
 impl Reminders for SystemReminders {
     #[cfg(target_os = "macos")]
     fn status(&self) -> Access {
-        match anlg_apple_todo::Handle::authorization_status() {
-            anlg_apple_todo::ReminderAuthStatus::Authorized => Access::Authorized,
-            anlg_apple_todo::ReminderAuthStatus::NotDetermined => Access::NotDetermined,
+        match grail_apple_todo::Handle::authorization_status() {
+            grail_apple_todo::ReminderAuthStatus::Authorized => Access::Authorized,
+            grail_apple_todo::ReminderAuthStatus::NotDetermined => Access::NotDetermined,
             _ => Access::Denied,
         }
     }
 
     #[cfg(target_os = "macos")]
     fn request(&self) -> Access {
-        anlg_apple_todo::Handle::request_full_access();
+        grail_apple_todo::Handle::request_full_access();
         self.status()
     }
 

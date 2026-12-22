@@ -7,8 +7,8 @@ public enum CameraIdentity {
   public static let sourceStreamUUID = UUID(uuidString: "07D66AE4-213E-4580-B02F-E11F50F1C3A8")!
   public static let sinkStreamUUID = UUID(uuidString: "36C4BA44-F80D-4876-A513-A5B0C1280E33")!
 
-  public static let helperBundleID = "so.anarlog.camera"
-  public static let extensionBundleID = "so.anarlog.camera.extension"
+  public static let helperBundleID = "com.grail.camera"
+  public static let extensionBundleID = "com.grail.camera.extension"
 
   public static let consumersPropertyName = "4cc_cnsm_glob_0000"
   public static let consumersSelector = fourCC("cnsm")

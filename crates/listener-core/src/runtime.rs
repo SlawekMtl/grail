@@ -1,6 +1,6 @@
 use crate::events::*;
 
-pub trait ListenerRuntime: anlg_storage::StorageRuntime {
+pub trait ListenerRuntime: grail_storage::StorageRuntime {
     fn emit_lifecycle(&self, event: SessionLifecycleEvent);
     fn emit_capture_lifecycle(&self, event: SessionLifecycleEvent, capture_id: Option<&str>) {
         let _ = capture_id;

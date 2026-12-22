@@ -1,6 +1,6 @@
 const { withGradleProperties } = require("expo/config-plugins");
 
-module.exports = function withAnarlogAndroidArchitectures(config) {
+module.exports = function withGrailAndroidArchitectures(config) {
   return withGradleProperties(config, (config) => {
     config.modResults = config.modResults.filter(
       (item) =>

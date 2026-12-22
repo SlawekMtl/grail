@@ -14,11 +14,11 @@ pub const WS_PATH: &str =
 pub struct GoogleGenerativeAiAdapter;
 
 impl GoogleGenerativeAiAdapter {
-    pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_live(languages: &[grail_language::Language]) -> LanguageSupport {
         language::language_support(languages)
     }
 
-    pub fn language_support_batch(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(languages: &[grail_language::Language]) -> LanguageSupport {
         language::language_support(languages)
     }
 
@@ -64,7 +64,7 @@ impl GoogleGenerativeAiAdapter {
         params
             .languages
             .iter()
-            .map(anlg_language::Language::bcp47_code)
+            .map(grail_language::Language::bcp47_code)
             .filter(|code| !code.is_empty())
             .collect()
     }
@@ -160,8 +160,8 @@ mod tests {
 
     #[test]
     fn language_support_covers_documented_and_unknown_codes() {
-        let english = vec![anlg_language::ISO639::En.into()];
-        let korean = vec![anlg_language::ISO639::Ko.into()];
+        let english = vec![grail_language::ISO639::En.into()];
+        let korean = vec![grail_language::ISO639::Ko.into()];
 
         assert!(GoogleGenerativeAiAdapter::language_support_live(&english).is_supported());
         assert!(GoogleGenerativeAiAdapter::language_support_batch(&korean).is_supported());

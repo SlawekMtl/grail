@@ -1,5 +1,5 @@
-use anlg_api_nango::NangoIntegrationId;
-use anlg_nango::{OwnedNangoHttpClient, OwnedNangoProxy};
+use grail_api_nango::NangoIntegrationId;
+use grail_nango::{OwnedNangoHttpClient, OwnedNangoProxy};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 
@@ -18,7 +18,7 @@ use super::{
 pub const PROVIDER: CrmProvider = CrmProvider {
     id: "close",
     name: "Close",
-    nango_integration_id: anlg_api_nango::Close::ID,
+    nango_integration_id: grail_api_nango::Close::ID,
     search,
     context,
     log_note,

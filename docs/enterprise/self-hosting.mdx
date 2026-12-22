@@ -37,7 +37,7 @@ Enterprise customers can deploy Grail's commercially licensed server-side captur
 | --- | --- | --- | --- |
 | Evaluation Docker Compose | `enterprise/control-plane/compose.yaml` | Optional | Single-box soak and validation of the control plane |
 | Production Docker Compose | `enterprise/deploy/compose.prod.yaml` | Required | Production deployment on customer VMs |
-| Production Helm chart | `enterprise/deploy/helm/anarlog-capture` | Required | Production Kubernetes clusters |
+| Production Helm chart | `enterprise/deploy/helm/grail-capture` | Required | Production Kubernetes clusters |
 
 Pin exact container image tags or digests from the Compose files and Helm `values.yaml`. Do not float untagged `latest` images.
 
@@ -54,19 +54,19 @@ Back up `postgres-data`, `object-data`, and the Meet worker's recordings storage
 
 Customer credentials and license material are customer-managed and must never be committed:
 
-- `ANARLOG_ENTERPRISE_DATABASE_URL`: PostgreSQL connection string for the control plane.
-- `ANARLOG_ENTERPRISE_WORKSPACE_TOKENS` (or Helm `workspaceTokens.existingSecret`): Token mapping authorizing workspace clients against your control plane.
-- `ANARLOG_ENTERPRISE_LICENSE` and `ANARLOG_ENTERPRISE_LICENSE_KEY` (or Helm `license.existingSecret`): Offline HMAC-SHA256 Enterprise license payload and verification key.
+- `GRAIL_ENTERPRISE_DATABASE_URL`: PostgreSQL connection string for the control plane.
+- `GRAIL_ENTERPRISE_WORKSPACE_TOKENS` (or Helm `workspaceTokens.existingSecret`): Token mapping authorizing workspace clients against your control plane.
+- `GRAIL_ENTERPRISE_LICENSE` and `GRAIL_ENTERPRISE_LICENSE_KEY` (or Helm `license.existingSecret`): Offline HMAC-SHA256 Enterprise license payload and verification key.
 - PostgreSQL (`POSTGRES_*`) and MinIO/object-storage credentials.
-- `ANARLOG_ENTERPRISE_STT_URL` (**forthcoming**): Reserved environment variable for customer-hosted transcription routing. The Compose and Helm manifests pass it through, but capture workers do not read it yet and setting it currently has no effect (transcript finalization uses the worker's local configuration).
+- `GRAIL_ENTERPRISE_STT_URL` (**forthcoming**): Reserved environment variable for customer-hosted transcription routing. The Compose and Helm manifests pass it through, but capture workers do not read it yet and setting it currently has no effect (transcript finalization uses the worker's local configuration).
 
 ### Supported meeting platforms
 
 | Platform | Worker component | Capture mechanism | Requirements and limits |
 | --- | --- | --- | --- |
-| **Google Meet** | `anarlog-enterprise-google-meet-worker` | Joins as a visible participant (`ANARLOG_ENTERPRISE_BOT_NAME`, default `Grail Notetaker`) | Polls dispatched calendar jobs when `ANARLOG_ENTERPRISE_CAPTURE_JOB_ID` is unset |
-| **Zoom** | `anarlog-enterprise-zoom-rtms-worker` | Native Zoom Realtime Media Streams (RTMS); no browser bot | Requires Zoom Developer Pack / RTMS, account-level app approval, webhook endpoint `POST /webhooks/zoom`, and `ANARLOG_ENTERPRISE_ZOOM_CLIENT_ID`, `ANARLOG_ENTERPRISE_ZOOM_CLIENT_SECRET`, `ANARLOG_ENTERPRISE_ZOOM_WEBHOOK_SECRET`, and `ANARLOG_ENTERPRISE_ZOOM_ACCOUNT_WORKSPACES`. Video frames are metadata-only |
-| **Microsoft Teams** | `anarlog-enterprise-meeting-sdk-bridge-worker` | Windows Server sidecar using Microsoft Graph application-hosted media (`MeetingSdkBridge` JSON-lines protocol) | Requires Azure subscription, Teams application-hosted media app registration, and **Windows Server** for the sidecar. Not supported on Linux-only Helm clusters; Chromium bots against Teams web are unsupported |
+| **Google Meet** | `grail-enterprise-google-meet-worker` | Joins as a visible participant (`GRAIL_ENTERPRISE_BOT_NAME`, default `Grail Notetaker`) | Polls dispatched calendar jobs when `GRAIL_ENTERPRISE_CAPTURE_JOB_ID` is unset |
+| **Zoom** | `grail-enterprise-zoom-rtms-worker` | Native Zoom Realtime Media Streams (RTMS); no browser bot | Requires Zoom Developer Pack / RTMS, account-level app approval, webhook endpoint `POST /webhooks/zoom`, and `GRAIL_ENTERPRISE_ZOOM_CLIENT_ID`, `GRAIL_ENTERPRISE_ZOOM_CLIENT_SECRET`, `GRAIL_ENTERPRISE_ZOOM_WEBHOOK_SECRET`, and `GRAIL_ENTERPRISE_ZOOM_ACCOUNT_WORKSPACES`. Video frames are metadata-only |
+| **Microsoft Teams** | `grail-enterprise-meeting-sdk-bridge-worker` | Windows Server sidecar using Microsoft Graph application-hosted media (`MeetingSdkBridge` JSON-lines protocol) | Requires Azure subscription, Teams application-hosted media app registration, and **Windows Server** for the sidecar. Not supported on Linux-only Helm clusters; Chromium bots against Teams web are unsupported |
 
 <Note>
   **Network egress requirement:** Server-side capture workers must reach Google Meet, Zoom, or Microsoft Teams cloud media edges to join public cloud calls. A completely air-gapped cluster cannot capture public cloud meetings; restrict outbound firewall rules to the meeting platform, your STT endpoint, and object storage.

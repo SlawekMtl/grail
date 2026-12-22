@@ -6,8 +6,8 @@ use std::{
     time::Duration,
 };
 
-use anlg_local_model::LocalModel;
-use anlg_model_downloader::{DownloadStatus, ModelDownloadManager, ModelDownloaderRuntime};
+use grail_local_model::LocalModel;
+use grail_model_downloader::{DownloadStatus, ModelDownloadManager, ModelDownloaderRuntime};
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use futures::future::BoxFuture;
 use tokio::process::Child;
@@ -33,7 +33,7 @@ struct DownloadRuntime {
 }
 
 impl ModelDownloaderRuntime<LocalModel> for DownloadRuntime {
-    fn models_base(&self) -> std::result::Result<PathBuf, anlg_model_downloader::Error> {
+    fn models_base(&self) -> std::result::Result<PathBuf, grail_model_downloader::Error> {
         Ok(self.directory.clone())
     }
     fn emit_progress(&self, model: &LocalModel, status: DownloadStatus) {
@@ -54,7 +54,7 @@ pub struct ModelService {
 }
 
 type MeetingLanguages =
-    Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<anlg_language::Language>>> + Send + Sync>;
+    Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<grail_language::Language>>> + Send + Sync>;
 
 struct RunningModel {
     model: LocalModel,
@@ -104,11 +104,11 @@ impl ModelService {
 
     async fn with_apple_speech_locale<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&str) -> anlg_transcribe_speechanalyzer::Result<T> + Send + 'static,
-    ) -> Result<anlg_transcribe_speechanalyzer::Result<T>> {
+        work: impl FnOnce(&str) -> grail_transcribe_speechanalyzer::Result<T> + Send + 'static,
+    ) -> Result<grail_transcribe_speechanalyzer::Result<T>> {
         let languages = (self.meeting_languages)().await?;
         tokio::task::spawn_blocking(move || {
-            let preferred = anlg_transcribe_speechanalyzer::preferred_locales()?;
+            let preferred = grail_transcribe_speechanalyzer::preferred_locales()?;
             work(&apple_speech_locale(&preferred, &languages)?)
         })
         .await
@@ -123,12 +123,12 @@ impl ModelService {
     }
 
     pub fn registry() -> Vec<LocalModel> {
-        anlg_local_stt_core::SUPPORTED_MODELS
+        grail_local_stt_core::SUPPORTED_MODELS
             .iter()
             .cloned()
             .chain(super::whisper::MODELS.map(LocalModel::Whisper))
             .chain(
-                anlg_local_llm_core::SUPPORTED_MODELS
+                grail_local_llm_core::SUPPORTED_MODELS
                     .iter()
                     .cloned()
                     .map(LocalModel::GgufLlm),
@@ -217,7 +217,7 @@ impl ModelService {
         let installed = match model.clone() {
             LocalModel::Soniqo(native) if model.is_available_on_current_platform() => {
                 let state = tokio::task::spawn_blocking(move || {
-                    anlg_transcribe_soniqo::model_download_state(native)
+                    grail_transcribe_soniqo::model_download_state(native)
                 })
                 .await
                 .map_err(failure)?
@@ -228,7 +228,7 @@ impl ModelService {
             }
             LocalModel::AppleSpeech(_) if model.is_available_on_current_platform() => {
                 match self
-                    .with_apple_speech_locale(anlg_transcribe_speechanalyzer::model_download_state)
+                    .with_apple_speech_locale(grail_transcribe_speechanalyzer::model_download_state)
                     .await?
                 {
                     Ok(state) => {
@@ -237,7 +237,7 @@ impl ModelService {
                         state.status == "ready"
                     }
                     Err(
-                        error @ anlg_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage,
+                        error @ grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage,
                     ) => {
                         native_progress = Some(DownloadStatus::Failed(error.to_string()));
                         false
@@ -278,13 +278,13 @@ impl ModelService {
         self.ensure_available(&model)?;
         match model {
             LocalModel::Soniqo(native) => tokio::task::spawn_blocking(move || {
-                anlg_transcribe_soniqo::start_model_download(native)
+                grail_transcribe_soniqo::start_model_download(native)
             })
             .await
             .map_err(failure)?
             .map_err(failure),
             LocalModel::AppleSpeech(_) => self
-                .with_apple_speech_locale(anlg_transcribe_speechanalyzer::start_model_download)
+                .with_apple_speech_locale(grail_transcribe_speechanalyzer::start_model_download)
                 .await?
                 .map_err(failure),
             _ => self.downloader.download(&model).await.map_err(failure),
@@ -299,13 +299,13 @@ impl ModelService {
         }
         match model {
             LocalModel::Soniqo(native) => {
-                tokio::task::spawn_blocking(move || anlg_transcribe_soniqo::reset_model(native))
+                tokio::task::spawn_blocking(move || grail_transcribe_soniqo::reset_model(native))
                     .await
                     .map_err(failure)?
                     .map_err(failure)
             }
             LocalModel::AppleSpeech(_) => self
-                .with_apple_speech_locale(anlg_transcribe_speechanalyzer::release_locale)
+                .with_apple_speech_locale(grail_transcribe_speechanalyzer::release_locale)
                 .await?
                 .map_err(failure),
             _ => self
@@ -332,7 +332,7 @@ impl ModelService {
         self.cancel(model.clone()).await?;
         match model {
             LocalModel::Soniqo(native) => {
-                tokio::task::spawn_blocking(move || anlg_transcribe_soniqo::delete_model(native))
+                tokio::task::spawn_blocking(move || grail_transcribe_soniqo::delete_model(native))
                     .await
                     .map_err(failure)?
                     .map_err(failure)
@@ -349,14 +349,14 @@ impl ModelService {
                 if !self.state(model).await?.installed {
                     return Err(failure(MODEL_NOT_DOWNLOADED));
                 }
-                Ok(anlg_transcribe_soniqo::LOCAL_BASE_URL.into())
+                Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into())
             }
             LocalModel::AppleSpeech(_) => {
                 self.ensure_available(&model)?;
                 if !self.state(model).await?.installed {
                     return Err(failure(MODEL_NOT_DOWNLOADED));
                 }
-                Ok(anlg_transcribe_speechanalyzer::LOCAL_BASE_URL.into())
+                Ok(grail_transcribe_speechanalyzer::LOCAL_BASE_URL.into())
             }
             _ => self.start(model, cancel).await,
         }
@@ -372,11 +372,11 @@ impl ModelService {
         match &model {
             LocalModel::Soniqo(_) => {
                 stop_running(running).await?;
-                return Ok(anlg_transcribe_soniqo::LOCAL_BASE_URL.into());
+                return Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into());
             }
             LocalModel::AppleSpeech(_) => {
                 stop_running(running).await?;
-                return Ok(anlg_transcribe_speechanalyzer::LOCAL_BASE_URL.into());
+                return Ok(grail_transcribe_speechanalyzer::LOCAL_BASE_URL.into());
             }
             LocalModel::Whisper(_) => {
                 stop_running(running).await?;
@@ -411,7 +411,7 @@ impl ModelService {
                     .spawn()
                     .map_err(failure)?;
                 let url = format!("http://127.0.0.1:{port}/v1");
-                let client = anlg_am::Client::with_client(
+                let client = grail_am::Client::with_client(
                     reqwest::Client::builder()
                         .no_proxy()
                         .build()
@@ -428,7 +428,7 @@ impl ModelService {
                     }
                     if let Ok(response) = client
                         .init(
-                            anlg_am::InitRequest::new(self.resources.argmax_api_key.clone())
+                            grail_am::InitRequest::new(self.resources.argmax_api_key.clone())
                                 .with_model(am.clone(), self.runtime.directory.join("stt")),
                         )
                         .await
@@ -522,10 +522,10 @@ impl ModelService {
 
 pub(crate) fn apple_speech_locale(
     preferred: &[String],
-    meeting_languages: &[anlg_language::Language],
-) -> anlg_transcribe_speechanalyzer::Result<String> {
-    anlg_transcribe_speechanalyzer::session_locale(preferred, meeting_languages)
-        .ok_or(anlg_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
+    meeting_languages: &[grail_language::Language],
+) -> grail_transcribe_speechanalyzer::Result<String> {
+    grail_transcribe_speechanalyzer::session_locale(preferred, meeting_languages)
+        .ok_or(grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
 }
 
 fn model_slot(model: &LocalModel) -> usize {
@@ -578,8 +578,8 @@ mod tests {
                 argmax_api_key: "key".into(),
             },
         );
-        let am = LocalModel::Am(anlg_local_model::AmModel::ParakeetV2);
-        let gguf = LocalModel::GgufLlm(anlg_local_model::GgufLlmModel::Llama3p2_3bQ4);
+        let am = LocalModel::Am(grail_local_model::AmModel::ParakeetV2);
+        let gguf = LocalModel::GgufLlm(grail_local_model::GgufLlmModel::Llama3p2_3bQ4);
         for model in [am, gguf.clone()] {
             if !model.is_available_on_current_platform() {
                 assert_eq!(
@@ -623,9 +623,9 @@ mod tests {
                 argmax_api_key: String::new(),
             },
         );
-        let batch = LocalModel::Soniqo(anlg_local_model::SoniqoModel::ParakeetBatch);
+        let batch = LocalModel::Soniqo(grail_local_model::SoniqoModel::ParakeetBatch);
         match service.start(batch.clone(), CancellationToken::new()).await {
-            Ok(url) => assert_eq!(url, anlg_transcribe_soniqo::LOCAL_BASE_URL),
+            Ok(url) => assert_eq!(url, grail_transcribe_soniqo::LOCAL_BASE_URL),
             Err(error) => {
                 let message = error.to_string();
                 assert!(
@@ -665,8 +665,8 @@ mod tests {
         )
         .with_capture_active(Arc::new(move || capture_flag.load(Ordering::SeqCst)));
 
-        let soniqo = LocalModel::Soniqo(anlg_local_model::SoniqoModel::ParakeetStreaming);
-        let apple_speech = LocalModel::AppleSpeech(anlg_local_model::AppleSpeechModel::Default);
+        let soniqo = LocalModel::Soniqo(grail_local_model::SoniqoModel::ParakeetStreaming);
+        let apple_speech = LocalModel::AppleSpeech(grail_local_model::AppleSpeechModel::Default);
         for model in [soniqo.clone(), apple_speech.clone()] {
             let delete_err = service.delete(model.clone()).await.unwrap_err().to_string();
             assert!(delete_err.contains("recording"), "{delete_err}");

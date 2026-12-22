@@ -14,7 +14,7 @@ pub fn is_model_downloaded(model: &SupportedModel, models_dir: &Path) -> Result<
         return Ok(false);
     }
 
-    let actual = anlg_file::file_size(&path)?;
+    let actual = grail_file::file_size(&path)?;
     if actual != model.model_size() {
         return Ok(false);
     }

@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 
-import { useSquircleRef } from "@anlg/ui/hooks/use-squircle";
-import { panelSquircle } from "@anlg/ui/lib/squircle";
-import { cn } from "@anlg/utils";
+import { useSquircleRef } from "@grail/ui/hooks/use-squircle";
+import { panelSquircle } from "@grail/ui/lib/squircle";
+import { cn } from "@grail/utils";
 
 export const appFloatingContentClassName =
   "bg-app-floating-chrome text-popover-foreground border-app-floating-border overflow-hidden rounded-[22px] border p-0.5 shadow-lg";

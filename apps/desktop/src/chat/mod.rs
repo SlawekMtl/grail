@@ -1209,8 +1209,8 @@ fn system_prompt(
     Box::pin(async move {
         let settings = crate::meeting::config::preferences(&services.ai.runtime).await?;
         let language = Some(settings.text("ai_language")).filter(|language| !language.is_empty());
-        let system = anlg_template_app::render(anlg_template_app::Template::ChatSystem(
-            anlg_template_app::ChatSystem { language },
+        let system = grail_template_app::render(grail_template_app::Template::ChatSystem(
+            grail_template_app::ChatSystem { language },
         ))
         .map_err(failure)?;
         let mut sessions = refs
@@ -2690,7 +2690,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        let body = anlg_tiptap::md_to_tiptap_json(text)
+        let body = grail_tiptap::md_to_tiptap_json(text)
             .unwrap()
             .to_string()
             .into();
@@ -2983,7 +2983,7 @@ mod tests {
         let stamp = summary_snapshot(&runtime, &session).updated_at;
         let (rewriter, rewritten) = (runtime.clone(), session.clone());
         *model.0.before_edit.lock().unwrap() = Some(Box::new(move || {
-            let body = anlg_tiptap::md_to_tiptap_json("Saved in the same instant.")
+            let body = grail_tiptap::md_to_tiptap_json("Saved in the same instant.")
                 .unwrap()
                 .to_string();
             futures::executor::block_on(

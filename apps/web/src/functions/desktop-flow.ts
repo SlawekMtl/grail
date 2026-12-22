@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 export const DESKTOP_SCHEMES = [
-  "anarlog",
-  "anarlog-staging",
-  "anarlog-nightly",
-  "anarlog-dev",
+  "grail",
+  "grail-staging",
+  "grail-nightly",
+  "grail-dev",
 ] as const;
 
-export const DEFAULT_DESKTOP_SCHEME = "anarlog";
+export const DEFAULT_DESKTOP_SCHEME = "grail";
 export const desktopSchemeSchema = z.enum(DESKTOP_SCHEMES);
 export const desktopAuthStateSchema = z.uuid();
 export const desktopCodeChallengeSchema = z

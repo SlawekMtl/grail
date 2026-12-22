@@ -67,7 +67,7 @@ impl AppleSpeechModel {
         self
     }
 
-    pub fn supports_language(self, language: &anlg_language::Language) -> bool {
+    pub fn supports_language(self, language: &grail_language::Language) -> bool {
         let requested = language.bcp47_code();
         let Ok(preferred) = preferred_locales() else {
             return false;
@@ -78,7 +78,7 @@ impl AppleSpeechModel {
             .any(|locale| locale_matches(locale, &requested))
     }
 
-    pub fn can_transcribe_language(self, language: &anlg_language::Language) -> bool {
+    pub fn can_transcribe_language(self, language: &grail_language::Language) -> bool {
         let requested = language.bcp47_code();
         let Ok(supported) = supported_locales() else {
             return false;
@@ -89,7 +89,7 @@ impl AppleSpeechModel {
             .any(|locale| locale_matches(locale, &requested))
     }
 
-    pub fn supports_languages(self, languages: &[anlg_language::Language]) -> bool {
+    pub fn supports_languages(self, languages: &[grail_language::Language]) -> bool {
         languages
             .iter()
             .all(|language| self.supports_language(language))
@@ -304,13 +304,13 @@ pub fn preferred_locales() -> Result<Vec<String>> {
     platform::preferred_locales()
 }
 
-pub fn resolve_session_locale(languages: &[anlg_language::Language]) -> Option<String> {
+pub fn resolve_session_locale(languages: &[grail_language::Language]) -> Option<String> {
     session_locale(&preferred_locales().ok()?, languages)
 }
 
 pub fn session_locale(
     preferred: &[String],
-    languages: &[anlg_language::Language],
+    languages: &[grail_language::Language],
 ) -> Option<String> {
     if languages.is_empty() {
         return preferred.first().cloned();
@@ -379,8 +379,8 @@ pub fn transcribe_file(path: impl AsRef<Path>, locale: &str) -> Result<FileTrans
     let started_at = Instant::now();
 
     tracing::info!(
-        anarlog.stt.provider.name = "apple-speech",
-        anarlog.stt.language = %locale,
+        grail.stt.provider.name = "apple-speech",
+        grail.stt.language = %locale,
         "apple_speech_file_transcription_start"
     );
 
@@ -389,14 +389,14 @@ pub fn transcribe_file(path: impl AsRef<Path>, locale: &str) -> Result<FileTrans
 
     match &result {
         Ok(transcript) => tracing::info!(
-            anarlog.stt.provider.name = "apple-speech",
+            grail.stt.provider.name = "apple-speech",
             elapsed_ms,
             transcript.duration_seconds = transcript.duration_seconds,
             transcript.text_chars = transcript.text.chars().count(),
             "apple_speech_file_transcription_completed"
         ),
         Err(error) => tracing::error!(
-            anarlog.stt.provider.name = "apple-speech",
+            grail.stt.provider.name = "apple-speech",
             elapsed_ms,
             error = %error,
             "apple_speech_file_transcription_failed"

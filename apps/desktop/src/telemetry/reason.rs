@@ -76,7 +76,7 @@ pub fn is_retryable(error_code: &str) -> bool {
 }
 
 pub fn coverage_properties(
-    coverage: Option<anlg_listener2_core::CoverageCounts>,
+    coverage: Option<grail_listener2_core::CoverageCounts>,
 ) -> Vec<(&'static str, Value)> {
     let Some(coverage) = coverage.filter(|coverage| coverage.windows > 0) else {
         return Vec::new();
@@ -122,7 +122,7 @@ fn error_code(error: &ServiceError) -> &'static str {
 
 pub(super) fn error_code_text(message: &str) -> &'static str {
     let text = message.to_ascii_lowercase();
-    if anlg_user_error::is_user_error_text(&text) {
+    if grail_user_error::is_user_error_text(&text) {
         return "provider_account";
     }
     if let Some(status) = http_status(&text) {

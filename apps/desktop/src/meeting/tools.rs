@@ -404,7 +404,7 @@ async fn execute(
         }
         MeetingTool::ListMeetings(input) => {
             pooled(runtime, cancellation, |pool| async move {
-                anlg_agent_access::list_meetings(&pool, input)
+                grail_agent_access::list_meetings(&pool, input)
                     .await
                     .map_err(failure)
             })
@@ -412,7 +412,7 @@ async fn execute(
         }
         MeetingTool::GetMeeting(input) => {
             pooled(runtime, cancellation, |pool| async move {
-                anlg_agent_access::get_meeting(&pool, input)
+                grail_agent_access::get_meeting(&pool, input)
                     .await
                     .map_err(failure)
             })
@@ -420,7 +420,7 @@ async fn execute(
         }
         MeetingTool::GetMeetingTranscript(input) => {
             pooled(runtime, cancellation, |pool| async move {
-                anlg_agent_access::get_meeting_transcript(&pool, input)
+                grail_agent_access::get_meeting_transcript(&pool, input)
                     .await
                     .map_err(failure)
             })
@@ -428,7 +428,7 @@ async fn execute(
         }
         MeetingTool::GetRecurringMeetingHistory(input) => {
             pooled(runtime, cancellation, |pool| async move {
-                anlg_agent_access::get_recurring_meeting_history(&pool, input)
+                grail_agent_access::get_recurring_meeting_history(&pool, input)
                     .await
                     .map_err(failure)
             })
@@ -680,18 +680,18 @@ pub(super) async fn load_meeting(
     runtime: &RuntimeHandle,
     session: &str,
     cancellation: &CancellationToken,
-) -> Result<Option<anlg_agent_access::Meeting>> {
+) -> Result<Option<grail_agent_access::Meeting>> {
     let meeting_id = session.to_owned();
     runtime
         .read(cancellation.clone(), move |services| async move {
-            match anlg_agent_access::get_meeting(
+            match grail_agent_access::get_meeting(
                 services.db.pool(),
-                anlg_agent_access::GetMeetingInput { meeting_id },
+                grail_agent_access::GetMeetingInput { meeting_id },
             )
             .await
             {
                 Ok(meeting) => Ok(Some(meeting)),
-                Err(anlg_agent_access::Error::NotFound(_)) => Ok(None),
+                Err(grail_agent_access::Error::NotFound(_)) => Ok(None),
                 Err(error) => Err(failure(error)),
             }
         })?

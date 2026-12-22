@@ -9,7 +9,7 @@ date: "2026-11-28"
 
 Engineers spend half their week translating architecture reviews, incident postmortems, and product syncs into code, tickets, and pull requests. Yet when you try to pipe that context into Claude Code or Cursor, most meeting assistants put a hosted SaaS workspace in the way: proprietary cloud exports, plan-gated history limits, or vendor APIs you do not control.
 
-[Grail](/) takes the opposite path by treating your workstation as the canonical source of truth. Sessions, memos, summaries, and transcripts live in a local SQLite database (`app.db`), with separate local audio files beside it, and the bundled `anarlog` binary exposes a zero-port stdio MCP server and `--json` CLI directly against that database.
+[Grail](/) takes the opposite path by treating your workstation as the canonical source of truth. Sessions, memos, summaries, and transcripts live in a local SQLite database (`app.db`), with separate local audio files beside it, and the bundled `grail` binary exposes a zero-port stdio MCP server and `--json` CLI directly against that database.
 
 Disclosure: I am a co-founder of Grail.
 
@@ -21,8 +21,8 @@ Cloud-first notetakers such as Granola, Otter, and Fireflies centralize transcri
 
 With a local-first architecture:
 
-- **Your machine owns the canonical record:** Grail stores sessions, memos, generated summaries, participants, and transcripts in local SQLite (`app.db`) inside your OS application data directory (default `~/Library/Application Support/anarlog/` on macOS, `%APPDATA%\anarlog\` on Windows, `~/.local/share/anarlog/` on Linux; upgraded installs may keep legacy `hyprnote/` or `com.hyprnote.stable/` folders, which `anarlog --json doctor` resolves automatically), while audio recordings and attachments remain separate local files beside `app.db`.
-- **Markdown stays portable, not brittle:** You can export Markdown or expose `anarlog://meetings/...` Markdown resources whenever needed, without turning raw `.md` files into an unstructured database that agents can accidentally corrupt.
+- **Your machine owns the canonical record:** Grail stores sessions, memos, generated summaries, participants, and transcripts in local SQLite (`app.db`) inside your OS application data directory (default `~/Library/Application Support/grail/` on macOS, `%APPDATA%\grail\` on Windows, `~/.local/share/grail/` on Linux; upgraded installs may keep legacy `hyprnote/` or `com.grail.stable/` folders, which `grail --json doctor` resolves automatically), while audio recordings and attachments remain separate local files beside `app.db`.
+- **Markdown stays portable, not brittle:** You can export Markdown or expose `grail://meetings/...` Markdown resources whenever needed, without turning raw `.md` files into an unstructured database that agents can accidentally corrupt.
 - **No Cloud login or Pro plan is required for local access:** Local MCP and CLI reads work while signed out, offline, and without Cloud Sync enabled.
 - **Data paths stay explicit:** Reading a meeting locally sends zero meeting data to Grail's servers. Note that once your coding agent loads retrieved text into its prompt, that coding agent's configured LLM provider processes the context according to its own data terms.
 
@@ -30,9 +30,9 @@ For broader compliance, EU data-residency, and Works Council considerations arou
 
 ## How do you connect local meeting transcripts to Claude Code and Cursor over stdio MCP?
 
-You connect Claude Code or Cursor to local meeting transcripts by configuring the `anarlog mcp` stdio server, which opens no network port and reads `app.db` directly on your machine.
+You connect Claude Code or Cursor to local meeting transcripts by configuring the `grail mcp` stdio server, which opens no network port and reads `app.db` directly on your machine.
 
-First, install the `anarlog` CLI from a direct-download desktop build by opening **Settings -> Integrations**, expanding **Advanced**, and choosing **Install** (or **Reinstall**) under **CLI & MCP**. That places `anarlog` at `~/.local/bin/anarlog` on macOS and Linux (DEB/AppImage) or `%LOCALAPPDATA%\Grail\bin\anarlog.exe` on Windows. Mac App Store builds omit the bundled CLI installer; build from source instead with `cargo install --locked --path apps/cli` in the [Grail repository](https://github.com/fastrepl/anarlog). Note that Homebrew, standalone release binaries, and Windows package-manager distribution are forthcoming.
+First, install the `grail` CLI from a direct-download desktop build by opening **Settings -> Integrations**, expanding **Advanced**, and choosing **Install** (or **Reinstall**) under **CLI & MCP**. That places `grail` at `~/.local/bin/grail` on macOS and Linux (DEB/AppImage) or `%LOCALAPPDATA%\Grail\bin\grail.exe` on Windows. Mac App Store builds omit the bundled CLI installer; build from source instead with `cargo install --locked --path apps/cli` in the [Grail repository](https://github.com/fastrepl/anarlog). Note that Homebrew, standalone release binaries, and Windows package-manager distribution are forthcoming.
 
 Open the desktop app once so it creates `app.db`. After initialization, the desktop app does not need to stay open for local MCP or CLI reads.
 
@@ -41,21 +41,21 @@ Add the stdio server to your Claude Code or Cursor MCP configuration using the e
 ```json
 {
   "mcpServers": {
-    "anarlog": {
-      "command": "anarlog",
+    "grail": {
+      "command": "grail",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-If `anarlog` is not on the client's `PATH`, set `command` to its absolute path (for example, `~/.local/bin/anarlog` expanded to your home directory) and restart the client. To target a non-default database file, pass `--db-path`:
+If `grail` is not on the client's `PATH`, set `command` to its absolute path (for example, `~/.local/bin/grail` expanded to your home directory) and restart the client. To target a non-default database file, pass `--db-path`:
 
 ```json
 {
   "mcpServers": {
-    "anarlog": {
-      "command": "anarlog",
+    "grail": {
+      "command": "grail",
       "args": ["--db-path", "/path/to/app.db", "mcp"]
     }
   }
@@ -67,16 +67,16 @@ If you prefer packaged plugins, the official **Grail** plugin prefers local CLI 
 ```bash
 # Claude Code plugin marketplace install
 claude plugin marketplace add fastrepl/anarlog
-claude plugin install anarlog@fastrepl
+claude plugin install grail@fastrepl
 ```
 
 In Cursor, Teams and Enterprise admins can import `https://github.com/fastrepl/anarlog` as a team marketplace and install **Grail**, or drop the stdio JSON block directly into Cursor's MCP settings.
 
 How local stdio transport behaves at runtime:
 
-- **Zero open ports:** `anarlog mcp` communicates strictly over standard input and standard output (`stdio`), opening no local HTTP listener or TCP port.
+- **Zero open ports:** `grail mcp` communicates strictly over standard input and standard output (`stdio`), opening no local HTTP listener or TCP port.
 - **Zero Grail server egress:** Local MCP requires no Grail Cloud login, no Pro subscription, and no completed sync, and sends zero meeting data to Grail servers.
-- **No direct SQLite hacking:** Never point agents or scripts at `app.db` with raw `sqlite3` queries. `anarlog mcp` and the CLI apply Grail's rules for canonical notes, summaries, excluded participants, and recurring series without corrupting database state.
+- **No direct SQLite hacking:** Never point agents or scripts at `app.db` with raw `sqlite3` queries. `grail mcp` and the CLI apply Grail's rules for canonical notes, summaries, excluded participants, and recurring series without corrupting database state.
 
 ## Which MCP tools and resources keep agent reads bounded and edits human-approved?
 
@@ -109,44 +109,44 @@ In the desktop app, a human reviews the unified diff and chooses whether to appl
 
 ### MCP resources
 
-Clients connected to the local stdio MCP server (`anarlog mcp`) that prefer URI reads over tool calls can also read three resource templates directly (hosted Cloud MCP exposes tools only):
+Clients connected to the local stdio MCP server (`grail mcp`) that prefer URI reads over tool calls can also read three resource templates directly (hosted Cloud MCP exposes tools only):
 
-- `anarlog://meetings/{meeting_id}` (`text/markdown`): Meeting detail without transcript text.
-- `anarlog://meetings/{meeting_id}/transcript{?offset,limit}` (`text/plain`): Bounded plain-text transcript page (default 200 words, max 500).
-- `anarlog://series/{series_id}` (`text/markdown`): Up to 100 meetings in a recurring series.
+- `grail://meetings/{meeting_id}` (`text/markdown`): Meeting detail without transcript text.
+- `grail://meetings/{meeting_id}/transcript{?offset,limit}` (`text/plain`): Bounded plain-text transcript page (default 200 words, max 500).
+- `grail://series/{series_id}` (`text/markdown`): Up to 100 meetings in a recurring series.
 
 Following the recommended agent flow keeps prompts fast and accurate: call `list_meetings`, pick an actual returned `id`, read `get_meeting`, page `get_meeting_transcript` only until you have enough evidence, keep reads for a meeting on one source, and report any local database error directly instead of hiding it behind a fallback.
 
 ## How do you use the Grail --json CLI as a fallback in Claude Code, Cursor, or shell scripts?
 
-When an agent already has shell access or you are automating terminal scripts without MCP, `anarlog --json` exposes the same local SQLite workflows in a deterministic JSON envelope.
+When an agent already has shell access or you are automating terminal scripts without MCP, `grail --json` exposes the same local SQLite workflows in a deterministic JSON envelope.
 
 Every successful `--json` invocation returns `schema_version`, `command`, `data`, and optional `pagination` fields, documented in the [Grail CLI guide](https://docs.anarlog.so/agents/cli):
 
 ```bash
 # 1. Verify CLI version, resolved app.db path, read-only status, and schema readiness
-anarlog --json doctor
+grail --json doctor
 
 # 2. Search local meetings and inspect metadata, memo, or summary
-anarlog --json meetings list --query "weekly planning" --limit 10
-anarlog --json meetings get MEETING_ID
-anarlog --json meetings note MEETING_ID --kind note
-anarlog --json meetings note MEETING_ID --kind summary
+grail --json meetings list --query "weekly planning" --limit 10
+grail --json meetings get MEETING_ID
+grail --json meetings note MEETING_ID --kind note
+grail --json meetings note MEETING_ID --kind summary
 
 # 3. Page transcript text in 200-word chunks (max 500)
-anarlog --json meetings transcript MEETING_ID --limit 200 --offset 0
+grail --json meetings transcript MEETING_ID --limit 200 --offset 0
 
 # 4. Stage a human-reviewed summary edit proposal (include --target SUMMARY_ID when a meeting has multiple summaries)
-anarlog --json proposals create --meeting MEETING_ID --kind summary --content "Replacement markdown"
-anarlog --json proposals create --meeting MEETING_ID --kind summary --target SUMMARY_ID --content "Replacement markdown"
+grail --json proposals create --meeting MEETING_ID --kind summary --content "Replacement markdown"
+grail --json proposals create --meeting MEETING_ID --kind summary --target SUMMARY_ID --content "Replacement markdown"
 ```
 
 Useful operational details when scripting with Claude Code or Cursor's terminal tool:
 
-- **Diagnostics:** `anarlog --json doctor` prints its JSON diagnostic report to stdout and exits with status `1` if `ready` is `false`, making it safe as a preflight check in hooks or scripts.
-- **Proposal management:** Pass `--target SUMMARY_ID` (from `meetings get MEETING_ID`) to `proposals create --kind summary` whenever a meeting has multiple summaries, or creation fails. Use `anarlog --json proposals list --meeting MEETING_ID`, `anarlog --json proposals show PROPOSAL_ID`, and `anarlog --json proposals decline PROPOSAL_ID` from the shell, then review and apply inside the desktop app.
-- **Safe exports:** `anarlog meetings export MEETING_ID --format markdown --output meeting.md` (or `--format json`) writes a portable file when requested and refuses to overwrite an existing file unless `--force` is explicitly supplied.
-- **Custom paths:** Pass `--db-path /path/to/app.db`, `ANARLOG_DB_PATH=/path/to/app.db`, or `--base /path/to/anarlog-data` to point scripts at another local profile.
+- **Diagnostics:** `grail --json doctor` prints its JSON diagnostic report to stdout and exits with status `1` if `ready` is `false`, making it safe as a preflight check in hooks or scripts.
+- **Proposal management:** Pass `--target SUMMARY_ID` (from `meetings get MEETING_ID`) to `proposals create --kind summary` whenever a meeting has multiple summaries, or creation fails. Use `grail --json proposals list --meeting MEETING_ID`, `grail --json proposals show PROPOSAL_ID`, and `grail --json proposals decline PROPOSAL_ID` from the shell, then review and apply inside the desktop app.
+- **Safe exports:** `grail meetings export MEETING_ID --format markdown --output meeting.md` (or `--format json`) writes a portable file when requested and refuses to overwrite an existing file unless `--force` is explicitly supplied.
+- **Custom paths:** Pass `--db-path /path/to/app.db`, `GRAIL_DB_PATH=/path/to/app.db`, or `--base /path/to/grail-data` to point scripts at another local profile.
 
 ## When should you use optional hosted Cloud MCP instead of local stdio?
 
@@ -156,26 +156,26 @@ For local coding sessions in Claude Code or Cursor on the machine where Grail ru
 
 - **Explicit opt-in and Pro requirement:** Cloud MCP requires Pro access (through a personal plan or an active paid Pro workspace membership) and must be turned on manually under **Settings -> Integrations -> Cloud API & Connectors**.
 - **Separate server-readable upload:** Turning on Cloud API & Connectors uploads a separate server-readable copy of meeting titles, notes, summaries, participants, action items, and transcripts (up to 2 MB per snapshot). When a snapshot exceeds 2 MB, Grail strips word-level transcript timing before upload while keeping the flat transcript text (and skips uploading if it still exceeds 2 MB). On those trimmed hosted snapshots, `get_meeting_transcript` cannot paginate in 200-500 word slices: calling it at `offset: 0` returns the entire retained flat `text` with an empty `words` array and no `pagination.next_offset`. Your normal Cloud Sync data remains end-to-end encrypted and separate. Turning Cloud API & Connectors off deletes those server-readable copies and renders existing connector tokens unusable for meeting access.
-- **Strictly read-only:** Remote Cloud MCP exposes only five read tools (`list_meetings` without `folder_path`, `get_meeting`, `get_meeting_transcript`, `get_recurring_meeting_history`, and `export_meeting`). `list_folders`, `anarlog://` URI resources, staging proposals, and recording imports remain local-only.
+- **Strictly read-only:** Remote Cloud MCP exposes only five read tools (`list_meetings` without `folder_path`, `get_meeting`, `get_meeting_transcript`, `get_recurring_meeting_history`, and `export_meeting`). `list_folders`, `grail://` URI resources, staging proposals, and recording imports remain local-only.
 - **OAuth 2.1 binding:** Hosts connect via Streamable HTTP at `https://api.anarlog.so/mcp` using OAuth 2.1 with dynamic client registration and PKCE (SHA-256), with tokens audience-bound strictly to `https://api.anarlog.so/mcp`.
 
 Remote setup for Claude Code or Cursor when you intentionally opt into Cloud access:
 
 ```bash
-claude mcp add --transport http anarlog https://api.anarlog.so/mcp
+claude mcp add --transport http grail https://api.anarlog.so/mcp
 ```
 
 ```json
 {
   "mcpServers": {
-    "anarlog": {
+    "grail": {
       "url": "https://api.anarlog.so/mcp"
     }
   }
 }
 ```
 
-If you configure both local stdio and hosted Cloud MCP in the same client, give them distinct server names (such as `anarlog-local` and `anarlog-cloud`), prefer local data, and do not assume a meeting's `updated_at` timestamp reflects Cloud snapshot freshness.
+If you configure both local stdio and hosted Cloud MCP in the same client, give them distinct server names (such as `grail-local` and `grail-cloud`), prefer local data, and do not assume a meeting's `updated_at` timestamp reflects Cloud snapshot freshness.
 
 ## How does Grail's local MCP compare with Granola, Otter, Fireflies, Meetily, and Minutes?
 
@@ -183,7 +183,7 @@ Grail combines local SQLite ownership with a zero-port stdio MCP server and stag
 
 | Tool | Where canonical notes live | Meeting capture style | Local stdio MCP and CLI | Edit safety for coding agents |
 | --- | --- | --- | --- | --- |
-| **Grail** | Local SQLite (`app.db`); separate audio files; Markdown export | Bot-free OS system audio (macOS, Windows beta, Linux beta) | Bundled `anarlog mcp` (zero-port stdio) + `--json` CLI | Read tools + staged diff proposals; human applies in app |
+| **Grail** | Local SQLite (`app.db`); separate audio files; Markdown export | Bot-free OS system audio (macOS, Windows beta, Linux beta) | Bundled `grail mcp` (zero-port stdio) + `--json` CLI | Read tools + staged diff proposals; human applies in app |
 | **Granola** | Vendor cloud workspace | Bot-free desktop audio (macOS and Windows; no Linux client) | Cloud connector model rather than local SQLite MCP | Managed in Granola's workspace |
 | **Otter and Fireflies** | Vendor cloud workspace | Cloud meeting bots by default (plus web/recording workflows) | Cloud exports / APIs rather than local workstation database | Managed in vendor cloud |
 | **Meetily** | Local SQLite (`app.db` style local DB) | Bot-free system audio (MIT open source) | Community local-first focus; no bundled Grail-style proposal MCP | Manual export / app UI |
@@ -192,8 +192,8 @@ Grail combines local SQLite ownership with a zero-port stdio MCP server and stag
 Honest tradeoffs to weigh:
 
 - **Versus Granola, Otter, and Fireflies:** Those tools optimize for shared cloud workspaces and team CRM workflows. If your primary requirement is feeding local, private transcripts into Claude Code or Cursor without a vendor workspace holding your history (or without inviting meeting bots into engineering calls), local SQLite removes that dependency. See our [bot-free AI meeting assistants comparison](/blog/bot-free-ai-meeting-assistants/) for a detailed capture breakdown.
-- **Versus Meetily:** Meetily is an impressive MIT-licensed local-first tool with strong local Whisper/Parakeet and Ollama defaults (covered in our [Meetily review](/blog/meetily-review/) and [Grail vs. Meetily comparison](/blog/char-vs-meetily/)). Grail differentiates with its desktop client (shipping on Tauri `1.4.x` today, with the native Rust + GPUI `2.0` rebuild in `apps/desktop-gpui` in preview), the bundled `anarlog` `--json` CLI and stdio MCP server with human-reviewed unified diff proposals, and startup `managed_settings.json` MDM policy locks.
-- **Versus Minutes and flat-file Markdown + MCP workflows:** Keeping raw Markdown folders lets any coding agent read notes with `cat` or `grep`, which is appealing if you live inside Obsidian or a Git repo. The downside appears once you have hundreds of calls with multi-speaker transcripts: agents load whole multi-thousand-word files into context or edit human notes directly. Grail keeps SQLite canonical so word-bounded transcript paging and proposal diffs stay reliable, while still exposing `anarlog://meetings/...` Markdown resources and one-click or CLI Markdown exports.
+- **Versus Meetily:** Meetily is an impressive MIT-licensed local-first tool with strong local Whisper/Parakeet and Ollama defaults (covered in our [Meetily review](/blog/meetily-review/) and [Grail vs. Meetily comparison](/blog/char-vs-meetily/)). Grail differentiates with its desktop client (shipping on Tauri `1.4.x` today, with the native Rust + GPUI `2.0` rebuild in `apps/desktop-gpui` in preview), the bundled `grail` `--json` CLI and stdio MCP server with human-reviewed unified diff proposals, and startup `managed_settings.json` MDM policy locks.
+- **Versus Minutes and flat-file Markdown + MCP workflows:** Keeping raw Markdown folders lets any coding agent read notes with `cat` or `grep`, which is appealing if you live inside Obsidian or a Git repo. The downside appears once you have hundreds of calls with multi-speaker transcripts: agents load whole multi-thousand-word files into context or edit human notes directly. Grail keeps SQLite canonical so word-bounded transcript paging and proposal diffs stay reliable, while still exposing `grail://meetings/...` Markdown resources and one-click or CLI Markdown exports.
 
 ## What privacy and context-window guardrails matter when feeding meeting transcripts to coding agents?
 

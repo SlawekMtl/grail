@@ -1013,7 +1013,7 @@ mod tests {
 
     #[tokio::test]
     async fn routing_to_personal_survives_the_first_sync() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO calendars (id, provider, connection_id, source) VALUES
@@ -1133,7 +1133,7 @@ mod tests {
 
     #[tokio::test]
     async fn moving_a_note_back_and_forth_reuses_its_contact_and_tag_copies() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         crate::claim_cloudsync_workspace(db.pool(), "me")
             .await
@@ -1305,7 +1305,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_shared_note_stays_synced_until_its_share_stops() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         crate::claim_cloudsync_workspace(db.pool(), "me")
             .await
@@ -1336,7 +1336,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_note_whose_first_share_is_still_publishing_stays_synced() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         crate::claim_cloudsync_workspace(db.pool(), "me")
             .await
@@ -1382,7 +1382,7 @@ mod tests {
 
     #[tokio::test]
     async fn moving_a_folder_takes_its_subfolders_and_notes_but_not_lookalikes() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         crate::claim_cloudsync_workspace(db.pool(), "me")
             .await
@@ -1429,7 +1429,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_note_created_in_a_folder_takes_its_rule_before_calendar_rules() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO calendars (id, provider, connection_id) VALUES
@@ -1568,7 +1568,7 @@ mod tests {
 
     #[tokio::test]
     async fn folder_rules_never_move_or_change_the_backup_of_existing_notes() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         let mut conn = db.pool().acquire().await.unwrap();
         let (personal, device) = homes_of(&mut conn).await;
@@ -1636,7 +1636,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("app.sqlite");
 
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::migrate_before_step(&db, STEP).await.unwrap();
         crate::ensure_cloudsync_workspace_binding(db.pool())
             .await
@@ -1661,7 +1661,7 @@ mod tests {
             .unwrap();
         db.pool().close().await;
 
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         let homes: Vec<(String, Option<String>)> = sqlx::query_as(OLD_QUERY)
             .fetch_all(db.pool())
@@ -1693,7 +1693,7 @@ mod tests {
             event_id: Some("review"),
             ..Default::default()
         };
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         let mut conn = db.pool().acquire().await.unwrap();
         assert_eq!(
@@ -1703,7 +1703,7 @@ mod tests {
         drop(conn);
         db.pool().close().await;
 
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::migrate_before_step(&db, STEP).await.unwrap();
         let older: Vec<(String, Option<String>)> = sqlx::query_as(OLD_QUERY)
             .fetch_all(db.pool())
@@ -1712,7 +1712,7 @@ mod tests {
         assert_eq!(older, homes);
         db.pool().close().await;
 
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         let mut conn = db.pool().acquire().await.unwrap();
         assert_eq!(
@@ -1723,7 +1723,7 @@ mod tests {
 
     #[tokio::test]
     async fn attachments_of_a_device_home_note_never_queue_a_backup() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         crate::claim_cloudsync_workspace(db.pool(), "me")
             .await
@@ -1776,8 +1776,8 @@ mod tests {
     async fn note_with_recording(
         key: &str,
         upload_phase: Option<&str>,
-    ) -> (anlg_db_core::Db, String) {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+    ) -> (grail_db_core::Db, String) {
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         crate::claim_cloudsync_workspace(db.pool(), "me")
             .await
@@ -1812,20 +1812,20 @@ mod tests {
         (db, device)
     }
 
-    async fn note_home_of(db: &anlg_db_core::Db) -> String {
+    async fn note_home_of(db: &grail_db_core::Db) -> String {
         sqlx::query_scalar("SELECT workspace_id FROM sessions WHERE id = 'note'")
             .fetch_one(db.pool())
             .await
             .unwrap()
     }
 
-    async fn pending_of(db: &anlg_db_core::Db) -> Option<String> {
+    async fn pending_of(db: &grail_db_core::Db) -> Option<String> {
         pending_session_home_move(&mut db.pool().acquire().await.unwrap(), "note")
             .await
             .unwrap()
     }
 
-    async fn finish_cloud_deletes(db: &anlg_db_core::Db) {
+    async fn finish_cloud_deletes(db: &grail_db_core::Db) {
         sqlx::query(
             "UPDATE attachment_transfer_jobs SET phase = 'completed';
              UPDATE session_attachments SET cloud_object_key = '', storage_kind = 'local_file'",
@@ -1835,7 +1835,7 @@ mod tests {
         .unwrap();
     }
 
-    async fn add_attachment(db: &anlg_db_core::Db, id: &str, enabled: i64, key: &str, local: bool) {
+    async fn add_attachment(db: &grail_db_core::Db, id: &str, enabled: i64, key: &str, local: bool) {
         sqlx::query(
             "INSERT INTO session_attachments (
                id, workspace_id, session_id, sha256, size_bytes, cloud_sync_enabled, cloud_object_key
@@ -1874,7 +1874,7 @@ mod tests {
         }
     }
 
-    async fn backup_flags(db: &anlg_db_core::Db) -> Vec<String> {
+    async fn backup_flags(db: &grail_db_core::Db) -> Vec<String> {
         sqlx::query_scalar(
             "SELECT id || ':' || cloud_sync_enabled FROM session_attachments ORDER BY id",
         )
@@ -1883,7 +1883,7 @@ mod tests {
         .unwrap()
     }
 
-    async fn unfinished_jobs(db: &anlg_db_core::Db) -> Vec<String> {
+    async fn unfinished_jobs(db: &grail_db_core::Db) -> Vec<String> {
         sqlx::query_scalar(
             "SELECT attachment_id || ':' || direction FROM attachment_transfer_jobs
              WHERE phase <> 'completed' ORDER BY attachment_id, direction",
@@ -2193,7 +2193,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("library.sqlite");
         let device = {
-            let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+            let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
             crate::prepare_schema(&db).await.unwrap();
             crate::claim_cloudsync_workspace(db.pool(), "me")
                 .await
@@ -2218,7 +2218,7 @@ mod tests {
             device
         };
 
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         assert_eq!(pending_of(&db).await, Some(device.clone()));
         finish_cloud_deletes(&db).await;

@@ -10,7 +10,7 @@ impl BatchSttAdapter for AmazonBedrockAdapter {
     fn provider_name(&self) -> &'static str {
         "amazon_bedrock"
     }
-    fn is_supported_languages(&self, _: &[anlg_language::Language], _: Option<&str>) -> bool {
+    fn is_supported_languages(&self, _: &[grail_language::Language], _: Option<&str>) -> bool {
         true
     }
     fn transcribe_file<'a, P: AsRef<Path> + Send + 'a>(
@@ -99,7 +99,7 @@ mod tests {
                 &format!("{}/v1?provider=amazon_bedrock", server.uri()),
                 "test-key",
                 &params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();

@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_overlay_kit::macos::main_thread::run_on_main_thread;
+use grail_overlay_kit::macos::main_thread::run_on_main_thread;
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
 use objc2_application_services::{AXIsProcessTrusted, AXUIElement};
 use objc2_core_foundation::CFBoolean;

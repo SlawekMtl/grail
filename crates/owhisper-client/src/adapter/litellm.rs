@@ -12,7 +12,7 @@ use crate::error::Error;
 pub struct LiteLlmAdapter;
 
 impl LiteLlmAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -26,7 +26,7 @@ impl BatchSttAdapter for LiteLlmAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -115,7 +115,7 @@ mod tests {
                     model: Some(model.to_string()),
                     ..Default::default()
                 },
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();
@@ -179,7 +179,7 @@ mod tests {
                     model: Some("team-transcribe".into()),
                     ..Default::default()
                 },
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap_err();
@@ -211,7 +211,7 @@ mod tests {
                     model: Some("team-transcribe".into()),
                     ..Default::default()
                 },
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap_err();
@@ -228,7 +228,7 @@ mod tests {
                 &server.uri(),
                 "",
                 &ListenParams::default(),
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap_err();

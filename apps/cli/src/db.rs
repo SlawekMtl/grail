@@ -3,24 +3,24 @@ use std::path::{Path, PathBuf};
 
 use crate::{Args, Error, Result};
 
-pub async fn open(args: &Args) -> Result<anlg_db_core::Db> {
+pub async fn open(args: &Args) -> Result<grail_db_core::Db> {
     let path = resolve_path(args)?;
     if !path.is_file() {
         return Err(Error::DatabaseNotFound(path));
     }
 
-    anlg_db_core::Db::connect_local_read_only(&path)
+    grail_db_core::Db::connect_local_read_only(&path)
         .await
         .map_err(|error| Error::operation("open database", error.to_string()))
 }
 
-pub async fn open_write(args: &Args) -> Result<anlg_db_core::Db> {
+pub async fn open_write(args: &Args) -> Result<grail_db_core::Db> {
     let path = resolve_path(args)?;
     if !path.is_file() {
         return Err(Error::DatabaseNotFound(path));
     }
 
-    anlg_db_core::Db::connect_local_read_write(&path)
+    grail_db_core::Db::connect_local_read_write(&path)
         .await
         .map_err(|error| Error::operation("open database for writes", error.to_string()))
 }
@@ -52,15 +52,15 @@ fn resolve_default_path_for_command(data_dir: &Path, command_name: Option<&OsStr
         .and_then(|name| Path::new(name).file_stem())
         .and_then(OsStr::to_str);
     let channel_identifier = match command_name {
-        Some("anarlog-dev") => Some("com.hyprnote.dev"),
-        Some("anarlog-staging") => Some("com.hyprnote.staging"),
+        Some("grail-dev") => Some("com.grail.dev"),
+        Some("grail-staging") => Some("com.grail.staging"),
         _ => None,
     };
     if let Some(identifier) = channel_identifier {
         return data_dir.join(identifier).join("app.db");
     }
 
-    let current = data_dir.join("anarlog").join("app.db");
+    let current = data_dir.join("grail").join("app.db");
     if current.is_file() {
         return current;
     }
@@ -70,7 +70,7 @@ fn resolve_default_path_for_command(data_dir: &Path, command_name: Option<&OsStr
         return legacy;
     }
 
-    let identifier = data_dir.join("com.hyprnote.stable").join("app.db");
+    let identifier = data_dir.join("com.grail.stable").join("app.db");
     if identifier.is_file() {
         return identifier;
     }
@@ -85,33 +85,33 @@ mod tests {
     #[test]
     fn default_path_prefers_current_then_legacy_then_identifier() {
         let dir = tempfile::tempdir().unwrap();
-        let current = dir.path().join("anarlog/app.db");
+        let current = dir.path().join("grail/app.db");
         let legacy = dir.path().join("hyprnote/app.db");
-        let identifier = dir.path().join("com.hyprnote.stable/app.db");
+        let identifier = dir.path().join("com.grail.stable/app.db");
 
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog"))),
-            dir.path().join("anarlog/app.db")
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail"))),
+            dir.path().join("grail/app.db")
         );
 
         std::fs::create_dir_all(identifier.parent().unwrap()).unwrap();
         std::fs::write(&identifier, "").unwrap();
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog"))),
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail"))),
             identifier
         );
 
         std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
         std::fs::write(&legacy, "").unwrap();
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog"))),
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail"))),
             legacy
         );
 
         std::fs::create_dir_all(current.parent().unwrap()).unwrap();
         std::fs::write(&current, "").unwrap();
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog"))),
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail"))),
             current
         );
     }
@@ -119,27 +119,27 @@ mod tests {
     #[test]
     fn channel_commands_target_their_channel_database() {
         let dir = tempfile::tempdir().unwrap();
-        let stable = dir.path().join("anarlog/app.db");
+        let stable = dir.path().join("grail/app.db");
         std::fs::create_dir_all(stable.parent().unwrap()).unwrap();
         std::fs::write(&stable, "").unwrap();
 
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog-dev"))),
-            dir.path().join("com.hyprnote.dev/app.db")
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail-dev"))),
+            dir.path().join("com.grail.dev/app.db")
         );
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog-staging"))),
-            dir.path().join("com.hyprnote.staging/app.db")
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail-staging"))),
+            dir.path().join("com.grail.staging/app.db")
         );
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog-dev.exe"))),
-            dir.path().join("com.hyprnote.dev/app.db")
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail-dev.exe"))),
+            dir.path().join("com.grail.dev/app.db")
         );
         assert_eq!(
-            resolve_default_path_for_command(dir.path(), Some(OsStr::new("anarlog-staging.exe"))),
-            dir.path().join("com.hyprnote.staging/app.db")
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("grail-staging.exe"))),
+            dir.path().join("com.grail.staging/app.db")
         );
-        for command in ["anarlog-nightly", "anarlog-nightly.exe"] {
+        for command in ["grail-nightly", "grail-nightly.exe"] {
             assert_eq!(
                 resolve_default_path_for_command(dir.path(), Some(OsStr::new(command))),
                 stable

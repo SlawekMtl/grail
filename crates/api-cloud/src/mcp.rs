@@ -1,5 +1,5 @@
-use anlg_agent_access as access;
-use anlg_mcp::McpAuth;
+use grail_agent_access as access;
+use grail_mcp::McpAuth;
 use rmcp::{
     ErrorData as McpError, ServerHandler, handler::server::wrapper::Parameters, model::*, tool,
     tool_handler, tool_router,
@@ -199,7 +199,7 @@ impl ServerHandler for CloudMcpServer {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2026_07_28)
             .with_server_info(Implementation::new(
-                "anarlog",
+                "grail",
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(
@@ -214,14 +214,14 @@ pub(crate) fn mcp_service(
     CloudMcpServer,
     rmcp::transport::streamable_http_server::session::local::LocalSessionManager,
 > {
-    anlg_mcp::create_stateless_service(move || {
+    grail_mcp::create_stateless_service(move || {
         Ok(CloudMcpServer {
             state: state.clone(),
         })
     })
 }
 
-fn user_id(auth: Option<anlg_api_auth::AuthContext>) -> Option<String> {
+fn user_id(auth: Option<grail_api_auth::AuthContext>) -> Option<String> {
     auth.map(|auth| auth.claims.sub)
 }
 

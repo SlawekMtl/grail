@@ -1,4 +1,4 @@
-use anlg_nango::NangoClient;
+use grail_nango::NangoClient;
 
 use crate::config::{NangoConfig, build_nango_client};
 use crate::routes::webhook::ForwardHandlerRegistry;

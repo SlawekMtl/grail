@@ -6,9 +6,9 @@ import {
   type MarketingPlanPrice,
   type PlanFeature,
   PlanFeatureList,
-} from "@anlg/pricing";
-import { CaretDown } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/pricing";
+import { CaretDown } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 export function PricingSection({
   compareLink = false,

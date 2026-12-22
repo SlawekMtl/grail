@@ -1,5 +1,5 @@
 {
-  "name": "@anlg/web",
+  "name": "@grail/web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,14 +19,14 @@
     "deploy:static-assets": "wrangler deploy --config wrangler.static-assets.jsonc"
   },
   "dependencies": {
-    "@anlg/api-client": "workspace:*",
-    "@anlg/changelog": "workspace:^",
-    "@anlg/editor": "workspace:*",
-    "@anlg/pricing": "workspace:^",
-    "@anlg/supabase": "workspace:*",
-    "@anlg/ui": "workspace:*",
-    "@anlg/user-error": "workspace:*",
-    "@anlg/utils": "workspace:*",
+    "@grail/api-client": "workspace:*",
+    "@grail/changelog": "workspace:^",
+    "@grail/editor": "workspace:*",
+    "@grail/pricing": "workspace:^",
+    "@grail/supabase": "workspace:*",
+    "@grail/ui": "workspace:*",
+    "@grail/user-error": "workspace:*",
+    "@grail/utils": "workspace:*",
     "@floating-ui/dom": "^1.7.6",
     "@honeycombio/opentelemetry-web": "^1.3.0",
     "@nangohq/frontend": "^0.69.48",

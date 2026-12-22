@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 
-use anlg_meeting_import::{
+use grail_meeting_import::{
     ImportedMeeting, TranscriptSegment, hhmmss_to_ms, meeting_file, meeting_has_content, nonempty,
 };
-use anlg_nango::OwnedNangoProxy;
+use grail_nango::OwnedNangoProxy;
 use serde_json::{Value, json};
 
 use crate::error::{NotionError, Result};
@@ -328,7 +328,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let client = anlg_nango::NangoClient::builder()
+        let client = grail_nango::NangoClient::builder()
             .api_key("fixture-key")
             .api_base(base)
             .build()

@@ -115,8 +115,8 @@ globalThis.fetch = async (_url, options) => {
 };
 const Sentry = await import("@sentry/react-native");
 const { parseEnvelope } = await import("@sentry/core");
-const PRIVACY_KEY = "anarlog:device-privacy";
-const IDENTITY_KEY = "anarlog:analytics:identity";
+const PRIVACY_KEY = "grail:device-privacy";
+const IDENTITY_KEY = "grail:analytics:identity";
 const SHARING_ON = JSON.stringify({ analytics: true, errorReports: true });
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -176,7 +176,7 @@ async function sentEvent(event) {
 test("error reporting starts once a failed privacy read recovers", async () => {
   globalThis.__DEV__ = false;
   fixture.storage.set(
-    "anarlog:device-privacy",
+    "grail:device-privacy",
     JSON.stringify({ analytics: true, errorReports: true }),
   );
   fixture.readError = new Error("storage unavailable");
@@ -608,7 +608,7 @@ test("a failure repeated by a poll or retry loop reports once per operation and 
       Date.now = realNow;
     }
     return (await transportedEvents()).map((event) => [
-      event.tags["anarlog.operation"],
+      event.tags["grail.operation"],
       event.tags["error.code"],
     ]);
   };

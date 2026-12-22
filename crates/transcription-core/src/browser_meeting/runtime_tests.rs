@@ -2,13 +2,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallApp, CallPlatform, CaptureAuthority, CaptureEndReason, CaptureEngine, CaptureIdentity,
     CaptureInstant, CaptureProvenance, CaptureScope, ConfirmedCall, EngineAvailability,
     LifecycleOwner, MeetingCapture, MeetingCaptureControl, MeetingCaptureEngine,
     MeetingCaptureEvent, MeetingCaptureRequest, MicProcessing, ScopeRequest,
 };
-use anlg_audio::{AudioProvider, CaptureConfig, CaptureStream, Error};
+use grail_audio::{AudioProvider, CaptureConfig, CaptureStream, Error};
 use futures_util::future::BoxFuture;
 use futures_util::{FutureExt, stream};
 use serde_json::json;
@@ -21,7 +21,7 @@ use crate::meeting::{self as runtime, MeetingAudioRouter, MeetingError, MeetingR
 const MEET: &str = "https://meet.google.com/abc-defg-hij";
 const CHROME_PID: u32 = 77;
 const ORIGIN: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
-const APP: &str = "com.hyprnote.dev";
+const APP: &str = "com.grail.dev";
 
 #[derive(Default)]
 struct Helper {

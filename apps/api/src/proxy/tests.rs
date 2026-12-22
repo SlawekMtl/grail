@@ -209,13 +209,13 @@ fn origins_cannot_enable_a_proxy_loop_on_a_service_or_embed_credentials() {
         "file:///tmp/test",
     ] {
         let env = Env {
-            anarlog_ai_origin: Some(origin.into()),
+            grail_ai_origin: Some(origin.into()),
             ..Default::default()
         };
         assert!(env.validate(crate::service::Service::All).is_err());
     }
     let env = Env {
-        anarlog_ai_origin: Some("https://example.com".into()),
+        grail_ai_origin: Some("https://example.com".into()),
         ..Default::default()
     };
     assert!(env.validate(crate::service::Service::All).is_ok());
@@ -233,7 +233,7 @@ async fn fly_second_hop_preserves_distinct_client_rate_limit_identities() {
                     assert!(
                         !request
                             .headers()
-                            .contains_key("x-anarlog-client-ip-signature")
+                            .contains_key("x-grail-client-ip-signature")
                     );
                     request.headers()["fly-client-ip"]
                         .to_str()
@@ -262,8 +262,8 @@ async fn fly_second_hop_preserves_distinct_client_rate_limit_identities() {
         let response = client
             .get(format!("{base}/identity"))
             .header("fly-client-ip", ip)
-            .header("x-anarlog-client-ip", "192.0.2.99")
-            .header("x-anarlog-client-ip-signature", "spoofed")
+            .header("x-grail-client-ip", "192.0.2.99")
+            .header("x-grail-client-ip-signature", "spoofed")
             .send()
             .await
             .unwrap();
@@ -271,8 +271,8 @@ async fn fly_second_hop_preserves_distinct_client_rate_limit_identities() {
     }
     let direct = client
         .get(format!("{upstream}/identity"))
-        .header("x-anarlog-client-ip", "192.0.2.99")
-        .header("x-anarlog-client-ip-signature", "spoofed")
+        .header("x-grail-client-ip", "192.0.2.99")
+        .header("x-grail-client-ip-signature", "spoofed")
         .send()
         .await
         .unwrap();

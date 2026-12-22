@@ -25,14 +25,14 @@ async function createFixture(
   } = {},
 ) {
   const directory = await mkdtemp(
-    path.join(os.tmpdir(), "anarlog-appimage-repack-"),
+    path.join(os.tmpdir(), "grail-appimage-repack-"),
   );
   t.after(() => rm(directory, { force: true, recursive: true }));
 
   const appDirectory = path.join(directory, "Grail.AppDir");
   const libraryDirectory = path.join(appDirectory, "usr", "lib");
   const nestedLibraryDirectory = path.join(libraryDirectory, "gtk-3.0");
-  const appImage = path.join(directory, "Anarlog_1.4.5_amd64.AppImage");
+  const appImage = path.join(directory, "Grail_1.4.5_amd64.AppImage");
   const gtkHook = path.join(
     appDirectory,
     "apprun-hooks",
@@ -299,7 +299,7 @@ for (const [name, prepare, options, error] of [
     "an ambiguous AppImage bundle",
     (fixture) =>
       writeFile(
-        path.join(fixture.directory, "Anarlog_1.4.5_arm64.AppImage"),
+        path.join(fixture.directory, "Grail_1.4.5_arm64.AppImage"),
         "other-appimage",
       ),
     {},

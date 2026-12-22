@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use serde::{Deserialize, Serialize};
 
 use super::SUPABASE_REQUEST_TIMEOUT;

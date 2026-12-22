@@ -108,7 +108,7 @@ impl Stored {
 
 async fn shipping_dismissals(
     runtime: &desktop_runtime::RuntimeHandle,
-    store: Arc<anlg_desktop_identity::store_json::StoreJson>,
+    store: Arc<grail_desktop_identity::store_json::StoreJson>,
 ) -> Vec<String> {
     use crate::shipping_store::{DESKTOP, DISMISSED_TOASTS, read};
     let reply = runtime.service(move |_| read(store, DESKTOP, DISMISSED_TOASTS));
@@ -226,7 +226,7 @@ fn configured_stt(provider: &str, model: &str) -> bool {
         return false;
     }
     match provider {
-        "anarlog" => {
+        "grail" => {
             model == "cloud"
                 || model.starts_with("soniqo-")
                 || model == "apple-speech"
@@ -337,8 +337,8 @@ fn registry(inputs: &Inputs) -> Vec<Notice> {
     let authed = inputs.signed_in == Some(true);
     let has_stt = configured_stt(inputs.stt.0, inputs.stt.1);
     let has_llm = !inputs.llm.0.is_empty() && !inputs.llm.1.is_empty();
-    let pro_stt = matches!(inputs.stt, ("anarlog" | "hyprnote", "cloud"));
-    let pro_llm = inputs.llm.0 == "anarlog";
+    let pro_stt = matches!(inputs.stt, ("grail" | "hyprnote", "cloud"));
+    let pro_llm = inputs.llm.0 == "grail";
     let usable_stt = has_stt && (!pro_stt || loading || (authed && !inputs.free));
     let usable_llm = has_llm && (loading || authed || !pro_llm);
     let signed_out = inputs.signed_in == Some(false);
@@ -1023,7 +1023,7 @@ mod tests {
         })
         .unwrap();
         ready.receive().await.unwrap();
-        let store = Arc::new(anlg_desktop_identity::store_json::StoreJson::at(
+        let store = Arc::new(grail_desktop_identity::store_json::StoreJson::at(
             root.path().join("store.json"),
         ));
         store
@@ -1062,8 +1062,8 @@ mod tests {
     #[test]
     fn registry_orders_notices_and_honors_auth_tabs_meetings_and_dismissals() {
         let missing = ("", "");
-        let local = ("anarlog", "soniqo-parakeet-streaming");
-        let cloud = ("anarlog", "cloud");
+        let local = ("grail", "soniqo-parakeet-streaming");
+        let cloud = ("grail", "cloud");
         let byok = ("openai", "gpt-4o");
         assert_eq!(ids(&registry(&inputs(missing, missing))), ["missing-stt"]);
         assert!(
@@ -1081,7 +1081,7 @@ mod tests {
             .is_empty()
         );
         assert_eq!(ids(&registry(&inputs(local, missing))), ["missing-llm"]);
-        assert!(registry(&inputs(cloud, ("anarlog", "auto"))).is_empty());
+        assert!(registry(&inputs(cloud, ("grail", "auto"))).is_empty());
         let signed_out = Inputs {
             signed_in: Some(false),
             ..inputs(cloud, byok)
@@ -1186,7 +1186,7 @@ mod tests {
 
     #[test]
     fn automatic_updates_show_only_a_downloaded_update_and_an_update_offers_whats_new() {
-        let local = ("anarlog", "soniqo-parakeet-streaming");
+        let local = ("grail", "soniqo-parakeet-streaming");
         let byok = ("openai", "gpt-4o");
         for update in [
             UpdateMenu::Available("1.2.0".into()),
@@ -1266,7 +1266,7 @@ mod tests {
             automatic: true,
             update,
             ..inputs(
-                ("anarlog", "soniqo-parakeet-streaming"),
+                ("grail", "soniqo-parakeet-streaming"),
                 ("openai", "gpt-4o"),
             )
         }
@@ -1373,7 +1373,7 @@ mod tests {
                 automatic,
                 update: &update,
                 ..inputs(
-                    ("anarlog", "soniqo-parakeet-streaming"),
+                    ("grail", "soniqo-parakeet-streaming"),
                     ("openai", "gpt-4o"),
                 )
             };

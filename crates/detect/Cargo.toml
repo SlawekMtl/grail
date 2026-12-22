@@ -26,19 +26,19 @@ serde = { workspace = true, features = ["derive"] }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
 sys-locale = { workspace = true }
 
-anlg-audio = { workspace = true }
-anlg-db-app = { workspace = true }
-anlg-language = { workspace = true }
+grail-audio = { workspace = true }
+grail-db-app = { workspace = true }
+grail-language = { workspace = true }
 
 image = { workspace = true, features = ["jpeg"], optional = true }
 
 [dev-dependencies]
-anlg-db-core = { workspace = true }
+grail-db-core = { workspace = true }
 tempfile = { workspace = true }
 
 [target."cfg(target_os = \"macos\")".dependencies]
-anlg-bundle = { workspace = true }
-anlg-overlay-kit = { workspace = true }
+grail-bundle = { workspace = true }
+grail-overlay-kit = { workspace = true }
 
 plist = "1.7"
 cidre = { workspace = true, features = ["ax"] }

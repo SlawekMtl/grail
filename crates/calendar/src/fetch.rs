@@ -1,9 +1,9 @@
 use std::time::Duration;
 
-use anlg_api_client::ClientInfo;
-use anlg_calendar_interface::EventFilter;
-use anlg_google_calendar::{CalendarListEntry as GoogleCalendar, Event as GoogleEvent};
-use anlg_outlook_calendar::{Calendar as OutlookCalendar, Event as OutlookEvent};
+use grail_api_client::ClientInfo;
+use grail_calendar_interface::EventFilter;
+use grail_google_calendar::{CalendarListEntry as GoogleCalendar, Event as GoogleEvent};
+use grail_outlook_calendar::{Calendar as OutlookCalendar, Event as OutlookEvent};
 
 use crate::error::Error;
 
@@ -32,7 +32,7 @@ pub async fn list_all_connection_ids(
     Ok(map.into_iter().collect())
 }
 
-fn make_client(api_base_url: &str, access_token: &str) -> Result<anlg_api_client::Client, Error> {
+fn make_client(api_base_url: &str, access_token: &str) -> Result<grail_api_client::Client, Error> {
     let auth_value = format!("Bearer {access_token}").parse()?;
     let mut headers = reqwest::header::HeaderMap::new();
     headers.insert(reqwest::header::AUTHORIZATION, auth_value);
@@ -41,7 +41,7 @@ fn make_client(api_base_url: &str, access_token: &str) -> Result<anlg_api_client
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
         .build()?;
-    Ok(anlg_api_client::Client::new_with_client(api_base_url, http))
+    Ok(grail_api_client::Client::new_with_client(api_base_url, http))
 }
 
 pub async fn list_google_calendars(
@@ -51,7 +51,7 @@ pub async fn list_google_calendars(
 ) -> Result<Vec<GoogleCalendar>, Error> {
     let client = make_client(api_base_url, access_token)?;
 
-    let body = anlg_api_client::types::GoogleListCalendarsRequest {
+    let body = grail_api_client::types::GoogleListCalendarsRequest {
         connection_id: connection_id.to_string(),
     };
 
@@ -71,7 +71,7 @@ pub async fn list_google_events(
 ) -> Result<Vec<GoogleEvent>, Error> {
     let client = make_client(api_base_url, access_token)?;
 
-    let mut body = anlg_api_client::types::GoogleListEventsRequest {
+    let mut body = grail_api_client::types::GoogleListEventsRequest {
         connection_id: connection_id.to_string(),
         calendar_id: filter.calendar_tracking_id,
         time_min: Some(filter.from.to_rfc3339()),
@@ -103,9 +103,9 @@ pub async fn list_google_events(
     }
 }
 
-fn google_error<E>(error: anlg_api_client::Error<E>) -> Error
+fn google_error<E>(error: grail_api_client::Error<E>) -> Error
 where
-    anlg_api_client::Error<E>: std::fmt::Display,
+    grail_api_client::Error<E>: std::fmt::Display,
 {
     if error.status() == Some(reqwest::StatusCode::FAILED_DEPENDENCY) {
         return Error::ReconnectRequired;
@@ -114,14 +114,14 @@ where
 }
 
 async fn post_outlook<T: serde::de::DeserializeOwned>(
-    client: &anlg_api_client::Client,
+    client: &grail_api_client::Client,
     operation: &str,
     body: &impl serde::Serialize,
 ) -> Result<T, Error> {
     let response = client
         .client()
         .post(format!("{}/calendar/outlook/{operation}", client.baseurl()))
-        .header("api-version", anlg_api_client::Client::api_version())
+        .header("api-version", grail_api_client::Client::api_version())
         .header(reqwest::header::ACCEPT, "application/json")
         .json(body)
         .send()
@@ -144,11 +144,11 @@ pub async fn list_outlook_calendars(
 ) -> Result<Vec<OutlookCalendar>, Error> {
     let client = make_client(api_base_url, access_token)?;
 
-    let body = anlg_api_client::types::OutlookListCalendarsRequest {
+    let body = grail_api_client::types::OutlookListCalendarsRequest {
         connection_id: connection_id.to_string(),
     };
 
-    let response: anlg_outlook_calendar::ListCalendarsResponse =
+    let response: grail_outlook_calendar::ListCalendarsResponse =
         post_outlook(&client, "list-calendars", &body).await?;
     Ok(response.value)
 }
@@ -161,7 +161,7 @@ pub async fn list_outlook_events(
 ) -> Result<Vec<OutlookEvent>, Error> {
     let client = make_client(api_base_url, access_token)?;
 
-    let body = anlg_api_client::types::OutlookListEventsRequest {
+    let body = grail_api_client::types::OutlookListEventsRequest {
         connection_id: connection_id.to_string(),
         calendar_id: filter.calendar_tracking_id,
         time_min: Some(filter.from.to_rfc3339()),
@@ -170,7 +170,7 @@ pub async fn list_outlook_events(
         order_by: Some("startTime".to_string()),
     };
 
-    let response: anlg_outlook_calendar::ListEventsResponse =
+    let response: grail_outlook_calendar::ListEventsResponse =
         post_outlook(&client, "list-events", &body).await?;
     Ok(response.value)
 }

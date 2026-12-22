@@ -7,9 +7,9 @@ let infoPlist = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   .appendingPathComponent("Info.plist").path
 
 let package = Package(
-  name: "AnarlogMeetingCapture",
+  name: "GrailMeetingCapture",
   platforms: [.macOS("15.0")],
-  products: [.executable(name: "anarlog-meeting-capture", targets: ["CaptureCLI"])],
+  products: [.executable(name: "grail-meeting-capture", targets: ["CaptureCLI"])],
   targets: [
     .target(
       name: "AudioEngineGuard",

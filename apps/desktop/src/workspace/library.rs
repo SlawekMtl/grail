@@ -110,7 +110,7 @@ pub enum OpenNote {
         create: bool,
     },
     Event(Arc<str>),
-    Ignore(anlg_db_app::IgnoredCalendarItemKind, Arc<str>),
+    Ignore(grail_db_app::IgnoredCalendarItemKind, Arc<str>),
     Calendar,
     StopListening(SessionId),
 }
@@ -465,7 +465,7 @@ impl LibraryView {
             return;
         };
         if let Some((tracking, series)) = menu.event {
-            use anlg_db_app::IgnoredCalendarItemKind;
+            use grail_db_app::IgnoredCalendarItemKind;
             match index {
                 0 => cx.emit(OpenNote::Ignore(IgnoredCalendarItemKind::Events, tracking)),
                 1 => cx.emit(OpenNote::Ignore(IgnoredCalendarItemKind::Series, series)),

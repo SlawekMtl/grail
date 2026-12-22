@@ -1,4 +1,4 @@
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 export const ctaFrameClassName = cn([
   "inline-flex h-12 items-center rounded-full text-sm whitespace-nowrap sm:h-14 sm:text-base",

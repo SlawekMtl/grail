@@ -12,7 +12,7 @@ import {
 
 const requestId = "72e4b975-e6cb-4c00-a8a0-e61c55272377";
 const input = {
-  apiUrl: "https://api.anarlog.test",
+  apiUrl: "https://api.grail.test",
   accessToken: "access-token",
   publicKey: "A".repeat(43),
   commitment: "C".repeat(43),
@@ -59,7 +59,7 @@ test("registers the mobile device with a commitment and pickup token", async () 
 
   assert.equal(
     request.url,
-    "https://api.anarlog.test/sync/e2ee/device-enrollments",
+    "https://api.grail.test/sync/e2ee/device-enrollments",
   );
   assert.equal(request.init.headers["X-Device-Fingerprint"], "device-1234");
   assert.equal(request.init.headers["X-Grail-Device-Name"], "John's iPhone");

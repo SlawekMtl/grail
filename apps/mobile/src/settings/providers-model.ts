@@ -2,7 +2,7 @@ export type ProviderKind = "stt" | "llm";
 
 export const TRANSCRIPTION_PROVIDERS = [
   {
-    id: "anarlog",
+    id: "grail",
     name: "Grail Pro",
     baseUrl: "",
     model: "cloud",
@@ -239,7 +239,7 @@ export const TRANSCRIPTION_PROVIDERS = [
 
 export const SUMMARY_PROVIDERS = [
   {
-    id: "anarlog",
+    id: "grail",
     name: "Grail Pro",
     baseUrl: "",
     model: "",
@@ -436,17 +436,17 @@ export const ON_DEVICE_TRANSCRIPTION_PROVIDER = "apple_speech";
 
 export function isBuiltInProvider(provider: string) {
   return (
-    provider === "anarlog" || provider === ON_DEVICE_TRANSCRIPTION_PROVIDER
+    provider === "grail" || provider === ON_DEVICE_TRANSCRIPTION_PROVIDER
   );
 }
 
 export function activeTranscriptionConfig(
   saved: ProviderConfig,
-  access: { canUseAnarlog: boolean; onDeviceAvailable: boolean },
+  access: { canUseGrail: boolean; onDeviceAvailable: boolean },
 ): ProviderConfig {
   if (
-    saved.provider === "anarlog" &&
-    !access.canUseAnarlog &&
+    saved.provider === "grail" &&
+    !access.canUseGrail &&
     access.onDeviceAvailable
   )
     return defaultProviderConfig("stt", ON_DEVICE_TRANSCRIPTION_PROVIDER);
@@ -459,7 +459,7 @@ export function providersFor(kind: ProviderKind) {
 
 export function defaultProviderConfig(
   kind: ProviderKind,
-  provider = "anarlog",
+  provider = "grail",
 ): ProviderConfig {
   const definition = providersFor(kind).find((entry) => entry.id === provider);
   if (!definition) throw new Error("Unsupported provider");
@@ -522,7 +522,7 @@ export function providerStorageKey(
     throw new Error("Invalid account");
   if (provider && !providersFor(kind).some((entry) => entry.id === provider))
     throw new Error("Unsupported provider");
-  return `anarlog.provider.${account}.${kind}${provider ? `.${provider}` : ""}`;
+  return `grail.provider.${account}.${kind}${provider ? `.${provider}` : ""}`;
 }
 
 export function validateProviderApiKey(value: string): string {
@@ -603,7 +603,7 @@ export function normalizeTranscriptionResponse(
     }
     return payload;
   }
-  if (provider === "anarlog" || provider === "deepgram")
+  if (provider === "grail" || provider === "deepgram")
     throw new Error("Invalid transcription response");
   if (typeof data.text !== "string")
     throw new Error("Invalid transcription response");

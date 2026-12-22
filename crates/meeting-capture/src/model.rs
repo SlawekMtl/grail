@@ -16,7 +16,7 @@ pub enum MeetingPlatform {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureProviderKind {
-    Anarlog,
+    Grail,
     Recall,
     ZoomRtms,
     MicrosoftGraph,
@@ -29,7 +29,7 @@ impl CaptureProviderKind {
             Self::ZoomRtms => Some(MeetingPlatform::Zoom),
             Self::MicrosoftGraph => Some(MeetingPlatform::MicrosoftTeams),
             Self::WebexMeetingsSdk => Some(MeetingPlatform::Webex),
-            Self::Anarlog | Self::Recall => None,
+            Self::Grail | Self::Recall => None,
         }
     }
 }

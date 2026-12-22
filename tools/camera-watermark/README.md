@@ -1,15 +1,15 @@
 # Grail Camera
 
 A camera named **Grail Camera** that shows the person's usual camera, with an
-"{anarlog} is taking notes" badge while Grail records a meeting, so others in the call see that
+"{grail} is taking notes" badge while Grail records a meeting, so others in the call see that
 Grail is taking notes. It is opt-in, off by default, macOS only, and exists only in direct
 distribution builds packaged with it. The App Store build never includes it. Ported from Char's
 camera watermark; see [PROVENANCE.md](PROVENANCE.md).
 
 Every identity is Grail's own, so it installs and runs beside Char Camera: helper
-`so.anarlog.camera`, extension `so.anarlog.camera.extension`, App Group `<TEAM>.so.anarlog.camera`,
-login agent `so.anarlog.camera.agent`, state folder
-`~/Library/Application Support/so.anarlog.camera`, and its own device and stream UUIDs. The helper
+`com.grail.camera`, extension `com.grail.camera.extension`, App Group `<TEAM>.com.grail.camera`,
+login agent `com.grail.camera.agent`, state folder
+`~/Library/Application Support/com.grail.camera`, and its own device and stream UUIDs. The helper
 never wraps a virtual camera, so the two watermark cameras can't feed each other.
 
 ## How it works
@@ -22,8 +22,8 @@ never wraps a virtual camera, so the two watermark cameras can't feed each other
   (`SinkGate`). An extension without a team signature (an ad-hoc dev build) admits nobody. It
   publishes the signing IDs of the apps streaming from it as the custom property
   `4cc_cnsm_glob_0000`, read from the kernel with `csops` (`SignedClient`).
-- `WatermarkHelper` (`anarlog-camera`, inside `Grail Camera.app`):
-  - `agent`: the login agent (`Contents/Library/LaunchAgents/so.anarlog.camera.agent.plist`, KeepAlive)
+- `WatermarkHelper` (`grail-camera`, inside `Grail Camera.app`):
+  - `agent`: the login agent (`Contents/Library/LaunchAgents/com.grail.camera.agent.plist`, KeepAlive)
     that `serve` registers with `SMAppService`. Twice a second it reads `state.json` (camera on,
     recording plus Grail's pid, style, background, `background_id`, `camera_request`) and who uses
     the camera. Whenever an app does and the camera is on, it opens the real camera (the one macOS
@@ -71,7 +71,7 @@ on an M5 Max. Grail has not re-measured it.
 ```sh
 swift test --package-path tools/camera-watermark
 node tools/camera-watermark/scripts/bundle.mjs            # ad-hoc dev bundle in bundle.noindex/
-tools/camera-watermark/.build/release/anarlog-camera render --output /tmp/frame.png \
+tools/camera-watermark/.build/release/grail-camera render --output /tmp/frame.png \
   [--input photo.jpg] [--background '{"kind":"blur"}'] [--tile 640x360] [--time 1.2] [--idle]
 ```
 
@@ -80,10 +80,10 @@ tools/camera-watermark/.build/release/anarlog-camera render --output /tmp/frame.
 macOS activates the extension only when all of these hold. None of them are in this repository:
 
 1. The helper has `com.apple.developer.system-extension.install`, granted only by a provisioning
-   profile for App ID `so.anarlog.camera` (System Extension capability). Pass `--app-profile`.
+   profile for App ID `com.grail.camera` (System Extension capability). Pass `--app-profile`.
    Without it, activation fails with `missing_entitlement`.
-2. The extension's profile for `so.anarlog.camera.extension` covers App Group
-   `<TEAM>.so.anarlog.camera`. Pass `--extension-profile` and `--team-id`.
+2. The extension's profile for `com.grail.camera.extension` covers App Group
+   `<TEAM>.com.grail.camera`. Pass `--extension-profile` and `--team-id`.
 3. Both profiles name the Developer ID Application certificate passed as `--identity`.
 4. The containing app sits under `/Applications`, at any depth:
    `Grail.app/Contents/Helpers/Grail Camera.app`. Elsewhere sysextd answers `not_in_applications`.

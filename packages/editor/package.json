@@ -1,5 +1,5 @@
 {
-  "name": "@anlg/editor",
+  "name": "@grail/editor",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anlg/ui": "workspace:^",
-    "@anlg/utils": "workspace:^",
+    "@grail/ui": "workspace:^",
+    "@grail/utils": "workspace:^",
     "@floating-ui/dom": "^1.7.6",
     "@handlewithcare/react-prosemirror": "^3.2.6",
     "facehash": "^0.0.7",

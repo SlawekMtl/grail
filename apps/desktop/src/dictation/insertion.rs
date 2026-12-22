@@ -51,14 +51,14 @@ fn capture_failure(reason: &str, os_version: &str) -> String {
 #[cfg(target_os = "macos")]
 impl Insertion for NativeInsertion {
     fn capture(&self) -> Result<String> {
-        anlg_dictation_ui_macos::capture_target().map_err(|reason| {
-            ServiceError::Failed(capture_failure(&reason, &anlg_host::os_version()).into())
+        grail_dictation_ui_macos::capture_target().map_err(|reason| {
+            ServiceError::Failed(capture_failure(&reason, &grail_host::os_version()).into())
         })
     }
 
     fn insert(&self, target: &str, text: &str) -> Result<()> {
         validate(text)?;
-        anlg_dictation_ui_macos::insert_text(target, text)
+        grail_dictation_ui_macos::insert_text(target, text)
             .map_err(|error| ServiceError::Failed(error.into()))
     }
 }

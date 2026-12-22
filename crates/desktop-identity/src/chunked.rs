@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const MANIFEST_PREFIX: &str = "anarlog-secure-store-chunks:v1:";
+const MANIFEST_PREFIX: &str = "grail-secure-store-chunks:v1:";
 const CHUNK_UTF16_UNITS: usize = 1024;
 
 pub trait SecretSlot {
@@ -423,12 +423,12 @@ mod tests {
     #[test]
     fn ignores_values_that_only_resemble_a_manifest() {
         assert_eq!(
-            Manifest::parse("anarlog-secure-store-chunks:v1:abc:0"),
+            Manifest::parse("grail-secure-store-chunks:v1:abc:0"),
             None
         );
-        assert_eq!(Manifest::parse("anarlog-secure-store-chunks:v1::2"), None);
+        assert_eq!(Manifest::parse("grail-secure-store-chunks:v1::2"), None);
         assert_eq!(
-            Manifest::parse("anarlog-secure-store-chunks:v1:1a2b:3"),
+            Manifest::parse("grail-secure-store-chunks:v1:1a2b:3"),
             Some(Manifest {
                 generation: "1a2b".to_string(),
                 count: 3,

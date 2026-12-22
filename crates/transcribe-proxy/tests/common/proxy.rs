@@ -11,16 +11,16 @@ use axum::{
     routing::post,
 };
 use owhisper_client::Provider;
-use transcribe_proxy::{AnarlogRoutingConfig, SttProxyConfig};
+use transcribe_proxy::{GrailRoutingConfig, SttProxyConfig};
 
 use super::MockServerHandle;
 
-const EXPECTED_ANARLOG_USER_AGENT: &str = "Grail";
+const EXPECTED_GRAIL_USER_AGENT: &str = "Grail";
 
 fn has_expected_user_agent(headers: &HeaderMap) -> bool {
     headers
         .get("user-agent")
-        .is_some_and(|value| value == EXPECTED_ANARLOG_USER_AGENT)
+        .is_some_and(|value| value == EXPECTED_GRAIL_USER_AGENT)
 }
 
 pub struct MockBatchUpstream {
@@ -222,7 +222,7 @@ async fn start_proxy_with(
         env.stt.soniox_api_key = Some("test-key".to_string());
     }
 
-    let supabase_env = anlg_api_env::SupabaseEnv {
+    let supabase_env = grail_api_env::SupabaseEnv {
         supabase_url: String::new(),
         supabase_anon_key: String::new(),
         supabase_service_role_key: String::new(),
@@ -230,7 +230,7 @@ async fn start_proxy_with(
 
     let mut config = SttProxyConfig::new(&env, &supabase_env)
         .with_default_provider(default_provider)
-        .with_anarlog_routing(AnarlogRoutingConfig::default());
+        .with_grail_routing(GrailRoutingConfig::default());
 
     if let Some(url) = deepgram_upstream {
         config = config.with_upstream_url(Provider::Deepgram, url);

@@ -3,7 +3,7 @@ use super::{
     parsing::WordBuilder,
     segment::{self, SegmentState},
 };
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use owhisper_interface::{ListenParams, stream::StreamResponse};
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ pub struct NvidiaAdapter {
 }
 impl NvidiaAdapter {
     pub fn language_support_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> LanguageSupport {
         if languages.len() <= 1 {
@@ -37,7 +37,7 @@ impl RealtimeSttAdapter for NvidiaAdapter {
     }
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()

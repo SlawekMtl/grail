@@ -141,7 +141,7 @@ impl Transport {
         let client = Client::builder()
             .user_agent(format!(
                 "{}/{}",
-                anlg_http::ANARLOG_USER_AGENT,
+                grail_http::GRAIL_USER_AGENT,
                 crate::platform::package::VERSION
             ))
             .timeout(Duration::from_secs(30))
@@ -175,10 +175,10 @@ impl Transport {
             request = request.header("Authorization", header);
             if targets_api {
                 request = request.header(
-                    "x-anarlog-client-version",
+                    "x-grail-client-version",
                     format!("desktop@{}", crate::platform::package::VERSION),
                 );
-                if let Some((name, value)) = anlg_host::usage_data_header() {
+                if let Some((name, value)) = grail_host::usage_data_header() {
                     request = request.header(name, value);
                 }
             }

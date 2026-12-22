@@ -523,14 +523,14 @@ mod tests {
 
     #[test]
     fn storage_locations_reports_database_dir_only_when_separate() {
-        let data_dir = std::path::PathBuf::from("/data/anarlog");
+        let data_dir = std::path::PathBuf::from("/data/grail");
         let same = StorageLocations {
             data_dir: data_dir.clone(),
             database_dir: data_dir.clone(),
         };
         assert_eq!(same.separate_database_dir(), None);
 
-        let legacy = std::path::PathBuf::from("/data/com.hyprnote.stable");
+        let legacy = std::path::PathBuf::from("/data/com.grail.stable");
         let fallback = StorageLocations {
             data_dir,
             database_dir: legacy.clone(),

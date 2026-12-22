@@ -6,16 +6,16 @@ pub enum Error {
     Io(#[from] std::io::Error),
 
     #[error(transparent)]
-    Audio(#[from] anlg_audio_utils::Error),
+    Audio(#[from] grail_audio_utils::Error),
 
     #[error(transparent)]
     Wav(#[from] hound::Error),
 
     #[error(transparent)]
-    Whisper(#[from] anlg_whisper_local::Error),
+    Whisper(#[from] grail_whisper_local::Error),
 
     #[error(transparent)]
-    Chunking(#[from] anlg_audio_chunking::Error),
+    Chunking(#[from] grail_audio_chunking::Error),
 
     #[error(transparent)]
     Json(#[from] serde_json::Error),

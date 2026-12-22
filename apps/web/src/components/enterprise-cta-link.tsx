@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 import {
   ENTERPRISE_EVENTS,

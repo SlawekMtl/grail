@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::StreamResponse;
 
@@ -14,7 +14,7 @@ impl RealtimeSttAdapter for ArgmaxAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         ArgmaxAdapter::is_supported_languages_live(languages, model)
@@ -67,7 +67,7 @@ impl RealtimeSttAdapter for ArgmaxAdapter {
                     }]
                 } else {
                     tracing::warn!(
-                        anarlog.payload.size_bytes = raw.len() as u64,
+                        grail.payload.size_bytes = raw.len() as u64,
                         "argmax_unknown_message"
                     );
                     vec![]
@@ -86,7 +86,7 @@ struct ArgmaxError {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::ArgmaxAdapter;
     use crate::test_utils::{UrlTestCase, run_url_test_cases};

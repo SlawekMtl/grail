@@ -1,4 +1,4 @@
-import { collectFolderPaths, normalizeFolderPath } from "@anlg/utils/folders";
+import { collectFolderPaths, normalizeFolderPath } from "@grail/utils/folders";
 
 import { executeTransaction, useLiveQuery } from "@/db";
 import { id } from "@/lib/ids";

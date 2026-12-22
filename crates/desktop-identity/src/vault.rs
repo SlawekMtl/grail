@@ -21,7 +21,7 @@ impl fmt::Display for UnfinishedMove {
 }
 
 pub fn unfinished_move(base: &Path) -> Option<UnfinishedMove> {
-    anlg_storage::vault::pending_vault_path(base, base).map(|from| UnfinishedMove {
+    grail_storage::vault::pending_vault_path(base, base).map(|from| UnfinishedMove {
         from,
         to: base.to_path_buf(),
     })
@@ -99,7 +99,7 @@ mod tests {
                 files
             };
             let library_before = library();
-            anlg_storage::vault::consolidate_custom_vault(&base, &base).unwrap();
+            grail_storage::vault::consolidate_custom_vault(&base, &base).unwrap();
             assert_eq!(refused.is_some(), library() != library_before, "{case}");
             if let Some(refused) = refused {
                 assert_eq!(

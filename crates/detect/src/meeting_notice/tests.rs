@@ -3,7 +3,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use anlg_audio::meeting::{CallPlatform, ConfirmedCall};
+use grail_audio::meeting::{CallPlatform, ConfirmedCall};
 use tokio::sync::Notify;
 
 use super::*;
@@ -158,12 +158,12 @@ type Dispatcher = NoticeDispatcher<Arc<Host>, sqlx::SqlitePool>;
 struct Run {
     host: Arc<Host>,
     dispatcher: Arc<Dispatcher>,
-    _db: anlg_db_core::Db,
+    _db: grail_db_core::Db,
 }
 
-async fn open(path: &std::path::Path) -> anlg_db_core::Db {
-    let db = anlg_db_core::Db::open(anlg_db_core::DbOpenOptions {
-        storage: anlg_db_core::DbStorage::Local(path),
+async fn open(path: &std::path::Path) -> grail_db_core::Db {
+    let db = grail_db_core::Db::open(grail_db_core::DbOpenOptions {
+        storage: grail_db_core::DbStorage::Local(path),
         cloudsync_enabled: false,
         journal_mode_wal: true,
         foreign_keys: true,
@@ -171,7 +171,7 @@ async fn open(path: &std::path::Path) -> anlg_db_core::Db {
     })
     .await
     .unwrap();
-    anlg_db_app::prepare_schema(&db).await.unwrap();
+    grail_db_app::prepare_schema(&db).await.unwrap();
     db
 }
 

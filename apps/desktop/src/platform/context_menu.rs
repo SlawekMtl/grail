@@ -326,9 +326,9 @@ mod macos {
             return None;
         };
         let view = unsafe { Retained::retain(handle.ns_view.as_ptr().cast::<AnyObject>()) }?;
-        let class = AnyClass::get(c"AnarlogContextMenuTarget").unwrap_or_else(|| {
-            let mut decl = ClassBuilder::new(c"AnarlogContextMenuTarget", class!(NSObject))
-                .expect("AnarlogContextMenuTarget is registered once");
+        let class = AnyClass::get(c"GrailContextMenuTarget").unwrap_or_else(|| {
+            let mut decl = ClassBuilder::new(c"GrailContextMenuTarget", class!(NSObject))
+                .expect("GrailContextMenuTarget is registered once");
             unsafe {
                 decl.add_method(
                     sel!(chooseContextMenuItem:),

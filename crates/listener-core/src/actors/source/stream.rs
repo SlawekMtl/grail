@@ -3,8 +3,8 @@ use std::sync::atomic::Ordering;
 use tokio_util::sync::CancellationToken;
 
 use crate::actors::ChannelMode;
-use anlg_audio::{AudioProvider, CaptureConfig, CaptureEvent, CaptureStream};
-use anlg_audio_utils::chunk_size_for_stt;
+use grail_audio::{AudioProvider, CaptureConfig, CaptureEvent, CaptureStream};
+use grail_audio_utils::chunk_size_for_stt;
 
 use super::{SourceFrame, SourceMsg, SourceState, Stream};
 
@@ -39,7 +39,7 @@ pub(super) struct CaptureSettings {
 }
 
 pub(super) fn capture_settings(mic_swapped: bool) -> CaptureSettings {
-    let headphone_output = anlg_audio_device::headphone_only_output();
+    let headphone_output = grail_audio_device::headphone_only_output();
     if let Some(device) = &headphone_output {
         tracing::info!(
             device = %device.name,
@@ -73,7 +73,7 @@ pub fn active_mic_device(explicit: Option<String>, audio: &dyn AudioProvider) ->
         return explicit;
     }
 
-    let replacement = anlg_audio_device::wired_input_replacing_bluetooth_default()?;
+    let replacement = grail_audio_device::wired_input_replacing_bluetooth_default()?;
     let active = audio
         .list_mic_devices()
         .into_iter()
@@ -230,7 +230,7 @@ struct ReadyChannels {
 }
 
 impl ReadyChannels {
-    fn observe(&mut self, item: &Option<Result<CaptureEvent, anlg_audio::Error>>) -> bool {
+    fn observe(&mut self, item: &Option<Result<CaptureEvent, grail_audio::Error>>) -> bool {
         match item {
             Some(Ok(CaptureEvent::ChannelReady { channel, .. })) => self.set(*channel, true),
             Some(Ok(CaptureEvent::ChannelFailed { channel, .. })) => self.set(*channel, false),
@@ -241,17 +241,17 @@ impl ReadyChannels {
         false
     }
 
-    fn set(&mut self, channel: anlg_audio::CaptureChannel, ready: bool) {
+    fn set(&mut self, channel: grail_audio::CaptureChannel, ready: bool) {
         match channel {
-            anlg_audio::CaptureChannel::Mic => self.mic = ready,
-            anlg_audio::CaptureChannel::Speaker => self.speaker = ready,
+            grail_audio::CaptureChannel::Mic => self.mic = ready,
+            grail_audio::CaptureChannel::Speaker => self.speaker = ready,
         }
     }
 }
 
 async fn handle_capture_item(
     ctx: &StreamContext,
-    item: Option<Result<CaptureEvent, anlg_audio::Error>>,
+    item: Option<Result<CaptureEvent, grail_audio::Error>>,
 ) -> StreamResult {
     match item {
         Some(Ok(CaptureEvent::ChannelReady { channel, device })) => {

@@ -98,7 +98,7 @@ export const submitYcPerkRequest = createServerFn({ method: "POST" })
       await sendLoopsEvent({
         apiKey: loopsKey,
         email,
-        eventName: "anarlogYcPerkRequested",
+        eventName: "grailYcPerkRequested",
         firstName: verification.firstName,
         eventProperties: {
           source: "yc_perk_page",

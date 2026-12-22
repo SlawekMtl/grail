@@ -3,9 +3,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anlg_calendar::{CalendarEvent, CalendarListItem, CalendarProviderType, EventFilter};
-use anlg_calendar_interface::{AttendeeRole, EventStatus};
-use anlg_db_execute::{DbExecutor, TransactionStatement as DbStatement};
+use grail_calendar::{CalendarEvent, CalendarListItem, CalendarProviderType, EventFilter};
+use grail_calendar_interface::{AttendeeRole, EventStatus};
+use grail_db_execute::{DbExecutor, TransactionStatement as DbStatement};
 use chrono::{DateTime, Utc};
 use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError};
 use futures::future::BoxFuture;
@@ -1105,7 +1105,7 @@ impl CalendarService {
                     .attendance
                     .as_ref()
                     .map(|attendance| attendance.self_status)
-                    != Some(anlg_calendar_interface::SelfAttendanceStatus::Declined)
+                    != Some(grail_calendar_interface::SelfAttendanceStatus::Declined)
             })
             .collect();
         runtime.submit(move |services| async move {
@@ -1145,7 +1145,7 @@ impl CalendarService {
             }
             if cancel.is_cancelled() {return Err(ServiceError::Cancelled);}
             services.executor.execute_transaction(statements).await.map_err(|error| match error {
-                anlg_db_execute::Error::UnexpectedRowsAffected { statement_index: 0, .. } => ServiceError::Conflict,
+                grail_db_execute::Error::UnexpectedRowsAffected { statement_index: 0, .. } => ServiceError::Conflict,
                 other => failure(other),
             })?;
             Ok(())
@@ -1164,7 +1164,7 @@ impl CalendarService {
                 .parse()
                 .map_err(|_| failure("Invalid calendar authorization"))?,
         );
-        let client = anlg_api_client::Client::new_with_client(
+        let client = grail_api_client::Client::new_with_client(
             &self.api_base,
             reqwest::Client::builder()
                 .default_headers(headers)
@@ -1199,12 +1199,12 @@ impl CalendarService {
     pub async fn connections(
         &self,
         cancel: CancellationToken,
-    ) -> Result<Vec<anlg_calendar::ProviderConnectionIds>> {
+    ) -> Result<Vec<grail_calendar::ProviderConnectionIds>> {
         let connections = self.server_connections(cancel).await?.connections;
         Ok(
             [CalendarProviderType::Google, CalendarProviderType::Outlook]
                 .into_iter()
-                .map(|provider| anlg_calendar::ProviderConnectionIds {
+                .map(|provider| grail_calendar::ProviderConnectionIds {
                     provider,
                     connection_ids: connections
                         .iter()
@@ -1219,13 +1219,13 @@ impl CalendarService {
     pub fn create_event(
         &self,
         provider: CalendarProviderType,
-        input: anlg_calendar::CreateEventInput,
+        input: grail_calendar::CreateEventInput,
     ) -> Result<String> {
-        anlg_calendar::create_event(provider, input).map_err(failure)
+        grail_calendar::create_event(provider, input).map_err(failure)
     }
 
     pub fn meeting_link(&self, text: &str) -> Option<String> {
-        anlg_calendar::parse_meeting_link(text)
+        grail_calendar::parse_meeting_link(text)
     }
 
     async fn token(
@@ -1253,7 +1253,7 @@ impl CalendarService {
         let account_id = token.account_id().map(str::to_owned);
         let calendars = tokio::select! {
             _ = cancel.cancelled() => return Err(desktop_runtime::ServiceError::Cancelled),
-            result = anlg_calendar::list_calendars(&self.api_base, &token.value, provider, connection) => result.map_err(failure)?,
+            result = grail_calendar::list_calendars(&self.api_base, &token.value, provider, connection) => result.map_err(failure)?,
         };
         Ok((calendars, account_id))
     }
@@ -1282,7 +1282,7 @@ impl CalendarService {
         let token = self.token(provider, cancel.clone()).await?;
         tokio::select! {
             _ = cancel.cancelled() => Err(desktop_runtime::ServiceError::Cancelled),
-            result = anlg_calendar::list_events(&self.api_base, &token.value, provider, connection, filter) => result.map_err(failure),
+            result = grail_calendar::list_events(&self.api_base, &token.value, provider, connection, filter) => result.map_err(failure),
         }
     }
 }

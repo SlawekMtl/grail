@@ -3528,11 +3528,11 @@ pub const NATIVE_MENU_OVERLAY: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Grail transcription needs you to sign in. Sign in, or choose another provider in Settings.",
-                "Anarlogs transkription kräver att du loggar in. Logga in eller välj en annan leverantör i Inställningar.",
+                "Grails transkription kräver att du loggar in. Logga in eller välj en annan leverantör i Inställningar.",
             ),
             (
                 "Grail transcription needs an active plan or trial. Choose on-device transcription or your own API key in Settings.",
-                "Anarlogs transkription kräver en aktiv plan eller provperiod. Välj transkription på enheten eller din egen API-nyckel i Inställningar.",
+                "Grails transkription kräver en aktiv plan eller provperiod. Välj transkription på enheten eller din egen API-nyckel i Inställningar.",
             ),
             (
                 "Your transcription provider needs an API key. Add it in Settings.",
@@ -3645,7 +3645,7 @@ pub const NATIVE_MENU_OVERLAY: &[(&str, &[(&str, &str)])] = &[
             ("Grail Cloud (US)", "Grail Cloud (USA)"),
             (
                 "Audio and transcripts are processed on Grail's servers in the US and by its AI providers.",
-                "Ljud och transkriptioner bearbetas på Anarlogs servrar i USA och av dess AI-leverantörer.",
+                "Ljud och transkriptioner bearbetas på Grails servrar i USA och av dess AI-leverantörer.",
             ),
             ("This device", "Den här enheten"),
             (

@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router";
 import type { Legal } from "content-collections";
 import { useEffect, useRef, useState } from "react";
 
-import { ArrowLeft } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { ArrowLeft } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { getCanonicalUrl } from "@/lib/seo";
 

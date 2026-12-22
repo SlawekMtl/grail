@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use anlg_listener2_core::{BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, run_batch};
-use anlg_transcript::{
+use grail_listener2_core::{BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, run_batch};
+use grail_transcript::{
     BatchRefinementOutcome, BatchRefinementRequest, BatchRefinementSource,
     BatchTranscriptPromotion, StoredLiveTranscriptDelta, StoredSpeakerHint, StoredTranscriptWord,
 };
@@ -72,7 +72,7 @@ pub struct Transcription {
     pub response: Response,
     pub provider: String,
     pub model: String,
-    pub coverage: Option<anlg_listener2_core::CoverageCounts>,
+    pub coverage: Option<grail_listener2_core::CoverageCounts>,
 }
 
 pub type Transcriber = Arc<
@@ -257,9 +257,9 @@ impl BatchRuntime for Batch {
 
 struct ImportProgress(Progress);
 
-impl anlg_fs_sync_core::runtime::AudioImportRuntime for ImportProgress {
-    fn emit(&self, event: anlg_fs_sync_core::runtime::AudioImportEvent) {
-        if let anlg_fs_sync_core::runtime::AudioImportEvent::Progress { percentage, .. } = event {
+impl grail_fs_sync_core::runtime::AudioImportRuntime for ImportProgress {
+    fn emit(&self, event: grail_fs_sync_core::runtime::AudioImportEvent) {
+        if let grail_fs_sync_core::runtime::AudioImportEvent::Progress { percentage, .. } = event {
             (self.0)(percentage);
         }
     }
@@ -275,7 +275,7 @@ pub async fn import_audio(
     let id = session.0.to_string();
     let target = directory.clone();
     let path = tokio::task::spawn_blocking(move || {
-        let imported = anlg_fs_sync_core::audio::import_to_session(
+        let imported = grail_fs_sync_core::audio::import_to_session(
             &ImportProgress(progress),
             &id,
             &target,
@@ -326,7 +326,7 @@ fn hash_file(path: &Path) -> std::io::Result<(u64, String)> {
 
 fn audio_file_metadata(
     path: &Path,
-) -> std::io::Result<anlg_fs_sync_core::audio::AudioFileMetadata> {
+) -> std::io::Result<grail_fs_sync_core::audio::AudioFileMetadata> {
     let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -345,7 +345,7 @@ fn audio_file_metadata(
         }
     };
     let (size_bytes, sha256) = hash_file(path)?;
-    Ok(anlg_fs_sync_core::audio::AudioFileMetadata {
+    Ok(grail_fs_sync_core::audio::AudioFileMetadata {
         filename: filename.to_string(),
         content_type: content_type.to_string(),
         size_bytes,
@@ -359,7 +359,7 @@ pub(crate) async fn catalog_session_audio(
     session: SessionId,
 ) -> Result<()> {
     let metadata =
-        tokio::task::spawn_blocking(move || anlg_fs_sync_core::audio::metadata(&directory))
+        tokio::task::spawn_blocking(move || grail_fs_sync_core::audio::metadata(&directory))
             .await
             .map_err(failure)?
             .map_err(failure)?
@@ -382,7 +382,7 @@ pub(crate) async fn catalog_session_audio_file(
 
 async fn catalog_session_audio_metadata(
     runtime: &RuntimeHandle,
-    metadata: anlg_fs_sync_core::audio::AudioFileMetadata,
+    metadata: grail_fs_sync_core::audio::AudioFileMetadata,
     session: SessionId,
     untranscribed: bool,
 ) -> Result<()> {
@@ -398,7 +398,7 @@ async fn catalog_session_audio_metadata(
                 .await
                 .map_err(failure)?;
             let delete_job = uuid::Uuid::new_v4().to_string();
-            anlg_db_app::enqueue_replaced_attachment_delete_by_id(
+            grail_db_app::enqueue_replaced_attachment_delete_by_id(
                 &mut transaction,
                 &delete_job,
                 &session,
@@ -408,7 +408,7 @@ async fn catalog_session_audio_metadata(
             )
             .await
             .map_err(failure)?;
-            let updated = anlg_db_app::update_session_audio_attachment(
+            let updated = grail_db_app::update_session_audio_attachment(
                 &mut transaction,
                 &metadata.filename,
                 &metadata.content_type,
@@ -419,7 +419,7 @@ async fn catalog_session_audio_metadata(
             )
             .await
             .map_err(failure)?;
-            let inserted = anlg_db_app::insert_session_audio_attachment(
+            let inserted = grail_db_app::insert_session_audio_attachment(
                 &mut transaction,
                 &attachment,
                 &metadata.filename,
@@ -434,7 +434,7 @@ async fn catalog_session_audio_metadata(
                 let _ = transaction.rollback().await;
                 return Err(failure("audio session is unavailable"));
             }
-            let local_state = anlg_db_app::upsert_attachment_local_state_by_id(
+            let local_state = grail_db_app::upsert_attachment_local_state_by_id(
                 &mut transaction,
                 &attachment,
                 &session,
@@ -446,7 +446,7 @@ async fn catalog_session_audio_metadata(
                 return Err(failure("audio local state row count mismatch"));
             }
             let upload_job = uuid::Uuid::new_v4().to_string();
-            anlg_db_app::enqueue_attachment_upload_by_id(
+            grail_db_app::enqueue_attachment_upload_by_id(
                 &mut transaction,
                 &upload_job,
                 &session,
@@ -487,7 +487,7 @@ pub(crate) async fn mark_session_audio_transcription_complete(
                 .await
                 .map_err(failure)?;
             if !untranscribed {
-                anlg_db_app::mark_session_audio_transcription_complete(
+                grail_db_app::mark_session_audio_transcription_complete(
                     &mut transaction,
                     &session.0,
                 )
@@ -541,13 +541,13 @@ pub(crate) async fn resolve_session_audio_eviction_sha(
         {
             return Ok(Vec::new());
         }
-        anlg_fs_sync_core::audio::primary_files_metadata(&directory).map_err(failure)
+        grail_fs_sync_core::audio::primary_files_metadata(&directory).map_err(failure)
     })
     .await
     .map_err(failure)??;
     let state = runtime
         .submit(move |services| async move {
-            anlg_db_app::get_session_audio_eviction_state(services.db.pool(), &session.0)
+            grail_db_app::get_session_audio_eviction_state(services.db.pool(), &session.0)
                 .await
                 .map_err(failure)
         })?
@@ -582,7 +582,7 @@ pub(crate) async fn begin_session_audio_unlink(
 ) -> Result<()> {
     runtime
         .submit(move |services| async move {
-            anlg_db_app::begin_session_audio_unlink(
+            grail_db_app::begin_session_audio_unlink(
                 services.db.pool(),
                 &session.0,
                 &expected_sha256,
@@ -602,7 +602,7 @@ pub(crate) async fn finish_session_audio_unlink(
 ) -> Result<()> {
     runtime
         .submit(move |services| async move {
-            anlg_db_app::finish_session_audio_unlink(
+            grail_db_app::finish_session_audio_unlink(
                 services.db.pool(),
                 &session.0,
                 &expected_sha256,
@@ -617,8 +617,8 @@ pub(crate) async fn finish_session_audio_unlink(
 
 async fn read_source_metadata(
     source: PathBuf,
-) -> Option<anlg_fs_sync_core::audio::AudioSourceMetadata> {
-    tokio::task::spawn_blocking(move || anlg_fs_sync_core::audio::source_metadata(&source).ok())
+) -> Option<grail_fs_sync_core::audio::AudioSourceMetadata> {
+    tokio::task::spawn_blocking(move || grail_fs_sync_core::audio::source_metadata(&source).ok())
         .await
         .ok()
         .flatten()
@@ -627,7 +627,7 @@ async fn read_source_metadata(
 async fn date_note(
     runtime: &RuntimeHandle,
     session: SessionId,
-    metadata: Option<anlg_fs_sync_core::audio::AudioSourceMetadata>,
+    metadata: Option<grail_fs_sync_core::audio::AudioSourceMetadata>,
     normalized: Option<PathBuf>,
     dropped: bool,
 ) {
@@ -646,7 +646,7 @@ async fn date_note(
         } else {
             normalized
                 .as_deref()
-                .and_then(|path| anlg_fs_sync_core::audio::source_metadata(path).ok())
+                .and_then(|path| grail_fs_sync_core::audio::source_metadata(path).ok())
                 .and_then(|meta| meta.duration_ms)
                 .or(metadata.duration_ms)
                 .unwrap_or(0)
@@ -824,15 +824,15 @@ async fn save_whole_session(
 ) -> Result<bool> {
     let session = session.0.to_string();
     let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await.map_err(failure)?;
-    let previous = anlg_db_app::load_session_batch_transcripts(&mut transaction, &session)
+    let previous = grail_db_app::load_session_batch_transcripts(&mut transaction, &session)
         .await
         .map_err(failure)?
         .into_iter()
         .map(|row| {
-            let (words, hints) = anlg_transcript::normalize_stored_transcript(
+            let (words, hints) = grail_transcript::normalize_stored_transcript(
                 &row.id,
                 serde_json::from_str(&row.words_json).unwrap_or_default(),
-                anlg_transcript::parse_stored_speaker_hints(&row.speaker_hints_json),
+                grail_transcript::parse_stored_speaker_hints(&row.speaker_hints_json),
             );
             let deltas: Vec<StoredLiveTranscriptDelta> = row
                 .pending_delta_jsons
@@ -840,8 +840,8 @@ async fn save_whole_session(
                 .filter_map(|delta| serde_json::from_str(delta).ok())
                 .collect();
             let (mut words, mut speaker_hints) =
-                anlg_transcript::materialize_live_transcript(words, hints, &deltas);
-            anlg_transcript::normalize_legacy_batch_channels(
+                grail_transcript::materialize_live_transcript(words, hints, &deltas);
+            grail_transcript::normalize_legacy_batch_channels(
                 &row.source,
                 &row.provider,
                 &mut words,
@@ -855,7 +855,7 @@ async fn save_whole_session(
             }
         })
         .collect();
-    let refined = anlg_transcript::refine_batch_transcript(BatchRefinementRequest {
+    let refined = grail_transcript::refine_batch_transcript(BatchRefinementRequest {
         words,
         hints,
         promotion: BatchTranscriptPromotion::WholeSession,
@@ -873,7 +873,7 @@ async fn save_whole_session(
         return Ok(false);
     };
     if !words.is_empty() {
-        let insert = anlg_db_app::BatchTranscriptInsert {
+        let insert = grail_db_app::BatchTranscriptInsert {
             id: uuid::Uuid::new_v4().to_string(),
             session_id: session.clone(),
             owner_user_id: String::new(),
@@ -882,15 +882,15 @@ async fn save_whole_session(
             memo: String::new(),
             provider,
             model,
-            words_json: anlg_transcript::serialize_batch_transcript_words(&words)
+            words_json: grail_transcript::serialize_batch_transcript_words(&words)
                 .map_err(failure)?,
-            speaker_hints_json: anlg_transcript::serialize_batch_transcript_hints(&speaker_hints)
+            speaker_hints_json: grail_transcript::serialize_batch_transcript_hints(&speaker_hints)
                 .map_err(failure)?,
         };
-        anlg_db_app::insert_batch_transcript(
+        grail_db_app::insert_batch_transcript(
             &mut transaction,
             &insert,
-            &anlg_db_app::BatchTranscriptReplace {
+            &grail_db_app::BatchTranscriptReplace {
                 replace_session,
                 replace_transcript_id,
             },
@@ -902,7 +902,7 @@ async fn save_whole_session(
         mark_session_audio_archive_transcribed(&mut transaction, &session, audio_sha256.as_deref())
             .await?;
     if replace_session && covered {
-        anlg_db_app::clear_incomplete_capture_markers(&mut transaction, &session)
+        grail_db_app::clear_incomplete_capture_markers(&mut transaction, &session)
             .await
             .map_err(failure)?;
     }
@@ -1057,7 +1057,7 @@ pub async fn import_subtitle(
         .receive()
         .await?;
     let subtitle = tokio::task::spawn_blocking(move || {
-        anlg_listener2_core::parse_subtitle_from_path(&path).map_err(failure)
+        grail_listener2_core::parse_subtitle_from_path(&path).map_err(failure)
     })
     .await
     .map_err(failure)??;
@@ -1119,7 +1119,7 @@ pub async fn delete_audio(
                 .begin_with("BEGIN IMMEDIATE")
                 .await
                 .map_err(failure)?;
-            anlg_db_app::tombstone_session_audio_attachment(
+            grail_db_app::tombstone_session_audio_attachment(
                 &mut transaction,
                 &format!("session-audio:{id}"),
                 &id,
@@ -1127,7 +1127,7 @@ pub async fn delete_audio(
             .await
             .map_err(failure)?;
             transaction.commit().await.map_err(failure)?;
-            anlg_db_app::get_session_audio_eviction_state(services.db.pool(), &id)
+            grail_db_app::get_session_audio_eviction_state(services.db.pool(), &id)
                 .await
                 .map(|state| state.map(|state| state.catalog_sha256))
                 .map_err(failure)
@@ -1194,7 +1194,7 @@ async fn apply_retention(
             if untranscribed {
                 return Ok(false);
             }
-            anlg_db_app::session_audio_is_processed(pool, &session_for_check.0)
+            grail_db_app::session_audio_is_processed(pool, &session_for_check.0)
                 .await
                 .map_err(failure)
         })?
@@ -1211,7 +1211,7 @@ async fn apply_retention(
         let session_for_exempt = session.clone();
         let exempt_sha = runtime
             .submit(move |services| async move {
-                anlg_db_app::get_session_audio_retention_exempt_sha(
+                grail_db_app::get_session_audio_retention_exempt_sha(
                     services.db.pool(),
                     &session_for_exempt.0,
                 )
@@ -1935,7 +1935,7 @@ mod tests {
     impl Fixture {
         async fn new() -> Self {
             let directory =
-                std::env::temp_dir().join(format!("anarlog-upload-{}", uuid::Uuid::new_v4()));
+                std::env::temp_dir().join(format!("grail-upload-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir(&directory).unwrap();
             let (runtime, ready) = RuntimeHandle::start(Profile {
                 database: directory.join("db.sqlite"),
@@ -2331,7 +2331,7 @@ mod tests {
                         .begin_with("BEGIN IMMEDIATE")
                         .await
                         .map_err(failure)?;
-                    anlg_db_app::set_session_audio_retention_exempt(&mut tx, &s_id, &sha)
+                    grail_db_app::set_session_audio_retention_exempt(&mut tx, &s_id, &sha)
                         .await
                         .map_err(failure)?;
                     tx.commit().await.map_err(failure)
@@ -2358,7 +2358,7 @@ mod tests {
                         .begin_with("BEGIN IMMEDIATE")
                         .await
                         .map_err(failure)?;
-                    anlg_db_app::clear_session_audio_retention_exempt(&mut tx, &s_id)
+                    grail_db_app::clear_session_audio_retention_exempt(&mut tx, &s_id)
                         .await
                         .map_err(failure)?;
                     tx.commit().await.map_err(failure)
@@ -2398,7 +2398,7 @@ mod tests {
                 .fetch_one(pool)
                 .await
                 .map_err(failure)?;
-                let reconciled = anlg_attachment_sync_core::reconcile_transfer_jobs(pool)
+                let reconciled = grail_attachment_sync_core::reconcile_transfer_jobs(pool)
                     .await
                     .map_err(failure)?;
                 let active_downloads: i64 = sqlx::query_scalar(
@@ -2411,7 +2411,7 @@ mod tests {
                 .map_err(failure)?;
                 assert_eq!(active_downloads, 0);
                 let explicit_enqueued =
-                    anlg_attachment_sync_core::enqueue_attachment_hydration(pool, &s_id, &att_id)
+                    grail_attachment_sync_core::enqueue_attachment_hydration(pool, &s_id, &att_id)
                         .await
                         .map_err(failure)?;
                 Ok((
@@ -3370,11 +3370,11 @@ mod tests {
     impl Busy {
         fn new(cx: &mut gpui::TestAppContext) -> Self {
             struct Vault(PathBuf);
-            impl anlg_storage::StorageRuntime for Vault {
-                fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+            impl grail_storage::StorageRuntime for Vault {
+                fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                     Ok(self.0.clone())
                 }
-                fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+                fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                     Ok(self.0.clone())
                 }
             }
@@ -3393,7 +3393,7 @@ mod tests {
                 Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) }));
             let capture = super::super::capture::CaptureService::spawn(
                 runtime.clone(),
-                Arc::new(anlg_audio_mock::MockAudio::new(1)),
+                Arc::new(grail_audio_mock::MockAudio::new(1)),
                 Arc::new(Vault(directory.path().to_path_buf())),
                 resolver,
             )

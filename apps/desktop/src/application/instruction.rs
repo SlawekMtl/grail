@@ -179,7 +179,7 @@ pub fn hand_off(this: WeakEntity<Instruction>, url: Url, handoff: Handoff, cx: &
 
 impl Instruction {
     pub fn new(main: AnyWindowHandle, cx: &mut Context<Self>) -> Self {
-        let callback = cx.new(|cx| TextInput::new("anarlog://auth/callback?code=...", cx).inline());
+        let callback = cx.new(|cx| TextInput::new("grail://auth/callback?code=...", cx).inline());
         let _subscriptions = [
             cx.observe_global::<account::Account>(|this, cx| {
                 if matches!(this.card, Some((Handoff::SignIn, _)))
@@ -657,7 +657,7 @@ impl Render for Instruction {
                             .pb_10()
                             .text_center()
                             .child(icon.unwrap_or_else(|| {
-                                img("product/AnarlogIcon.png")
+                                img("product/GrailIcon.png")
                                     .size(px(56.))
                                     .into_any_element()
                             }))
@@ -832,12 +832,12 @@ mod tests {
     #[test]
     fn billing_and_connected_integrations_close_the_card() {
         let link = |raw: &str| DeepLink::parse(raw).unwrap();
-        assert!(dismissed_by(&link("anarlog://billing/refresh")));
+        assert!(dismissed_by(&link("grail://billing/refresh")));
         assert!(dismissed_by(&link(
-            "anarlog://integration/callback?integration_id=slack&status=success"
+            "grail://integration/callback?integration_id=slack&status=success"
         )));
         assert!(!dismissed_by(&link(
-            "anarlog://integration/callback?integration_id=slack&status=error"
+            "grail://integration/callback?integration_id=slack&status=error"
         )));
     }
 }

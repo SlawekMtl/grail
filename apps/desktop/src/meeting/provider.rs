@@ -4,7 +4,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_http::GRAIL_USER_AGENT;
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use futures::{
     StreamExt,
@@ -155,11 +155,11 @@ impl HttpProvider {
         };
         let timeout = request_timeout(&connection.provider, &connection.base_url);
         let mut client = reqwest::Client::builder()
-            .user_agent(ANARLOG_USER_AGENT)
+            .user_agent(GRAIL_USER_AGENT)
             .connect_timeout(Duration::from_secs(15))
             .redirect(reqwest::redirect::Policy::none());
         if reqwest::Url::parse(connection.base_url.trim())
-            .is_ok_and(|url| url.host_str().is_some_and(anlg_http::is_loopback_host))
+            .is_ok_and(|url| url.host_str().is_some_and(grail_http::is_loopback_host))
         {
             client = client.no_proxy();
         }
@@ -352,7 +352,7 @@ impl ProviderAdapter for HttpProvider {
         {
             builder = builder.header("Origin", url.origin().ascii_serialization());
         }
-        if self.connection.provider == "anarlog" {
+        if self.connection.provider == "grail" {
             builder = builder.header(
                 "x-char-task",
                 if request.tools_allowed {
@@ -361,7 +361,7 @@ impl ProviderAdapter for HttpProvider {
                     "enhance"
                 },
             );
-            if let Some((name, value)) = anlg_host::usage_data_header() {
+            if let Some((name, value)) = grail_host::usage_data_header() {
                 builder = builder.header(name, value);
             }
         }
@@ -797,7 +797,7 @@ fn openai_messages(messages: &[Message]) -> Vec<Value> {
     result
 }
 
-const PLAN_TOOL_NAMESPACE: &str = "anarlog";
+const PLAN_TOOL_NAMESPACE: &str = "grail";
 
 fn responses_messages(messages: &[Message], namespace: Option<&str>) -> Vec<Value> {
     let mut result = Vec::new();
@@ -896,7 +896,7 @@ fn structured_output(
     match protocol {
         Protocol::OpenAi => {
             body["max_tokens"] = json!(tokens);
-            body["response_format"] = if matches!(provider, "anarlog" | "openrouter") {
+            body["response_format"] = if matches!(provider, "grail" | "openrouter") {
                 json!({"type": "json_schema", "json_schema": {"schema": schema, "strict": true, "name": "response"}})
             } else {
                 json!({"type": "json_object"})
@@ -1328,7 +1328,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn custom_gateway_requests_send_anarlog_user_agent() {
+    async fn custom_gateway_requests_send_grail_user_agent() {
         use wiremock::matchers::{header, method, path};
         use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -1466,7 +1466,7 @@ mod tests {
         assert_eq!(body["tools"].as_array().unwrap().len(), 1);
         assert_eq!(
             (&body["tools"][0]["type"], &body["tools"][0]["name"]),
-            (&json!("namespace"), &json!("anarlog"))
+            (&json!("namespace"), &json!("grail"))
         );
         assert!(
             body["tools"][0]["tools"]
@@ -1488,9 +1488,9 @@ mod tests {
                     error: None,
                 }],
             }],
-            Some("anarlog"),
+            Some("grail"),
         );
-        assert_eq!(echoed[0]["namespace"], "anarlog");
+        assert_eq!(echoed[0]["namespace"], "grail");
         assert_eq!(echoed[1]["type"], "function_call_output");
 
         let limited = MockServer::start().await;
@@ -1691,7 +1691,7 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/openai/v1/chat/completions"))
             .and(query_param("api-version", "2024-06-01"))
-            .and(header("user-agent", ANARLOG_USER_AGENT))
+            .and(header("user-agent", GRAIL_USER_AGENT))
             .respond_with(
                 ResponseTemplate::new(200)
                     .insert_header("content-type", "text/event-stream")

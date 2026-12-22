@@ -1,19 +1,19 @@
 [package]
-name = "anarlog-cli"
+name = "grail-cli"
 version = "0.1.0"
 edition = "2024"
 
 [[bin]]
-name = "anarlog"
+name = "grail"
 path = "src/main.rs"
 
 [dependencies]
-anlg-agent-access = { workspace = true }
-anlg-db-app = { workspace = true }
-anlg-db-core = { workspace = true }
-anlg-storage = { workspace = true }
-anlg-supabase-auth = { workspace = true }
-anlg-user-error = { workspace = true }
+grail-agent-access = { workspace = true }
+grail-db-app = { workspace = true }
+grail-db-core = { workspace = true }
+grail-storage = { workspace = true }
+grail-supabase-auth = { workspace = true }
+grail-user-error = { workspace = true }
 
 base64 = { workspace = true }
 clap = { workspace = true, features = ["derive", "env"] }

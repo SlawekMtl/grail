@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anlg_audio_utils::Source;
+use grail_audio_utils::Source;
 use symphonia::core::codecs::{CODEC_TYPE_OPUS, CodecParameters};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{FormatOptions, FormatReader, Packet};
@@ -986,7 +986,7 @@ mod tests {
 
     #[test]
     fn ogg_opus_decodes_without_pre_skip_or_end_padding() {
-        let source = open_opus(Path::new(anlg_data::english_1::AUDIO_OPUS_PATH));
+        let source = open_opus(Path::new(grail_data::english_1::AUDIO_OPUS_PATH));
         let error_slot = source.error_slot();
 
         assert_eq!(source.count(), 8_375_313);
@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn webm_opus_decodes_at_48_khz_using_channel_layout() {
-        let source = open_opus(Path::new(anlg_data::english_1::AUDIO_WEBM_PATH));
+        let source = open_opus(Path::new(grail_data::english_1::AUDIO_WEBM_PATH));
         let error_slot = source.error_slot();
         assert_eq!(u32::from(source.sample_rate()), OPUS_SAMPLE_RATE_HZ);
         assert_eq!(u16::from(source.channels()), 1);
@@ -1068,7 +1068,7 @@ mod tests {
         ))
         .unwrap();
         let link_2 = rewrite_ogg_serial(
-            &std::fs::read(anlg_data::english_1::AUDIO_OGG_PATH).unwrap(),
+            &std::fs::read(grail_data::english_1::AUDIO_OGG_PATH).unwrap(),
             0x2345_6789,
         );
 

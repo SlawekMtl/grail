@@ -1,4 +1,4 @@
-use anlg_transcribe_core::TARGET_SAMPLE_RATE;
+use grail_transcribe_core::TARGET_SAMPLE_RATE;
 
 use super::{BatchParams, BatchProvider};
 use crate::BatchRuntime;
@@ -38,7 +38,7 @@ pub(super) struct Turn {
 }
 
 pub(super) fn english_1_turns() -> Vec<Turn> {
-    serde_json::from_str(anlg_data::english_1::DIARIZATION_JSON).unwrap()
+    serde_json::from_str(grail_data::english_1::DIARIZATION_JSON).unwrap()
 }
 
 pub(super) fn english_1_coalesced_turns() -> Vec<Turn> {
@@ -55,7 +55,7 @@ pub(super) fn english_1_coalesced_turns() -> Vec<Turn> {
 }
 
 fn english_1_mono() -> Vec<f32> {
-    anlg_data::english_1::AUDIO
+    grail_data::english_1::AUDIO
         .chunks_exact(2)
         .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0)
         .collect()

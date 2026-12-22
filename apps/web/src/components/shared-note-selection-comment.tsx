@@ -8,8 +8,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { ChatCenteredDots } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { ChatCenteredDots } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 export type SelectionRect = {
   left: number;

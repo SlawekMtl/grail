@@ -1,11 +1,11 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
-use anlg_db_app::{
+use grail_db_app::{
     ATTACHMENT_LOCAL_PRESENT_SQL, RETENTION_EVICTED_AUDIO_SQL,
     reconcile_backed_up_session_audio_retention_exemptions,
 };
-use anlg_e2ee::{
+use grail_e2ee::{
     AttachmentBlobCiphertextMetadata, AttachmentBlobContext, AttachmentBlobMetadata, WorkspaceKey,
 };
 use chrono::{SecondsFormat, Utc};
@@ -1148,7 +1148,7 @@ pub async fn complete_upload(
             .await?;
         committed = updated.rows_affected() == 1;
         if committed {
-            anlg_db_app::clear_session_audio_retention_exempt_if_backed_up(
+            grail_db_app::clear_session_audio_retention_exempt_if_backed_up(
                 &mut tx,
                 &job.attachment_id,
                 &job.session_id,
@@ -1414,7 +1414,7 @@ pub async fn complete_cancelled_delete_transfer(
         return Err(Error::InvalidTransferState);
     }
     if completed == 1 {
-        anlg_db_app::clear_session_audio_retention_exempt_if_backed_up(
+        grail_db_app::clear_session_audio_retention_exempt_if_backed_up(
             &mut tx,
             &job.attachment_id,
             &job.session_id,
@@ -1704,7 +1704,7 @@ where
     validate_upload_transfer_row(&record)?;
     let plaintext = plaintext_metadata(&record.expected_sha256, record.expected_size_bytes)?;
     let remote_workspace_id =
-        anlg_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
+        grail_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
     let key = workspace_key(&remote_workspace_id)?;
     let (attachment_ref, version_ref) = attachment_backup_refs(
         &key,
@@ -1745,7 +1745,7 @@ where
     validate_upload_transfer_row(&record)?;
     let expected = plaintext_metadata(&record.expected_sha256, record.expected_size_bytes)?;
     let remote_workspace_id =
-        anlg_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
+        grail_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
     let key = workspace_key(&remote_workspace_id)?;
     let expected_ciphertext_size = key.attachment_blob_ciphertext_size(
         &remote_workspace_id,
@@ -1958,7 +1958,7 @@ where
     let expected_plaintext =
         plaintext_metadata(&record.expected_sha256, record.expected_size_bytes)?;
     let remote_workspace_id =
-        anlg_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
+        grail_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
     let key = workspace_key(&remote_workspace_id)?;
     let predicted_size = key.attachment_blob_ciphertext_size(
         &remote_workspace_id,
@@ -2536,9 +2536,9 @@ fn validate_download_transfer_row(record: &TransferAttachmentRow) -> Result<()> 
 mod tests {
     use super::*;
 
-    async fn test_db() -> anlg_db_core::Db {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+    async fn test_db() -> grail_db_core::Db {
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query("INSERT INTO sessions (id, workspace_id, title) VALUES ('s1', 'ws1', 'Note')")
             .execute(db.pool())
             .await
@@ -2706,13 +2706,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_device_move_queues_the_cloud_delete_once_a_cloud_only_recording_downloads() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         let pool = db.pool();
-        anlg_db_app::claim_cloudsync_workspace(pool, "me")
+        grail_db_app::claim_cloudsync_workspace(pool, "me")
             .await
             .unwrap();
-        let device = anlg_db_app::ensure_device_home(pool).await.unwrap();
+        let device = grail_db_app::ensure_device_home(pool).await.unwrap();
         sqlx::query(
             "INSERT INTO sessions (id, workspace_id, owner_user_id) VALUES ('note', 'me', 'me');
              INSERT INTO session_attachments (
@@ -2735,10 +2735,10 @@ mod tests {
         };
 
         assert_eq!(
-            anlg_db_app::begin_session_home_move(pool, "note", &device, true)
+            grail_db_app::begin_session_home_move(pool, "note", &device, true)
                 .await
                 .unwrap(),
-            anlg_db_app::HomeMove::Pending
+            grail_db_app::HomeMove::Pending
         );
         assert_eq!(open_jobs().await, ["download"]);
 
@@ -2752,7 +2752,7 @@ mod tests {
         reconcile_transfer_jobs(pool).await.unwrap();
         assert_eq!(open_jobs().await, ["delete"]);
         assert_eq!(
-            anlg_db_app::resume_session_home_moves(pool).await.unwrap(),
+            grail_db_app::resume_session_home_moves(pool).await.unwrap(),
             0
         );
     }
@@ -3119,7 +3119,7 @@ mod tests {
         let object_key = format!("{owner_id}/{object_id}.anb1");
         let attachment_id = "session-audio:s1";
 
-        let key = anlg_e2ee::RecoveryKey::parse(
+        let key = grail_e2ee::RecoveryKey::parse(
             "anarlog-e2ee-v1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
         )
         .unwrap()
@@ -3235,7 +3235,7 @@ mod tests {
         });
 
         first_started_rx.await.unwrap();
-        anlg_db_app::mark_session_audio_absent(db.pool(), "s1", &sha)
+        grail_db_app::mark_session_audio_absent(db.pool(), "s1", &sha)
             .await
             .unwrap();
         release_first_tx.send(()).unwrap();
@@ -3402,8 +3402,8 @@ mod tests {
     #[tokio::test]
     async fn migrated_legacy_evicted_audio_skips_unchanged_and_hydrates_replacement() {
         let migration_id = "20261129120000_attachment_local_state_absent_version";
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::migrate_before_step(&db, migration_id)
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::migrate_before_step(&db, migration_id)
             .await
             .unwrap();
 
@@ -3437,7 +3437,7 @@ mod tests {
         .await
         .unwrap();
 
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
 
         assert_eq!(reconcile_transfer_jobs(db.pool()).await.unwrap(), 0);
 
@@ -3765,7 +3765,7 @@ mod tests {
             UploadCommitOutcome::AbortedWithoutOrphanDelete
         );
 
-        anlg_db_app::begin_session_audio_unlink(pool, "s-fenced", &sha)
+        grail_db_app::begin_session_audio_unlink(pool, "s-fenced", &sha)
             .await
             .unwrap();
         assert_eq!(
@@ -3774,7 +3774,7 @@ mod tests {
         );
 
         assert!(
-            anlg_db_app::set_attachment_cloud_sync_enabled(
+            grail_db_app::set_attachment_cloud_sync_enabled(
                 pool,
                 "s-reserve-current",
                 "att-reserve-current",
@@ -3797,7 +3797,7 @@ mod tests {
         );
 
         assert!(
-            anlg_db_app::set_attachment_cloud_sync_enabled(
+            grail_db_app::set_attachment_cloud_sync_enabled(
                 pool,
                 "s-reserve-unpromoted",
                 "att-reserve-unpromoted",
@@ -4062,7 +4062,7 @@ mod tests {
         .await
         .unwrap();
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
-        anlg_db_app::set_session_audio_retention_exempt(&mut tx, "s-exempt", &sha)
+        grail_db_app::set_session_audio_retention_exempt(&mut tx, "s-exempt", &sha)
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -4104,14 +4104,14 @@ mod tests {
         );
 
         assert_eq!(
-            anlg_db_app::get_session_audio_retention_exempt_sha(pool, "s-exempt")
+            grail_db_app::get_session_audio_retention_exempt_sha(pool, "s-exempt")
                 .await
                 .unwrap(),
             Some(sha.clone())
         );
         reconcile_transfer_jobs(pool).await.unwrap();
         assert_eq!(
-            anlg_db_app::get_session_audio_retention_exempt_sha(pool, "s-exempt")
+            grail_db_app::get_session_audio_retention_exempt_sha(pool, "s-exempt")
                 .await
                 .unwrap(),
             Some(sha.clone())
@@ -4132,7 +4132,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            anlg_db_app::get_session_audio_retention_exempt_sha(pool, "s-exempt")
+            grail_db_app::get_session_audio_retention_exempt_sha(pool, "s-exempt")
                 .await
                 .unwrap(),
             None
@@ -4198,7 +4198,7 @@ mod tests {
             .await
             .unwrap();
             let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
-            anlg_db_app::set_session_audio_retention_exempt(&mut tx, sess_id, &sha_recovered)
+            grail_db_app::set_session_audio_retention_exempt(&mut tx, sess_id, &sha_recovered)
                 .await
                 .unwrap();
             tx.commit().await.unwrap();
@@ -4221,25 +4221,25 @@ mod tests {
         reconcile_transfer_jobs(pool).await.unwrap();
 
         assert_eq!(
-            anlg_db_app::get_session_audio_retention_exempt_sha(pool, "s-synced")
+            grail_db_app::get_session_audio_retention_exempt_sha(pool, "s-synced")
                 .await
                 .unwrap(),
             None
         );
         assert_eq!(
-            anlg_db_app::get_session_audio_retention_exempt_sha(pool, "s-disabled")
+            grail_db_app::get_session_audio_retention_exempt_sha(pool, "s-disabled")
                 .await
                 .unwrap(),
             Some(sha_recovered.clone())
         );
         assert_eq!(
-            anlg_db_app::get_session_audio_retention_exempt_sha(pool, "s-diff-sha")
+            grail_db_app::get_session_audio_retention_exempt_sha(pool, "s-diff-sha")
                 .await
                 .unwrap(),
             Some(sha_recovered.clone())
         );
         assert_eq!(
-            anlg_db_app::get_session_audio_retention_exempt_sha(pool, "s-pending-del")
+            grail_db_app::get_session_audio_retention_exempt_sha(pool, "s-pending-del")
                 .await
                 .unwrap(),
             Some(sha_recovered)

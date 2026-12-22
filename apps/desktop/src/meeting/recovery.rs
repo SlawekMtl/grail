@@ -4,12 +4,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use anlg_listener_core::actors::recorder::{
+use grail_listener_core::actors::recorder::{
     DELETE_ON_STOP, RecoveryAudioChunk, acknowledge_recovery_chunk,
     delete_transcribed_capture_audio_with, list_recovery_chunks_after,
     recover_interrupted_captures_protected,
 };
-use anlg_listener2_core::{
+use grail_listener2_core::{
     BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, CoverageCounts,
     remove_derived_recovery_audio, run_batch,
 };
@@ -512,7 +512,7 @@ async fn ensure_recovery_transcript_ready(
                         )])
                         .await
                         .map_err(|error| match error {
-                            anlg_db_execute::Error::UnexpectedRowsAffected { .. } => {
+                            grail_db_execute::Error::UnexpectedRowsAffected { .. } => {
                                 ServiceError::Conflict
                             }
                             error => failure(error),
@@ -1308,7 +1308,7 @@ async fn settle_finished(
 }
 
 fn archive_matches_chunks(path: &Path, offset: u64, chunks: &[RecoveryAudioChunk]) -> Option<()> {
-    use anlg_audio_utils::{Source, source_from_path};
+    use grail_audio_utils::{Source, source_from_path};
 
     let mut archive = source_from_path(path).ok()?;
     let rate = u32::from(archive.sample_rate());
@@ -1450,7 +1450,7 @@ async fn archived_ms(vault: &Path, session: &SessionId, directory: &Path) -> Res
         directory.to_path_buf(),
     );
     tokio::task::spawn_blocking(move || {
-        let path = anlg_fs_sync_core::audio::path(&directory)?;
+        let path = grail_fs_sync_core::audio::path(&directory)?;
         let path = super::retention::validate_session_audio_path(&vault, &session, &path).ok()?;
         super::playback::decode_waveform(&path)
             .ok()
@@ -1473,7 +1473,7 @@ async fn catalog_retained_archive(
         session.clone(),
     );
     let validated_audio = match tokio::task::spawn_blocking(move || {
-        let Some(raw_path) = anlg_fs_sync_core::audio::path(&audio_dir) else {
+        let Some(raw_path) = grail_fs_sync_core::audio::path(&audio_dir) else {
             return Ok(None);
         };
         super::retention::validate_session_audio_path(
@@ -1651,7 +1651,7 @@ fn recovery_marker(
 
 fn discard_processing_audio_statement(
     session: &SessionId,
-) -> anlg_db_execute::TransactionStatement {
+) -> grail_db_execute::TransactionStatement {
     statement(
         "UPDATE session_attachments \
          SET metadata_json = json_set( \
@@ -2163,7 +2163,7 @@ async fn unreadable_partial(
                     .is_some_and(|extension| extension == "part")
                     && metadata.is_file()
                     && metadata.len() > 0
-                    && anlg_audio_utils::source_from_path(&path).is_err()
+                    && grail_audio_utils::source_from_path(&path).is_err()
                 {
                     let target = path
                         .file_name()
@@ -2241,7 +2241,7 @@ pub async fn delete_transcribed(
 ) -> Result<bool> {
     tokio::task::spawn_blocking(move || {
         delete_transcribed_capture_audio_with(&directory, |dir| {
-            anlg_fs_sync_core::audio::delete_version(dir, expected_sha256.as_deref()).map(|_| ())
+            grail_fs_sync_core::audio::delete_version(dir, expected_sha256.as_deref()).map(|_| ())
         })
     })
     .await

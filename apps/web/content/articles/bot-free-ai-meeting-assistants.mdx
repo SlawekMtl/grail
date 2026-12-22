@@ -34,7 +34,7 @@ A compliant local setup separates four controls cleanly:
 - **Device-level system audio capture:** Captures microphone and call audio directly on macOS, Windows, or Linux without adding a third-party participant to the Zoom or Teams call. Local capture still requires your organization's approval and explicit participant notice and consent.
 - **Local SQLite (`app.db`) and separate local audio files:** Canonical sessions, notes, and transcripts live on the endpoint in local SQLite (`app.db`), audio recordings stay as separate local files with configurable retention (`Don't save`, `1 day`, `3 days`, `1 week`, `1 month`, or `Forever`), and Markdown serves as a portable export format rather than a central cloud repository.
 - **Decoupled Transcription and Intelligence settings:** Speech recognition and LLM summaries are independent settings. Apple Silicon Macs can run built-in Soniqo Parakeet, Apple Speech (macOS 26), or On-device file whisper.cpp `.bin` models alongside Ollama, LM Studio, or Unsloth; Windows and Linux endpoints can point Transcription at a local Deepgram-compatible server or an IT-approved BYOK/internal HTTPS gateway (with a non-empty API key or placeholder key).
-- **Fail-closed MDM policy locks (`managed_settings.json`):** Per the [Managed deployment and MDM documentation](https://docs.anarlog.so/enterprise/managed-deployment), IT teams deploy `managed_settings.json` (`schema_version: 1`) alongside the active `app.db` (default `~/Library/Application Support/anarlog/` on macOS, `%APPDATA%\anarlog\` on Windows, `~/.local/share/anarlog/` on Linux, or legacy `hyprnote/` / `com.hyprnote.stable/` folders on upgraded hosts). SQLite triggers prevent users from changing, renaming, or deleting locked keys inside the app, and Grail fails closed at startup if an existing policy file is unreadable, malformed JSON, over 64 KiB, or fails schema/value validation. Grail does not perform cryptographic tamper detection, and removing the file or keys unlocks those settings on next launch, so deploy `managed_settings.json` with OS-level read-only permissions via MDM. Verified MDM keys include `cloud_sync_enabled: false`, `telemetry_consent: false`, `crash_reporting_consent: false`, `automatic_updates: false`, `intelligence_disabled: true`, `current_llm_provider: ""`, `current_llm_model: ""`, `auto_start_scheduled_meetings`, `save_recordings`, `audio_retention: "forever"`, plus `current_stt_provider: "custom"`, `current_stt_model`, and `stt:custom` (`type: "stt"`, HTTPS `base_url`, and empty `api_key: ""`). Locking `current_stt_provider: "custom"` and `stt:custom` restricts provider choice without supplying the active endpoint URL or credentials to the desktop transcription resolver (GPUI reads `ai_provider:stt:custom` and rejects empty transcription API keys, while policy files reject plaintext secrets), so IT admins or users must still configure the custom transcription URL and API key separately before recording works.
+- **Fail-closed MDM policy locks (`managed_settings.json`):** Per the [Managed deployment and MDM documentation](https://docs.anarlog.so/enterprise/managed-deployment), IT teams deploy `managed_settings.json` (`schema_version: 1`) alongside the active `app.db` (default `~/Library/Application Support/grail/` on macOS, `%APPDATA%\grail\` on Windows, `~/.local/share/grail/` on Linux, or legacy `hyprnote/` / `com.grail.stable/` folders on upgraded hosts). SQLite triggers prevent users from changing, renaming, or deleting locked keys inside the app, and Grail fails closed at startup if an existing policy file is unreadable, malformed JSON, over 64 KiB, or fails schema/value validation. Grail does not perform cryptographic tamper detection, and removing the file or keys unlocks those settings on next launch, so deploy `managed_settings.json` with OS-level read-only permissions via MDM. Verified MDM keys include `cloud_sync_enabled: false`, `telemetry_consent: false`, `crash_reporting_consent: false`, `automatic_updates: false`, `intelligence_disabled: true`, `current_llm_provider: ""`, `current_llm_model: ""`, `auto_start_scheduled_meetings`, `save_recordings`, `audio_retention: "forever"`, plus `current_stt_provider: "custom"`, `current_stt_model`, and `stt:custom` (`type: "stt"`, HTTPS `base_url`, and empty `api_key: ""`). Locking `current_stt_provider: "custom"` and `stt:custom` restricts provider choice without supplying the active endpoint URL or credentials to the desktop transcription resolver (GPUI reads `ai_provider:stt:custom` and rejects empty transcription API keys, while policy files reject plaintext secrets), so IT admins or users must still configure the custom transcription URL and API key separately before recording works.
 
 For a full legal, Works Council, and security review of local MDM enforcement, read our [GDPR-compliant AI notetaker guide](/blog/gdpr-compliant-ai-notetaker/).
 
@@ -54,7 +54,7 @@ Bot-free capture does not confirm permission to record. Grail's [recording guide
 
 [Download Grail](/download/) to try the capture and summary configuration that fits your workflow.
 
-<Image src="anarlog/blog/library/products/anarlog/desktop/2026-08-20-meeting-summary.jpg" alt="Grail meeting summary with recent meetings in the local sidebar"/>
+<Image src="grail/blog/library/products/grail/desktop/2026-08-20-meeting-summary.jpg" alt="Grail meeting summary with recent meetings in the local sidebar"/>
 
 #### Useful capabilities
 
@@ -78,7 +78,7 @@ Check platform and model availability before choosing a setup. Cloud AI, sync, s
 
 **Pricing:** The [Free plan](https://www.meetjamie.ai/pricing) lists ten AI notes per month with a 30-minute meeting limit. Paid plans expand allowances and integrations; check the current plan and billing basis before choosing one.
 
-<Image src="anarlog/blog/library/products/jamie/meeting-notes/2026-08-27-summary-assistant.webp" alt="Jamie meeting-note workspace with a generated summary and AI assistant"/>
+<Image src="grail/blog/library/products/jamie/meeting-notes/2026-08-27-summary-assistant.webp" alt="Jamie meeting-note workspace with a generated summary and AI assistant"/>
 
 #### Useful capabilities
 
@@ -90,7 +90,7 @@ Evaluate the cloud processing and storage policy separately from the recording m
 
 ### 3. Granola AI
 
-<Image src="anarlog/blog/library/products/granola/notepad/2026-08-27-meeting-summary.webp" alt="Granola collaborative meeting note with AI-generated summary and action items"/>
+<Image src="grail/blog/library/products/granola/notepad/2026-08-27-meeting-summary.webp" alt="Granola collaborative meeting note with AI-generated summary and action items"/>
 
 [Granola's current plan comparison](https://www.granola.ai/pricing) lists bot-free device-audio capture, meeting notes, chat, shared folders, and customized templates. It suits a workflow where you type context during the meeting and use AI to expand the note afterward.
 
@@ -100,7 +100,7 @@ For other storage and workflow choices, see [Granola alternatives](/blog/granola
 
 ### 4. Tactiq
 
-<Image src="anarlog/blog/library/products/tactiq/google-meet/2026-08-27-live-transcript.webp" alt="Tactiq live transcript panel beside a Google Meet browser call"/>
+<Image src="grail/blog/library/products/tactiq/google-meet/2026-08-27-live-transcript.webp" alt="Tactiq live transcript panel beside a Google Meet browser call"/>
 
 [Tactiq](https://tactiq.io/) offers a bot-free browser transcript workflow for Google Meet, Zoom, and Microsoft Teams. Its FAQ says this workflow saves transcript text without recording or storing meeting audio. This matters if you want a transcript but also need to know whether an audio recording will be available for review.
 
@@ -108,7 +108,7 @@ The [Free plan](https://tactiq.io/buy) includes ten transcripts and five AI cred
 
 ### 5. Krisp
 
-<Image src="anarlog/blog/library/products/krisp/meeting-notes/2026-08-27-summary-action-items.webp" alt="Krisp generated meeting summary with an action-item checklist"/>
+<Image src="grail/blog/library/products/krisp/meeting-notes/2026-08-27-summary-action-items.webp" alt="Krisp generated meeting summary with an action-item checklist"/>
 
 [Krisp's meeting assistant](https://krisp.ai/ai-meeting-assistant/) combines audio-level capture, transcription, summaries, and noise cancellation. It documents both bot-free recording and an optional meeting bot, plus desktop and mobile capture paths.
 
@@ -116,7 +116,7 @@ It is worth evaluating when you need audio cleanup alongside meeting notes. Choo
 
 ### 6. Superpowered
 
-![Superpowered meeting-note templates for interviews, customer success, and sales calls](anarlog/blog/library/products/superpowered/templates/2026-08-30-meeting-templates.webp)
+![Superpowered meeting-note templates for interviews, customer success, and sales calls](grail/blog/library/products/superpowered/templates/2026-08-30-meeting-templates.webp)
 
 [Superpowered](https://superpowered.me/) describes live transcription of device audio without a meeting bot. Its FAQ distinguishes audio from transcripts: audio is transcribed live and deleted immediately, while transcripts are retained for seven days to allow note generation. That is not a seven-day audio archive.
 
@@ -124,7 +124,7 @@ The service lists macOS and Windows support; mobile and Linux are not listed as 
 
 ### 7. Circleback AI
 
-<Image src="anarlog/blog/articles/bot-free-ai-meeting-assistants/circleback.webp" alt="Circleback onboarding screen with an upcoming meeting and automatic-join control"/>
+<Image src="grail/blog/articles/bot-free-ai-meeting-assistants/circleback.webp" alt="Circleback onboarding screen with an upcoming meeting and automatic-join control"/>
 
 [Circleback's FAQ](https://circleback.ai/) documents bot-free recording through its desktop app, in-person recording, and imports of past audio/video. Generated notes, action items, search, and automations support follow-up workflows.
 
@@ -132,7 +132,7 @@ Its current integrations include CRM and project tools as well as API, webhook, 
 
 ### 8. Notta
 
-<Image src="anarlog/blog/library/products/notta/chrome-extension/2026-08-27-youtube-transcript.webp" alt="Notta Chrome Transcript view with a YouTube video and live language controls"/>
+<Image src="grail/blog/library/products/notta/chrome-extension/2026-08-27-youtube-transcript.webp" alt="Notta Chrome Transcript view with a YouTube video and live language controls"/>
 
 Notta offers several capture and processing paths. [Desktop Privacy Mode](https://www.notta.ai/en/features/privacy-mode) records and transcribes locally, keeping the related files in local storage. It requires initial setup and an offline model download. Other Notta modes include bot-free capture with cloud workflows, so the app name alone does not establish the data path.
 
@@ -140,7 +140,7 @@ Privacy Mode's supported languages depend on the selected local model. Pro local
 
 ### 9. Bluedot AI
 
-<Image src="anarlog/blog/articles/bot-free-ai-meeting-assistants/bluedot.webp" alt="Bluedot meeting note with transcript text and selectable note templates"/>
+<Image src="grail/blog/articles/bot-free-ai-meeting-assistants/bluedot.webp" alt="Bluedot meeting note with transcript text and selectable note templates"/>
 
 [Bluedot](https://www.bluedothq.com/) documents capture through a Chrome extension or desktop app without adding a meeting participant. Its product page also describes browser, desktop, and mobile options, so verify the exact recording method for your platform.
 
@@ -148,7 +148,7 @@ It combines meeting transcripts and summaries with sharing and follow-up workflo
 
 ### 10. Voicenotes
 
-<Image src="anarlog/blog/articles/bot-free-ai-meeting-assistants/voicenotes.webp" alt="Voicenotes meeting record with summary, transcript, creations, and Ask AI tabs"/>
+<Image src="grail/blog/articles/bot-free-ai-meeting-assistants/voicenotes.webp" alt="Voicenotes meeting record with summary, transcript, creations, and Ask AI tabs"/>
 
 [Voicenotes](https://voicenotes.com/) offers bot-free meeting capture alongside personal voice notes, with desktop and mobile apps. Its meeting workflow keeps a recording, transcript, and key points together and supports follow-up documents and questions about past conversations.
 
@@ -156,7 +156,7 @@ It is a candidate when you want meetings and other spoken notes in one service. 
 
 ### 11. Meeting.ai: In-Person Capture and Uploads
 
-<Image src="anarlog/blog/articles/bot-free-ai-meeting-assistants/meeting-ai.webp" alt="Meeting.ai desktop and mobile meeting-note workspaces"/>
+<Image src="grail/blog/articles/bot-free-ai-meeting-assistants/meeting-ai.webp" alt="Meeting.ai desktop and mobile meeting-note workspaces"/>
 
 Meeting.ai needs a narrower qualification in a bot-free comparison. Its [first-meeting documentation](https://meeting.ai/en/docs/getting-started/your-first-meeting) describes in-person recording and existing-file uploads, but directs Zoom, Meet, and Teams video calls through its Meeting Bot.
 
@@ -164,7 +164,7 @@ The documented in-person/upload paths can produce a transcript, summary, and vis
 
 ### 12. Sonnet AI
 
-<Image src="anarlog/blog/library/products/sonnet/meeting-library/2026-08-27-templates.webp" alt="Sonnet meeting library with templates and categorized conversations"/>
+<Image src="grail/blog/library/products/sonnet/meeting-library/2026-08-27-templates.webp" alt="Sonnet meeting library with templates and categorized conversations"/>
 
 [Sonnet](https://www.sonnetai.com/) describes capturing audio directly from your device without requiring a meeting bot. Its current feature list includes note templates, action items, participant context, relationship tracking, and CRM follow-up.
 

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_analytics::{AnalyticsClient, AnalyticsPayload};
+use grail_analytics::{AnalyticsClient, AnalyticsPayload};
 
 #[derive(Debug, Clone)]
 pub struct SttEvent {
@@ -37,7 +37,7 @@ impl SttAnalyticsReporter for AnalyticsClient {
             let distinct_id = event.user_id.unwrap_or_else(|| {
                 let fallback_id = uuid::Uuid::new_v4().to_string();
                 tracing::warn!(
-                    anarlog.stt.provider.name = %event.provider,
+                    grail.stt.provider.name = %event.provider,
                     "account missing, using an ephemeral analytics id"
                 );
                 fallback_id
@@ -51,7 +51,7 @@ impl SttAnalyticsReporter for AnalyticsClient {
 
 #[cfg(test)]
 mod tests {
-    use anlg_analytics::AnalyticsClientBuilder;
+    use grail_analytics::AnalyticsClientBuilder;
     use axum::{Router, body::Bytes};
 
     use super::*;

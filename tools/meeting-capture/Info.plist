@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>
-  <string>so.anarlog.meeting-capture</string>
+  <string>com.grail.meeting-capture</string>
   <key>CFBundleName</key>
   <string>Grail Meeting Capture</string>
   <key>NSMicrophoneUsageDescription</key>

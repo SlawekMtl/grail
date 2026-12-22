@@ -1,8 +1,8 @@
 use std::sync::Mutex as StdMutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use anlg_audio::meeting::*;
-use anlg_audio::{AudioProvider, CaptureConfig, CaptureEvent, CaptureFrame, CaptureStream, Error};
+use grail_audio::meeting::*;
+use grail_audio::{AudioProvider, CaptureConfig, CaptureEvent, CaptureFrame, CaptureStream, Error};
 use futures_util::{FutureExt, stream};
 
 use super::*;

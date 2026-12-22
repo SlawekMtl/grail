@@ -19,7 +19,7 @@ const TEST_KEY_ID: &str = "sync-composition-test";
 async fn standalone_services_build_without_other_services_credentials() {
     for role in ["ai", "sync", "core", "billing"] {
         let mut values = vec![
-            ("ANARLOG_SERVICE", role),
+            ("GRAIL_SERVICE", role),
             ("SUPABASE_URL", "http://127.0.0.1:54321"),
             ("SUPABASE_ANON_KEY", "anon"),
             ("SUPABASE_SERVICE_ROLE_KEY", "service"),
@@ -61,7 +61,7 @@ async fn standalone_services_build_without_other_services_credentials() {
 async fn service_roles_only_expose_owned_routes() {
     for role in ["all", "ai", "sync", "core", "billing"] {
         let config = crate::env::RuntimeConfig::resolve(deserialize_api_env([
-            ("ANARLOG_SERVICE", role),
+            ("GRAIL_SERVICE", role),
             ("NANGO_API_KEY", "nango-key"),
             ("NANGO_WEBHOOK_SIGNING_KEY", "signing-key"),
             ("STRIPE_SECRET_KEY", "sk_test_role"),
@@ -158,10 +158,10 @@ fn test_sync_rate_limit(burst: u32) -> rate_limit::RateLimitState {
         .build()
 }
 
-fn test_sync_state(server: &MockServer) -> anlg_api_sync::AppState {
+fn test_sync_state(server: &MockServer) -> grail_api_sync::AppState {
     let config =
-        anlg_api_sync::SyncConfig::new(server.uri(), "anon-key", "service-role-key").unwrap();
-    anlg_api_sync::AppState::new(config)
+        grail_api_sync::SyncConfig::new(server.uri(), "anon-key", "service-role-key").unwrap();
+    grail_api_sync::AppState::new(config)
 }
 
 async fn response_bytes(response: axum::response::Response) -> Vec<u8> {
@@ -257,7 +257,7 @@ fn subsystem_health_app(
     sync_configured: bool,
     transcription_configured: bool,
     llm_configured: bool,
-    session_gate: anlg_transcribe_proxy::SessionGate,
+    session_gate: grail_transcribe_proxy::SessionGate,
 ) -> Router {
     Router::new()
         .route("/health/sync", get(sync_health))
@@ -381,7 +381,7 @@ async fn subsystem_health_handlers_report_unavailable_states() {
         false,
         false,
         false,
-        anlg_transcribe_proxy::SessionGate::new(),
+        grail_transcribe_proxy::SessionGate::new(),
     );
 
     let (sync_status, sync_body) = request_json(&app, "/health/sync").await;
@@ -409,7 +409,7 @@ async fn subsystem_health_handlers_report_unavailable_states() {
 
 #[tokio::test]
 async fn subsystem_health_routes_reflect_drain_state_while_liveness_stays_ok() {
-    let gate = anlg_transcribe_proxy::SessionGate::new();
+    let gate = grail_transcribe_proxy::SessionGate::new();
     let app = subsystem_health_app(true, true, true, gate.clone()).route("/health", get(version));
 
     for path in ["/health/sync", "/health/transcription", "/health/llm"] {
@@ -440,7 +440,7 @@ async fn subsystem_health_routes_reflect_drain_state_while_liveness_stays_ok() {
 
 #[tokio::test]
 async fn drain_status_reports_live_streams_without_failing_health() {
-    let gate = anlg_transcribe_proxy::SessionGate::new();
+    let gate = grail_transcribe_proxy::SessionGate::new();
     let permit = gate.try_acquire().unwrap();
     let app = app_with_session_gate(api_env(false), gate.clone()).await;
 
@@ -794,7 +794,7 @@ async fn sync_composition_keeps_devices_and_sharing_available_when_credentials_a
     let devices_request = || {
         Request::get("/sync/devices")
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("x-anarlog-device-approval", "explicit-v1")
+            .header("x-grail-device-approval", "explicit-v1")
             .body(Body::empty())
             .unwrap()
     };
@@ -857,12 +857,12 @@ async fn llm_models_bypasses_completion_rate_limit() {
         .mount(&server)
         .await;
 
-    let mut env = deserialize_api_env([("ANARLOG_SERVICE", "ai")]);
+    let mut env = deserialize_api_env([("GRAIL_SERVICE", "ai")]);
     env.supabase.supabase_url = server.uri();
     let config = crate::env::RuntimeConfig::resolve(env).unwrap();
     let app = routes::build_ai_routes(
         &config,
-        anlg_transcribe_proxy::SessionGate::new(),
+        grail_transcribe_proxy::SessionGate::new(),
         build_analytics_client(&config),
         routes::llm_rate_limit_builder().enforce_in_debug().build(),
     );
@@ -927,8 +927,8 @@ async fn eu_region_verifies_us_tokens_and_serves_only_eu_routes() {
         .await;
 
     let mut env = deserialize_api_env([
-        ("ANARLOG_SERVICE", "ai"),
-        ("ANARLOG_REGION", "eu"),
+        ("GRAIL_SERVICE", "ai"),
+        ("GRAIL_REGION", "eu"),
         ("DEEPGRAM_API_KEY", "deepgram-key"),
         ("EXA_API_KEY", "exa-key"),
         ("JINA_API_KEY", "jina-key"),
@@ -937,7 +937,7 @@ async fn eu_region_verifies_us_tokens_and_serves_only_eu_routes() {
     let config = crate::env::RuntimeConfig::resolve(env).unwrap();
     let app = routes::build_ai_routes(
         &config,
-        anlg_transcribe_proxy::SessionGate::new(),
+        grail_transcribe_proxy::SessionGate::new(),
         build_analytics_client(&config),
         routes::llm_rate_limit_builder().build(),
     );
@@ -1064,12 +1064,12 @@ async fn llm_routes_apply_the_callers_plan_and_shared_daily_budget() {
         .mount(&server)
         .await;
 
-    let mut env = deserialize_api_env([("ANARLOG_SERVICE", "ai")]);
+    let mut env = deserialize_api_env([("GRAIL_SERVICE", "ai")]);
     env.supabase.supabase_url = server.uri();
     let config = crate::env::RuntimeConfig::resolve(env).unwrap();
     let app = routes::build_ai_routes(
         &config,
-        anlg_transcribe_proxy::SessionGate::new(),
+        grail_transcribe_proxy::SessionGate::new(),
         build_analytics_client(&config),
         routes::llm_rate_limit_builder().build(),
     );
@@ -1148,7 +1148,7 @@ async fn readiness_requires_the_expected_role_configuration_and_accepting_state(
         Service::Billing,
         Service::All,
     ] {
-        let gate = anlg_transcribe_proxy::SessionGate::new();
+        let gate = grail_transcribe_proxy::SessionGate::new();
         let state = SubsystemHealthState {
             service,
             region: Region::Us,
@@ -1224,7 +1224,7 @@ impl ShutdownSignalSource for ChannelShutdownSignals {
 
 #[tokio::test]
 async fn shutdown_state_machine_preserves_sigterm_across_sigusr1_handover() {
-    let gate = anlg_transcribe_proxy::SessionGate::new();
+    let gate = grail_transcribe_proxy::SessionGate::new();
     let permit = gate.try_acquire().unwrap();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
 
@@ -1246,7 +1246,7 @@ async fn shutdown_state_machine_preserves_sigterm_across_sigusr1_handover() {
     assert!(gate.is_draining());
     drop(permit);
 
-    let gate = anlg_transcribe_proxy::SessionGate::new();
+    let gate = grail_transcribe_proxy::SessionGate::new();
     let permit = gate.try_acquire().unwrap();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = tokio::spawn(drive_shutdown(
@@ -1290,10 +1290,10 @@ async fn direct_llm_event_stream_tracks_session_gate_and_replays_when_draining()
         .mount(&server)
         .await;
 
-    let mut env = deserialize_api_env([("ANARLOG_SERVICE", "ai")]);
+    let mut env = deserialize_api_env([("GRAIL_SERVICE", "ai")]);
     env.supabase.supabase_url = server.uri();
     let config = crate::env::RuntimeConfig::resolve(env).unwrap();
-    let gate = anlg_transcribe_proxy::SessionGate::new();
+    let gate = grail_transcribe_proxy::SessionGate::new();
     let app = routes::build_ai_routes(
         &config,
         gate.clone(),
@@ -1359,7 +1359,7 @@ async fn direct_llm_event_stream_tracks_session_gate_and_replays_when_draining()
     assert_eq!(plain_response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(gate.active(), 0);
 
-    let active_gate = anlg_transcribe_proxy::SessionGate::new();
+    let active_gate = grail_transcribe_proxy::SessionGate::new();
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<&'static str, std::io::Error>>(2);
     let rx = Arc::new(std::sync::Mutex::new(Some(rx)));
     let expected_body =
@@ -1406,13 +1406,13 @@ async fn direct_llm_event_stream_tracks_session_gate_and_replays_when_draining()
 
 #[tokio::test]
 async fn sync_live_session_gate_adapter_shares_api_session_gate() {
-    let gate = anlg_transcribe_proxy::SessionGate::new();
+    let gate = grail_transcribe_proxy::SessionGate::new();
     let adapter = routes::SyncLiveSessionGate(gate.clone());
-    let permit = anlg_api_sync::LiveSessionGate::try_acquire(&adapter).unwrap();
+    let permit = grail_api_sync::LiveSessionGate::try_acquire(&adapter).unwrap();
     assert_eq!(gate.active(), 1);
 
     gate.begin_drain();
-    assert!(anlg_api_sync::LiveSessionGate::try_acquire(&adapter).is_err());
+    assert!(grail_api_sync::LiveSessionGate::try_acquire(&adapter).is_err());
     assert_eq!(gate.active(), 1);
 
     drop(permit);
@@ -1460,7 +1460,7 @@ fn each_failed_request_is_reported_once_by_the_service_that_failed_it() {
                             .route(
                                 "/reported",
                                 get(|| async {
-                                    anlg_api_error::error_response(
+                                    grail_api_error::error_response(
                                         StatusCode::INTERNAL_SERVER_ERROR,
                                         "test_failure",
                                         "failed",
@@ -1476,14 +1476,14 @@ fn each_failed_request_is_reported_once_by_the_service_that_failed_it() {
                                 false,
                                 true,
                                 true,
-                                anlg_transcribe_proxy::SessionGate::new(),
+                                grail_transcribe_proxy::SessionGate::new(),
                             ));
                         let origin = serve_observed(origin, env).await;
                         let gateway = proxy::route(
                             Router::new()
                                 .route("/{*path}", get(|| async { StatusCode::IM_A_TEAPOT })),
                             &Some(origin),
-                            &anlg_transcribe_proxy::SessionGate::new(),
+                            &grail_transcribe_proxy::SessionGate::new(),
                             "test-signing-key",
                         );
                         let gateway = serve_observed(gateway, env).await;
@@ -1503,7 +1503,7 @@ fn each_failed_request_is_reported_once_by_the_service_that_failed_it() {
         },
         sentry::ClientOptions {
             traces_sample_rate: 1.0,
-            before_send: Some(Arc::new(anlg_user_error::sanitize_sentry_event)),
+            before_send: Some(Arc::new(grail_user_error::sanitize_sentry_event)),
             ..Default::default()
         },
     );
@@ -1559,7 +1559,7 @@ fn only_error_events_carry_the_signed_in_account_id() {
                                 .route(
                                     "/failed",
                                     get(|| async {
-                                        anlg_api_error::error_response(
+                                        grail_api_error::error_response(
                                             StatusCode::INTERNAL_SERVER_ERROR,
                                             "test_failure",
                                             "failed",
@@ -1573,9 +1573,9 @@ fn only_error_events_carry_the_signed_in_account_id() {
                         for sub in [Some(account), Some(not_an_account), None] {
                             let mut request = Request::get("/failed");
                             if let Some(sub) = sub {
-                                request = request.extension(anlg_api_auth::AuthContext {
+                                request = request.extension(grail_api_auth::AuthContext {
                                     token: "token".to_string(),
-                                    claims: anlg_api_auth::Claims {
+                                    claims: grail_api_auth::Claims {
                                         sub: sub.to_string(),
                                         email: Some("person@example.com".to_string()),
                                         entitlements: Vec::new(),
@@ -1598,7 +1598,7 @@ fn only_error_events_carry_the_signed_in_account_id() {
         },
         sentry::ClientOptions {
             traces_sample_rate: 1.0,
-            before_send: Some(Arc::new(anlg_user_error::sanitize_sentry_event)),
+            before_send: Some(Arc::new(grail_user_error::sanitize_sentry_event)),
             ..Default::default()
         },
     );
@@ -1708,14 +1708,14 @@ fn transactions_carry_no_client_request_headers() {
             "/usage",
             get(|headers: axum::http::HeaderMap| async move {
                 headers
-                    .get(anlg_analytics::USAGE_DATA_HEADER)
+                    .get(grail_analytics::USAGE_DATA_HEADER)
                     .and_then(|value| value.to_str().ok())
                     .unwrap_or_default()
                     .to_string()
             }),
         ),
         Request::get("/usage")
-            .header(anlg_analytics::USAGE_DATA_HEADER, "off")
+            .header(grail_analytics::USAGE_DATA_HEADER, "off")
             .header("x-device-fingerprint", "synthetic-device-fingerprint")
             .header(header::USER_AGENT, "synthetic-agent")
             .body(Body::empty())
@@ -1725,7 +1725,7 @@ fn transactions_carry_no_client_request_headers() {
     assert_eq!(&body[..], b"off");
     assert_eq!(transactions(&envelopes).len(), 1);
     let serialized = serialized(&envelopes);
-    assert!(!serialized.contains(anlg_analytics::USAGE_DATA_HEADER));
+    assert!(!serialized.contains(grail_analytics::USAGE_DATA_HEADER));
     assert!(!serialized.contains("synthetic-device-fingerprint"));
     assert!(!serialized.contains("synthetic-agent"));
 }
@@ -1738,7 +1738,7 @@ fn transactions_carry_no_request_query() {
             get(|uri: Uri| async move { uri.query().unwrap_or_default().to_string() }),
         ),
         Request::get("/listen?keyword=Alice&language=en")
-            .header(header::HOST, "api.anarlog.test")
+            .header(header::HOST, "api.grail.test")
             .body(Body::empty())
             .unwrap(),
     );
@@ -1750,7 +1750,7 @@ fn transactions_carry_no_request_query() {
     let request = captured[0].request.as_ref().unwrap();
     assert_eq!(
         request.url.as_ref().map(|url| url.as_str()),
-        Some("http://api.anarlog.test/listen")
+        Some("http://api.grail.test/listen")
     );
     let payload = serialized(&envelopes);
     assert!(!payload.contains("Alice"));
@@ -1758,18 +1758,18 @@ fn transactions_carry_no_request_query() {
 
     let (body, envelopes) = observe_one_request(
         Router::new().route("/listen", get(|uri: Uri| async move { uri.to_string() })),
-        Request::get("https://api.anarlog.test/listen?keyword=Alice")
+        Request::get("https://api.grail.test/listen?keyword=Alice")
             .body(Body::empty())
             .unwrap(),
     );
-    assert_eq!(&body[..], b"https://api.anarlog.test/listen?keyword=Alice");
+    assert_eq!(&body[..], b"https://api.grail.test/listen?keyword=Alice");
     assert_eq!(
         transactions(&envelopes)[0]
             .request
             .as_ref()
             .and_then(|request| request.url.as_ref())
             .map(|url| url.as_str()),
-        Some("https://api.anarlog.test/listen")
+        Some("https://api.grail.test/listen")
     );
     assert!(!serialized(&envelopes).contains("Alice"));
 }

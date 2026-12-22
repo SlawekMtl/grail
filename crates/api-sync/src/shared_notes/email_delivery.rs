@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anlg_loops::{LoopClient, TransactionalEmail};
+use grail_loops::{LoopClient, TransactionalEmail};
 use reqwest::{Client, Url};
 use serde::Serialize;
 

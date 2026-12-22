@@ -327,7 +327,7 @@ for (const [index, candidate] of allCandidates.entries()) {
         quantity: candidate.quantity,
       },
       {
-        idempotencyKey: `anarlog-pro-price-migration-v3:${candidate.subscriptionItemId}:${candidate.targetPriceId}`,
+        idempotencyKey: `grail-pro-price-migration-v3:${candidate.subscriptionItemId}:${candidate.targetPriceId}`,
       },
     );
 

@@ -124,7 +124,7 @@ impl DevelopersView {
         let key_name =
             cx.new(|cx| TextInput::new(i18n::t("Key name (e.g. Claude Code)", cx), cx).inline());
         let webhook_url =
-            cx.new(|cx| TextInput::new("https://example.com/webhooks/anarlog", cx).inline());
+            cx.new(|cx| TextInput::new("https://example.com/webhooks/grail", cx).inline());
         let subscriptions = vec![
             cx.subscribe(&key_name, |this, _, event, cx| match event {
                 InputEvent::Submitted => this.create_key(cx),
@@ -921,7 +921,7 @@ impl DevelopersView {
                         status.command_name.as_str()
                     }
                 })
-                .unwrap_or("anarlog"),
+                .unwrap_or("grail"),
         );
         let copy_config = i18n::t_resolved("Copy config", cx);
         let mcp = row(

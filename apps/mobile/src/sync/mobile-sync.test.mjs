@@ -5,8 +5,8 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const sourceRoot = new URL("../", import.meta.url);
-const legacyService = "so.anarlog.mobile.cloudsync";
-const deviceService = "so.anarlog.mobile.cloudsync.device";
+const legacyService = "com.grail.mobile.cloudsync";
+const deviceService = "com.grail.mobile.cloudsync.device";
 const requestId = "8f4b1c2e-3d5a-4b6c-9d7e-0f1a2b3c4d5e";
 
 const fixture = (globalThis.mobileSyncFixture = {
@@ -32,7 +32,7 @@ const modules = {
   "expo-crypto": `export { randomUUID } from 'node:crypto';`,
   "expo-device": `export const deviceName = 'Test iPhone'; export const modelName = 'iPhone';`,
   "react-native": `export const Platform = { OS: 'ios' };`,
-  "@/lib/env": `export const env = { apiUrl: 'https://api.anarlog.test' };`,
+  "@/lib/env": `export const env = { apiUrl: 'https://api.grail.test' };`,
   "@/lib/error-reporting": `export function captureOperationalError(error, context) { globalThis.mobileSyncFixture.errors.push({ error, context }); }`,
   "@/db/client": `const fixture = globalThis.mobileSyncFixture;
     export function generateE2eeDeviceEnrollmentKey() { return 'generated-enrollment-key'; }
@@ -148,8 +148,8 @@ async function confirmCode() {
 }
 
 test("moves an enrolled device's secrets to the device-only keychain class", async () => {
-  seedLegacy("anarlog.sync.recovery.user-1", "saved-recovery-key");
-  seedLegacy("anarlog.sync.device-fingerprint", "device-fingerprint-1");
+  seedLegacy("grail.sync.recovery.user-1", "saved-recovery-key");
+  seedLegacy("grail.sync.device-fingerprint", "device-fingerprint-1");
 
   deactivate = activateMobileSync({
     accessToken: "access-token",
@@ -162,17 +162,17 @@ test("moves an enrolled device's secrets to the device-only keychain class", asy
     device: { fingerprint: "device-fingerprint-1", name: "Test iPhone" },
   });
   assert.deepEqual(Object.fromEntries(fixture.keychain), {
-    [`${deviceService}/anarlog.sync.recovery.user-1`]:
+    [`${deviceService}/grail.sync.recovery.user-1`]:
       deviceOnly("saved-recovery-key"),
-    [`${deviceService}/anarlog.sync.device-fingerprint`]: deviceOnly(
+    [`${deviceService}/grail.sync.device-fingerprint`]: deviceOnly(
       "device-fingerprint-1",
     ),
   });
 });
 
 test("resumes a pending enrollment with the moved key and deletes the key once consumed", async () => {
-  seedLegacy("anarlog.sync.enrollment.user-2", "pending-enrollment-key");
-  seedLegacy("anarlog.sync.device-fingerprint", "device-fingerprint-2");
+  seedLegacy("grail.sync.enrollment.user-2", "pending-enrollment-key");
+  seedLegacy("grail.sync.device-fingerprint", "device-fingerprint-2");
 
   deactivate = activateMobileSync({
     accessToken: "access-token",
@@ -199,10 +199,10 @@ test("resumes a pending enrollment with the moved key and deletes the key once c
   );
   assert.deepEqual(fixture.errors, []);
   assert.deepEqual(Object.fromEntries(fixture.keychain), {
-    [`${deviceService}/anarlog.sync.device-fingerprint`]: deviceOnly(
+    [`${deviceService}/grail.sync.device-fingerprint`]: deviceOnly(
       "device-fingerprint-2",
     ),
-    [`${deviceService}/anarlog.sync.recovery.user-2`]: deviceOnly(
+    [`${deviceService}/grail.sync.recovery.user-2`]: deviceOnly(
       "enrolled-recovery-key",
     ),
   });
@@ -224,14 +224,14 @@ test("keeps the enrollment key when the server does not confirm consumption", as
     "mobile_sync_enrollment_consume",
   );
   assert.deepEqual(
-    fixture.keychain.get(`${deviceService}/anarlog.sync.enrollment.user-3`),
+    fixture.keychain.get(`${deviceService}/grail.sync.enrollment.user-3`),
     deviceOnly("generated-enrollment-key"),
   );
 });
 
 test("sign-out removes the account's enrollment key and keeps its recovery key unless asked", async () => {
   const slot = (service, kind, account) =>
-    `${service}/anarlog.sync.${kind}.${account}`;
+    `${service}/grail.sync.${kind}.${account}`;
   for (const service of [deviceService, legacyService])
     for (const kind of ["recovery", "enrollment"])
       fixture.keychain.set(slot(service, kind, "user-a"), { value: kind });

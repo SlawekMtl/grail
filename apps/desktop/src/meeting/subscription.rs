@@ -10,8 +10,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anlg_db_execute::TransactionStatement;
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_db_execute::TransactionStatement;
+use grail_http::GRAIL_USER_AGENT;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use futures::future::BoxFuture;
@@ -1885,7 +1885,7 @@ fn credential_from_token_response(
 
 fn oauth_client() -> Result<reqwest::Client> {
     reqwest::Client::builder()
-        .user_agent(ANARLOG_USER_AGENT)
+        .user_agent(GRAIL_USER_AGENT)
         .timeout(OAUTH_HTTP_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -1995,13 +1995,13 @@ fn now_ms() -> u64 {
 }
 
 pub fn keyring_writer(identifier: String) -> SecretWriter {
-    store_writer(anlg_desktop_identity::SecureStore::keyring(&identifier))
+    store_writer(grail_desktop_identity::SecureStore::keyring(&identifier))
 }
 
-pub fn store_writer<F, S>(store: anlg_desktop_identity::SecureStore<F>) -> SecretWriter
+pub fn store_writer<F, S>(store: grail_desktop_identity::SecureStore<F>) -> SecretWriter
 where
     F: Fn(&str, &str) -> keyring::Result<S> + Send + Sync + 'static,
-    S: anlg_desktop_identity::SecretSlot,
+    S: grail_desktop_identity::SecretSlot,
 {
     let store = Arc::new(store);
     Arc::new(move |kind, provider, value| {
@@ -2226,7 +2226,7 @@ mod tests {
 
         Mock::given(method("POST"))
             .and(path("/v1/oauth/token"))
-            .and(header("user-agent", ANARLOG_USER_AGENT))
+            .and(header("user-agent", GRAIL_USER_AGENT))
             .and(body_json(json!({
                 "grant_type": "authorization_code",
                 "client_id": CLAUDE_CLIENT_ID,
@@ -2262,7 +2262,7 @@ mod tests {
         }));
         Mock::given(method("POST"))
             .and(path("/oauth/token"))
-            .and(header("user-agent", ANARLOG_USER_AGENT))
+            .and(header("user-agent", GRAIL_USER_AGENT))
             .and(body_string_contains("grant_type=authorization_code"))
             .and(body_string_contains("code=codex-code"))
             .and(body_string_contains("code_verifier=chatgpt-verifier"))
@@ -2373,7 +2373,7 @@ mod tests {
 
         Mock::given(method("POST"))
             .and(path("/oauth2/device/code"))
-            .and(header("user-agent", ANARLOG_USER_AGENT))
+            .and(header("user-agent", GRAIL_USER_AGENT))
             .and(body_string_contains(GROK_CLIENT_ID))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "device_code": "grok-dev-1",
@@ -2387,7 +2387,7 @@ mod tests {
             .await;
         Mock::given(method("POST"))
             .and(path("/oauth2/token"))
-            .and(header("user-agent", ANARLOG_USER_AGENT))
+            .and(header("user-agent", GRAIL_USER_AGENT))
             .and(body_string_contains("device_code=grok-dev-1"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "access_token": "grok-access",
@@ -2631,7 +2631,7 @@ mod tests {
             keychain: Arc<MemoryKeychain>,
             key: (String, String),
         }
-        impl anlg_desktop_identity::SecretSlot for MemorySlot {
+        impl grail_desktop_identity::SecretSlot for MemorySlot {
             fn get(&self) -> keyring::Result<String> {
                 self.keychain
                     .entries
@@ -2663,8 +2663,8 @@ mod tests {
         let keychain = Arc::new(MemoryKeychain::default());
         let make_store = || {
             let keychain = keychain.clone();
-            anlg_desktop_identity::SecureStore::new(
-                "com.hyprnote.stable",
+            grail_desktop_identity::SecureStore::new(
+                "com.grail.stable",
                 move |service, account| {
                     Ok(MemorySlot {
                         keychain: keychain.clone(),
@@ -3257,7 +3257,7 @@ mod tests {
             keychain: Arc<ChunkedKeychain>,
             key: (String, String),
         }
-        impl anlg_desktop_identity::SecretSlot for ChunkedSlot {
+        impl grail_desktop_identity::SecretSlot for ChunkedSlot {
             fn get(&self) -> keyring::Result<String> {
                 self.keychain
                     .entries
@@ -3308,8 +3308,8 @@ mod tests {
         let keychain = Arc::new(ChunkedKeychain::default());
         let make_store = || {
             let keychain = keychain.clone();
-            anlg_desktop_identity::SecureStore::new(
-                "com.hyprnote.stable",
+            grail_desktop_identity::SecureStore::new(
+                "com.grail.stable",
                 move |service, account| {
                     Ok(ChunkedSlot {
                         keychain: keychain.clone(),
@@ -4741,7 +4741,7 @@ mod tests {
 
             assert_eq!(reports.len(), 1);
             let tag = |key: &str| reports[0].tags.get(key).map(String::as_str);
-            assert_eq!(tag("anarlog.operation"), Some("subscription_refresh"));
+            assert_eq!(tag("grail.operation"), Some("subscription_refresh"));
             assert_eq!(tag("error.code"), Some(expected));
             assert_eq!(tag("http.response.status_code"), Some(status.as_str()));
             let sent = serde_json::to_string(&reports[0]).unwrap();

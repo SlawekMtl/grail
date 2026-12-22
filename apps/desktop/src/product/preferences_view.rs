@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use anlg_camera_watermark_core::{
+use grail_camera_watermark_core::{
     CameraAccess, CameraAvailability, CameraBackground, CameraScene, CameraWatermarkState,
     ExtensionSetup,
 };
@@ -1368,7 +1368,7 @@ fn camera_background_from_value(value: &str) -> CameraBackground {
 #[cfg(target_os = "macos")]
 fn missing_dictation_access() -> Vec<crate::platform::permissions::Permission> {
     use crate::platform::permissions::{NativePermissions, Permission, Status};
-    let permissions = NativePermissions::new(std::sync::Arc::new(anlg_audio_actual::ActualAudio));
+    let permissions = NativePermissions::new(std::sync::Arc::new(grail_audio_actual::ActualAudio));
     [Permission::Microphone, Permission::Accessibility]
         .into_iter()
         .filter(|permission| matches!(permissions.check(*permission), Status::Denied(_)))
@@ -1943,7 +1943,7 @@ mod tests {
     fn camera_section_hides_when_unavailable_and_persists_prefs_when_bundled(
         cx: &mut TestAppContext,
     ) {
-        use anlg_camera_watermark_core::CameraWatermark;
+        use grail_camera_watermark_core::CameraWatermark;
 
         cx.executor().allow_parking();
         let directory = tempfile::tempdir().unwrap();
@@ -1976,7 +1976,7 @@ mod tests {
         #[cfg(target_os = "macos")]
         {
             let prefs_path = directory.path().join("camera-available.json");
-            let fake_helper = directory.path().join("anarlog-camera");
+            let fake_helper = directory.path().join("grail-camera");
             std::fs::write(&fake_helper, "#!/bin/sh\nexit 0\n").unwrap();
             let available = CameraWatermark::new(
                 Some(prefs_path.clone()),

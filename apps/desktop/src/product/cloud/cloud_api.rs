@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use anlg_desktop_identity::webview_storage::{
+use grail_desktop_identity::webview_storage::{
     CLOUD_API_BACKFILL, CLOUD_API_PENDING, CLOUD_API_REVISIONS, Snapshot,
 };
 use desktop_runtime::{Result, ServiceError, Services};
@@ -380,7 +380,7 @@ impl CloudApi {
         let saved = serde_json::to_string(&state.accounts)
             .map_err(|error| error.to_string())
             .and_then(|json| {
-                anlg_storage::fs::atomic_write(&self.path, &json).map_err(|error| error.to_string())
+                grail_storage::fs::atomic_write(&self.path, &json).map_err(|error| error.to_string())
             });
         if let Err(error) = saved {
             tracing::warn!(%error, "could not save Cloud API progress");
@@ -703,7 +703,7 @@ pub fn import_shipping(path: &Path, mirror: &Snapshot) -> std::io::Result<()> {
         return Ok(());
     }
     let json = serde_json::to_string(&accounts).map_err(std::io::Error::other)?;
-    anlg_storage::fs::atomic_write(path, &json)
+    grail_storage::fs::atomic_write(path, &json)
 }
 
 pub fn snapshot_changes(
@@ -775,13 +775,13 @@ async fn local_ids(pool: &SqlitePool) -> std::result::Result<Vec<String>, String
     let mut ids = Vec::new();
     let mut offset = 0;
     loop {
-        let page = anlg_agent_access::list_meetings(
+        let page = grail_agent_access::list_meetings(
             pool,
-            anlg_agent_access::ListMeetingsInput {
+            grail_agent_access::ListMeetingsInput {
                 query: None,
                 series_id: None,
                 folder_path: None,
-                limit: Some(anlg_agent_access::MAX_LIST_LIMIT),
+                limit: Some(grail_agent_access::MAX_LIST_LIMIT),
                 offset: Some(offset),
             },
         )
@@ -796,7 +796,7 @@ async fn local_ids(pool: &SqlitePool) -> std::result::Result<Vec<String>, String
 }
 
 async fn local_snapshot(pool: &SqlitePool, id: &str) -> std::result::Result<Value, String> {
-    let mut export = anlg_agent_access::get_meeting_export(pool, id.into())
+    let mut export = grail_agent_access::get_meeting_export(pool, id.into())
         .await
         .map_err(|error| error.to_string())?;
     let snapshot = serde_json::to_value(&export).map_err(|error| error.to_string())?;
@@ -854,7 +854,7 @@ fn jsonb_len(value: &Value) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use anlg_desktop_identity::webview_storage::{FILENAME, WebviewStorage};
+    use grail_desktop_identity::webview_storage::{FILENAME, WebviewStorage};
 
     use super::*;
 
@@ -898,20 +898,20 @@ mod tests {
             dir.path(),
             &[
                 (
-                    "anarlog.cloud-api-pending.v1.user-1",
+                    "grail.cloud-api-pending.v1.user-1",
                     r#"{"upserts":["edited-there","deleted-here"],"deletes":["deleted-there","edited-in-both"]}"#,
                 ),
-                ("anarlog.cloud-api-backfill.v1.user-1", "complete"),
+                ("grail.cloud-api-backfill.v1.user-1", "complete"),
                 (
-                    "anarlog.cloud-api-revisions.v1.user-1",
+                    "grail.cloud-api-revisions.v1.user-1",
                     r#"[["ignored","1"]]"#,
                 ),
                 (
-                    "anarlog.cloud-api-pending.v1.user-2",
+                    "grail.cloud-api-pending.v1.user-2",
                     r#"{"upserts":[],"deletes":["n"]}"#,
                 ),
                 (
-                    "anarlog.cloud-api-revisions.v1.user-2",
+                    "grail.cloud-api-revisions.v1.user-2",
                     r#"[["n","deleted:t"]]"#,
                 ),
             ],
@@ -943,7 +943,7 @@ mod tests {
         let first = mirror(
             dir.path(),
             &[(
-                "anarlog.cloud-api-pending.v1.user-1",
+                "grail.cloud-api-pending.v1.user-1",
                 pending(r#""a""#).as_str(),
             )],
         );
@@ -959,7 +959,7 @@ mod tests {
         let after_rollback = mirror(
             dir.path(),
             &[(
-                "anarlog.cloud-api-pending.v1.user-1",
+                "grail.cloud-api-pending.v1.user-1",
                 pending(r#""b""#).as_str(),
             )],
         );

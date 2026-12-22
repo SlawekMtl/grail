@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json, Router,
     extract::{Path, State},
@@ -16,10 +16,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::state::AppState;
-use anlg_api_error::error_response;
+use grail_api_error::error_response;
 
-const TXT_RECORD_LABEL: &str = "_anarlog-challenge";
-const TXT_VALUE_PREFIX: &str = "anarlog-domain-verification=";
+const TXT_RECORD_LABEL: &str = "_grail-challenge";
+const TXT_VALUE_PREFIX: &str = "grail-domain-verification=";
 
 pub(crate) type TxtLookup =
     Arc<dyn Fn(String) -> BoxFuture<'static, Option<Vec<String>>> + Send + Sync>;
@@ -244,8 +244,8 @@ fn directory_unavailable() -> Response {
 mod tests {
     use std::sync::Arc;
 
-    use anlg_api_auth::{AuthContext, Claims};
-    use anlg_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
+    use grail_api_auth::{AuthContext, Claims};
+    use grail_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
     use axum::{
         Extension,
         body::{Body, to_bytes},
@@ -267,7 +267,7 @@ mod tests {
         app_with_lookup(
             server,
             Arc::new(move |name| {
-                let records = if name == "_anarlog-challenge.acme.example." {
+                let records = if name == "_grail-challenge.acme.example." {
                     published.iter().map(|value| value.to_string()).collect()
                 } else {
                     Vec::new()
@@ -370,7 +370,7 @@ mod tests {
 
         let (status, body) = verify(app(
             &server,
-            &["v=spf1 -all", "anarlog-domain-verification=0123abcd"],
+            &["v=spf1 -all", "grail-domain-verification=0123abcd"],
         ))
         .await;
 
@@ -389,7 +389,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let (status, body) = verify(app(&server, &["anarlog-domain-verification=other"])).await;
+        let (status, body) = verify(app(&server, &["grail-domain-verification=other"])).await;
 
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
@@ -397,8 +397,8 @@ mod tests {
             json!({
                 "domain": "acme.example",
                 "status": "unverified",
-                "txt_record_name": "_anarlog-challenge.acme.example",
-                "txt_record_value": "anarlog-domain-verification=0123abcd",
+                "txt_record_name": "_grail-challenge.acme.example",
+                "txt_record_value": "grail-domain-verification=0123abcd",
             })
         );
     }

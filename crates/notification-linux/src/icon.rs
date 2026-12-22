@@ -2,7 +2,7 @@ use gdk_pixbuf::{InterpType, Pixbuf};
 use gtk::IconTheme;
 use gtk::prelude::IconThemeExt;
 
-use anlg_notification_interface::{NotificationIcon, NotificationIconAsset};
+use grail_notification_interface::{NotificationIcon, NotificationIconAsset};
 
 const ICON_SIZE: i32 = 28;
 
@@ -56,8 +56,8 @@ fn expand_home(path: &str) -> String {
 }
 
 fn default_app_icon() -> Option<Pixbuf> {
-    icon_theme_pixbuf("com.hyprnote.dev")
-        .or_else(|| icon_theme_pixbuf("anarlog"))
+    icon_theme_pixbuf("com.grail.dev")
+        .or_else(|| icon_theme_pixbuf("grail"))
         .or_else(|| icon_theme_pixbuf("hyprnote"))
         .or_else(|| icon_theme_pixbuf("application-x-executable"))
 }
@@ -120,11 +120,11 @@ mod tests {
     fn expands_home_prefixed_icon_paths() {
         let previous = std::env::var("HOME").ok();
         unsafe {
-            std::env::set_var("HOME", "/home/anarlog");
+            std::env::set_var("HOME", "/home/grail");
         }
         assert_eq!(
             expand_home("~/icons/zoom.svg"),
-            "/home/anarlog/icons/zoom.svg"
+            "/home/grail/icons/zoom.svg"
         );
         assert_eq!(expand_home("/usr/share/zoom.png"), "/usr/share/zoom.png");
         match previous {

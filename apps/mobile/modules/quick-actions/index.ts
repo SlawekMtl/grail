@@ -1,3 +1,3 @@
-export { default } from "./src/AnarlogQuickActionsModule";
-export * from "./src/AnarlogQuickActions.types";
-export { AnarlogShortcutsButton } from "./src/AnarlogShortcutsButton";
+export { default } from "./src/GrailQuickActionsModule";
+export * from "./src/GrailQuickActions.types";
+export { GrailShortcutsButton } from "./src/GrailShortcutsButton";

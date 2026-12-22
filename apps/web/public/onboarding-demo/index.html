@@ -713,7 +713,7 @@
         <div class="meeting-meta">
           <time class="current-time">6:13 PM</time>
           <span class="divider" aria-hidden="true"></span>
-          <span class="meeting-code">anarlog-demo</span>
+          <span class="meeting-code">grail-demo</span>
           <button
             class="info-button"
             type="button"
@@ -1119,7 +1119,7 @@
           const manifest = await response.json();
           video.src = getVideoUrl(manifest.video).toString();
           participantName.textContent = manifest.speaker;
-          meetingCode.textContent = manifest.meeting_code ?? "anarlog-demo";
+          meetingCode.textContent = manifest.meeting_code ?? "grail-demo";
           document.querySelector(".avatar-initials").textContent = manifest.speaker
             .split(/\s+/)
             .map((part) => part[0])

@@ -102,7 +102,7 @@ const DOCUMENTED_ISO: &[&str] = &[
     "sl", "es", "sw", "sv", "tg", "te", "th", "tr", "uk", "uz", "vi",
 ];
 
-pub fn language_support(languages: &[anlg_language::Language]) -> LanguageSupport {
+pub fn language_support(languages: &[grail_language::Language]) -> LanguageSupport {
     if languages.is_empty() {
         return LanguageSupport::Supported {
             quality: LanguageQuality::High,

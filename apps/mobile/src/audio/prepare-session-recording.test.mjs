@@ -104,7 +104,7 @@ const mocks = {
   "@/lib/ids": `import { randomUUID } from 'node:crypto';
     export const id = randomUUID;
     export const nowIso = () => new Date().toISOString();`,
-  "@/lib/env": `export const env = { apiUrl: 'https://api.anarlog.test' };`,
+  "@/lib/env": `export const env = { apiUrl: 'https://api.grail.test' };`,
   "@/lib/analytics": `export function captureAnalytics() {}`,
   "@/lib/error-reporting": `export function captureOperationalError() {}`,
   "@/settings/providers": `export async function resolveProvider() { return globalThis.prepareResumeFixture.provider; }`,

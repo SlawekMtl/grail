@@ -1995,10 +1995,10 @@ mod tests {
                 runtime
                     .submit(move |services| async move {
                         let pool = services.db.pool();
-                        anlg_db_app::claim_cloudsync_workspace(pool, "me")
+                        grail_db_app::claim_cloudsync_workspace(pool, "me")
                             .await
                             .unwrap();
-                        let device = anlg_db_app::ensure_device_home(pool).await.unwrap();
+                        let device = grail_db_app::ensure_device_home(pool).await.unwrap();
                         let mut conn = pool.acquire().await.unwrap();
                         if set_device {
                             sqlx::query(
@@ -2007,10 +2007,10 @@ mod tests {
                             .execute(&mut *conn)
                             .await
                             .unwrap();
-                            anlg_db_app::set_note_home_default(&mut conn, &device)
+                            grail_db_app::set_note_home_default(&mut conn, &device)
                                 .await
                                 .unwrap();
-                            anlg_db_app::set_note_home_folder_rule(
+                            grail_db_app::set_note_home_folder_rule(
                                 &mut conn,
                                 "Clients",
                                 Some(&device),
@@ -2018,11 +2018,11 @@ mod tests {
                             .await
                             .unwrap();
                         }
-                        let in_clients = anlg_db_app::NewNoteOrigin {
+                        let in_clients = grail_db_app::NewNoteOrigin {
                             folder_path: Some("Clients"),
                             ..Default::default()
                         };
-                        Ok(anlg_db_app::resolve_note_home(&mut conn, in_clients)
+                        Ok(grail_db_app::resolve_note_home(&mut conn, in_clients)
                             .await
                             .unwrap())
                     })

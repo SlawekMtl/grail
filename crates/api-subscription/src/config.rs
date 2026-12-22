@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use anlg_analytics::AnalyticsClient;
+use grail_analytics::AnalyticsClient;
 
 use crate::StripeEnv;
-use anlg_api_env::{LoopsEnv, SupabaseEnv};
+use grail_api_env::{LoopsEnv, SupabaseEnv};
 
 #[derive(Clone)]
 pub struct SubscriptionConfig {

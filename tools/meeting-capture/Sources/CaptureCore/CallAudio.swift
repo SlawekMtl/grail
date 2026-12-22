@@ -340,7 +340,7 @@ private func openProcessTap(
     "AudioHardwareCreateProcessTap")
   var aggregate = AudioObjectID(kAudioObjectUnknown)
   var procID: AudioDeviceIOProcID?
-  let queue = DispatchQueue(label: "so.anarlog.meeting-capture.call-audio", qos: .userInitiated)
+  let queue = DispatchQueue(label: "com.grail.meeting-capture.call-audio", qos: .userInitiated)
   // A Bluetooth headset switching profiles keeps the same output but changes its rate.
   var formatAddress = propertyAddress(kAudioTapPropertyFormat)
   let formatListener: AudioObjectPropertyListenerBlock = { _, _ in
@@ -373,7 +373,7 @@ private func openProcessTap(
 
     let aggregateDescription: [String: Any] = [
       kAudioAggregateDeviceNameKey: "Grail meeting call audio",
-      kAudioAggregateDeviceUIDKey: "so.anarlog.meeting-capture.\(uuid.uuidString)",
+      kAudioAggregateDeviceUIDKey: "com.grail.meeting-capture.\(uuid.uuidString)",
       kAudioAggregateDeviceIsPrivateKey: true,
       kAudioAggregateDeviceTapAutoStartKey: true,
       kAudioAggregateDeviceTapListKey: [

@@ -7,7 +7,7 @@ import {
   EnvelopeOpen,
   Prohibit,
   SignIn,
-} from "@anlg/ui/components/icons";
+} from "@grail/ui/components/icons";
 
 import { useShareRouteContinuation } from "@/components/share-route-continuation";
 import {

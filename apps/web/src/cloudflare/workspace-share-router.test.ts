@@ -13,8 +13,8 @@ test("routes a workspace hostname to the canonical web origin with its original 
       headers: {
         cookie: "session=secret",
         "x-forwarded-host": "spoofed.example.com",
-        "x-anarlog-workspace-share-host": "another-workspace.anarlog.so",
-        "x-anarlog-workspace-share-token": "spoofed-token",
+        "x-grail-workspace-share-host": "another-workspace.anarlog.so",
+        "x-grail-workspace-share-token": "spoofed-token",
       },
     },
   );
@@ -88,9 +88,9 @@ test("removes workspace proxy headers when passing through platform hosts", asyn
     globalThis,
     "fetch",
     async (request: Request) => {
-      assert.equal(request.headers.get("x-anarlog-workspace-share-host"), null);
+      assert.equal(request.headers.get("x-grail-workspace-share-host"), null);
       assert.equal(
-        request.headers.get("x-anarlog-workspace-share-token"),
+        request.headers.get("x-grail-workspace-share-token"),
         null,
       );
       return new Response("ok");
@@ -100,8 +100,8 @@ test("removes workspace proxy headers when passing through platform hosts", asyn
   const response = await worker.fetch(
     new Request("https://api.anarlog.so/health", {
       headers: {
-        "x-anarlog-workspace-share-host": "fastrepl.anarlog.so",
-        "x-anarlog-workspace-share-token": "spoofed-token",
+        "x-grail-workspace-share-host": "fastrepl.anarlog.so",
+        "x-grail-workspace-share-token": "spoofed-token",
       },
     }),
     { WORKSPACE_SHARE_PROXY_SECRET: "test-secret" },

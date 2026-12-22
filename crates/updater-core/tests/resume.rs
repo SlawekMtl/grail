@@ -43,8 +43,8 @@ async fn request(listener: &tokio::net::TcpListener) -> (tokio::net::TcpStream, 
 
 #[tokio::test]
 async fn interrupted_download_resumes_saved_bytes_after_process_exit() {
-    if let Ok(url) = std::env::var("ANARLOG_RESUME_TEST_URL") {
-        let path = std::env::var("ANARLOG_RESUME_TEST_PATH").unwrap();
+    if let Ok(url) = std::env::var("GRAIL_RESUME_TEST_URL") {
+        let path = std::env::var("GRAIL_RESUME_TEST_PATH").unwrap();
         let (checker, release) = checker(&url);
         checker
             .download_to_path(&release, std::path::Path::new(&path), |bytes, _| {
@@ -87,8 +87,8 @@ async fn interrupted_download_resumes_saved_bytes_after_process_exit() {
                 "interrupted_download_resumes_saved_bytes_after_process_exit",
                 "--nocapture",
             ])
-            .env("ANARLOG_RESUME_TEST_URL", &url)
-            .env("ANARLOG_RESUME_TEST_PATH", &destination)
+            .env("GRAIL_RESUME_TEST_URL", &url)
+            .env("GRAIL_RESUME_TEST_PATH", &destination)
             .env("RUST_TEST_THREADS", "1")
             .stdout(std::process::Stdio::piped())
             .kill_on_drop(true)

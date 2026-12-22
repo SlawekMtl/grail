@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use anlg_audio::meeting::{CameraBackgroundRequest, CameraOutputReceipt};
+use grail_audio::meeting::{CameraBackgroundRequest, CameraOutputReceipt};
 
 use crate::helper::{Snapshot, now_ms};
 use crate::prefs::CameraBackground;

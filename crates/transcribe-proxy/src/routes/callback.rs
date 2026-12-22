@@ -89,7 +89,7 @@ pub async fn handler(
     }
     .map_err(|e| {
         tracing::error!(
-            anarlog.stt.provider.name = %provider,
+            grail.stt.provider.name = %provider,
             error.type = "callback_processing_failed",
             "callback processing failed"
         );
@@ -108,7 +108,7 @@ pub async fn handler(
             status: PipelineStatus::Error,
             provider_request_id: None,
             raw_result: None,
-            error: Some(if anlg_user_error::is_user_error_text(message) {
+            error: Some(if grail_user_error::is_user_error_text(message) {
                 "provider account action required".to_string()
             } else {
                 "provider callback failed".to_string()
@@ -214,7 +214,7 @@ mod tests {
         env.callback.callback_secret = Some("callback-secret".to_string());
         let config = SttProxyConfig::new(
             &env,
-            &anlg_api_env::SupabaseEnv {
+            &grail_api_env::SupabaseEnv {
                 supabase_url,
                 supabase_anon_key: String::new(),
                 supabase_service_role_key: "service-role".to_string(),
@@ -284,7 +284,7 @@ mod tests {
         env.callback.callback_secret = Some("callback-secret".to_string());
         let config = SttProxyConfig::new(
             &env,
-            &anlg_api_env::SupabaseEnv {
+            &grail_api_env::SupabaseEnv {
                 supabase_url,
                 supabase_anon_key: String::new(),
                 supabase_service_role_key: "service-role".to_string(),

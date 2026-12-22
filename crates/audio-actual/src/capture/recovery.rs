@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use anlg_audio::{CaptureChannel, Error};
+use grail_audio::{CaptureChannel, Error};
 use futures_util::StreamExt;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;

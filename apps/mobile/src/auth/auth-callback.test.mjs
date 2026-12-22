@@ -28,16 +28,16 @@ test("mobile accepts only the pending login once, including duplicate delivery a
       values.delete(key);
     },
   };
-  const callback = `anarlog://auth/callback?code=${code}&state=${state}`;
+  const callback = `grail://auth/callback?code=${code}&state=${state}`;
   const consume = (url, now = 1_000) =>
-    consumeAuthCallback({ url, scheme: "anarlog", storage, now });
+    consumeAuthCallback({ url, scheme: "grail", storage, now });
   const signIn = new URL(
-    buildSignInUrl("https://anarlog.so", "google", "anarlog", state),
+    buildSignInUrl("https://anarlog.so", "google", "grail", state),
   );
   assert.equal(signIn.searchParams.get("desktop_state"), state);
   assert.equal(await consume(callback.replace(`&state=${state}`, "")), null);
   assert.equal(await consume(callback.replace(state, "forged")), null);
-  assert.equal(await consume(callback.replace("anarlog:", "attacker:")), null);
+  assert.equal(await consume(callback.replace("grail:", "attacker:")), null);
   assert.equal(await consume(callback, 15 * 60 * 1_000 + 1_001), null);
   const results = await Promise.all([consume(callback), consume(callback)]);
   assert.deepEqual(results, [{ code, codeVerifier }, null]);
@@ -54,8 +54,8 @@ test("mobile rejects a callback that carries tokens instead of a code", async ()
   };
   assert.equal(
     await consumeAuthCallback({
-      url: `anarlog://auth/callback?access_token=access&refresh_token=refresh&state=${state}`,
-      scheme: "anarlog",
+      url: `grail://auth/callback?access_token=access&refresh_token=refresh&state=${state}`,
+      scheme: "grail",
       storage,
       now: 1_000,
       installSession: async () => {
@@ -93,13 +93,13 @@ test("queued mobile callbacks survive a stale URL and a failed session installat
       pending = null;
     },
   };
-  const callback = `anarlog://auth/callback?code=${code}&state=${state}`;
+  const callback = `grail://auth/callback?code=${code}&state=${state}`;
   let available = false;
   let exchanged = null;
   const consume = (url) =>
     consumeAuthCallback({
       url,
-      scheme: "anarlog",
+      scheme: "grail",
       storage,
       now: 1_000,
       installSession: async (grant) => {
@@ -133,7 +133,7 @@ test("sign-in sends the verifier's S256 challenge and the exchange posts the ver
     buildSignInUrl(
       "https://anarlog.so",
       "google",
-      "anarlog",
+      "grail",
       "8d58e770-3a95-41ba-bfa1-ec03633a3a55",
       undefined,
       challenge,

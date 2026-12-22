@@ -2,16 +2,16 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CaptureAuthority, CaptureIdentity, LifecycleOwner, MeetingLifecycleEvent,
     MeetingLifecycleObserver,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
-pub const START_REQUEST_EVENT: &str = "anlg:browser-meeting-start";
-pub const START_GO_EVENT: &str = "anlg:browser-meeting-start-go";
-pub const START_REPLY_EVENT: &str = "anlg:browser-meeting-start-reply";
+pub const START_REQUEST_EVENT: &str = "grail:browser-meeting-start";
+pub const START_GO_EVENT: &str = "grail:browser-meeting-start-go";
+pub const START_REPLY_EVENT: &str = "grail:browser-meeting-start-reply";
 
 pub const WINDOW_TIMEOUT: Duration = Duration::from_secs(10);
 pub const START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -376,7 +376,7 @@ impl<H: StartHost> MeetingLifecycleObserver for ExtensionStarts<H> {
 mod tests {
     use std::path::PathBuf;
 
-    use anlg_audio::meeting::{
+    use grail_audio::meeting::{
         CallPlatform, CaptureEndReason, CaptureEngine, CaptureProvenance, CaptureScope,
         ConfirmedCall, MicProcessing,
     };
@@ -619,7 +619,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_start_whose_window_died_after_go_never_touches_the_persons_recording_of_its_note() {
-        use anlg_audio::meeting::CaptureAuthority;
+        use grail_audio::meeting::CaptureAuthority;
 
         let (starts, host) = setup();
         let start = spawn_start(&starts);
@@ -634,7 +634,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_persons_own_start_of_a_reserved_note_stays_theirs() {
-        use anlg_audio::meeting::CaptureAuthority;
+        use grail_audio::meeting::CaptureAuthority;
 
         let (starts, host) = setup();
         let start = spawn_start(&starts);
@@ -685,7 +685,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_cancelled_start_stops_only_the_capture_its_own_begin_started() {
-        use anlg_audio::meeting::CaptureAuthority;
+        use grail_audio::meeting::CaptureAuthority;
 
         let (starts, host) = setup();
         let start = spawn_start(&starts);

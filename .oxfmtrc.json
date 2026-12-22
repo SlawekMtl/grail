@@ -11,7 +11,7 @@
         "builtin",
         "external"
       ],
-      "anlg-internal",
+      "grail-internal",
       "app-internal",
       [
         "parent",
@@ -22,9 +22,9 @@
     ],
     "customGroups": [
       {
-        "groupName": "anlg-internal",
+        "groupName": "grail-internal",
         "elementNamePattern": [
-          "@anlg/**"
+          "@grail/**"
         ]
       },
       {

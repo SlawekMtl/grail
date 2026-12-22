@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { z } from "zod";
 
-import { AnarlogLogo } from "@/components/anarlog-logo";
+import { GrailLogo } from "@/components/grail-logo";
 import { desktopSchemeSchema } from "@/functions/desktop-flow";
 import {
   identityLinkMessages,
@@ -228,11 +228,11 @@ function Component() {
       <div className="mx-auto w-full max-w-[700px] px-5 pt-10 pb-16 md:px-8 md:pt-12 md:pb-24">
         {search.client === "ios" ? (
           <div className="inline-flex">
-            <AnarlogLogo className="h-8 w-auto" />
+            <GrailLogo className="h-8 w-auto" />
           </div>
         ) : (
           <Link to="/" aria-label="Grail home" className="inline-flex">
-            <AnarlogLogo className="h-8 w-auto" />
+            <GrailLogo className="h-8 w-auto" />
           </Link>
         )}
 

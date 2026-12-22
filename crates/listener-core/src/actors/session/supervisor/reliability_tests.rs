@@ -129,11 +129,11 @@ struct TranscriptRuntime {
     events: mpsc::UnboundedSender<SessionDataEvent>,
 }
 
-impl anlg_storage::StorageRuntime for TranscriptRuntime {
-    fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+impl grail_storage::StorageRuntime for TranscriptRuntime {
+    fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(std::env::temp_dir())
     }
-    fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(std::env::temp_dir())
     }
 }
@@ -547,7 +547,7 @@ async fn source_restarts_on_time_while_listener_work_waits_for_it() {
         ctx.params.session_id = uuid::Uuid::new_v4().to_string();
         ctx.params.base_url = format!("http://{address}/stt");
         ctx.params.model = "cloud".into();
-        ctx.params.languages = vec![anlg_language::ISO639::En.into()];
+        ctx.params.languages = vec![grail_language::ISO639::En.into()];
         let session_id = ctx.params.session_id.clone();
         let (supervisor, supervisor_task) = Actor::spawn(None, SessionActor, ctx).await.unwrap();
         let listener = match work {
@@ -567,7 +567,7 @@ async fn source_restarts_on_time_while_listener_work_waits_for_it() {
             BackoffListenerWork::LanguageChange => {
                 SessionMsg::UpdateConfig(crate::actors::SessionConfigUpdate {
                     session_id: session_id.clone(),
-                    languages: vec![anlg_language::ISO639::Ko.into()],
+                    languages: vec![grail_language::ISO639::Ko.into()],
                     participant_human_ids: vec![],
                     self_human_id: None,
                     speaker_assignments: vec![],

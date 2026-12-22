@@ -88,7 +88,7 @@ impl Catalog {
         };
 
         let magic = read_bytes(&mut cursor, 4)?;
-        anyhow::ensure!(magic == b"ANLG", "invalid i18n catalog header");
+        anyhow::ensure!(magic == b"GRAIL", "invalid i18n catalog header");
         let version = read_u32(&mut cursor)?;
         anyhow::ensure!(version == 1, "unsupported i18n catalog version {version}");
         let msgid_count = read_u32(&mut cursor)? as usize;

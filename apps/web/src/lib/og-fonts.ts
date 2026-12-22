@@ -20,9 +20,9 @@ function configureOgFonts() {
   const fontsDir = resolveOgFontsDir();
   if (!fontsDir) return;
 
-  const cacheDir = join(tmpdir(), "anarlog-fontconfig-cache");
+  const cacheDir = join(tmpdir(), "grail-fontconfig-cache");
   mkdirSync(cacheDir, { recursive: true });
-  const runtimeConfigPath = join(tmpdir(), "anarlog-og-fonts.conf");
+  const runtimeConfigPath = join(tmpdir(), "grail-og-fonts.conf");
   writeFileSync(
     runtimeConfigPath,
     `<?xml version="1.0"?>

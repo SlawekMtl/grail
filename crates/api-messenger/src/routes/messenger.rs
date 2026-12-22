@@ -1,5 +1,5 @@
-use anlg_api_nango::{NangoConnection, Slack};
-use anlg_slack_web::{PostMessageRequest, SlackWebClient};
+use grail_api_nango::{NangoConnection, Slack};
+use grail_slack_web::{PostMessageRequest, SlackWebClient};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 

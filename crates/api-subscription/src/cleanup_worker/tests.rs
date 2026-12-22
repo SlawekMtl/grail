@@ -1,4 +1,4 @@
-use anlg_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
+use grail_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, Request, ResponseTemplate,

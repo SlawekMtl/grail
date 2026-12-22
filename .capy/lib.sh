@@ -1,7 +1,7 @@
 # Shared helpers for the Capy Setup scripts. Sourced, never run.
 
-ANARLOG_CAPY_STATE="$HOME/.cache/anarlog-capy"
-# The Node version every workflow's setup-node and .github/actions/pnpm_install use.
+GRAIL_CAPY_STATE="$HOME/.cache/grail-capy"
+# The Node version the repository targets.
 NODE_VERSION=22.23.4
 export NVM_DIR="${NVM_DIR:-/usr/local/share/nvm}"
 export PATH="$HOME/.local/bin:$PATH"

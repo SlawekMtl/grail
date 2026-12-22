@@ -114,7 +114,7 @@ Under the GDPR, capturing identifiable human speech or attributing statements in
 
 Instead of trying to wrap legal disclaimers around a US cloud database, a sovereign notetaker separates three things Big Tech bundles together: audio capture, speech/LLM inference, and where the canonical record lives.
 
-![Grail Settings -> Intelligence with configurable AI providers](anarlog/blog/library/products/anarlog/desktop/2026-09-23-settings-intelligence-providers.png)
+![Grail Settings -> Intelligence with configurable AI providers](grail/blog/library/products/grail/desktop/2026-09-23-settings-intelligence-providers.png)
 
 *Grail decouples Transcription and Intelligence in Settings so security teams control each processing path independently.*
 
@@ -122,7 +122,7 @@ Instead of trying to wrap legal disclaimers around a US cloud database, a sovere
 
 ### 1. Local SQLite as the canonical source of truth
 
-Grail captures microphone and system audio locally across Microsoft Teams, Google Meet, Zoom, phone calls, and in-person meetings without inserting a bot into the call. Sessions, notes, transcripts, and meeting metadata stay in a local SQLite database (`app.db`) inside the user's application data folder (`~/Library/Application Support/anarlog/` on macOS, `%APPDATA%\anarlog\` on Windows, `~/.local/share/anarlog/` on Linux). Audio recordings and attachments stay as separate local files, while Markdown, PDF, Rich Text, the local CLI, and MCP act as portable interfaces rather than locking your history inside a vendor workspace.
+Grail captures microphone and system audio locally across Microsoft Teams, Google Meet, Zoom, phone calls, and in-person meetings without inserting a bot into the call. Sessions, notes, transcripts, and meeting metadata stay in a local SQLite database (`app.db`) inside the user's application data folder (`~/Library/Application Support/grail/` on macOS, `%APPDATA%\grail\` on Windows, `~/.local/share/grail/` on Linux). Audio recordings and attachments stay as separate local files, while Markdown, PDF, Rich Text, the local CLI, and MCP act as portable interfaces rather than locking your history inside a vendor workspace.
 
 ### 2. Three explicit AI and network boundaries
 
@@ -167,7 +167,7 @@ Separately, desktop users configure recording retention under **Settings -> Meet
 
 ### 4. MIT auditability, honest certification status, and pricing
 
-![Grail local meeting summary view](anarlog/blog/library/products/anarlog/desktop/2026-08-20-meeting-summary.jpg)
+![Grail local meeting summary view](grail/blog/library/products/grail/desktop/2026-08-20-meeting-summary.jpg)
 
 *Grail keeps structured summaries, transcripts, and notes together in local SQLite.*
 

@@ -100,10 +100,10 @@ Temporary rate limits or connection failures retry after a delay. Keep your loca
 Confirm that you downloaded the build for your operating system and CPU. On Linux, make an AppImage executable before opening it:
 
 ```bash
-chmod +x ./anarlog-*.AppImage
+chmod +x ./grail-*.AppImage
 ```
 
-For Debian or Ubuntu, install the DEB with `sudo apt install ./anarlog-*.deb` so the package manager can resolve dependencies. See [Install the desktop app](/desktop-installation).
+For Debian or Ubuntu, install the DEB with `sudo apt install ./grail-*.deb` so the package manager can resolve dependencies. See [Install the desktop app](/desktop-installation).
 
 ## Linux opens a black window and plays music
 
@@ -114,10 +114,10 @@ Grail draws with Vulkan, or with EGL and OpenGL when no Vulkan driver is install
 Grail 1.4.x drew its window with WebKitGTK instead, most often failing on Wayland with NVIDIA. If you still run 1.4.x, launch it with:
 
 ```bash
-WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 ./anarlog-*.AppImage
+WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 ./grail-*.AppImage
 ```
 
-The same variables work for the installed `anarlog` command. Current releases don't need them.
+The same variables work for the installed `grail` command. Current releases don't need them.
 
 ## Get more help
 

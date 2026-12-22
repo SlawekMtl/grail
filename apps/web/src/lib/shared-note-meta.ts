@@ -1,6 +1,6 @@
 import {
-  ANARLOG_SITE_NAME,
-  ANARLOG_SITE_URL,
+  GRAIL_SITE_NAME,
+  GRAIL_SITE_URL,
   getLinkSharedNoteOgImageUrl,
   getPublicSharedNoteOgImageUrl,
   getShortLinkSharedNoteOgImageUrl,
@@ -47,7 +47,7 @@ export function getLinkShareHead(
       ...getPrivateShareMeta(`${title} · Grail`),
       { name: "description", content: description },
       { property: "og:type", content: "article" },
-      { property: "og:site_name", content: ANARLOG_SITE_NAME },
+      { property: "og:site_name", content: GRAIL_SITE_NAME },
       { property: "og:title", content: title },
       { property: "og:description", content: description },
       { property: "og:image", content: imageUrl },
@@ -81,7 +81,7 @@ export function getShortLinkShareHead(
       ...getPrivateShareMeta(`${title} · Grail`),
       { name: "description", content: description },
       { property: "og:type", content: "article" },
-      { property: "og:site_name", content: ANARLOG_SITE_NAME },
+      { property: "og:site_name", content: GRAIL_SITE_NAME },
       { property: "og:title", content: title },
       { property: "og:description", content: description },
       { property: "og:image", content: imageUrl },
@@ -111,11 +111,11 @@ export function getStableShareHead(
   const title = snapshot.title || "Shared note";
   const description = getPreviewDescription(preview);
   const imageUrl = getStableSharedNoteOgImageUrl(shareId);
-  const url = `${ANARLOG_SITE_URL}/share/${shareId}/`;
+  const url = `${GRAIL_SITE_URL}/share/${shareId}/`;
   const socialMeta = [
     { name: "description", content: description },
     { property: "og:type", content: "article" },
-    { property: "og:site_name", content: ANARLOG_SITE_NAME },
+    { property: "og:site_name", content: GRAIL_SITE_NAME },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:image", content: imageUrl },
@@ -163,7 +163,7 @@ export function getPublicShareHead(
     ? getPreviewDescription(preview)
     : getSharedNoteDescription(snapshot.body) ||
       "A public note shared with Grail.";
-  const url = `${ANARLOG_SITE_URL}/share/${snapshot.shareId}/`;
+  const url = `${GRAIL_SITE_URL}/share/${snapshot.shareId}/`;
   const imageUrl = getPublicSharedNoteOgImageUrl(publicSlug);
 
   return {
@@ -175,7 +175,7 @@ export function getPublicShareHead(
       { name: "referrer", content: "no-referrer" },
       { name: "ai-content", content: "public" },
       { property: "og:type", content: "article" },
-      { property: "og:site_name", content: ANARLOG_SITE_NAME },
+      { property: "og:site_name", content: GRAIL_SITE_NAME },
       { property: "og:title", content: title },
       { property: "og:description", content: description },
       { property: "og:url", content: url },

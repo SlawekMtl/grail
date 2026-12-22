@@ -1,12 +1,12 @@
 (function () {
   // Another recording in a tab already watching: watch again from here.
-  if (typeof globalThis.anarlogMeetingMonitor?.restart === "function") {
-    globalThis.anarlogMeetingMonitor.restart();
+  if (typeof globalThis.grailMeetingMonitor?.restart === "function") {
+    globalThis.grailMeetingMonitor.restart();
     return;
   }
   const ended = () => {
     void chrome.runtime
-      .sendMessage({ type: "anarlog_meeting_ended" })
+      .sendMessage({ type: "grail_meeting_ended" })
       .catch(() => {});
   };
   // Positive end cues only. Missing controls (loading, PiP, or hidden tabs) do not
@@ -58,6 +58,6 @@
     });
     check();
   };
-  globalThis.anarlogMeetingMonitor = { stop, restart };
+  globalThis.grailMeetingMonitor = { stop, restart };
   restart();
 })();

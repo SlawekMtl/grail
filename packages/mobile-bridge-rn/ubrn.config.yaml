@@ -10,7 +10,7 @@ android:
   directory: android
   apiLevel: 24
   jniLibs: src/main/jniLibs
-  packageName: so.anarlog.mobilebridge
+  packageName: com.grail.mobilebridge
   useSharedLibrary: true
 
 ios:

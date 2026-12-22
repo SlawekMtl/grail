@@ -3,7 +3,7 @@ import useEmblaCarousel, {
 } from "embla-carousel-react";
 import * as React from "react";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 import { ArrowLeft, ArrowRight } from "../icons";
 import { Button } from "./button";

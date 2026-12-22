@@ -9,7 +9,7 @@ use owhisper_interface::ListenParams;
 fn provider_supports_model(
     provider: Provider,
     model: &str,
-    languages: &[anlg_language::Language],
+    languages: &[grail_language::Language],
     for_batch: bool,
 ) -> bool {
     match provider {
@@ -126,7 +126,7 @@ pub(super) fn resolve_model_batch(provider: Provider, listen_params: &mut Listen
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     #[test]
     fn resolve_model_preserves_provider_models_and_falls_back_for_other_providers() {

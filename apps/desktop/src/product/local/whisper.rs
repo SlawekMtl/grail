@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anlg_local_model::WhisperModel;
+use grail_local_model::WhisperModel;
 use desktop_runtime::Result;
 
 use super::failure;
@@ -117,7 +117,7 @@ impl Engine {
     #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
     async fn serve(&self, path: PathBuf) -> Result<String> {
         self.serve_loadable(path, |path| {
-            anlg_whisper_local::LoadedWhisper::builder()
+            grail_whisper_local::LoadedWhisper::builder()
                 .model_path(path.to_string_lossy().into_owned())
                 .build()
                 .map(drop)
@@ -141,7 +141,7 @@ impl Engine {
         tokio::task::spawn_blocking(move || load(probe))
             .await
             .map_err(failure)??;
-        let router = anlg_transcribe_whisper_local::TranscribeService::builder()
+        let router = grail_transcribe_whisper_local::TranscribeService::builder()
             .model_path(path.clone())
             .build()
             .into_router(|error: String| async move {

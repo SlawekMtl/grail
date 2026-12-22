@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-http = { workspace = true }
+grail-http = { workspace = true }
 hex = "0.4"
 reqwest = { workspace = true, features = ["json"] }
 schemars = { workspace = true }

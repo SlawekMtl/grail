@@ -73,10 +73,10 @@ function AiConsentSheet({ prompt }: { prompt: AiConsentPromptRequest }) {
       : "Record without summaries"
     : "Not now";
   const hasManagedRecipient = prompt.recipients.some(
-    (recipient) => recipient.isAnarlogManaged,
+    (recipient) => recipient.isGrailManaged,
   );
   const hasExternalRecipient = prompt.recipients.some(
-    (recipient) => !recipient.isAnarlogManaged,
+    (recipient) => !recipient.isGrailManaged,
   );
   const protectionNote =
     hasManagedRecipient && hasExternalRecipient

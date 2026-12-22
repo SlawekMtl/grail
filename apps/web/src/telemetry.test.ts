@@ -21,7 +21,7 @@ test("browser tracing stays off without analytics consent and aborts when revoke
       pathname: "/pricing",
       search: "",
     },
-    __anarlogWebOtelSdk: undefined as
+    __grailWebOtelSdk: undefined as
       | { start: () => void; shutdown: () => Promise<void> }
       | undefined,
   };
@@ -75,7 +75,7 @@ test("browser tracing stays off without analytics consent and aborts when revoke
   });
   assert.equal(loads, 0);
   assert.equal(starts, 0);
-  assert.equal(fakeWindow.__anarlogWebOtelSdk, undefined);
+  assert.equal(fakeWindow.__grailWebOtelSdk, undefined);
 
   cookieValue = consentCookie(["necessary", "analytics"]);
   let releaseImport!: () => void;
@@ -93,7 +93,7 @@ test("browser tracing stays off without analytics consent and aborts when revoke
   await revokedBootstrap;
   assert.equal(loads, 1);
   assert.equal(starts, 0);
-  assert.equal(fakeWindow.__anarlogWebOtelSdk, undefined);
+  assert.equal(fakeWindow.__grailWebOtelSdk, undefined);
 
   cookieValue = consentCookie(["necessary", "analytics"]);
   const stoppedBootstrap = bootstrapBrowserTelemetry({
@@ -110,7 +110,7 @@ test("browser tracing stays off without analytics consent and aborts when revoke
   await stoppedBootstrap;
   assert.equal(loads, 2);
   assert.equal(starts, 0);
-  assert.equal(fakeWindow.__anarlogWebOtelSdk, undefined);
+  assert.equal(fakeWindow.__grailWebOtelSdk, undefined);
 
   await bootstrapBrowserTelemetry({
     deploymentEnvironment: "production",
@@ -121,10 +121,10 @@ test("browser tracing stays off without analytics consent and aborts when revoke
     },
   });
   assert.equal(starts, 1);
-  assert.ok(fakeWindow.__anarlogWebOtelSdk);
+  assert.ok(fakeWindow.__grailWebOtelSdk);
 
   stopBrowserTelemetry();
-  assert.equal(fakeWindow.__anarlogWebOtelSdk, undefined);
+  assert.equal(fakeWindow.__grailWebOtelSdk, undefined);
   assert.equal(shutdowns, 1);
 });
 
@@ -135,7 +135,7 @@ test("browser tracing leaves errors to Sentry and keeps URLs to their origin and
       pathname: "/pricing",
       search: "",
     },
-    __anarlogWebOtelSdk: undefined as unknown,
+    __grailWebOtelSdk: undefined as unknown,
   };
   const fakeDocument = {
     cookie: consentCookie(["necessary", "analytics"]),
@@ -183,7 +183,7 @@ test("browser tracing leaves errors to Sentry and keeps URLs to their origin and
       "page.hash": "#top",
       "http.url":
         "https://api.anarlog.so/v1/notes/550e8400-e29b-41d4-a716-446655440000?token=secret",
-      "entry_page.referrer": "https://www.google.com/search?q=anarlog",
+      "entry_page.referrer": "https://www.google.com/search?q=grail",
       "http.status_code": 200,
       "http.status_text": "aborted /Users/alice/notes?token=secret",
       "lcp.url": "/images/hero.webp?w=640",

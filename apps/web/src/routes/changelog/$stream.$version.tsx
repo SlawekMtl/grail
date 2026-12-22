@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
-import { ChangelogContent } from "@anlg/changelog";
-import { ArrowLeft } from "@anlg/ui/components/icons";
+import { ChangelogContent } from "@grail/changelog";
+import { ArrowLeft } from "@grail/ui/components/icons";
 
 import { SiteShell } from "@/components/site-shell";
 import { formatChangelogDate, getChangelogEntry } from "@/lib/changelog";

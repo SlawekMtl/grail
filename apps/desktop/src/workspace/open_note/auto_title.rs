@@ -30,13 +30,13 @@ pub(super) async fn name_untitled(
     }
     let note = serde_json::from_str(&summary.body)
         .map_err(failure)
-        .and_then(|body| anlg_tiptap::tiptap_json_to_md(&body).map_err(failure))?;
-    let system = anlg_template_app::render(anlg_template_app::Template::TitleSystem(
-        anlg_template_app::TitleSystem { language },
+        .and_then(|body| grail_tiptap::tiptap_json_to_md(&body).map_err(failure))?;
+    let system = grail_template_app::render(grail_template_app::Template::TitleSystem(
+        grail_template_app::TitleSystem { language },
     ))
     .map_err(failure)?;
-    let prompt = anlg_template_app::render(anlg_template_app::Template::TitleUser(
-        anlg_template_app::TitleUser {
+    let prompt = grail_template_app::render(grail_template_app::Template::TitleUser(
+        grail_template_app::TitleUser {
             enhanced_note: note,
         },
     ))

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_calendar::CalendarProviderType;
+use grail_calendar::CalendarProviderType;
 use chrono::{DateTime, NaiveDate, Utc};
 use desktop_runtime::{Result, RuntimeHandle, ServiceError};
 use futures::future::BoxFuture;
@@ -138,10 +138,10 @@ impl HostCalendarAccounts {
 fn system_apple_access() -> AppleAccess {
     #[cfg(target_os = "macos")]
     {
-        match anlg_apple_calendar::Handle::authorization_status() {
-            anlg_apple_calendar::CalendarAuthStatus::Authorized => AppleAccess::Authorized,
-            anlg_apple_calendar::CalendarAuthStatus::Denied => AppleAccess::Denied,
-            anlg_apple_calendar::CalendarAuthStatus::NotDetermined => AppleAccess::NotDetermined,
+        match grail_apple_calendar::Handle::authorization_status() {
+            grail_apple_calendar::CalendarAuthStatus::Authorized => AppleAccess::Authorized,
+            grail_apple_calendar::CalendarAuthStatus::Denied => AppleAccess::Denied,
+            grail_apple_calendar::CalendarAuthStatus::NotDetermined => AppleAccess::NotDetermined,
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -244,12 +244,12 @@ impl CalendarAccounts for HostCalendarAccounts {
             services
                 .executor
                 .execute_transaction(vec![
-                    anlg_db_execute::TransactionStatement {
+                    grail_db_execute::TransactionStatement {
                         sql: "UPDATE events SET deleted_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE calendar_id IN (SELECT id FROM calendars WHERE provider='apple') AND deleted_at IS NULL".into(),
                         params: vec![],
                         expected_rows_affected: None,
                     },
-                    anlg_db_execute::TransactionStatement {
+                    grail_db_execute::TransactionStatement {
                         sql: "UPDATE calendars SET enabled=0,deleted_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE provider='apple' AND deleted_at IS NULL".into(),
                         params: vec![],
                         expected_rows_affected: None,

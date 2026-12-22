@@ -404,7 +404,7 @@ async fn apply(services: &Services, workspace: &str, envelope: &Value) -> Result
         tracing::warn!(%workspace, "rejected malformed session ingest envelope");
         return Ok(false);
     };
-    match anlg_session_ingest::apply_session_envelope(services.db.pool(), workspace, &envelope)
+    match grail_session_ingest::apply_session_envelope(services.db.pool(), workspace, &envelope)
         .await
     {
         Ok(_) => Ok(true),
@@ -423,7 +423,7 @@ async fn record(
     applied: bool,
 ) -> Result<()> {
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    let statement = |sql: &str, params: Vec<Value>| anlg_db_execute::TransactionStatement {
+    let statement = |sql: &str, params: Vec<Value>| grail_db_execute::TransactionStatement {
         sql: sql.into(),
         params,
         expected_rows_affected: None,

@@ -14,8 +14,8 @@ import geistMonoFont from "@/fonts/geist/geist-mono-latin-wght-normal.woff2?url"
 import { isTelemetryPrivateLocation } from "@/lib/auth-route-privacy";
 import { redirectRootAuthReturn } from "@/lib/root-auth-callback";
 import {
-  ANARLOG_SITE_NAME,
-  ANARLOG_SITE_URL,
+  GRAIL_SITE_NAME,
+  GRAIL_SITE_URL,
   DEFAULT_OG_IMAGE_URL,
   ROOT_DESCRIPTION,
   ROOT_KEYWORDS,
@@ -39,12 +39,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { title: ROOT_TITLE },
       { name: "description", content: ROOT_DESCRIPTION },
       { name: "keywords", content: ROOT_KEYWORDS },
-      { name: "ai-sitemap", content: `${ANARLOG_SITE_URL}/llms.txt` },
+      { name: "ai-sitemap", content: `${GRAIL_SITE_URL}/llms.txt` },
       { name: "ai-content", content: "public" },
       { name: "apple-mobile-web-app-title", content: "Grail" },
       { name: "theme-color", content: "#ffe09d" },
       { property: "og:type", content: "website" },
-      { property: "og:site_name", content: ANARLOG_SITE_NAME },
+      { property: "og:site_name", content: GRAIL_SITE_NAME },
       { property: "og:title", content: ROOT_TITLE },
       { property: "og:description", content: ROOT_DESCRIPTION },
       { property: "og:url", content: getCanonicalUrl() },

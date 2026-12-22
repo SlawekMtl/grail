@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 import { PricingSection } from "@/components/home-page/pricing-section";
 import { SiteShell } from "@/components/site-shell";
 import {
-  ANARLOG_ROW,
+  GRAIL_ROW,
   COMPARISON_ROWS,
   type ComparisonRow,
   COMPARISON_REVIEWED_ON,
@@ -75,7 +75,7 @@ function PricingPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    <Row row={ANARLOG_ROW} highlight />
+                    <Row row={GRAIL_ROW} highlight />
                     {COMPARISON_ROWS.map((row) => (
                       <Row key={row.name} row={row} />
                     ))}

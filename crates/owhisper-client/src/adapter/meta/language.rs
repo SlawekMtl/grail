@@ -1,4 +1,4 @@
-use anlg_language::{ISO639, Language};
+use grail_language::{ISO639, Language};
 
 const LANGUAGES: &[(ISO639, &str)] = &[
     (ISO639::Ar, "Arabic"),

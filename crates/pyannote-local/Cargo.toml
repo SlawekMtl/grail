@@ -5,8 +5,8 @@ edition = "2024"
 
 [features]
 default = []
-coreml = ["anlg-onnx/coreml", "anlg-embedding/coreml"]
-directml = ["anlg-onnx/directml", "anlg-embedding/directml"]
+coreml = ["grail-onnx/coreml", "grail-embedding/coreml"]
+directml = ["grail-onnx/directml", "grail-embedding/directml"]
 eval = ["dep:hound", "dep:serde_json", "dep:tracing-subscriber"]
 
 [[bin]]
@@ -15,9 +15,9 @@ path = "src/bin/diarization_eval.rs"
 required-features = ["eval"]
 
 [dependencies]
-anlg-embedding = { workspace = true }
-anlg-onnx = { workspace = true }
-anlg-voiceprint = { workspace = true }
+grail-embedding = { workspace = true }
+grail-onnx = { workspace = true }
+grail-voiceprint = { workspace = true }
 
 hound = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"] }
@@ -26,5 +26,5 @@ thiserror = { workspace = true }
 tracing-subscriber = { workspace = true, optional = true, features = ["env-filter"] }
 
 [dev-dependencies]
-anlg-data = { workspace = true }
+grail-data = { workspace = true }
 serde_json = { workspace = true }

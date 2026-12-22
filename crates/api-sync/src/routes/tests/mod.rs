@@ -1,4 +1,4 @@
-use anlg_api_auth::{AuthContext, Claims};
+use grail_api_auth::{AuthContext, Claims};
 use axum::{
     Extension,
     body::{Body, to_bytes},

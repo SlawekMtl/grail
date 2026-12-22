@@ -122,7 +122,7 @@ async fn calendar_disconnect_requires_confirmed_authenticated_api_response() {
         .await;
     crate::product::local::calendar::CalendarAuth::disconnect(
         &cloud,
-        anlg_calendar::CalendarProviderType::Google,
+        grail_calendar::CalendarProviderType::Google,
         "fixture".into(),
         desktop_runtime::CancellationToken::new(),
     )
@@ -242,7 +242,7 @@ async fn a_note_kept_on_this_device_is_never_shared() {
     let session = scope.session_id.clone().unwrap();
     runtime
         .service(move |services| async move {
-            let device = anlg_db_app::ensure_device_home(services.db.pool())
+            let device = grail_db_app::ensure_device_home(services.db.pool())
                 .await
                 .unwrap();
             sqlx::query("UPDATE sessions SET workspace_id = ? WHERE id = ?")
@@ -296,7 +296,7 @@ impl wiremock::Respond for KeepOnThisDevice {
                     .await
                     .unwrap();
                     let moved =
-                        anlg_db_app::begin_session_home_move(&pool, &session, &device, false).await;
+                        grail_db_app::begin_session_home_move(&pool, &session, &device, false).await;
                     pool.close().await;
                     format!("{moved:?}")
                 })
@@ -344,7 +344,7 @@ async fn a_first_share_and_keeping_the_note_on_this_device_never_both_go_through
                 .execute(services.db.pool())
                 .await
                 .unwrap();
-            Ok(anlg_db_app::ensure_device_home(services.db.pool()).await.unwrap())
+            Ok(grail_db_app::ensure_device_home(services.db.pool()).await.unwrap())
         })
         .unwrap()
         .receive()
@@ -444,7 +444,7 @@ async fn a_first_share_and_keeping_the_note_on_this_device_never_both_go_through
     let after_restart = runtime
         .service(move |services| async move {
             let moved =
-                anlg_db_app::begin_session_home_move(services.db.pool(), &id, &device, true).await;
+                grail_db_app::begin_session_home_move(services.db.pool(), &id, &device, true).await;
             let home: String = sqlx::query_scalar("SELECT workspace_id FROM sessions WHERE id = ?")
                 .bind(&id)
                 .fetch_one(services.db.pool())
@@ -857,7 +857,7 @@ fn config(server: &MockServer, namespace: &str) -> CloudConfig {
         api: server.uri().parse().unwrap(),
         web: server.uri().parse().unwrap(),
         anon_key: "fixture-anon".into(),
-        callback: "anarlog-dev://auth/callback".parse().unwrap(),
+        callback: "grail-dev://auth/callback".parse().unwrap(),
         secrets: SecretNames::Sandbox(namespace.into()),
         device_fingerprint: "fixture-device".into(),
         device_name: "Fixture device".into(),
@@ -1774,7 +1774,7 @@ async fn a_sign_in_whose_cleanup_fails_is_never_overwritten_by_the_previous_rene
         )
         .mount(&server)
         .await;
-    let mut callback: reqwest::Url = "anarlog-dev://auth/callback".parse().unwrap();
+    let mut callback: reqwest::Url = "grail-dev://auth/callback".parse().unwrap();
     callback
         .query_pairs_mut()
         .append_pair("code", "fixture-code")
@@ -1842,7 +1842,7 @@ async fn a_refused_refresh_token_is_not_sent_again_after_a_new_sign_in() {
         )
         .mount(&server)
         .await;
-    let mut callback: reqwest::Url = "anarlog-dev://auth/callback".parse().unwrap();
+    let mut callback: reqwest::Url = "grail-dev://auth/callback".parse().unwrap();
     callback
         .query_pairs_mut()
         .append_pair("code", "fixture-code")
@@ -1870,7 +1870,7 @@ async fn sign_in_handoff_redeems_only_a_code_with_its_pkce_verifier_and_rejects_
     .await
     .unwrap();
     let callback = |pairs: &[(&str, &str)]| -> reqwest::Url {
-        let mut url: reqwest::Url = "anarlog-dev://auth/callback".parse().unwrap();
+        let mut url: reqwest::Url = "grail-dev://auth/callback".parse().unwrap();
         url.query_pairs_mut().extend_pairs(pairs);
         url
     };
@@ -1891,7 +1891,7 @@ async fn sign_in_handoff_redeems_only_a_code_with_its_pkce_verifier_and_rejects_
     assert_eq!(login.path(), "/auth");
     let pairs = login.query_pairs().collect::<HashMap<_, _>>();
     assert_eq!(pairs["flow"], "desktop");
-    assert_eq!(pairs["scheme"], "anarlog-dev");
+    assert_eq!(pairs["scheme"], "grail-dev");
     for secret in ["access_token", "refresh_token", "code_verifier"] {
         assert!(!pairs.contains_key(secret), "{secret}");
     }
@@ -1986,7 +1986,7 @@ async fn rejected_sign_in_code_exchange_stores_no_session() {
         )
         .mount(&server)
         .await;
-    let mut callback: reqwest::Url = "anarlog-dev://auth/callback".parse().unwrap();
+    let mut callback: reqwest::Url = "grail-dev://auth/callback".parse().unwrap();
     callback
         .query_pairs_mut()
         .append_pair("code", "burned-code")
@@ -2050,7 +2050,7 @@ async fn sign_in_callback_delivered_again_after_a_failed_refresh_does_not_reuse_
         .mount(&server)
         .await;
     let callback = |code: &str| {
-        let mut callback: reqwest::Url = "anarlog-dev://auth/callback".parse().unwrap();
+        let mut callback: reqwest::Url = "grail-dev://auth/callback".parse().unwrap();
         callback
             .query_pairs_mut()
             .append_pair("code", code)
@@ -2089,7 +2089,7 @@ async fn recovery_keys_survive_reconstruction() {
     .await
     .unwrap();
     let sync = super::sync::Sync::default();
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             auth.secrets().recovery(ACCOUNT).unwrap(),
@@ -2182,7 +2182,7 @@ fn hosted_api_requests_opt_out_of_analytics_while_usage_data_is_off() {
         .map(|request| {
             request
                 .headers
-                .get("x-anarlog-usage-data")
+                .get("x-grail-usage-data")
                 .and_then(|value| value.to_str().ok())
         })
         .collect();
@@ -2822,7 +2822,7 @@ async fn encryption_setup_never_replaces_an_existing_server_identity_and_pause_i
         .await
         .unwrap()
         .unwrap();
-    let key = anlg_e2ee::RecoveryKey::parse(&candidate).unwrap();
+    let key = grail_e2ee::RecoveryKey::parse(&candidate).unwrap();
     drop(conflicting);
     Mock::given(method("PUT"))
         .and(path("/sync/e2ee/identity"))
@@ -3022,7 +3022,7 @@ async fn onboarding_trial_check_start_and_work_email_switch_round_trip() {
     Mock::given(method("GET"))
         .and(path("/subscription/can-start-trial"))
         .and(wiremock::matchers::header(
-            "x-anarlog-client-version",
+            "x-grail-client-version",
             expected_client_version.as_str(),
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -3079,7 +3079,7 @@ async fn onboarding_trial_check_start_and_work_email_switch_round_trip() {
         let _start = Mock::given(method("POST"))
             .and(path("/subscription/start-trial"))
             .and(wiremock::matchers::header(
-                "x-anarlog-client-version",
+                "x-grail-client-version",
                 expected_client_version.as_str(),
             ))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -3736,22 +3736,22 @@ fn account_share_urls_follow_the_workspace_subdomain_and_desktop_scheme() {
     use super::sharing::account_share_url;
     let production: reqwest::Url = "https://anarlog.so".parse().unwrap();
     assert_eq!(
-        account_share_url(&production, SHARE, None, "anarlog").unwrap(),
+        account_share_url(&production, SHARE, None, "grail").unwrap(),
         format!("https://anarlog.so/share/{SHARE}/")
     );
     assert_eq!(
-        account_share_url(&production, SHARE, Some("lumen"), "anarlog-dev").unwrap(),
-        format!("https://lumen.anarlog.so/share/{SHARE}/?scheme=anarlog-dev")
+        account_share_url(&production, SHARE, Some("lumen"), "grail-dev").unwrap(),
+        format!("https://lumen.anarlog.so/share/{SHARE}/?scheme=grail-dev")
     );
     let local: reqwest::Url = "http://localhost:3000".parse().unwrap();
     assert_eq!(
-        account_share_url(&local, SHARE, Some("lumen"), "anarlog").unwrap(),
+        account_share_url(&local, SHARE, Some("lumen"), "grail").unwrap(),
         format!("http://localhost:3000/share/{SHARE}/")
     );
     for slug in ["www", "-lumen", "Lumen", "ab"] {
-        assert!(account_share_url(&production, SHARE, Some(slug), "anarlog").is_err());
+        assert!(account_share_url(&production, SHARE, Some(slug), "grail").is_err());
     }
-    assert!(account_share_url(&production, "not-a-share", None, "anarlog").is_err());
+    assert!(account_share_url(&production, "not-a-share", None, "grail").is_err());
 }
 
 #[tokio::test]
@@ -4210,7 +4210,7 @@ async fn cloud_api_uploads_an_edit_saved_while_the_previous_upload_was_in_flight
 
 #[tokio::test]
 async fn an_imported_delete_for_a_note_restored_by_undo_uploads_it_instead() {
-    use anlg_desktop_identity::webview_storage::{FILENAME, WebviewStorage};
+    use grail_desktop_identity::webview_storage::{FILENAME, WebviewStorage};
 
     use super::cloud_api::{CloudApi, Revision, import_shipping};
     let server = MockServer::start().await;
@@ -4231,15 +4231,15 @@ async fn an_imported_delete_for_a_note_restored_by_undo_uploads_it_instead() {
     mirror
         .write([
             (
-                format!("anarlog.cloud-api-pending.v1.{ACCOUNT}"),
+                format!("grail.cloud-api-pending.v1.{ACCOUNT}"),
                 json!({ "upserts": [], "deletes": [id] }).to_string(),
             ),
             (
-                format!("anarlog.cloud-api-backfill.v1.{ACCOUNT}"),
+                format!("grail.cloud-api-backfill.v1.{ACCOUNT}"),
                 "complete".into(),
             ),
             (
-                format!("anarlog.cloud-api-revisions.v1.{ACCOUNT}"),
+                format!("grail.cloud-api-revisions.v1.{ACCOUNT}"),
                 json!([[id, "1"]]).to_string(),
             ),
         ])
@@ -4347,7 +4347,7 @@ async fn cloud_api_never_uploads_or_deletes_a_note_kept_on_this_device() {
     let flags = runtime
         .service(move |services| async move {
             let pool = services.db.pool();
-            let device = anlg_db_app::ensure_device_home(pool).await.unwrap();
+            let device = grail_db_app::ensure_device_home(pool).await.unwrap();
             sqlx::query(
                 "UPDATE sessions SET workspace_id = ? WHERE id = ?;
                  INSERT INTO note_home_moves (id, session_id, from_workspace_id, to_workspace_id, phase)
@@ -4464,7 +4464,7 @@ async fn cloud_api_sends_no_snapshot_of_a_note_moved_to_this_device_after_its_ch
         .await;
     let device = runtime
         .service(|services| async move {
-            Ok(anlg_db_app::ensure_device_home(services.db.pool())
+            Ok(grail_db_app::ensure_device_home(services.db.pool())
                 .await
                 .unwrap())
         })
@@ -4566,7 +4566,7 @@ async fn workspace_keys_are_granted_to_members_with_an_identity_without_waiting_
     .unwrap();
     ready.receive().await.unwrap();
     let cloud = fixture_cloud(&runtime, &server, Arc::new(MemoryStore::default())).await;
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     let identity = recovery.member_identity_key().unwrap();
     Mock::given(method("GET"))
         .and(path(format!(
@@ -4638,7 +4638,7 @@ async fn pending_devices_are_offered_for_review_and_never_sealed_without_approva
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
-            anlg_e2ee::RecoveryKey::generate().unwrap().expose_code(),
+            grail_e2ee::RecoveryKey::generate().unwrap().expose_code(),
         )
         .await
         .unwrap();
@@ -4646,18 +4646,18 @@ async fn pending_devices_are_offered_for_review_and_never_sealed_without_approva
     let request = |fingerprint: &str, approver: Option<String>, expires: &str| {
         json!({"requestId": uuid::Uuid::new_v4().to_string(), "deviceFingerprint": fingerprint,
             "deviceName": "Alex's iPhone", "platform": "ios",
-            "publicKey": anlg_e2ee::DeviceEnrollmentKey::generate().unwrap().public_key(),
+            "publicKey": grail_e2ee::DeviceEnrollmentKey::generate().unwrap().public_key(),
             "commitment": "c".repeat(43), "approverPublicKey": approver, "revealedNonce": null,
             "createdAt": "2026-12-04T03:00:00Z", "expiresAt": expires, "status": "pending"})
     };
     let open = request("new-device", None, &expires);
-    let reviewing = anlg_e2ee::DeviceEnrollmentApprover::generate()
+    let reviewing = grail_e2ee::DeviceEnrollmentApprover::generate()
         .unwrap()
         .public_key();
     Mock::given(method("GET"))
         .and(path("/sync/devices"))
         .and(wiremock::matchers::header(
-            "x-anarlog-device-approval",
+            "x-grail-device-approval",
             "explicit-v1",
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -4705,7 +4705,7 @@ async fn approving_seals_with_the_sent_approver_key_to_the_listed_key_only_after
     ready.receive().await.unwrap();
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -4714,8 +4714,8 @@ async fn approving_seals_with_the_sent_approver_key_to_the_listed_key_only_after
         .await
         .unwrap();
     let id = uuid::Uuid::new_v4().to_string();
-    let requester = anlg_e2ee::DeviceEnrollmentKey::generate().unwrap();
-    let nonce = anlg_e2ee::DeviceEnrollmentNonce::generate().unwrap();
+    let requester = grail_e2ee::DeviceEnrollmentKey::generate().unwrap();
+    let nonce = grail_e2ee::DeviceEnrollmentNonce::generate().unwrap();
     let commitment = requester.commitment(&nonce);
     let listing = Arc::new(std::sync::Mutex::new(Value::Null));
     let list = |public_key: &str,
@@ -4762,7 +4762,7 @@ async fn approving_seals_with_the_sent_approver_key_to_the_listed_key_only_after
     assert!(approve(&id).await.is_err());
     list(&public_key, &commitment, Some(&first), None);
     assert!(code(&id).await.unwrap().is_none());
-    let substitute = anlg_e2ee::DeviceEnrollmentKey::generate().unwrap();
+    let substitute = grail_e2ee::DeviceEnrollmentKey::generate().unwrap();
     list(
         &substitute.public_key(),
         &substitute.commitment(&nonce),
@@ -4776,7 +4776,7 @@ async fn approving_seals_with_the_sent_approver_key_to_the_listed_key_only_after
         .sync(SyncCommand::ReviewDevice(id.clone()))
         .await
         .unwrap();
-    let wrong = anlg_e2ee::DeviceEnrollmentNonce::generate().unwrap();
+    let wrong = grail_e2ee::DeviceEnrollmentNonce::generate().unwrap();
     list(
         &public_key,
         &commitment,
@@ -4802,7 +4802,7 @@ async fn approving_seals_with_the_sent_approver_key_to_the_listed_key_only_after
     let shown = code(&id).await.unwrap().unwrap();
     approve(&id).await.unwrap();
 
-    let expected = anlg_e2ee::device_enrollment_code(
+    let expected = grail_e2ee::device_enrollment_code(
         ACCOUNT,
         &id,
         &public_key,
@@ -4814,7 +4814,7 @@ async fn approving_seals_with_the_sent_approver_key_to_the_listed_key_only_after
     assert_eq!(shown.as_str(), expected);
     let seals = received(&server, "/seal").await;
     assert_eq!(seals.len(), 1);
-    let package: anlg_e2ee::DeviceEnrollmentPackage =
+    let package: grail_e2ee::DeviceEnrollmentPackage =
         serde_json::from_value(seals[0].clone()).unwrap();
     let opened = requester
         .open_approved_recovery_key(ACCOUNT, &id, &approver, &package)
@@ -4857,7 +4857,7 @@ struct WaitingDevice {
     server: MockServer,
     store: Arc<Keychain>,
     cloud: CloudServices,
-    key: anlg_e2ee::DeviceEnrollmentKey,
+    key: grail_e2ee::DeviceEnrollmentKey,
     id: String,
     response: Arc<std::sync::Mutex<Value>>,
 }
@@ -4873,7 +4873,7 @@ impl WaitingDevice {
         ready.receive().await.unwrap();
         let store = Arc::new(Keychain::default());
         let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
-        let key = anlg_e2ee::DeviceEnrollmentKey::generate().unwrap();
+        let key = grail_e2ee::DeviceEnrollmentKey::generate().unwrap();
         store
             .write(format!("fixture:{ACCOUNT}:enrollment"), key.expose_code())
             .await
@@ -4915,8 +4915,8 @@ impl WaitingDevice {
         update(&mut self.response.lock().unwrap());
     }
 
-    fn seal(&self, approver: &str, sealed_by: &anlg_e2ee::DeviceEnrollmentApprover) -> String {
-        let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    fn seal(&self, approver: &str, sealed_by: &grail_e2ee::DeviceEnrollmentApprover) -> String {
+        let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
         let package = sealed_by
             .seal_recovery_key(&recovery, &self.key.public_key(), ACCOUNT, &self.id)
             .unwrap();
@@ -4934,7 +4934,7 @@ impl WaitingDevice {
             .await
             .unwrap()
             .map(|code| {
-                anlg_e2ee::RecoveryKey::parse(&code)
+                grail_e2ee::RecoveryKey::parse(&code)
                     .unwrap()
                     .key_id()
                     .to_owned()
@@ -4957,7 +4957,7 @@ async fn waiting_device_reveals_its_nonce_for_one_approver_key_only() {
         (Some(SyncBlock::ApprovalPending), None)
     );
     let approver = || {
-        anlg_e2ee::DeviceEnrollmentApprover::generate()
+        grail_e2ee::DeviceEnrollmentApprover::generate()
             .unwrap()
             .public_key()
     };
@@ -4972,7 +4972,7 @@ async fn waiting_device_reveals_its_nonce_for_one_approver_key_only() {
     assert_eq!(reveals.len(), 1);
     assert_eq!(reveals[0]["pickupToken"], device.key.pickup_token());
     assert_eq!(registration["platform"], std::env::consts::OS);
-    let code = anlg_e2ee::device_enrollment_code(
+    let code = grail_e2ee::device_enrollment_code(
         ACCOUNT,
         &device.id,
         &device.key.public_key(),
@@ -5019,7 +5019,7 @@ async fn waiting_device_reveals_its_nonce_for_one_approver_key_only() {
 #[tokio::test]
 async fn waiting_device_opens_the_recovery_key_only_after_the_user_confirms_the_code() {
     use super::calls::{CloudCalls, SyncBlock, SyncCommand};
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate().unwrap();
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate().unwrap();
     let device = WaitingDevice::new(Some(approver.public_key())).await;
     let shown = device.state().await.approval.unwrap();
     assert!(!shown.confirmed);
@@ -5044,7 +5044,7 @@ async fn waiting_device_opens_the_recovery_key_only_after_the_user_confirms_the_
 #[tokio::test]
 async fn waiting_device_refuses_a_recovery_key_sealed_by_another_approver_key() {
     use super::calls::{CloudCalls, SyncBlock, SyncCommand};
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate().unwrap();
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate().unwrap();
     let device = WaitingDevice::new(Some(approver.public_key())).await;
     let shown = device.state().await.approval.unwrap();
     device
@@ -5052,7 +5052,7 @@ async fn waiting_device_refuses_a_recovery_key_sealed_by_another_approver_key() 
         .sync(SyncCommand::ConfirmCode(shown.code.to_string()))
         .await
         .unwrap();
-    let other = anlg_e2ee::DeviceEnrollmentApprover::generate().unwrap();
+    let other = grail_e2ee::DeviceEnrollmentApprover::generate().unwrap();
     device.seal(&approver.public_key(), &other);
 
     device.cloud.poll_enrollment().await.unwrap();
@@ -5069,7 +5069,7 @@ async fn waiting_device_refuses_a_recovery_key_sealed_by_another_approver_key() 
 #[tokio::test]
 async fn waiting_device_never_opens_a_package_that_arrives_after_cancel() {
     use super::calls::{CloudCalls, SyncBlock, SyncCommand};
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate().unwrap();
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate().unwrap();
     let device = WaitingDevice::new(Some(approver.public_key())).await;
     let shown = device.state().await.approval.unwrap();
     device
@@ -5121,7 +5121,7 @@ async fn waiting_device_never_opens_a_package_that_arrives_after_cancel() {
 #[tokio::test]
 async fn cancel_stops_a_waiting_device_whose_recovery_key_could_not_be_saved() {
     use super::calls::{CloudCalls, SyncBlock, SyncCommand};
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate().unwrap();
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate().unwrap();
     let device = WaitingDevice::new(Some(approver.public_key())).await;
     let shown = device.state().await.approval.unwrap();
     device
@@ -5154,7 +5154,7 @@ async fn cancel_stops_a_waiting_device_whose_recovery_key_could_not_be_saved() {
 #[tokio::test]
 async fn cancel_stops_a_waiting_device_whose_sealed_package_is_unreadable() {
     use super::calls::{CloudCalls, SyncBlock, SyncCommand};
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate().unwrap();
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate().unwrap();
     let device = WaitingDevice::new(Some(approver.public_key())).await;
     let shown = device.state().await.approval.unwrap();
     device
@@ -5198,13 +5198,13 @@ async fn approving_or_denying_a_request_that_changed_says_so() {
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
-            anlg_e2ee::RecoveryKey::generate().unwrap().expose_code(),
+            grail_e2ee::RecoveryKey::generate().unwrap().expose_code(),
         )
         .await
         .unwrap();
     let id = uuid::Uuid::new_v4().to_string();
-    let requester = anlg_e2ee::DeviceEnrollmentKey::generate().unwrap();
-    let nonce = anlg_e2ee::DeviceEnrollmentNonce::generate().unwrap();
+    let requester = grail_e2ee::DeviceEnrollmentKey::generate().unwrap();
+    let nonce = grail_e2ee::DeviceEnrollmentNonce::generate().unwrap();
     let commitment = requester.commitment(&nonce);
     let listing = Arc::new(std::sync::Mutex::new(Value::Null));
     let list = |approver: Option<&str>, revealed: Option<&str>| {
@@ -5316,9 +5316,9 @@ async fn a_fresh_desktop_asks_another_device_for_approval_and_turns_sync_on_once
         .read(format!("fixture:{ACCOUNT}:enrollment"))
         .await
         .unwrap()
-        .map(|code| anlg_e2ee::DeviceEnrollmentKey::parse(&code).unwrap())
+        .map(|code| grail_e2ee::DeviceEnrollmentKey::parse(&code).unwrap())
         .unwrap();
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate().unwrap();
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate().unwrap();
     response.lock().unwrap()["approverPublicKey"] = json!(approver.public_key());
     cloud.poll_enrollment().await.unwrap();
     let shown = cloud.sync_state().await.unwrap().approval.unwrap();
@@ -5326,7 +5326,7 @@ async fn a_fresh_desktop_asks_another_device_for_approval_and_turns_sync_on_once
         .sync(SyncCommand::ConfirmCode(shown.code.to_string()))
         .await
         .unwrap();
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     let package = approver
         .seal_recovery_key(&recovery, &key.public_key(), ACCOUNT, &id)
         .unwrap();
@@ -5343,7 +5343,7 @@ async fn a_fresh_desktop_asks_another_device_for_approval_and_turns_sync_on_once
         .unwrap()
         .unwrap();
     assert_eq!(
-        anlg_e2ee::RecoveryKey::parse(&saved).unwrap().key_id(),
+        grail_e2ee::RecoveryKey::parse(&saved).unwrap().key_id(),
         recovery.key_id()
     );
     assert!(cloud.sync_state().await.unwrap().enabled);
@@ -5404,7 +5404,7 @@ async fn cancelling_during_a_background_refresh_keeps_the_device_from_asking_aga
 async fn cancelling_while_the_code_is_revealed_keeps_the_request_cancelled() {
     use super::calls::{CloudCalls, SyncBlock, SyncCommand};
     let device = WaitingDevice::new(None).await;
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate()
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate()
         .unwrap()
         .public_key();
     device.respond(|response| response["approverPublicKey"] = json!(approver));
@@ -5452,7 +5452,7 @@ async fn cancelling_while_the_code_is_revealed_keeps_the_request_cancelled() {
 async fn cancelling_during_a_failed_code_reveal_in_a_refresh_shows_cancelled() {
     use super::calls::{CloudCalls, SyncBlock, SyncCommand};
     let device = WaitingDevice::new(None).await;
-    let approver = anlg_e2ee::DeviceEnrollmentApprover::generate()
+    let approver = grail_e2ee::DeviceEnrollmentApprover::generate()
         .unwrap()
         .public_key();
     device.respond(|response| response["approverPublicKey"] = json!(approver));
@@ -5507,8 +5507,8 @@ async fn reviewing_device_keeps_its_approver_key_through_a_failed_check() {
     ready.receive().await.unwrap();
     let cloud = fixture_cloud(&runtime, &server, Arc::new(MemoryStore::default())).await;
     let id = uuid::Uuid::new_v4().to_string();
-    let requester = anlg_e2ee::DeviceEnrollmentKey::generate().unwrap();
-    let nonce = anlg_e2ee::DeviceEnrollmentNonce::generate().unwrap();
+    let requester = grail_e2ee::DeviceEnrollmentKey::generate().unwrap();
+    let nonce = grail_e2ee::DeviceEnrollmentNonce::generate().unwrap();
     let commitment = requester.commitment(&nonce);
     let list = |approver: Option<&str>, revealed: Option<&str>| {
         ResponseTemplate::new(200).set_body_json(json!({"devices": [], "maxDevices": 3,
@@ -5545,7 +5545,7 @@ async fn reviewing_device_keeps_its_approver_key_through_a_failed_check() {
     serve(ResponseTemplate::new(503));
     assert!(code().await.unwrap().is_none());
     serve(list(Some(&approver), Some(&nonce.encode())));
-    let expected = anlg_e2ee::device_enrollment_code(
+    let expected = grail_e2ee::device_enrollment_code(
         ACCOUNT,
         &id,
         &requester.public_key(),
@@ -5601,7 +5601,7 @@ async fn sync_setup_claims_the_recovery_key_it_showed_and_enabling_without_one_a
         .unwrap()
         .unwrap();
     assert_eq!(again.as_str(), shown.as_str());
-    let key = anlg_e2ee::RecoveryKey::parse(&shown).unwrap();
+    let key = grail_e2ee::RecoveryKey::parse(&shown).unwrap();
     Mock::given(method("PUT"))
         .and(path("/sync/e2ee/identity"))
         .and(body_json(json!({"keyId": key.key_id()})))
@@ -5636,7 +5636,7 @@ async fn sync_advertises_the_accepted_replica_and_stops_once_an_update_is_requir
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
     let slot = |name: &str| format!("fixture:{ACCOUNT}:{name}");
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(slot("recovery"), recovery.expose_code())
         .await
@@ -5646,7 +5646,7 @@ async fn sync_advertises_the_accepted_replica_and_stops_once_an_update_is_requir
         .and(|request: &wiremock::Request| {
             request
                 .headers
-                .get("x-anarlog-cloudsync-transports")
+                .get("x-grail-cloudsync-transports")
                 .and_then(|value| value.to_str().ok())
                 == Some("replica, accepted_replica")
         })
@@ -5681,7 +5681,7 @@ async fn periodic_refresh_reuses_fresh_credentials_without_restarting_sync() {
     ready.receive().await.unwrap();
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -5781,7 +5781,7 @@ async fn sync_starts_only_when_shippings_cloud_sync_setting_allows_it() {
     ready.receive().await.unwrap();
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -5859,7 +5859,7 @@ async fn a_sandbox_sync_pause_outlasts_the_new_default() {
     ready.receive().await.unwrap();
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     for (name, value) in [
         ("recovery", recovery.expose_code()),
         ("sync-enabled", zeroize::Zeroizing::new("false".to_string())),
@@ -5915,7 +5915,7 @@ async fn a_sandbox_sync_switch_that_cant_be_read_keeps_sync_from_starting() {
     ready.receive().await.unwrap();
     let store = Arc::new(LockedSwitch::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -5944,14 +5944,14 @@ async fn channel_runs_find_the_recovery_key_the_shipping_app_saved() {
     .unwrap();
     ready.receive().await.unwrap();
     let keychain = super::secrets::mock::Keychain::default();
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     keychain.insert(
-        "com.anarlog.stable.secure-store",
+        "com.grail.stable.secure-store",
         &format!("e2ee:account:{ACCOUNT}:recovery-v1"),
         &recovery.expose_code(),
     );
-    let store = Arc::new(ChannelStore::new(anlg_desktop_identity::SecureStore::new(
-        "com.hyprnote.stable",
+    let store = Arc::new(ChannelStore::new(grail_desktop_identity::SecureStore::new(
+        "com.grail.stable",
         keychain.entry(),
     )));
     let auth_json = directory.path().join("auth.json");
@@ -5963,7 +5963,7 @@ async fn channel_runs_find_the_recovery_key_the_shipping_app_saved() {
     .unwrap();
     let config = channel_config(&server);
     let session = Arc::new(ShippingSession::new(
-        anlg_desktop_identity::session::SessionStore::file(auth_json),
+        grail_desktop_identity::session::SessionStore::file(auth_json),
         &config.supabase,
     ));
     let cloud = CloudServices::with_session(
@@ -6006,7 +6006,7 @@ async fn channel_runs_find_the_recovery_key_the_shipping_app_saved() {
 
 fn channel_config(server: &MockServer) -> CloudConfig {
     CloudConfig {
-        callback: "anarlog://auth/callback".parse().unwrap(),
+        callback: "grail://auth/callback".parse().unwrap(),
         secrets: SecretNames::Channel,
         ..config(server, "unused")
     }
@@ -6018,8 +6018,8 @@ async fn channel_sign_in_keeps_the_session_in_shippings_store_and_no_sandbox_nam
     let directory = tempfile::tempdir().unwrap();
     let keychain = super::secrets::mock::Keychain::default();
     let store = || -> Arc<dyn SecureStore> {
-        Arc::new(ChannelStore::new(anlg_desktop_identity::SecureStore::new(
-            "com.hyprnote.stable",
+        Arc::new(ChannelStore::new(grail_desktop_identity::SecureStore::new(
+            "com.grail.stable",
             keychain.entry(),
         )))
     };
@@ -6033,7 +6033,7 @@ async fn channel_sign_in_keeps_the_session_in_shippings_store_and_no_sandbox_nam
         Transport::new(channel_config(&server)).unwrap(),
         store(),
         Arc::new(ShippingSession::new(
-            anlg_desktop_identity::session::SessionStore::file(auth_json.clone()),
+            grail_desktop_identity::session::SessionStore::file(auth_json.clone()),
             &server.uri().parse().unwrap(),
         )),
     )
@@ -6044,7 +6044,7 @@ async fn channel_sign_in_keeps_the_session_in_shippings_store_and_no_sandbox_nam
     assert_eq!(
         keychain.accounts(),
         [(
-            "com.anarlog.stable.secure-store".to_owned(),
+            "com.grail.stable.secure-store".to_owned(),
             "desktop-auth:pending-sign-in".to_owned()
         )]
     );
@@ -6071,7 +6071,7 @@ async fn channel_sign_in_keeps_the_session_in_shippings_store_and_no_sandbox_nam
         .expect(1)
         .mount(&server)
         .await;
-    let mut callback: reqwest::Url = "anarlog://auth/callback".parse().unwrap();
+    let mut callback: reqwest::Url = "grail://auth/callback".parse().unwrap();
     callback
         .query_pairs_mut()
         .append_pair("code", "fixture-code")
@@ -6092,7 +6092,7 @@ mod shipping_session {
         sync::{Arc, Mutex},
     };
 
-    use anlg_desktop_identity::{
+    use grail_desktop_identity::{
         auth::AuthPaths,
         session::{Secrets, SessionMap, SessionStore, Vault},
     };
@@ -6152,9 +6152,9 @@ mod shipping_session {
 
     fn layouts(root: &Path, map: &HashMap<String, String>) -> Vec<(&'static str, Layout)> {
         let paths = |name: &str| AuthPaths {
-            current: root.join(name).join("local/com.hyprnote.stable/auth.json"),
-            legacy: root.join(name).join("data/anarlog/auth.json"),
-            legacy_store_json: root.join(name).join("data/anarlog/store.json"),
+            current: root.join(name).join("local/com.grail.stable/auth.json"),
+            legacy: root.join(name).join("data/grail/auth.json"),
+            legacy_store_json: root.join(name).join("data/grail/store.json"),
         };
         let encoded = serde_json::to_string(map).unwrap();
 
@@ -6383,8 +6383,8 @@ async fn mount_empty_witness(server: &MockServer, workspace_id: &str) {
 
 fn replica_credentials_for(
     account_id: &str,
-    recovery: &anlg_e2ee::RecoveryKey,
-    shared_workspace: Option<(&str, &anlg_e2ee::WorkspaceKey)>,
+    recovery: &grail_e2ee::RecoveryKey,
+    shared_workspace: Option<(&str, &grail_e2ee::WorkspaceKey)>,
 ) -> Value {
     let expires_at = chrono::DateTime::<chrono::Utc>::from_timestamp((now() + 3600) as i64, 0)
         .unwrap()
@@ -6404,7 +6404,7 @@ fn replica_credentials_for(
     let mut grants = Vec::new();
     if let Some((workspace_id, workspace_key)) = shared_workspace {
         let identity = recovery.member_identity_key().unwrap();
-        let grant = anlg_e2ee::seal_workspace_key_for_member(
+        let grant = grail_e2ee::seal_workspace_key_for_member(
             workspace_key,
             &identity.public_key(),
             workspace_id,
@@ -6460,8 +6460,8 @@ async fn sync_stop_wipes_all_decrypted_workspace_keys_without_recaching() {
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
 
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
-    let shared_key = anlg_e2ee::WorkspaceKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
+    let shared_key = grail_e2ee::WorkspaceKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -6629,7 +6629,7 @@ async fn a_recovery_key_whose_claim_lost_its_response_survives_sign_out() {
         .await
         .unwrap()
         .unwrap();
-    let key = anlg_e2ee::RecoveryKey::parse(&shown).unwrap();
+    let key = grail_e2ee::RecoveryKey::parse(&shown).unwrap();
     Mock::given(method("PUT"))
         .and(path("/sync/e2ee/identity"))
         .respond_with(ResponseTemplate::new(502))
@@ -6716,8 +6716,8 @@ async fn update_required_block_on_account_a_does_not_lock_out_account_b_after_ac
     .await
     .unwrap();
 
-    let recovery_a = anlg_e2ee::RecoveryKey::generate().unwrap();
-    let recovery_b = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery_a = grail_e2ee::RecoveryKey::generate().unwrap();
+    let recovery_b = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -6790,7 +6790,7 @@ async fn update_required_block_on_account_a_does_not_lock_out_account_b_after_ac
         .mount(&server)
         .await;
     let callback: reqwest::Url =
-        format!("anarlog-dev://auth/callback?code=fixture-code&state={pending_state}")
+        format!("grail-dev://auth/callback?code=fixture-code&state={pending_state}")
             .parse()
             .unwrap();
     let identity_b = cloud.handle_deep_link(callback).await.unwrap();
@@ -6844,7 +6844,7 @@ async fn shutdown_and_work_email_switch_serialize_with_in_flight_configure_witho
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
 
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -7001,10 +7001,10 @@ async fn ensure_attachment_cleanup_keys_serializes_against_sign_out_and_never_ca
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
 
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
-    let shared_key = anlg_e2ee::WorkspaceKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
+    let shared_key = grail_e2ee::WorkspaceKey::generate().unwrap();
     let identity = recovery.member_identity_key().unwrap();
-    let grant = anlg_e2ee::seal_workspace_key_for_member(
+    let grant = grail_e2ee::seal_workspace_key_for_member(
         &shared_key,
         &identity.public_key(),
         SHARED_WS,
@@ -7346,7 +7346,7 @@ async fn withdrawn_sign_out_restarts_sync_immediately_while_signed_in() {
         )
         .await
         .unwrap();
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -9628,7 +9628,7 @@ async fn withdrawn_sign_out_retries_sync_recovery_after_transient_service_queue_
         )
         .await
         .unwrap();
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),
@@ -10034,7 +10034,7 @@ async fn open_integration_surfaces_plain_text_auth_and_pro_errors_and_handles_re
     drop(urls);
 
     let callback = |query: &str| match desktop_runtime::deeplink::DeepLink::parse(&format!(
-        "anarlog://integration/callback?integration_id=hubspot&status=success{query}"
+        "grail://integration/callback?integration_id=hubspot&status=success{query}"
     ))
     .unwrap()
     {
@@ -10146,8 +10146,8 @@ async fn a_forced_refresh_restarts_running_sync_and_a_failed_restart_keeps_clean
     ready.receive().await.unwrap();
     let store = Arc::new(MemoryStore::default());
     let cloud = fixture_cloud(&runtime, &server, store.clone()).await;
-    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
-    let shared_key = anlg_e2ee::WorkspaceKey::generate().unwrap();
+    let recovery = grail_e2ee::RecoveryKey::generate().unwrap();
+    let shared_key = grail_e2ee::WorkspaceKey::generate().unwrap();
     store
         .write(
             format!("fixture:{ACCOUNT}:recovery"),

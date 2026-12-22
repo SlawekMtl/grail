@@ -108,7 +108,7 @@ fn validate_request(request: &Request) -> Result<AdapterKind, ProviderTranscript
     )?;
     if matches!(
         adapter,
-        AdapterKind::Anarlog
+        AdapterKind::Grail
             | AdapterKind::Argmax
             | AdapterKind::DashScope
             | AdapterKind::Fireworks
@@ -288,7 +288,7 @@ mod tests {
             assert!(validate_request(&request(provider)).is_ok(), "{provider}");
         }
         for provider in [
-            "anarlog",
+            "grail",
             "argmax",
             "dashscope",
             "fireworks",
@@ -392,7 +392,7 @@ mod tests {
         let received = server.await.unwrap().to_lowercase();
         assert!(received.starts_with("post /v1/listen?"));
         assert!(received.contains("authorization: token synthetic-key"));
-        assert!(received.contains("keyterm=anarlog"));
+        assert!(received.contains("keyterm=grail"));
         assert_eq!(
             response.results.channels[0].alternatives[0].words[0].word,
             "Hello"

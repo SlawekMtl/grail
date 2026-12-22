@@ -77,7 +77,7 @@ pub fn export(meeting: &CanonicalMeeting, options: &ExportOptions, path: &Path) 
         let input = content(meeting, options)?;
         match options.format {
             Format::Pdf => {
-                anlg_export_core::export_pdf(temporary.path(), input).map_err(failure)?
+                grail_export_core::export_pdf(temporary.path(), input).map_err(failure)?
             }
             format => {
                 let text = render_text(&input, format);
@@ -93,7 +93,7 @@ pub fn export(meeting: &CanonicalMeeting, options: &ExportOptions, path: &Path) 
 pub fn content(
     meeting: &CanonicalMeeting,
     options: &ExportOptions,
-) -> Result<anlg_export_core::ExportInput> {
+) -> Result<grail_export_core::ExportInput> {
     let mut memo = String::new();
     let mut summary = String::new();
     for document in &meeting.documents {
@@ -117,7 +117,7 @@ pub fn content(
             Some("prosemirror_json") => {
                 let value: Value = serde_json::from_str(body).map_err(failure)?;
                 ensure_renderable(&value)?;
-                anlg_tiptap::tiptap_json_to_md(&value).map_err(failure)?
+                grail_tiptap::tiptap_json_to_md(&value).map_err(failure)?
             }
             _ => {
                 return Err(failure(
@@ -146,13 +146,13 @@ pub fn content(
             last = Some(last.map_or(end, |value: i64| value.max(end)));
         }
     }
-    Ok(anlg_export_core::ExportInput {
+    Ok(grail_export_core::ExportInput {
         enhanced_md: summary,
         memo_md: options.memo.then_some(memo),
         transcript: options
             .transcript
-            .then_some(anlg_export_core::Transcript { items }),
-        metadata: Some(anlg_export_core::ExportMetadata {
+            .then_some(grail_export_core::Transcript { items }),
+        metadata: Some(grail_export_core::ExportMetadata {
             title: meeting.title().into(),
             created_at: formatted_date(meeting.session["created_at"].as_str().unwrap_or("")),
             participants: meeting
@@ -242,7 +242,7 @@ fn formatted_date(value: &str) -> String {
         .unwrap_or_else(|_| value.to_string())
 }
 
-fn render_text(input: &anlg_export_core::ExportInput, format: Format) -> String {
+fn render_text(input: &grail_export_core::ExportInput, format: Format) -> String {
     let Some(metadata) = &input.metadata else {
         return String::new();
     };

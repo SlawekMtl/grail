@@ -10,8 +10,8 @@ const ALLOWED_HTTP_HOSTS: [&str; 6] = [
     "127.0.0.1",
     "::1",
     "api.anarlog.so",
-    "anarlog-gateway.fly.dev",
-    "anarlog-sync.fly.dev",
+    "grail-gateway.fly.dev",
+    "grail-sync.fly.dev",
 ];
 
 pub fn create_service<S, F>(factory: F) -> StreamableHttpService<S, LocalSessionManager>

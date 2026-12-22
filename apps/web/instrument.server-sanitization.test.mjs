@@ -6,9 +6,9 @@ import { sanitizeServerErrorEvent } from "./instrument.server-sanitization.mjs";
 test("removes private server stack details", () => {
   const event = sanitizeServerErrorEvent({
     tags: {
-      "anarlog.operation": "session_save",
+      "grail.operation": "session_save",
       "http.response.status_code": 503,
-      "anarlog.note_id": "note-1",
+      "grail.note_id": "note-1",
     },
     exception: {
       values: [
@@ -89,7 +89,7 @@ test("removes private server stack details", () => {
     },
   ]);
   assert.deepEqual(event.tags, {
-    "anarlog.operation": "session_save",
+    "grail.operation": "session_save",
     "http.response.status_code": 503,
   });
 });

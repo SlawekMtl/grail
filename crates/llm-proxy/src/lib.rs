@@ -11,7 +11,7 @@ mod types;
 pub const CHAR_TASK_HEADER: &str = "x-char-task";
 
 pub use analytics::{AnalyticsReporter, GenerationEvent};
-pub use anlg_analytics::{AnalyticsOptOut, AuthenticatedUserId};
+pub use grail_analytics::{AnalyticsOptOut, AuthenticatedUserId};
 pub use config::*;
 pub use env::{ApiKey, Env};
 pub use handler::{
@@ -19,7 +19,7 @@ pub use handler::{
 };
 pub use limits::{LlmAccount, LlmPlan, MAX_CONCURRENT_COMPLETIONS, MAX_OUTPUT_TOKENS, SpendLedger};
 pub use model::{
-    ANARLOG_MODELS, CharTask, MODEL_KEY_AUDIO, MODEL_KEY_DEFAULT, MODEL_KEY_TOOL_CALLING,
+    GRAIL_MODELS, CharTask, MODEL_KEY_AUDIO, MODEL_KEY_DEFAULT, MODEL_KEY_TOOL_CALLING,
     ModelContext, ModelResolver, SELECTABLE_MODELS, SelectableModel, StaticModelResolver,
 };
 pub use openapi::openapi;

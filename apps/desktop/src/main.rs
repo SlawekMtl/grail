@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use anlg_desktop_identity::Locations;
+use grail_desktop_identity::Locations;
 use desktop_gpui::launch::{self, Launch, Mode, Storage};
 use desktop_gpui::{application::ApplicationView, workspace::assets::Assets};
 use desktop_gpui::{
@@ -144,7 +144,7 @@ fn main() -> anyhow::Result<()> {
     events.open_urls(urls);
     let startup = match storage.channel {
         Some(channel) => Startup {
-            takeover: Some(anlg_desktop_identity::takeover::Takeover {
+            takeover: Some(grail_desktop_identity::takeover::Takeover {
                 version: package::VERSION.into(),
                 at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
                 bundle: package::bundle_type().map(|kind| format!("{kind:?}")),
@@ -161,7 +161,7 @@ fn main() -> anyhow::Result<()> {
         .and_then(|mirror| mirror.read().ok().flatten())
         .and_then(|mirror| {
             mirror
-                .get(anlg_desktop_identity::webview_storage::ZOOM_FACTOR)
+                .get(grail_desktop_identity::webview_storage::ZOOM_FACTOR)
                 .map(str::to_owned)
         });
     let zoom = desktop_gpui::zoom::Zoom::load_or(storage.root.join("zoom.json"), shipping_zoom);

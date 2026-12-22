@@ -1,4 +1,4 @@
-use anlg_transcript::{
+use grail_transcript::{
     RenderTranscriptHuman, RenderTranscriptRequest, SpeakerContext, StoredLiveTranscriptDelta,
     label_separated_owner_microphone, materialize_live_transcript, normalize_stored_transcript,
     parse_stored_speaker_hints, render_input_from_stored, render_transcript_segments,
@@ -52,7 +52,7 @@ pub fn render_stored_transcript(request_json: String) -> Result<String, BridgeEr
         parse_stored_speaker_hints(&request.speaker_hints_json),
     );
     let (mut words, mut hints) = materialize_live_transcript(words, hints, &deltas);
-    anlg_transcript::normalize_legacy_batch_channels(
+    grail_transcript::normalize_legacy_batch_channels(
         &request.source,
         &request.provider,
         &mut words,

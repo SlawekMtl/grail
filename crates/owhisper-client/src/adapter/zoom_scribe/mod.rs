@@ -6,7 +6,7 @@ mod tests;
 
 use std::sync::{Arc, Mutex};
 
-use anlg_language::Language;
+use grail_language::Language;
 use owhisper_interface::ListenParams;
 use serde_json::{Value, json};
 
@@ -245,7 +245,7 @@ fn speaker(value: &Value) -> Option<i32> {
 }
 
 fn tracking_id() -> String {
-    format!("zoom_ai_community_anarlog_{}", uuid::Uuid::new_v4())
+    format!("zoom_ai_community_grail_{}", uuid::Uuid::new_v4())
 }
 
 fn clean_text(text: &str, model: &str) -> String {

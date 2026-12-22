@@ -65,7 +65,7 @@ test("starts analytics without reusing legacy account-linked persistence", async
         if (storage === "localStorage+cookie") {
           window.localStorage.setItem(oldKey, legacyState);
         }
-        document.cookie = `anlg_analytics_identity=${encodeURIComponent(
+        document.cookie = `grail_analytics_identity=${encodeURIComponent(
           JSON.stringify({
             anonymousId: "linked-browser-id",
             postHogId: legacyId,

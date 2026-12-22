@@ -1,15 +1,12 @@
 {
   "productName": "Grail Nightly",
-  "mainBinaryName": "anarlog-nightly",
-  "identifier": "com.hyprnote.nightly",
+  "mainBinaryName": "grail-nightly",
+  "identifier": "com.grail.nightly",
   "deepLink": {
-    "schemes": ["anarlog-nightly", "hyprnote-nightly"]
+    "schemes": ["grail-nightly", "hyprnote-nightly"]
   },
   "updater": {
-    "active": true,
-    "endpoints": [
-      "https://desktop.anarlog.so/update/{{target}}-{{arch}}-{{bundle_type}}/{{current_version}}?channel=nightly"
-    ]
+    "active": false
   },
   "bundle": {
     "icon": [

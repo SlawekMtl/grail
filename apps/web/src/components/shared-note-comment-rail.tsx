@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 
-import { Avatar } from "@anlg/ui/components/avatar";
-import { ArrowUp, CircleNotch, DotsThree } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { Avatar } from "@grail/ui/components/avatar";
+import { ArrowUp, CircleNotch, DotsThree } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import {
   MAX_SHARED_NOTE_COMMENT_BYTES,

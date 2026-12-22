@@ -11,7 +11,7 @@ name = "test_notification"
 required-features = ["linux-examples"]
 
 [dependencies]
-anlg-notification-interface = { workspace = true }
+grail-notification-interface = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gdk = "0.19"

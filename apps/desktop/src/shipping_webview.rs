@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use anlg_desktop_identity::webview_storage::{CLOUDSYNC_INITIAL_SYNC_COMPLETED, WebviewStorage};
+use grail_desktop_identity::webview_storage::{CLOUDSYNC_INITIAL_SYNC_COMPLETED, WebviewStorage};
 
 use crate::{meeting::automation, product::cloud::cloud_api};
 

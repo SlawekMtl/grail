@@ -284,7 +284,7 @@ pub async fn apply(
     runtime
         .submit(move |services| async move {
             let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-            let statement = |sql: String, params: Vec<Value>| anlg_db_execute::TransactionStatement {
+            let statement = |sql: String, params: Vec<Value>| grail_db_execute::TransactionStatement {
                 sql,
                 params,
                 expected_rows_affected: None,

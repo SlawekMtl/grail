@@ -12,7 +12,7 @@ use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 
 use super::recording::{MessageKind, WsMessage, WsRecording};
 
-const EXPECTED_ANARLOG_USER_AGENT: &str = "Grail";
+const EXPECTED_GRAIL_USER_AGENT: &str = "Grail";
 
 #[derive(Debug, Clone)]
 pub struct MockUpstreamConfig {
@@ -26,7 +26,7 @@ impl Default for MockUpstreamConfig {
         Self {
             use_timing: false,
             max_delay_ms: 1000,
-            expected_user_agent: EXPECTED_ANARLOG_USER_AGENT.to_string(),
+            expected_user_agent: EXPECTED_GRAIL_USER_AGENT.to_string(),
         }
     }
 }

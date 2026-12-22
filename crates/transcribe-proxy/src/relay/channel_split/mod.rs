@@ -21,7 +21,7 @@ use owhisper_client::Provider;
 use self::coordinator::{CoordinatorAction, SplitCoordinator, SplitEvent};
 use self::io::{GatedUpstream, relay_client_to_upstreams, relay_upstream_to_events};
 use self::payload::{FinalizeMode, rewrite_split_response};
-use super::append_anarlog_user_agent;
+use super::append_grail_user_agent;
 use super::types::{
     ClientBinaryMessageMapper, ClientMessageFilter, InitialMessage, OnCloseCallback,
     ResponseTransformer, ShutdownSignal, StartupFailoverMode, StartupFailoverState,
@@ -111,8 +111,8 @@ impl ChannelSplitProxy {
             .clone()
             .into_client_request()
             .map_err(|error| crate::ProxyError::InvalidRequest(error.to_string()))?;
-        append_anarlog_user_agent(req.headers_mut());
-        anlg_observability::inject_current_trace_context(req.headers_mut());
+        append_grail_user_agent(req.headers_mut());
+        grail_observability::inject_current_trace_context(req.headers_mut());
 
         let result = tokio::time::timeout(timeout, connect_async(req)).await;
         match result {
@@ -187,7 +187,7 @@ impl ChannelSplitProxy {
         }
 
         tracing::info!(
-            anarlog.duration_ms = %(duration.as_millis() as u64),
+            grail.duration_ms = %(duration.as_millis() as u64),
             "channel_split_proxy_closed"
         );
         outcome
@@ -350,9 +350,9 @@ impl ChannelSplitProxy {
                                         .await
                                     {
                                         tracing::warn!(
-                                            anarlog.stream.channel = channel,
+                                            grail.stream.channel = channel,
                                             http.response.status_code = error.http_code,
-                                            anarlog.stt.provider.error_code = ?error.provider_code,
+                                            grail.stt.provider.error_code = ?error.provider_code,
                                             error.type = "provider_rejected_stream",
                                             "channel_split_startup_error_detected"
                                         );
@@ -368,7 +368,7 @@ impl ChannelSplitProxy {
                                 Some(transformer) => transformer(&raw).or_else(|| {
                                     detected_error.as_ref().map(|error| {
                                         let provider =
-                                            provider_name.as_deref().unwrap_or("anarlog");
+                                            provider_name.as_deref().unwrap_or("grail");
                                         TerminalProviderError::from_provider_error(error, None)
                                             .serialized_payload(provider)
                                     })
@@ -411,7 +411,7 @@ impl ChannelSplitProxy {
                                     passthrough_text.as_deref().unwrap_or("<none>");
 
                                 tracing::info!(
-                                    anarlog.stream.channel = channel,
+                                    grail.stream.channel = channel,
                                     raw = %raw_log.as_deref().unwrap_or("<none>"),
                                     transformed = %transformed_log.as_deref().unwrap_or("<none>"),
                                     rewritten = %rewritten_log,
@@ -446,9 +446,9 @@ impl ChannelSplitProxy {
                                     .await
                             {
                                 tracing::warn!(
-                                    anarlog.stream.channel = channel,
-                                    anarlog.ws.close.code = code,
-                                    anarlog.ws.close.reason = %reason,
+                                    grail.stream.channel = channel,
+                                    grail.ws.close.code = code,
+                                    grail.ws.close.reason = %reason,
                                     "channel_split_startup_abnormal_close"
                                 );
                                 let _ = shutdown_tx.send(ShutdownSignal::Failover);

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { yXmlFragmentToProsemirrorJSON } from "y-prosemirror";
 import type * as Y from "yjs";
 
-import { schema, seedFragment } from "@anlg/editor/note";
+import { schema, seedFragment } from "@grail/editor/note";
 
 import type { SharedAttachmentResolver } from "@/components/shared-note-document";
 import { SharedNoteReadSurface } from "@/components/shared-note-read-surface";

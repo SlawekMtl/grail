@@ -1,7 +1,7 @@
 mod common;
 
-use anlg_db_app::{apply_e2ee_replica_changes, encrypt_e2ee_replica_changes, prepare_schema};
-use anlg_db_core::Db;
+use grail_db_app::{apply_e2ee_replica_changes, encrypt_e2ee_replica_changes, prepare_schema};
+use grail_db_core::Db;
 use common::{TestEvent, TestSink, next_event};
 use db_reactive::LiveQueryRuntime;
 use serde_json::json;
@@ -38,7 +38,7 @@ async fn encrypted_replica_delivery_refreshes_open_notes_without_losing_speakers
         .execute(source.pool()).await.unwrap();
     let keys = HashMap::from([(
         "workspace-a".into(),
-        anlg_e2ee::RecoveryKey::generate()
+        grail_e2ee::RecoveryKey::generate()
             .unwrap()
             .workspace_key("workspace-a")
             .unwrap()
@@ -47,7 +47,7 @@ async fn encrypted_replica_delivery_refreshes_open_notes_without_losing_speakers
     async fn deliver(
         source: &sqlx::SqlitePool,
         target: &sqlx::SqlitePool,
-        keys: &HashMap<String, anlg_e2ee::WorkspaceKeyring>,
+        keys: &HashMap<String, grail_e2ee::WorkspaceKeyring>,
     ) {
         encrypt_e2ee_replica_changes(source, keys).await.unwrap();
         let records: Vec<(String, String, String)> =

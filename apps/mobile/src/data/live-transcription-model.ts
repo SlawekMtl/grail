@@ -224,7 +224,7 @@ function parsePayload(
 export function parseHostedTranscriptionMessage(
   message: string,
   transcriptId: string,
-  provider = "anarlog",
+  provider = "grail",
 ): HostedTranscriptEvent[] {
   try {
     assertBoundedTranscriptionResponse(message, null, MAX_STREAM_MESSAGE_BYTES);

@@ -8,7 +8,7 @@ pub mod teams;
 mod time;
 pub mod webex;
 
-pub use anlg_zoom::{TranscriptSegment, parse_vtt};
+pub use grail_zoom::{TranscriptSegment, parse_vtt};
 pub use error::Error;
 pub use json::{
     ImportFile, ImportedMeeting, meeting_file, meeting_file_with_scheme, meeting_has_content,

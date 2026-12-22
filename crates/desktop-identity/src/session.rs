@@ -50,15 +50,15 @@ pub struct Dpapi;
 #[cfg(target_os = "windows")]
 impl Vault for Dpapi {
     fn load(&self, path: &Path) -> Result<SessionMap, String> {
-        anlg_storage::windows_auth::load(path).map_err(|error| error.to_string())
+        grail_storage::windows_auth::load(path).map_err(|error| error.to_string())
     }
 
     fn persist(&self, path: &Path, session: &SessionMap) -> Result<(), String> {
-        anlg_storage::windows_auth::persist(path, session).map_err(|error| error.to_string())
+        grail_storage::windows_auth::persist(path, session).map_err(|error| error.to_string())
     }
 
     fn clear(&self, path: &Path) -> Result<(), String> {
-        anlg_storage::windows_auth::clear(path).map_err(|error| error.to_string())
+        grail_storage::windows_auth::clear(path).map_err(|error| error.to_string())
     }
 }
 
@@ -164,7 +164,7 @@ fn read_file(path: &Path) -> Result<SessionMap, String> {
 
 fn write_file(path: &Path, session: &SessionMap) -> Result<(), String> {
     let content = serde_json::to_string(session).map_err(|error| error.to_string())?;
-    anlg_storage::fs::atomic_write(path, &content).map_err(|error| error.to_string())
+    grail_storage::fs::atomic_write(path, &content).map_err(|error| error.to_string())
 }
 
 fn discard_plaintext(path: &Path) {
@@ -270,7 +270,7 @@ fn drop_secret_service_plaintext(paths: &AuthPaths) -> Result<(), String> {
 }
 
 fn protected_path(paths: &AuthPaths) -> PathBuf {
-    anlg_storage::windows_auth::secure_path(&paths.current)
+    grail_storage::windows_auth::secure_path(&paths.current)
 }
 
 fn load_protected(paths: &AuthPaths, vault: &dyn Vault) -> SessionMap {
@@ -340,9 +340,9 @@ mod tests {
 
     fn paths(root: &Path) -> AuthPaths {
         AuthPaths {
-            current: root.join("local/com.hyprnote.stable/auth.json"),
-            legacy: root.join("data/anarlog/auth.json"),
-            legacy_store_json: root.join("data/anarlog/store.json"),
+            current: root.join("local/com.grail.stable/auth.json"),
+            legacy: root.join("data/grail/auth.json"),
+            legacy_store_json: root.join("data/grail/store.json"),
         }
     }
 
@@ -526,7 +526,7 @@ mod tests {
                 return Err("refused".into());
             }
             let data = format!("protected:{}", serde_json::to_string(session).unwrap());
-            anlg_storage::fs::atomic_write(path, &data).map_err(|error| error.to_string())
+            grail_storage::fs::atomic_write(path, &data).map_err(|error| error.to_string())
         }
 
         fn clear(&self, path: &Path) -> Result<(), String> {

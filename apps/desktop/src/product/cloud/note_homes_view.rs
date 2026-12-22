@@ -177,7 +177,7 @@ impl NoteHomesView {
         let reply = self.runtime.submit(|services| async move {
             let pool = services.db.pool();
             let mut conn = pool.acquire().await.map_err(failure)?;
-            let homes = anlg_db_app::list_note_homes(&mut conn)
+            let homes = grail_db_app::list_note_homes(&mut conn)
                 .await
                 .map_err(failure)?;
             let id = |kind| {
@@ -185,11 +185,11 @@ impl NoteHomesView {
                     .iter()
                     .find(|home| home.kind == kind)
                     .map(|home| Arc::<str>::from(home.workspace_id.as_str()))
-                    .ok_or_else(|| failure(anlg_db_app::NoteHomeError::UnknownHome))
+                    .ok_or_else(|| failure(grail_db_app::NoteHomeError::UnknownHome))
             };
-            let personal = id(anlg_db_app::NoteHomeKind::Personal)?;
-            let device = id(anlg_db_app::NoteHomeKind::Device)?;
-            let default = anlg_db_app::resolve_note_home(&mut conn, Default::default())
+            let personal = id(grail_db_app::NoteHomeKind::Personal)?;
+            let device = id(grail_db_app::NoteHomeKind::Device)?;
+            let default = grail_db_app::resolve_note_home(&mut conn, Default::default())
                 .await
                 .map_err(failure)?;
             let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(ACCOUNTS_SQL)
@@ -278,29 +278,29 @@ impl NoteHomesView {
             let saved = async {
                 let mut conn = services.db.pool().acquire().await.map_err(failure)?;
                 match menu {
-                    Menu::Default => anlg_db_app::set_note_home_default(
+                    Menu::Default => grail_db_app::set_note_home_default(
                         &mut conn,
                         workspace.as_deref().unwrap_or_default(),
                     )
                     .await
                     .map_err(failure),
-                    Menu::Account(key) => anlg_db_app::set_note_home_rule(
+                    Menu::Account(key) => grail_db_app::set_note_home_rule(
                         &mut conn,
-                        anlg_db_app::NoteHomeRuleKind::CalendarAccount,
+                        grail_db_app::NoteHomeRuleKind::CalendarAccount,
                         &key,
                         workspace.as_deref(),
                     )
                     .await
                     .map_err(failure),
-                    Menu::Calendar(id) => anlg_db_app::set_note_home_rule(
+                    Menu::Calendar(id) => grail_db_app::set_note_home_rule(
                         &mut conn,
-                        anlg_db_app::NoteHomeRuleKind::Calendar,
+                        grail_db_app::NoteHomeRuleKind::Calendar,
                         &id,
                         workspace.as_deref(),
                     )
                     .await
                     .map_err(failure),
-                    Menu::Folder(path) => anlg_db_app::set_note_home_folder_rule(
+                    Menu::Folder(path) => grail_db_app::set_note_home_folder_rule(
                         &mut conn,
                         &path,
                         workspace.as_deref(),
@@ -745,7 +745,7 @@ mod tests {
             runtime
                 .submit(|services| async move {
                     let mut conn = services.db.pool().acquire().await.map_err(failure)?;
-                    anlg_db_app::resolve_note_home(&mut conn, Default::default())
+                    grail_db_app::resolve_note_home(&mut conn, Default::default())
                         .await
                         .map_err(failure)
                 })

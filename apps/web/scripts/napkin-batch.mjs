@@ -36,8 +36,8 @@ function parseArgs(argv) {
 
 function usage() {
   return `Usage:
-  pnpm -F @anlg/web media:figures            Generate every declared figure that is missing
-  pnpm -F @anlg/web media:figures:check      Report missing figures, generate nothing
+  pnpm -F @grail/web media:figures            Generate every declared figure that is missing
+  pnpm -F @grail/web media:figures:check      Report missing figures, generate nothing
 
 Options:
   --check          Report only, generate nothing. Checks figures through their
@@ -222,7 +222,7 @@ async function main() {
         console.error(`  - ${storagePath(slug, figure.filename)}`);
       }
       console.error(
-        "\nRun `pnpm -F @anlg/web media:figures` with Napkin credentials.",
+        "\nRun `pnpm -F @grail/web media:figures` with Napkin credentials.",
       );
     }
 

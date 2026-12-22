@@ -25,8 +25,8 @@ pub enum NangoError {
     Internal(String),
 }
 
-impl From<anlg_nango::Error> for NangoError {
-    fn from(_err: anlg_nango::Error) -> Self {
+impl From<grail_nango::Error> for NangoError {
+    fn from(_err: grail_nango::Error) -> Self {
         Self::Nango("connector provider request failed".to_string())
     }
 }
@@ -49,6 +49,6 @@ impl IntoResponse for NangoError {
             ),
         };
 
-        anlg_api_error::error_response(status, code, &message)
+        grail_api_error::error_response(status, code, &message)
     }
 }

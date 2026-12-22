@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-api-auth = { workspace = true }
-anlg-api-error = { workspace = true }
-anlg-api-nango = { workspace = true }
-anlg-nango = { workspace = true }
+grail-api-auth = { workspace = true }
+grail-api-error = { workspace = true }
+grail-api-nango = { workspace = true }
+grail-nango = { workspace = true }
 
 axum = { workspace = true }
 futures-util = { workspace = true }
@@ -21,7 +21,7 @@ tracing = { workspace = true }
 urlencoding = { workspace = true }
 
 [dev-dependencies]
-anlg-api-env = { workspace = true }
+grail-api-env = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true, features = ["util"] }
 wiremock = { workspace = true }

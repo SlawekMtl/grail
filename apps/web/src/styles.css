@@ -151,7 +151,7 @@
   --default-transition-timing-function: var(--ease-smooth);
   --animate-notebook-turn: notebook-turn 40s ease-in-out infinite;
   --animate-ios-opacity-spin: ios-opacity-spin 1s linear infinite;
-  --animate-anarlog-dancing-stick: anarlog-dancing-stick 1s ease-in-out
+  --animate-grail-dancing-stick: grail-dancing-stick 1s ease-in-out
     infinite;
 
   --grey-900: oklch(0.3 0.0197 81.53);
@@ -204,7 +204,7 @@
     }
   }
 
-  @keyframes anarlog-dancing-stick {
+  @keyframes grail-dancing-stick {
     0%,
     100% {
       transform: scaleY(0.2);

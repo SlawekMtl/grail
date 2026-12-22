@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde::Deserialize;
@@ -69,7 +69,7 @@ impl RealtimeSttAdapter for MetaAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         language::all_supported(languages)
@@ -131,7 +131,7 @@ impl RealtimeSttAdapter for MetaAdapter {
             Ok(event) => event,
             Err(_) => {
                 tracing::debug!(
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "meta_untyped_frame"
                 );
                 return vec![];
@@ -285,7 +285,7 @@ fn build_response(
 
 #[cfg(test)]
 mod tests {
-    use anlg_ws_client::client::Message;
+    use grail_ws_client::client::Message;
     use owhisper_interface::stream::StreamResponse;
 
     use super::MetaAdapter;
@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn handshake_carries_key_model_mode_and_bias() {
         let json = handshake_json(&owhisper_interface::ListenParams {
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             keywords: vec!["Grail".to_string()],
             ..Default::default()
         });

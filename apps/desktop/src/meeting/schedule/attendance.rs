@@ -1,4 +1,4 @@
-use anlg_calendar_interface::EventAttendance;
+use grail_calendar_interface::EventAttendance;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Deserialize;
 

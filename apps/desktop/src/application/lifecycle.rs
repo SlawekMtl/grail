@@ -85,7 +85,7 @@ fn updater(cx: &App) -> desktop_runtime::Result<Arc<NativeUpdater>> {
 
 #[cfg(debug_assertions)]
 fn mark_quit_requested() {
-    if std::env::var_os("ANARLOG_QUIT_TIMING").is_some() {
+    if std::env::var_os("GRAIL_QUIT_TIMING").is_some() {
         let ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0.0, |elapsed| elapsed.as_secs_f64() * 1000.0);
@@ -265,7 +265,7 @@ pub fn build_schedule(
 #[derive(Clone)]
 pub(crate) enum TraySettings {
     File(PathBuf),
-    Shipping(Arc<anlg_desktop_identity::store_json::StoreJson>),
+    Shipping(Arc<grail_desktop_identity::store_json::StoreJson>),
 }
 
 impl TraySettings {
@@ -575,7 +575,7 @@ impl ApplicationView {
         let message = format!(
             "- App Name: Grail\n- App Version: {}\n- SHA:\n  {}",
             crate::platform::package::VERSION,
-            env!("ANARLOG_GIT_SHA")
+            env!("GRAIL_GIT_SHA")
         );
         let title = crate::i18n::t("About Grail", cx);
         let copy = crate::i18n::t("Copy", cx);
@@ -1457,7 +1457,7 @@ mod tests {
     #[test]
     fn channel_tray_toggle_lives_in_shipping_store_json() {
         let root = tempfile::tempdir().unwrap();
-        let store = Arc::new(anlg_desktop_identity::store_json::StoreJson::at(
+        let store = Arc::new(grail_desktop_identity::store_json::StoreJson::at(
             root.path().join("store.json"),
         ));
         let settings = TraySettings::Shipping(store.clone());
@@ -2744,7 +2744,7 @@ mod tests {
         });
         let capture = crate::meeting::capture::CaptureService::spawn(
             fixture.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
             resolver,
         )
@@ -4663,15 +4663,15 @@ mod tests {
 
                     let server = MockServer::start().await;
                     Mock::given(method("POST"))
-                        .and(header("x-anarlog-event", "note.enhanced"))
+                        .and(header("x-grail-event", "note.enhanced"))
                         .respond_with(move |_: &wiremock::Request| {
                             delivered_hook.fetch_add(1, Ordering::SeqCst);
                             ResponseTemplate::new(204)
                         })
                         .mount(&server)
                         .await;
-                    let secret = anlg_db_app::generate_webhook_secret();
-                    anlg_db_app::insert_webhook_endpoint(
+                    let secret = grail_db_app::generate_webhook_secret();
+                    grail_db_app::insert_webhook_endpoint(
                         services.db.pool(),
                         "hook-note-enhanced",
                         &server.uri(),
@@ -4715,7 +4715,7 @@ mod tests {
         });
         let capture = crate::meeting::capture::CaptureService::spawn(
             fixture.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
             provider_services.start_resolver(),
         )
@@ -5198,7 +5198,7 @@ mod tests {
         });
         let capture = crate::meeting::capture::CaptureService::spawn(
             fixture.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
             provider_services.start_resolver(),
         )
@@ -8060,7 +8060,7 @@ mod tests {
         });
         let capture = crate::meeting::capture::CaptureService::spawn(
             fixture.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
             provider_services.start_resolver(),
         )
@@ -8157,7 +8157,7 @@ mod tests {
         });
         let capture = crate::meeting::capture::CaptureService::spawn(
             fixture.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
             provider_services.start_resolver(),
         )
@@ -8470,7 +8470,7 @@ mod tests {
         });
         let capture = crate::meeting::capture::CaptureService::spawn(
             fixture.runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
             provider_services.start_resolver(),
         )
@@ -8728,15 +8728,15 @@ mod tests {
                         .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
                     let server = MockServer::start().await;
                     Mock::given(method("POST"))
-                        .and(header("x-anarlog-event", "note.enhanced"))
+                        .and(header("x-grail-event", "note.enhanced"))
                         .respond_with(move |_: &wiremock::Request| {
                             delivered_hook.fetch_add(1, Ordering::SeqCst);
                             ResponseTemplate::new(204)
                         })
                         .mount(&server)
                         .await;
-                    let secret = anlg_db_app::generate_webhook_secret();
-                    anlg_db_app::insert_webhook_endpoint(
+                    let secret = grail_db_app::generate_webhook_secret();
+                    grail_db_app::insert_webhook_endpoint(
                         services.db.pool(),
                         "hook-manual-note-enhanced",
                         &server.uri(),

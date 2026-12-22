@@ -16,7 +16,7 @@ import {
 import {
   captureCommentAnchor,
   type CommentAnchor,
-} from "@anlg/editor/comments";
+} from "@grail/editor/comments";
 import {
   type CommentAnchorsEvent,
   getCommentAnchorScreenPositions,
@@ -28,10 +28,10 @@ import {
   schema,
   setActiveCommentAnchor,
   setCommentAnchors,
-} from "@anlg/editor/note";
-import { Avatar } from "@anlg/ui/components/avatar";
-import { CircleNotch, File, Image } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/editor/note";
+import { Avatar } from "@grail/ui/components/avatar";
+import { CircleNotch, File, Image } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import {
   DRAFT_COMMENT_ID,

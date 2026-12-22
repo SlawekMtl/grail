@@ -8,14 +8,14 @@ import {
 } from "./integration-desktop-return.ts";
 
 const callback =
-  "anarlog-dev://integration/callback?integration_id=google-drive&status=success&return_to=drive-picker%3Anonce%3Afolder";
+  "grail-dev://integration/callback?integration_id=google-drive&status=success&return_to=drive-picker%3Anonce%3Afolder";
 test("development callbacks preserve the picker result over loopback", () => {
   assert.equal(
     integrationReturnUrl(callback, 14888),
     "http://127.0.0.1:14888/integration/callback?" + callback.split("?")[1],
   );
   assert.equal(integrationReturnUrl(callback), callback);
-  const stable = callback.replace("anarlog-dev:", "anarlog:");
+  const stable = callback.replace("grail-dev:", "grail:");
   assert.equal(integrationReturnUrl(stable, 14888), stable);
 });
 test("callback destinations reject arbitrary ports and routes", () => {
@@ -23,7 +23,7 @@ test("callback destinations reject arbitrary ports and routes", () => {
     assert.throws(() => integrationReturnUrl(callback, port));
   assert.throws(() =>
     integrationReturnUrl(
-      "anarlog-dev://auth/callback?access_token=secret",
+      "grail-dev://auth/callback?access_token=secret",
       14888,
     ),
   );

@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anlg_audio_utils::Source;
-use anlg_transcribe_core::TARGET_SAMPLE_RATE;
+use grail_audio_utils::Source;
+use grail_transcribe_core::TARGET_SAMPLE_RATE;
 use owhisper_client::GoogleCloudAdapter;
 use owhisper_interface::{ListenParams, batch::Response};
 
@@ -82,12 +82,12 @@ struct PreparedUploads {
     channels: Vec<Vec<PathBuf>>,
 }
 
-fn prepare_uploads(path: &str) -> Result<PreparedUploads, anlg_audio_utils::Error> {
+fn prepare_uploads(path: &str) -> Result<PreparedUploads, grail_audio_utils::Error> {
     let directory = super::super::upload::temporary_audio_directory(path)?;
-    let source = anlg_audio_utils::source_from_path(path)?;
+    let source = grail_audio_utils::source_from_path(path)?;
     let channel_count = usize::from(u16::from(source.channels()));
     if channel_count > 8 {
-        return Err(anlg_audio_utils::Error::TooManyChannels {
+        return Err(grail_audio_utils::Error::TooManyChannels {
             count: channel_count,
         });
     }
@@ -102,7 +102,7 @@ fn prepare_uploads(path: &str) -> Result<PreparedUploads, anlg_audio_utils::Erro
         sample_format: hound::SampleFormat::Int,
     };
 
-    anlg_audio_utils::for_each_resampled_channel_block::<_, anlg_audio_utils::Error>(
+    grail_audio_utils::for_each_resampled_channel_block::<_, grail_audio_utils::Error>(
         source,
         TARGET_SAMPLE_RATE,
         |channels| {

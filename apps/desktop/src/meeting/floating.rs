@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use anlg_listener_core::LiveTranscriptSegment;
-use anlg_transcript::{ChannelProfile, SegmentKey, SpeakerLabeler};
+use grail_listener_core::LiveTranscriptSegment;
+use grail_transcript::{ChannelProfile, SegmentKey, SpeakerLabeler};
 use desktop_runtime::SessionId;
 use gpui::{
     Context, DispatchPhase, Entity, EventEmitter, FontWeight, Hsla, MouseButton, MouseDownEvent,
@@ -312,7 +312,7 @@ pub fn bubbles_for_locale(
         locale,
         speakers.and_then(|speakers| speakers.self_name.as_deref()),
     );
-    let speaker_context = speakers.map(|speakers| anlg_transcript::SpeakerContext {
+    let speaker_context = speakers.map(|speakers| grail_transcript::SpeakerContext {
         intervals: speakers.speaker_intervals.clone(),
         meetings: Vec::new(),
     });
@@ -1055,7 +1055,7 @@ impl Render for FloatingBar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_transcript::SegmentWord;
+    use grail_transcript::SegmentWord;
 
     fn segment(
         id: &str,
@@ -1388,13 +1388,13 @@ mod tests {
         assert_eq!(selves(cx), [false; 6]);
 
         let guest_words = (0..36)
-            .map(|index| anlg_transcript::FinalizedWord {
+            .map(|index| grail_transcript::FinalizedWord {
                 id: format!("wg{index}"),
                 text: "guest".into(),
                 start_ms: 7000 + index * 50,
                 end_ms: 7040 + index * 50,
                 channel: 0,
-                state: anlg_transcript::WordState::Final,
+                state: grail_transcript::WordState::Final,
                 speaker_index: Some(1),
             })
             .collect();
@@ -1403,7 +1403,7 @@ mod tests {
                 .journal(
                     "t".into(),
                     "guest-journal".into(),
-                    anlg_listener_core::LiveTranscriptDelta {
+                    grail_listener_core::LiveTranscriptDelta {
                         new_words: guest_words,
                         replaced_ids: Vec::new(),
                         partials: Vec::new(),
@@ -1450,14 +1450,14 @@ mod tests {
                 .journal(
                     "t".into(),
                     "assigned-journal".into(),
-                    anlg_listener_core::LiveTranscriptDelta {
-                        new_words: vec![anlg_transcript::FinalizedWord {
+                    grail_listener_core::LiveTranscriptDelta {
+                        new_words: vec![grail_transcript::FinalizedWord {
                             id: "wn".into(),
                             text: "Later".into(),
                             start_ms: 9000,
                             end_ms: 9100,
                             channel: 0,
-                            state: anlg_transcript::WordState::Final,
+                            state: grail_transcript::WordState::Final,
                             speaker_index: Some(1),
                         }],
                         replaced_ids: Vec::new(),

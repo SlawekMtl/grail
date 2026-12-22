@@ -9,14 +9,14 @@ use crate::Locations;
 
 pub const FILENAME: &str = "webview-storage.json";
 
-pub const CLOUD_API_PENDING: &str = "anarlog.cloud-api-pending.v1.";
-pub const CLOUD_API_BACKFILL: &str = "anarlog.cloud-api-backfill.v1.";
-pub const CLOUD_API_REVISIONS: &str = "anarlog.cloud-api-revisions.v1.";
-pub const TRIAL_STARTED_SEEN: &str = "anarlog:trial_started_seen:";
-pub const TRIAL_ENDED_SEEN: &str = "anarlog:trial_ended_seen:";
-pub const TRIAL_PAYMENT_REMINDER_SEEN: &str = "anarlog:trial_payment_reminder_seen:";
-pub const CLOUDSYNC_INITIAL_SYNC_COMPLETED: &str = "anarlog:cloudsync_initial_sync_completed:";
-pub const ZOOM_FACTOR: &str = "anarlog-zoom-factor";
+pub const CLOUD_API_PENDING: &str = "grail.cloud-api-pending.v1.";
+pub const CLOUD_API_BACKFILL: &str = "grail.cloud-api-backfill.v1.";
+pub const CLOUD_API_REVISIONS: &str = "grail.cloud-api-revisions.v1.";
+pub const TRIAL_STARTED_SEEN: &str = "grail:trial_started_seen:";
+pub const TRIAL_ENDED_SEEN: &str = "grail:trial_ended_seen:";
+pub const TRIAL_PAYMENT_REMINDER_SEEN: &str = "grail:trial_payment_reminder_seen:";
+pub const CLOUDSYNC_INITIAL_SYNC_COMPLETED: &str = "grail:cloudsync_initial_sync_completed:";
+pub const ZOOM_FACTOR: &str = "grail-zoom-factor";
 
 const MIRRORED: &[&str] = &[
     CLOUD_API_PENDING,
@@ -78,7 +78,7 @@ impl WebviewStorage {
             .collect();
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         let content = serde_json::json!({ "id": next_id(), "entries": entries });
-        anlg_storage::fs::atomic_write(&self.path, &content.to_string())
+        grail_storage::fs::atomic_write(&self.path, &content.to_string())
     }
 
     pub fn read(&self) -> std::io::Result<Option<Snapshot>> {
@@ -136,19 +136,19 @@ mod tests {
             (format!("{TRIAL_STARTED_SEEN}user-1"), "1".to_owned()),
             (ZOOM_FACTOR.to_owned(), "1.25".to_owned()),
             (
-                "anarlog:pending-desktop-auth".to_owned(),
+                "grail:pending-desktop-auth".to_owned(),
                 "verifier".to_owned(),
             ),
-            ("anarlog-theme".to_owned(), "dark".to_owned()),
+            ("grail-theme".to_owned(), "dark".to_owned()),
         ];
         storage.write(entries.clone()).unwrap();
         let first = storage.read().unwrap().unwrap();
         assert_eq!(
             first.entries.keys().collect::<Vec<_>>(),
             [
-                "anarlog-zoom-factor",
-                "anarlog.cloud-api-pending.v1.user-1",
-                "anarlog:trial_started_seen:user-1",
+                "grail-zoom-factor",
+                "grail.cloud-api-pending.v1.user-1",
+                "grail:trial_started_seen:user-1",
             ]
         );
         assert_eq!(

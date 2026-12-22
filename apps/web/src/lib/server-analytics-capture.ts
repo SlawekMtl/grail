@@ -20,7 +20,7 @@ const SERVER_ANALYTICS_PROPERTY_KEYS = new Set([
 
 function createEventUuid(event: string, insertId: string) {
   const bytes = createHash("sha256")
-    .update(JSON.stringify(["anarlog-server-event-v1", event, insertId]))
+    .update(JSON.stringify(["grail-server-event-v1", event, insertId]))
     .digest()
     .subarray(0, 16);
   bytes[6] = (bytes[6] & 0x0f) | 0x80;

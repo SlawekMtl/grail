@@ -1,4 +1,4 @@
-export const pendingAuthStorageKey = "anarlog:auth:pending-handoff";
+export const pendingAuthStorageKey = "grail:auth:pending-handoff";
 let callbackQueue: Promise<unknown> = Promise.resolve();
 
 const CODE_VERIFIER_ALPHABET =

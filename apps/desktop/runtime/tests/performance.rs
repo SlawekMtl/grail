@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_db_execute::TransactionStatement;
+use grail_db_execute::TransactionStatement;
 use desktop_runtime::{
     CancellationToken, LibraryQuery, Profile, RuntimeHandle, SaveDocument, ServiceError,
 };
@@ -74,20 +74,20 @@ async fn fixture(runtime: &RuntimeHandle, count: usize, document_bytes: usize) -
 }
 
 #[tokio::test]
-#[ignore = "isolated service microbenchmark; run explicitly in release mode with ANARLOG_BUILD_SHA"]
+#[ignore = "isolated service microbenchmark; run explicitly in release mode with GRAIL_BUILD_SHA"]
 async fn isolated_runtime_distribution() {
     assert!(
         !std::hint::black_box(cfg!(debug_assertions)),
         "Use cargo test --release"
     );
-    let sha = std::env::var("ANARLOG_BUILD_SHA")
-        .expect("Set ANARLOG_BUILD_SHA to the measured source commit");
-    let count: usize = std::env::var("ANARLOG_FIXTURE_ROWS")
+    let sha = std::env::var("GRAIL_BUILD_SHA")
+        .expect("Set GRAIL_BUILD_SHA to the measured source commit");
+    let count: usize = std::env::var("GRAIL_FIXTURE_ROWS")
         .unwrap_or_else(|_| "1000".into())
         .parse()
         .unwrap();
     assert!([1000, 10000, 50000].contains(&count));
-    let document_bytes: usize = std::env::var("ANARLOG_FIXTURE_DOCUMENT_BYTES")
+    let document_bytes: usize = std::env::var("GRAIL_FIXTURE_DOCUMENT_BYTES")
         .unwrap_or_else(|_| "256".into())
         .parse()
         .unwrap();
@@ -153,7 +153,7 @@ async fn isolated_runtime_distribution() {
         library_ns.push(started.elapsed().as_nanos());
         let started = Instant::now();
         let original = runtime.read(CancellationToken::new(), move |services| async move {
-            sqlx::query_as::<_, anlg_db_app::SessionListItem>(
+            sqlx::query_as::<_, grail_db_app::SessionListItem>(
                 "SELECT id,title,kind,status,created_at,updated_at,started_at,ended_at,series_id FROM sessions WHERE deleted_at IS NULL ORDER BY COALESCE(NULLIF(started_at,''),created_at) DESC,created_at DESC,id DESC LIMIT 101 OFFSET ?",
             ).bind((index * 31 % count) as i64).fetch_all(services.db.pool()).await
                 .map_err(|e| ServiceError::Failed(e.to_string().into()))
@@ -162,9 +162,9 @@ async fn isolated_runtime_distribution() {
         let started = Instant::now();
         let uncached = runtime
             .read(CancellationToken::new(), move |services| async move {
-                anlg_db_app::list_sessions(
+                grail_db_app::list_sessions(
                     services.db.pool(),
-                    anlg_db_app::ListSessions {
+                    grail_db_app::ListSessions {
                         query: None,
                         series_id: None,
                         folder_path: None,

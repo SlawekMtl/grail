@@ -837,7 +837,7 @@ mod tests {
         }
         fn invitation_url(&self, invitation: &str, token: &str) -> Result<String> {
             Ok(format!(
-                "https://anarlog.invalid/team/invite/{invitation}/#token={token}"
+                "https://grail.invalid/team/invite/{invitation}/#token={token}"
             ))
         }
         fn devices(&self) -> BoxFuture<'static, Result<Value>> {

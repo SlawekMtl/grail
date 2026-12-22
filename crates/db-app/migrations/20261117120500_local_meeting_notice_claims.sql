@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS session_disclosure_deliveries (
       'unknown'
     )
   ),
-  message_version TEXT NOT NULL DEFAULT 'anarlog-disclosure-v1' CHECK (
+  message_version TEXT NOT NULL DEFAULT 'grail-disclosure-v1' CHECK (
     length(message_version) BETWEEN 1 AND 64
   ),
   message TEXT NOT NULL DEFAULT '' CHECK (length(CAST(message AS BLOB)) <= 4096),

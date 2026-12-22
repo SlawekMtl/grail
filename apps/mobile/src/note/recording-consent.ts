@@ -55,7 +55,7 @@ export async function resolveRecordingStart({
     ((await resolveActiveAiRecipients(accountId, ["stt"], { hasPro, bypass }))
       .length === 0 &&
       activeTranscriptionConfig(await readProviderConfig(accountId, "stt"), {
-        canUseAnarlog: Boolean(hasPro || bypass),
+        canUseGrail: Boolean(hasPro || bypass),
         onDeviceAvailable: isOnDeviceTranscriptionAvailable(),
       }).provider !== ON_DEVICE_TRANSCRIPTION_PROVIDER)
   ) {

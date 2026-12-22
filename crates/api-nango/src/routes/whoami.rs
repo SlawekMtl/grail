@@ -1,5 +1,5 @@
-use anlg_api_auth::AuthContext;
-use anlg_nango::ListConnectionsParams;
+use grail_api_auth::AuthContext;
+use grail_nango::ListConnectionsParams;
 use axum::{Extension, Json, extract::State};
 use serde::Serialize;
 use utoipa::ToSchema;

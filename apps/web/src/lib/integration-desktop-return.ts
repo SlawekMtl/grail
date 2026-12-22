@@ -14,7 +14,7 @@ export const integrationStateSchema = z
 
 export function integrationReturnUrl(deeplink: string, port?: number) {
   const url = new URL(deeplink);
-  if (port === undefined || url.protocol !== "anarlog-dev:") return deeplink;
+  if (port === undefined || url.protocol !== "grail-dev:") return deeplink;
   const validPort = callbackPortSchema.parse(port);
   if (url.hostname !== "integration" || url.pathname !== "/callback") {
     throw new Error("Invalid integration callback");

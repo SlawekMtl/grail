@@ -819,7 +819,7 @@ fn title_and_editor_focus_transitions_preserve_cursor_and_transfer_text(cx: &mut
 
 #[gpui::test]
 fn link_input_entity_commits_on_submit_prepopulates_and_dismisses(cx: &mut TestAppContext) {
-    let (fixture, cx) = fixture(cx, vec![paragraph("visit anarlog")]);
+    let (fixture, cx) = fixture(cx, vec![paragraph("visit grail")]);
     let editor = fixture.editor.clone();
     editor.update_in(cx, |editor, window, cx| {
         editor.focus.focus(window, cx);
@@ -1405,7 +1405,7 @@ fn link_editor_defers_remote_reload_and_modifier_click_hits_last_glyph_and_hard_
         vec![
             json!({"type": "paragraph", "content": [
                 {"type": "text", "text": "visit "},
-                {"type": "text", "text": "anarlog", "marks": [{"type": "link", "attrs": {"href": "https://anarlog.so"}}]},
+                {"type": "text", "text": "grail", "marks": [{"type": "link", "attrs": {"href": "https://anarlog.so"}}]},
                 {"type": "text", "text": " plain"}
             ]}),
             json!({"type": "paragraph", "content": [
@@ -1485,7 +1485,7 @@ fn link_editor_defers_remote_reload_and_modifier_click_hits_last_glyph_and_hard_
         e.open_link_editor(window, cx);
     });
     frame(cx);
-    assert_eq!(texts(&editor, cx)[0], "visit anarlog plain");
+    assert_eq!(texts(&editor, cx)[0], "visit grail plain");
     let sel = editor.read_with(cx, |e, _| e.model.as_ref().unwrap().selection);
     assert_eq!((sel.anchor, sel.head), (1, 6));
 

@@ -22,21 +22,21 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
 }
 
 const SELF_BUNDLE_IDS: &[&str] = &[
-    "com.anarlog.dev",
-    "com.anarlog.stable",
-    "com.anarlog.staging",
-    "com.anarlog.nightly",
-    "com.hyprnote.dev",
-    "com.hyprnote.stable",
-    "com.hyprnote.staging",
-    "com.hyprnote.nightly",
+    "com.grail.dev",
+    "com.grail.stable",
+    "com.grail.staging",
+    "com.grail.nightly",
+    "com.grail.dev",
+    "com.grail.stable",
+    "com.grail.staging",
+    "com.grail.nightly",
 ];
 
 const SELF_APP_NAMES: &[&str] = &[
-    "anarlog",
-    "anarlog dev",
-    "anarlog staging",
-    "anarlog nightly",
+    "grail",
+    "grail dev",
+    "grail staging",
+    "grail nightly",
     "hyprnote",
     "hyprnote staging",
     "hyprnote nightly",
@@ -46,9 +46,9 @@ const SELF_APP_NAMES: &[&str] = &[
 ];
 
 const SELF_APP_PATH_SEGMENTS: &[&str] = &[
-    "/anarlog.app/",
-    "/anarlog staging.app/",
-    "/anarlog nightly.app/",
+    "/grail.app/",
+    "/grail staging.app/",
+    "/grail nightly.app/",
     "/hyprnote.app/",
     "/hyprnote staging.app/",
     "/hyprnote nightly.app/",
@@ -144,16 +144,16 @@ mod tests {
     }
 
     #[test]
-    fn is_self_app_matches_only_anarlog_identities() {
+    fn is_self_app_matches_only_grail_identities() {
         for (id, name, expected) in [
-            ("com.anarlog.stable", "Grail", true),
-            ("com.hyprnote.stable", "Grail", true),
+            ("com.grail.stable", "Grail", true),
+            ("com.grail.stable", "Grail", true),
             ("com.hyprnote.Hyprnote", "Hyprnote", true),
             ("pid:42", "Grail", true),
             ("pid:43", "Char Nightly", true),
             ("pid:44", "Hyprnote Staging", true),
             (
-                "/Applications/Grail.app/Contents/MacOS/anarlog",
+                "/Applications/Grail.app/Contents/MacOS/grail",
                 "Unknown",
                 true,
             ),
@@ -162,22 +162,22 @@ mod tests {
                 "Unknown",
                 true,
             ),
-            ("PipeWire ALSA [anarlog]", "PipeWire ALSA [anarlog]", true),
+            ("PipeWire ALSA [grail]", "PipeWire ALSA [grail]", true),
             (
-                "PipeWire ALSA [anarlog-nightly]",
-                "PipeWire ALSA [anarlog-nightly]",
+                "PipeWire ALSA [grail-nightly]",
+                "PipeWire ALSA [grail-nightly]",
                 true,
             ),
-            ("ALSA plug-in [anarlog]", "ALSA plug-in [anarlog]", true),
+            ("ALSA plug-in [grail]", "ALSA plug-in [grail]", true),
             (
-                "PipeWire ALSA [anarlog-dev]",
-                "PipeWire ALSA [anarlog-dev]",
+                "PipeWire ALSA [grail-dev]",
+                "PipeWire ALSA [grail-dev]",
                 true,
             ),
             ("PipeWire ALSA [teams]", "PipeWire ALSA [teams]", false),
             (
-                "PipeWire ALSA [anarlog]x",
-                "PipeWire ALSA [anarlog]x",
+                "PipeWire ALSA [grail]x",
+                "PipeWire ALSA [grail]x",
                 false,
             ),
             ("PipeWire ALSA [charm]", "PipeWire ALSA [charm]", false),

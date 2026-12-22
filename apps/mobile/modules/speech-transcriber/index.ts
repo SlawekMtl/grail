@@ -1,1 +1,1 @@
-export { default } from "./src/AnarlogSpeechTranscriberModule";
+export { default } from "./src/GrailSpeechTranscriberModule";

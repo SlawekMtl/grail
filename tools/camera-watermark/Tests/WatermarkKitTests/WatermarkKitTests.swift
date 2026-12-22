@@ -70,17 +70,17 @@ final class SVGPathTests: XCTestCase {
     XCTAssertEqual(box.maxY, 10)
   }
 
-  func testAnarlogWordmarkParsesToItsViewBox() throws {
-    XCTAssertEqual(AnarlogBrand.word.count, 7, "one path per letter of anarlog")
+  func testGrailWordmarkParsesToItsViewBox() throws {
+    XCTAssertEqual(GrailBrand.word.count, 7, "one path per letter of grail")
     var union = CGRect.null
-    for data in AnarlogBrand.word {
+    for data in GrailBrand.word {
       let box = try SVGPath.parse(data).boundingBoxOfPath
-      XCTAssertLessThanOrEqual(box.maxX, AnarlogBrand.logoSize.width + 0.5)
-      XCTAssertLessThanOrEqual(box.maxY, AnarlogBrand.logoSize.height + 0.5)
+      XCTAssertLessThanOrEqual(box.maxX, GrailBrand.logoSize.width + 0.5)
+      XCTAssertLessThanOrEqual(box.maxY, GrailBrand.logoSize.height + 0.5)
       union = union.union(box)
     }
     XCTAssertEqual(union.minX, 0, accuracy: 1)
-    XCTAssertEqual(union.maxX, AnarlogBrand.logoSize.width, accuracy: 1)
+    XCTAssertEqual(union.maxX, GrailBrand.logoSize.width, accuracy: 1)
   }
 
   func testRejectsCommandsTheLogoDoesNotUse() {
@@ -586,7 +586,7 @@ final class AgentStateTests: XCTestCase {
         backgroundID: "b-7", cameraRequest: 3))
   }
 
-  func testReadsWhatAnarlogWrites() throws {
+  func testReadsWhatGrailWrites() throws {
     let json =
       ##"{"background":{"image":"dusk","kind":"image"},"background_id":"6f1c2c1e-6a0e-4c56-9f0e-3f7d2b1a9c00","camera_request":1763380000000,"enabled":true,"owner_pid":42,"recording":false}"##
     XCTAssertEqual(
@@ -596,7 +596,7 @@ final class AgentStateTests: XCTestCase {
         backgroundID: "6f1c2c1e-6a0e-4c56-9f0e-3f7d2b1a9c00", cameraRequest: 1_763_380_000_000))
   }
 
-  func testRecordsOnlyWhileAnarlogLives() {
+  func testRecordsOnlyWhileGrailLives() {
     let state = AgentState(enabled: true, recording: true, ownerPID: 42)
     XCTAssertTrue(state.records { $0 == 42 })
     XCTAssertFalse(state.records { _ in false }, "Grail quit or crashed mid-recording")

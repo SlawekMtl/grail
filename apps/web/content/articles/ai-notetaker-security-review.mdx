@@ -119,7 +119,7 @@ If the organization needs a DPA with EU SCCs for Fastrepl-operated cloud feature
 
 Grail answers with local SQLite as the source of truth, bot-free desktop capture, fail-closed MDM, and an explicit split between on-device, EU/internal BYOK, and optional US-hosted Fastrepl cloud. It does not answer with SOC 2, ISO 27001, HIPAA, or a certified EU region.
 
-![Grail Settings -> Intelligence with configurable AI providers](anarlog/blog/library/products/anarlog/desktop/2026-09-23-settings-intelligence-providers.png)
+![Grail Settings -> Intelligence with configurable AI providers](grail/blog/library/products/grail/desktop/2026-09-23-settings-intelligence-providers.png)
 
 *Transcription and Intelligence are independent settings. A local speech model with a cloud summary model is a mixed data path.*
 
@@ -128,7 +128,7 @@ The packet for reviewers is the [security page](https://anarlog.so/security), [d
 | Questionnaire item | Grail today | What it does **not** offer |
 | --- | --- | --- |
 | Data flow | Capture is local mic + system audio. Content leaves the device only for a feature you enable: hosted STT, hosted LLM, calendar, CloudSync ciphertext, sharing, Cloud API, Chat web search, Pro [automations](https://docs.anarlog.so/automations) that the native desktop runner actually executes (Slack recap, Notion update, Linear issues; these use Grail's integration API and do not require CloudSync), telemetry, crash reporting | "Data never leaves the device" as a universal claim. Signed-in sessions refresh US auth tokens. Chat `web_search` hits a hosted research endpoint (currently Exa) with no separate toggle. Automations are not `managed_settings.json` keys. Google Drive export is documented and appears in the Automations UI, but the native desktop runner currently rejects it ("not available in this app yet") |
-| Storage location | Canonical notes/transcripts in `app.db` (`~/Library/Application Support/anarlog/` on macOS, `%APPDATA%\anarlog\` on Windows, `~/.local/share/anarlog/` on Linux). Audio as separate local files | Certified EU Fastrepl cloud. Hosted accounts, CloudSync ciphertext, sharing, and managed AI gateways are US-hosted |
+| Storage location | Canonical notes/transcripts in `app.db` (`~/Library/Application Support/grail/` on macOS, `%APPDATA%\grail\` on Windows, `~/.local/share/grail/` on Linux). Audio as separate local files | Certified EU Fastrepl cloud. Hosted accounts, CloudSync ciphertext, sharing, and managed AI gateways are US-hosted |
 | Retention | Desktop **audio** only: Don't save / 1 day / 3 days / 1 week / 1 month / Forever, lockable via MDM. Notes and transcripts stay on the device until the user deletes them; audio retention does not expire text. Cloud copies Fastrepl controls: deleted within 30 days of account deletion; cloud STT audio deleted when the job finishes | An MDM maximum age for local transcripts or notes. A vendor-operated long-term compliance archive. If the laptop dies without backups, local notes die with it |
 | Training | Fastrepl does not train on notes, transcripts, audio, or connected calendar data | Control over a BYOK provider's training policy. Review Mistral, Azure OpenAI, OpenAI, etc. yourself |
 | Subprocessors | Listed on the [security page](https://anarlog.so/security) and privacy policy. In local-only / EU BYOK while signed out with MDM locks, Fastrepl subprocessors do not receive meeting content | A promise that every employee's unmanaged install stays in that mode |
@@ -150,7 +150,7 @@ EU sovereignty paths that **are** shipped, documented on [anarlog.so/eu](/eu/) a
 3. **Customer-hosted capture.** Commercially licensed control plane in your VPC. Google Meet worker joins as a **visible** participant; Zoom uses RTMS; Teams uses a Windows Server Meeting SDK sidecar. This is not the default desktop product. Self-hosted E2EE sync/auth remains forthcoming.
 4. **Optional Grail Cloud.** US-hosted, DPA/SCCs on request. Use it only if that jurisdiction is acceptable.
 
-![Grail local meeting summary view](anarlog/blog/library/products/anarlog/desktop/2026-08-20-meeting-summary.jpg)
+![Grail local meeting summary view](grail/blog/library/products/grail/desktop/2026-08-20-meeting-summary.jpg)
 
 *Sessions, notes, and transcripts stay together in local SQLite. Markdown is an export format, not the database.*
 

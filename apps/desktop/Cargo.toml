@@ -19,57 +19,57 @@ too_many_arguments = "allow"
 large_enum_variant = "allow"
 
 [workspace.dependencies]
-anlg-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
-anlg-am = { path = "../../crates/am", package = "am" }
-anlg-analytics = { path = "../../crates/analytics", package = "analytics" }
-anlg-api-client = { path = "../../crates/api-client", package = "api-client" }
-anlg-apple-calendar = { path = "../../crates/apple-calendar", package = "apple-calendar" }
-anlg-attachment-sync-core = { path = "../../crates/attachment-sync-core", package = "attachment-sync-core" }
-anlg-audio = { path = "../../crates/audio", package = "audio" }
-anlg-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
-anlg-audio-mock = { path = "../../crates/audio-mock", package = "audio-mock" }
-anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
-anlg-bundle = { path = "../../crates/bundle", package = "bundle" }
-anlg-calendar = { path = "../../crates/calendar", package = "calendar" }
-anlg-calendar-interface = { path = "../../crates/calendar-interface", package = "calendar-interface" }
-anlg-camera-watermark-core = { path = "../../crates/camera-watermark-core", package = "camera-watermark-core" }
-anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
-anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
-anlg-db-execute = { path = "../../crates/db-execute", package = "db-execute" }
-anlg-db-reactive = { path = "../../crates/db-reactive", package = "db-reactive" }
-anlg-db-sync = { path = "../../crates/db-sync", package = "db-sync" }
-anlg-desktop-identity = { path = "../../crates/desktop-identity", package = "desktop-identity" }
-anlg-detect = { path = "../../crates/detect", package = "detect" }
-anlg-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = "dictation-ui-macos" }
-anlg-e2ee = { path = "../../crates/e2ee", package = "e2ee" }
-anlg-export-core = { path = "../../crates/export-core", package = "export-core" }
-anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
-anlg-hooks = { path = "../../crates/hooks", package = "hooks" }
-anlg-host = { path = "../../crates/host", package = "host" }
-anlg-http = { path = "../../crates/http", package = "anlg-http-utils" }
-anlg-language = { path = "../../crates/language", package = "language" }
-anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
-anlg-listener2-core = { path = "../../crates/listener2-core", package = "listener2-core" }
-anlg-local-llm-core = { path = "../../crates/local-llm-core", package = "local-llm-core" }
-anlg-local-model = { path = "../../crates/local-model", package = "local-model" }
-anlg-local-stt-core = { path = "../../crates/local-stt-core", package = "local-stt-core" }
-anlg-meeting-import = { path = "../../crates/meeting-import", package = "meeting-import" }
-anlg-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
-anlg-notification-interface = { path = "../../crates/notification-interface", package = "notification-interface" }
-anlg-search-core = { path = "../../crates/search-core", package = "search-core" }
-anlg-session-ingest = { path = "../../crates/session-ingest", package = "session-ingest" }
-anlg-shortcut-macos = { path = "../../crates/shortcut-macos", package = "shortcut-macos" }
-anlg-storage = { path = "../../crates/storage", package = "storage" }
-anlg-supabase-auth = { path = "../../crates/supabase-auth", package = "supabase-auth" }
-anlg-template-app = { path = "../../crates/template-app", package = "template-app" }
-anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
-anlg-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "transcribe-soniqo" }
-anlg-transcribe-speechanalyzer = { path = "../../crates/transcribe-speechanalyzer", package = "transcribe-speechanalyzer" }
-anlg-transcribe-whisper-local = { path = "../../crates/transcribe-whisper-local", package = "transcribe-whisper-local" }
-anlg-transcript = { path = "../../crates/transcript", package = "transcript" }
-anlg-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
-anlg-user-error = { path = "../../crates/user-error", package = "user-error" }
-anlg-whisper-local = { path = "../../crates/whisper-local", package = "whisper-local" }
+grail-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
+grail-am = { path = "../../crates/am", package = "am" }
+grail-analytics = { path = "../../crates/analytics", package = "analytics" }
+grail-api-client = { path = "../../crates/api-client", package = "api-client" }
+grail-apple-calendar = { path = "../../crates/apple-calendar", package = "apple-calendar" }
+grail-attachment-sync-core = { path = "../../crates/attachment-sync-core", package = "attachment-sync-core" }
+grail-audio = { path = "../../crates/audio", package = "audio" }
+grail-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
+grail-audio-mock = { path = "../../crates/audio-mock", package = "audio-mock" }
+grail-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
+grail-bundle = { path = "../../crates/bundle", package = "bundle" }
+grail-calendar = { path = "../../crates/calendar", package = "calendar" }
+grail-calendar-interface = { path = "../../crates/calendar-interface", package = "calendar-interface" }
+grail-camera-watermark-core = { path = "../../crates/camera-watermark-core", package = "camera-watermark-core" }
+grail-db-app = { path = "../../crates/db-app", package = "db-app" }
+grail-db-core = { path = "../../crates/db-core", package = "db-core" }
+grail-db-execute = { path = "../../crates/db-execute", package = "db-execute" }
+grail-db-reactive = { path = "../../crates/db-reactive", package = "db-reactive" }
+grail-db-sync = { path = "../../crates/db-sync", package = "db-sync" }
+grail-desktop-identity = { path = "../../crates/desktop-identity", package = "desktop-identity" }
+grail-detect = { path = "../../crates/detect", package = "detect" }
+grail-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = "dictation-ui-macos" }
+grail-e2ee = { path = "../../crates/e2ee", package = "e2ee" }
+grail-export-core = { path = "../../crates/export-core", package = "export-core" }
+grail-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
+grail-hooks = { path = "../../crates/hooks", package = "hooks" }
+grail-host = { path = "../../crates/host", package = "host" }
+grail-http = { path = "../../crates/http", package = "grail-http-utils" }
+grail-language = { path = "../../crates/language", package = "language" }
+grail-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
+grail-listener2-core = { path = "../../crates/listener2-core", package = "listener2-core" }
+grail-local-llm-core = { path = "../../crates/local-llm-core", package = "local-llm-core" }
+grail-local-model = { path = "../../crates/local-model", package = "local-model" }
+grail-local-stt-core = { path = "../../crates/local-stt-core", package = "local-stt-core" }
+grail-meeting-import = { path = "../../crates/meeting-import", package = "meeting-import" }
+grail-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
+grail-notification-interface = { path = "../../crates/notification-interface", package = "notification-interface" }
+grail-search-core = { path = "../../crates/search-core", package = "search-core" }
+grail-session-ingest = { path = "../../crates/session-ingest", package = "session-ingest" }
+grail-shortcut-macos = { path = "../../crates/shortcut-macos", package = "shortcut-macos" }
+grail-storage = { path = "../../crates/storage", package = "storage" }
+grail-supabase-auth = { path = "../../crates/supabase-auth", package = "supabase-auth" }
+grail-template-app = { path = "../../crates/template-app", package = "template-app" }
+grail-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
+grail-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "transcribe-soniqo" }
+grail-transcribe-speechanalyzer = { path = "../../crates/transcribe-speechanalyzer", package = "transcribe-speechanalyzer" }
+grail-transcribe-whisper-local = { path = "../../crates/transcribe-whisper-local", package = "transcribe-whisper-local" }
+grail-transcript = { path = "../../crates/transcript", package = "transcript" }
+grail-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
+grail-user-error = { path = "../../crates/user-error", package = "user-error" }
+grail-whisper-local = { path = "../../crates/whisper-local", package = "whisper-local" }
 anyhow = "1"
 axum = "0.8"
 base64 = "0.22.1"
@@ -114,47 +114,47 @@ opt-level = 1
 debug = false
 
 [dependencies]
-anlg-agent-access = { workspace = true }
-anlg-am = { workspace = true }
-anlg-analytics = { workspace = true }
-anlg-api-client = { workspace = true }
-anlg-attachment-sync-core = { workspace = true }
-anlg-audio = { workspace = true }
-anlg-audio-actual = { workspace = true }
-anlg-audio-utils = { workspace = true }
-anlg-calendar = { workspace = true }
-anlg-calendar-interface = { workspace = true }
-anlg-camera-watermark-core = { workspace = true }
-anlg-db-app = { workspace = true }
-anlg-db-execute = { workspace = true }
-anlg-db-sync = { workspace = true }
-anlg-desktop-identity = { workspace = true }
-anlg-detect = { workspace = true, features = ["list", "mic", "screen", "sleep"] }
-anlg-e2ee = { workspace = true }
-anlg-export-core = { workspace = true }
-anlg-fs-sync-core = { workspace = true }
-anlg-hooks = { workspace = true }
-anlg-host = { workspace = true }
-anlg-http = { workspace = true }
-anlg-language = { workspace = true }
-anlg-listener-core = { workspace = true }
-anlg-listener2-core = { workspace = true }
-anlg-local-llm-core = { workspace = true }
-anlg-local-model = { workspace = true }
-anlg-local-stt-core = { workspace = true }
-anlg-meeting-import = { workspace = true }
-anlg-model-downloader = { workspace = true }
-anlg-notification-interface = { workspace = true }
-anlg-session-ingest = { workspace = true }
-anlg-storage = { workspace = true }
-anlg-supabase-auth = { workspace = true, features = ["refresh"] }
-anlg-template-app = { workspace = true }
-anlg-tiptap = { workspace = true }
-anlg-transcribe-soniqo = { workspace = true }
-anlg-transcribe-speechanalyzer = { workspace = true }
-anlg-transcript = { workspace = true }
-anlg-transcription-core = { workspace = true }
-anlg-user-error = { workspace = true }
+grail-agent-access = { workspace = true }
+grail-am = { workspace = true }
+grail-analytics = { workspace = true }
+grail-api-client = { workspace = true }
+grail-attachment-sync-core = { workspace = true }
+grail-audio = { workspace = true }
+grail-audio-actual = { workspace = true }
+grail-audio-utils = { workspace = true }
+grail-calendar = { workspace = true }
+grail-calendar-interface = { workspace = true }
+grail-camera-watermark-core = { workspace = true }
+grail-db-app = { workspace = true }
+grail-db-execute = { workspace = true }
+grail-db-sync = { workspace = true }
+grail-desktop-identity = { workspace = true }
+grail-detect = { workspace = true, features = ["list", "mic", "screen", "sleep"] }
+grail-e2ee = { workspace = true }
+grail-export-core = { workspace = true }
+grail-fs-sync-core = { workspace = true }
+grail-hooks = { workspace = true }
+grail-host = { workspace = true }
+grail-http = { workspace = true }
+grail-language = { workspace = true }
+grail-listener-core = { workspace = true }
+grail-listener2-core = { workspace = true }
+grail-local-llm-core = { workspace = true }
+grail-local-model = { workspace = true }
+grail-local-stt-core = { workspace = true }
+grail-meeting-import = { workspace = true }
+grail-model-downloader = { workspace = true }
+grail-notification-interface = { workspace = true }
+grail-session-ingest = { workspace = true }
+grail-storage = { workspace = true }
+grail-supabase-auth = { workspace = true, features = ["refresh"] }
+grail-template-app = { workspace = true }
+grail-tiptap = { workspace = true }
+grail-transcribe-soniqo = { workspace = true }
+grail-transcribe-speechanalyzer = { workspace = true }
+grail-transcript = { workspace = true }
+grail-transcription-core = { workspace = true }
+grail-user-error = { workspace = true }
 anyhow = { workspace = true }
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
 base64 = { workspace = true }
@@ -215,7 +215,7 @@ harness = false
 flate2 = "=1.1.9"
 
 [dev-dependencies]
-anlg-audio-mock = { workspace = true }
+grail-audio-mock = { workspace = true }
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["test-support"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit", "test-support"] }
 raw-window-handle = "0.6"
@@ -231,36 +231,36 @@ x11rb = "=0.13.2"
 gtk = "=0.19.0"
 nix = { version = "=0.30.1", features = ["user"] }
 libloading = "0.8.9"
-anlg-notification-linux = { path = "../../crates/notification-linux", package = "notification-linux" }
+grail-notification-linux = { path = "../../crates/notification-linux", package = "notification-linux" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { workspace = true }
 objc2 = { workspace = true }
 objc2-av-foundation = { workspace = true }
-anlg-apple-calendar = { workspace = true }
-anlg-apple-todo = { path = "../../crates/apple-todo", package = "apple-todo" }
-anlg-bundle = { workspace = true }
-anlg-dictation-ui-macos = { workspace = true }
-anlg-shortcut-macos = { workspace = true }
+grail-apple-calendar = { workspace = true }
+grail-apple-todo = { path = "../../crates/apple-todo", package = "apple-todo" }
+grail-bundle = { workspace = true }
+grail-dictation-ui-macos = { workspace = true }
+grail-shortcut-macos = { workspace = true }
 macos-accessibility-client = "=0.0.1"
-anlg-notification-macos = { path = "../../crates/notification-macos", package = "notification-macos" }
-anlg-tcc = { path = "../../crates/tcc", package = "tcc" }
+grail-notification-macos = { path = "../../crates/notification-macos", package = "notification-macos" }
+grail-tcc = { path = "../../crates/tcc", package = "tcc" }
 swift-rs = { workspace = true }
 
 [target.'cfg(not(all(target_os = "macos", target_arch = "x86_64")))'.dependencies]
-anlg-transcribe-whisper-local = { workspace = true }
-anlg-whisper-local = { workspace = true }
+grail-transcribe-whisper-local = { workspace = true }
+grail-whisper-local = { workspace = true }
 axum = { workspace = true }
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
-anlg-transcribe-whisper-local = { workspace = true, features = ["metal"] }
+grail-transcribe-whisper-local = { workspace = true, features = ["metal"] }
 
 [target.'cfg(target_os = "macos")'.build-dependencies]
 swift-rs = { workspace = true, features = ["build"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-anlg-listener2-core = { workspace = true, features = ["directml"] }
-anlg-notification-windows = { path = "../../crates/notification-windows", package = "notification-windows" }
+grail-listener2-core = { workspace = true, features = ["directml"] }
+grail-notification-windows = { path = "../../crates/notification-windows", package = "notification-windows" }
 libloading = "0.8.9"
 windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_Console", "Win32_System_Ole", "Win32_System_Pipes", "Win32_System_StationsAndDesktops", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-registry = "0.6.1"

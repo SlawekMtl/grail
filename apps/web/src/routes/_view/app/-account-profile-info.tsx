@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { Globe, XLogo } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { Globe, XLogo } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import {
   authInputClassName,

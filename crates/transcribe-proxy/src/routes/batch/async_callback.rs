@@ -1,4 +1,4 @@
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Json,
     body::{Body, Bytes},
@@ -161,12 +161,12 @@ async fn handle_sync_fallback(
     let _batch_slot = state.try_acquire_batch_slot()?;
 
     tracing::info!(
-        anarlog.stt.provider.name = %provider_str,
+        grail.stt.provider.name = %provider_str,
         "local_url_detected, using sync transcription"
     );
 
     let download_response =
-        anlg_observability::with_current_trace_context(state.client.get(audio_url))
+        grail_observability::with_current_trace_context(state.client.get(audio_url))
             .send()
             .await
             .map_err(|_| RouteError::Internal("failed to download audio".into()))?;
@@ -175,7 +175,7 @@ async fn handle_sync_fallback(
     if !download_status.is_success() {
         tracing::error!(
             http.response.status_code = %download_status.as_u16(),
-            anarlog.audio.size_bytes = download_response.content_length().unwrap_or_default(),
+            grail.audio.size_bytes = download_response.content_length().unwrap_or_default(),
             "signed_url_download_failed"
         );
         return Err(RouteError::Internal(format!(
@@ -202,14 +202,14 @@ async fn handle_sync_fallback(
     if audio_file.len() < 1024 {
         tracing::error!(
             http.response.status_code = %download_status.as_u16(),
-            anarlog.audio.size_bytes = audio_file.len(),
+            grail.audio.size_bytes = audio_file.len(),
             "signed_url_download_failed"
         );
     }
 
     tracing::info!(
-        anarlog.file.mime_type = %content_type,
-        anarlog.audio.size_bytes = audio_file.len(),
+        grail.file.mime_type = %content_type,
+        grail.audio.size_bytes = audio_file.len(),
         "sync_fallback_audio_downloaded"
     );
 
@@ -231,13 +231,13 @@ async fn handle_sync_fallback(
             if e.is_user_error() {
                 tracing::warn!(
                     error.type = %e.kind(),
-                    anarlog.stt.provider.name = %provider_str,
+                    grail.stt.provider.name = %provider_str,
                     "sync transcription rejected"
                 );
             } else {
                 tracing::error!(
                     error.type = %e.kind(),
-                    anarlog.stt.provider.name = %provider_str,
+                    grail.stt.provider.name = %provider_str,
                     "sync transcription failed"
                 );
             }
@@ -314,7 +314,7 @@ async fn handle_remote_callback(
     .map_err(|e| {
         tracing::error!(
             error.type = "provider_submission_failed",
-            anarlog.stt.provider.name = %provider_str,
+            grail.stt.provider.name = %provider_str,
             "submission failed"
         );
         let _ = e;

@@ -3,10 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
-use anlg_analytics::{
+use grail_analytics::{
     AnalyticsClient, AnalyticsClientBuilder, AnalyticsGroup, AnalyticsPayload, PropertiesPayload,
 };
-use anlg_desktop_identity::{Channel, store_json::StoreJson};
+use grail_desktop_identity::{Channel, store_json::StoreJson};
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
 
@@ -397,7 +397,7 @@ impl AnalyticsCore {
         payload
             .props
             .entry("git_hash".into())
-            .or_insert(env!("ANARLOG_GIT_SHA").into());
+            .or_insert(env!("GRAIL_GIT_SHA").into());
         payload
             .props
             .entry("os".into())
@@ -426,7 +426,7 @@ impl AnalyticsCore {
                 "app_version": app_version,
                 "app_shell": "gpui",
                 "platform": std::env::consts::OS,
-                "os_version": anlg_host::os_version(),
+                "os_version": grail_host::os_version(),
             })
         });
         distinct_id
@@ -671,7 +671,7 @@ impl AnalyticsCore {
             .set("app_version", app_version)
             .set("app_shell", "gpui")
             .set("platform", std::env::consts::OS)
-            .set("os_version", anlg_host::os_version())
+            .set("os_version", grail_host::os_version())
             .set("plan", plan.as_str());
         let mut group_props = HashMap::from([("plan".to_owned(), json!(plan))]);
         if let Some(date) = created_at {
@@ -1231,7 +1231,7 @@ mod tests {
         assert_eq!(opened.len(), 6);
         let first = &opened[0];
         assert_eq!(first["build_channel"], "nightly");
-        assert_eq!(first["os_version"], anlg_host::os_version());
+        assert_eq!(first["os_version"], grail_host::os_version());
         for key in ["cpu_class", "ram_gb_bucket", "locale"] {
             assert!(
                 first[key].as_str().is_some_and(|value| !value.is_empty()),
@@ -1360,7 +1360,7 @@ mod tests {
         let snapshot = crate::product::settings::decode(&[
             json!({
                 "id": "current_stt_provider",
-                "value_json": "\"anarlog\"",
+                "value_json": "\"grail\"",
                 "oversized": 0,
                 "source_rank": 0,
             }),
@@ -1379,7 +1379,7 @@ mod tests {
         let apple_snapshot = crate::product::settings::decode(&[
             json!({
                 "id": "current_stt_provider",
-                "value_json": "\"anarlog\"",
+                "value_json": "\"grail\"",
                 "oversized": 0,
                 "source_rank": 0,
             }),
@@ -1416,14 +1416,14 @@ mod tests {
         );
         assert_eq!(
             first_open_body["properties"]["$set"]["os_version"],
-            anlg_host::os_version()
+            grail_host::os_version()
         );
         assert!(first_open_body["properties"]["$session_id"].is_string());
 
         let set_body: Value = serde_json::from_slice(&requests[1].body).unwrap();
         assert_eq!(
             set_body["properties"]["$set"]["current_stt_provider"],
-            "anarlog"
+            "grail"
         );
         assert_eq!(
             set_body["properties"]["$set"]["current_llm_model"],
@@ -1453,7 +1453,7 @@ mod tests {
 
         let device = core(Some(store.clone())).distinct_id();
         assert!(uuid::Uuid::parse_str(&device).is_ok());
-        assert_ne!(device, anlg_host::fingerprint());
+        assert_ne!(device, grail_host::fingerprint());
         assert_eq!(core(Some(store)).distinct_id(), device);
         assert_ne!(core(None).distinct_id(), device);
     }

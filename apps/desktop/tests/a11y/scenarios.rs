@@ -869,7 +869,7 @@ fn zone_where_it_is(hour: i64, minute: i64) -> String {
     let sign = if west < 0 { '-' } else { '+' };
     let west = west.unsigned_abs();
     format!(
-        "ANLG{sign}{:02}:{:02}:{:02}",
+        "GRAIL{sign}{:02}:{:02}:{:02}",
         west / 3600,
         west / 60 % 60,
         west % 60
@@ -3628,12 +3628,12 @@ fn korean_localization_smoke_updates_settings_ui_menus_and_accesskit_language() 
     let ko_tray = TrayModel::new_for_locale(&TrayState::default(), 0., "ko");
     assert!(ko_tray.items.iter().any(|item| matches!(
         item,
-        TrayItem::Item { id, label, .. } if id == "anlg_tray_settings" && label == "설정"
+        TrayItem::Item { id, label, .. } if id == "grail_tray_settings" && label == "설정"
     )));
     assert!(ko_tray.items.iter().any(|item| matches!(
         item,
         TrayItem::Item { id, label, .. }
-            if id == "anlg_tray_check_update" && label == "업데이트 확인"
+            if id == "grail_tray_check_update" && label == "업데이트 확인"
     )));
 
     pin_language(&app, "en");

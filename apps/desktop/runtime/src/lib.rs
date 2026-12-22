@@ -21,16 +21,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_db_core::Db;
-use anlg_db_execute::DbExecutor;
+use grail_db_core::Db;
+use grail_db_execute::DbExecutor;
 use futures::{FutureExt, future::BoxFuture};
 use serde_json::Value;
 use tokio::sync::{Semaphore, mpsc, oneshot, watch as state};
 pub use tokio_util::sync::CancellationToken;
 
 pub use abandon::shielded;
-pub use anlg_db_core::report_cloudsync_initialization_failures;
-pub use anlg_search_core::{
+pub use grail_db_core::report_cloudsync_initialization_failures;
+pub use grail_search_core::{
     CreatedAtFilter, HighlightRange, SearchDocument, SearchFilters, SearchHit, SearchOptions,
     SearchRequest, SearchResult, Snippet, escape_literal_query,
 };
@@ -57,7 +57,7 @@ pub struct Startup {
     pub apply_reset: bool,
     pub vault: Option<PathBuf>,
     pub channel: Option<String>,
-    pub takeover: Option<anlg_desktop_identity::takeover::Takeover>,
+    pub takeover: Option<grail_desktop_identity::takeover::Takeover>,
 }
 
 impl Startup {
@@ -77,7 +77,7 @@ pub enum StartupStatus {
     Opening,
     WaitingForLock,
     Migrating { current: usize, total: usize },
-    UnfinishedMove(anlg_desktop_identity::vault::UnfinishedMove),
+    UnfinishedMove(grail_desktop_identity::vault::UnfinishedMove),
 }
 
 #[derive(Clone, Debug)]
@@ -398,7 +398,7 @@ impl RuntimeHandle {
         let worker_metrics = handle.metrics.clone();
         let database = handle.sender.clone();
         std::thread::Builder::new()
-            .name("anarlog-runtime".into())
+            .name("grail-runtime".into())
             .spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_multi_thread()
                     .worker_threads(2)

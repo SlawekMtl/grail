@@ -16,7 +16,7 @@ async fn proxy_bytes(
     Ok(crate::client::response_bytes(response).await?)
 }
 
-impl<'a> anlg_http::HttpClient for NangoHttpClient<'a> {
+impl<'a> grail_http::HttpClient for NangoHttpClient<'a> {
     async fn get(&self, path: &str) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
         let response = self.proxy.get(path)?.send().await?;
         proxy_bytes(response).await
@@ -86,7 +86,7 @@ impl OwnedNangoHttpClient {
     }
 }
 
-impl anlg_http::HttpClient for OwnedNangoHttpClient {
+impl grail_http::HttpClient for OwnedNangoHttpClient {
     async fn get(&self, path: &str) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
         let response = self.proxy.get(path)?.send().await?;
         proxy_bytes(response).await

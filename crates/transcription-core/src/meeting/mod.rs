@@ -9,13 +9,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallPlatform, CaptureAuthority, CaptureEndReason, CaptureIdentity, CaptureInstant,
     CaptureProvenance, CaptureScope, ConfirmedCall, LifecycleOwner, MeetingCaptureEvent,
     MeetingLifecycleEvent, MeetingLifecycleObserver, MicProcessing, ObservationSource,
     SpeakerObservation,
 };
-use anlg_transcript::MeetingSpeakerEvidence;
+use grail_transcript::MeetingSpeakerEvidence;
 
 const MAX_OBSERVATIONS: usize = 50_000;
 const ENDED_KEPT: usize = 4;

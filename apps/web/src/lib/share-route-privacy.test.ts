@@ -220,7 +220,7 @@ test("scrubs invalid fragments from shared-note URLs", () => {
       location: {
         hash: "#token=short",
         pathname,
-        search: "?scheme=anarlog-staging",
+        search: "?scheme=grail-staging",
       },
       sessionStorage: {
         getItem: () => null,
@@ -230,7 +230,7 @@ test("scrubs invalid fragments from shared-note URLs", () => {
 
   try {
     prepareShareRoutePrivacy();
-    assert.equal(replacedUrl, `${pathname}?scheme=anarlog-staging`);
+    assert.equal(replacedUrl, `${pathname}?scheme=grail-staging`);
     assert.equal(getShareRouteToken(pathname), null);
   } finally {
     Reflect.deleteProperty(globalThis, "window");

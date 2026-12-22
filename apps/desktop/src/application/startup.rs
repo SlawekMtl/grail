@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_desktop_identity::vault::UnfinishedMove;
+use grail_desktop_identity::vault::UnfinishedMove;
 use desktop_runtime::{RuntimeHandle, RuntimeState, StartupStatus};
 use futures::{FutureExt, future::select};
 use gpui::{

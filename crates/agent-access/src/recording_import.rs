@@ -34,9 +34,9 @@ fn database(source: sqlx::Error) -> Error {
         source,
     }
 }
-fn note_home(error: anlg_db_app::NoteHomeError) -> Error {
+fn note_home(error: grail_db_app::NoteHomeError) -> Error {
     match error {
-        anlg_db_app::NoteHomeError::Sql(source) => database(source),
+        grail_db_app::NoteHomeError::Sql(source) => database(source),
         error => Error::Invalid(error.to_string()),
     }
 }
@@ -247,11 +247,11 @@ pub async fn import_recording(
                 return Ok(existing);
         }
         let now: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").fetch_one(&mut *tx).await.map_err(database)?;
-        let home = anlg_db_app::resolve_note_home(&mut tx, anlg_db_app::NewNoteOrigin { folder_path: Some(&folder), ..Default::default() }).await.map_err(note_home)?;
-        anlg_db_app::insert_session(&mut tx, &id, &home, &title, "", "", &folder, &now).await.map_err(database)?;
-        anlg_db_app::insert_empty_session_note(&mut tx, &id, "", &now).await.map_err(database)?;
-        anlg_db_app::upsert_session_owner_human(&mut tx, &id, &now).await.map_err(database)?;
-        anlg_db_app::insert_owner_session_participant(&mut tx, &uuid::Uuid::new_v4().to_string(), &id, &now).await.map_err(database)?;
+        let home = grail_db_app::resolve_note_home(&mut tx, grail_db_app::NewNoteOrigin { folder_path: Some(&folder), ..Default::default() }).await.map_err(note_home)?;
+        grail_db_app::insert_session(&mut tx, &id, &home, &title, "", "", &folder, &now).await.map_err(database)?;
+        grail_db_app::insert_empty_session_note(&mut tx, &id, "", &now).await.map_err(database)?;
+        grail_db_app::upsert_session_owner_human(&mut tx, &id, &now).await.map_err(database)?;
+        grail_db_app::insert_owner_session_participant(&mut tx, &uuid::Uuid::new_v4().to_string(), &id, &now).await.map_err(database)?;
         sqlx::query("INSERT INTO local_recording_import_jobs (id, meeting_id, request_key, file_path, updated_at) VALUES (?, ?, ?, ?, unixepoch())")
             .bind(&id).bind(&id).bind(&input.request_key).bind(staged.to_string_lossy().as_ref()).execute(&mut *tx).await.map_err(database)?;
         tx.commit().await.map_err(database)?;
@@ -270,10 +270,10 @@ mod tests {
     #[tokio::test]
     async fn concurrent_retries_create_one_meeting_and_keep_a_private_copy() {
         let dir = tempfile::tempdir().unwrap();
-        let db = anlg_db_core::Db::connect_local_plain(dir.path().join("app.db"))
+        let db = grail_db_core::Db::connect_local_plain(dir.path().join("app.db"))
             .await
             .unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query("INSERT INTO local_recording_import_worker (id, vault_path, updated_at) VALUES ('desktop', ?, unixepoch())")
             .bind(dir.path().to_string_lossy().as_ref())
             .execute(db.pool())
@@ -348,17 +348,17 @@ mod tests {
     #[tokio::test]
     async fn imported_recordings_follow_the_default_note_home() {
         let dir = tempfile::tempdir().unwrap();
-        let db = anlg_db_core::Db::connect_local_plain(dir.path().join("app.db"))
+        let db = grail_db_core::Db::connect_local_plain(dir.path().join("app.db"))
             .await
             .unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query("INSERT INTO local_recording_import_worker (id, vault_path, updated_at) VALUES ('desktop', ?, unixepoch())")
             .bind(dir.path().to_string_lossy().as_ref())
             .execute(db.pool())
             .await
             .unwrap();
-        let device = anlg_db_app::ensure_device_home(db.pool()).await.unwrap();
-        anlg_db_app::set_note_home_default(&mut db.pool().acquire().await.unwrap(), &device)
+        let device = grail_db_app::ensure_device_home(db.pool()).await.unwrap();
+        grail_db_app::set_note_home_default(&mut db.pool().acquire().await.unwrap(), &device)
             .await
             .unwrap();
         let file = dir.path().join("Recording.wav");
@@ -383,11 +383,11 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(homes, vec![device.clone(), device.clone(), device]);
-        let personal = anlg_db_app::list_note_homes(&mut db.pool().acquire().await.unwrap())
+        let personal = grail_db_app::list_note_homes(&mut db.pool().acquire().await.unwrap())
             .await
             .unwrap()
             .into_iter()
-            .find(|home| home.kind == anlg_db_app::NoteHomeKind::Personal)
+            .find(|home| home.kind == grail_db_app::NoteHomeKind::Personal)
             .unwrap()
             .workspace_id;
         let owner: String = sqlx::query_scalar("SELECT workspace_id FROM humans")
@@ -400,7 +400,7 @@ mod tests {
             .execute(db.pool())
             .await
             .unwrap();
-        anlg_db_app::set_note_home_folder_rule(
+        grail_db_app::set_note_home_folder_rule(
             &mut db.pool().acquire().await.unwrap(),
             "Research",
             Some(&personal),
@@ -431,10 +431,10 @@ mod tests {
     #[tokio::test]
     async fn unavailable_worker_and_invalid_files_leave_no_meetings() {
         let dir = tempfile::tempdir().unwrap();
-        let db = anlg_db_core::Db::connect_local_plain(dir.path().join("app.db"))
+        let db = grail_db_core::Db::connect_local_plain(dir.path().join("app.db"))
             .await
             .unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         let file = dir.path().join("empty.wav");
         tokio::fs::write(&file, b"").await.unwrap();
         let input = ImportRecordingInput {

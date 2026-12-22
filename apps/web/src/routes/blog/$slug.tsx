@@ -3,7 +3,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import type { Article, ArticleSummary } from "content-collections";
 import type { ComponentProps } from "react";
 
-import { ArrowLeft, ArrowRight } from "@anlg/ui/components/icons";
+import { ArrowLeft, ArrowRight } from "@grail/ui/components/icons";
 
 import { mdxComponents } from "@/components/mdx-components";
 import { SiteShell } from "@/components/site-shell";

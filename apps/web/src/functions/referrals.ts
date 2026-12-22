@@ -13,12 +13,12 @@ import { getRequestAppOrigin } from "@/functions/app-origin";
 import { getSupabaseServerClient } from "@/functions/supabase";
 import { captureServerAnalytics } from "@/lib/server-analytics";
 
-const REFERRAL_COOKIE = "anarlog-referral";
+const REFERRAL_COOKIE = "grail-referral";
 const REFERRAL_COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 const referralCodeSchema = z.string().regex(/^[a-f0-9]{24}$/);
 
-import { proTrialDaysForOffer } from "@anlg/pricing/trial";
-import type { ReferralSummary } from "@anlg/supabase/referrals";
+import { proTrialDaysForOffer } from "@grail/pricing/trial";
+import type { ReferralSummary } from "@grail/supabase/referrals";
 
 export const persistReferralAttribution = createServerFn({ method: "POST" })
   .validator(referralCodeSchema)

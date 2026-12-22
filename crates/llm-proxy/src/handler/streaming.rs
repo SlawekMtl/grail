@@ -27,13 +27,13 @@ pub(super) async fn handle_stream_response(
 
     span.record("http.response.status_code", http_status as i64);
     if status.is_server_error() {
-        anlg_observability::mark_span_as_error(&span, &http_status.to_string());
+        grail_observability::mark_span_as_error(&span, &http_status.to_string());
     }
 
     tracing::info!(
         http.response.status_code = %http_status,
-        anarlog.gen_ai.request.streaming = true,
-        anarlog.duration_ms = %latency_ms,
+        grail.gen_ai.request.streaming = true,
+        grail.duration_ms = %latency_ms,
         "llm_completion_stream_started"
     );
 
@@ -42,7 +42,7 @@ pub(super) async fn handle_stream_response(
 
         let mut ctx = BTreeMap::new();
         ctx.insert("http.response.status_code".into(), http_status.into());
-        ctx.insert("anarlog.duration_ms".into(), (latency_ms as u64).into());
+        ctx.insert("grail.duration_ms".into(), (latency_ms as u64).into());
         scope.set_context("gen_ai.response", sentry::protocol::Context::Other(ctx));
     });
 
@@ -67,7 +67,7 @@ pub(super) async fn handle_stream_response(
                     }
                 }
                 Err(_e) => {
-                    anlg_observability::mark_span_as_error(&stream_span, "upstream_stream_failed");
+                    grail_observability::mark_span_as_error(&stream_span, "upstream_stream_failed");
                     tracing::error!(
                         error.type = "upstream_stream_failed",
                         "llm_completion_stream_failed"

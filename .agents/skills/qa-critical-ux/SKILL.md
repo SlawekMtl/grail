@@ -21,13 +21,13 @@ Everything else is outside this skill's scope.
 
 Record incidental failures against the existing Linear ticket without expanding this run:
 
-- AEC quality: `ANLG-98`
-- Automatic speaker identification: `ANLG-222`
-- Real-world capture across devices, rooms, and participants: `ANLG-284`
-- Auth callback and sign-out edge cases: `ANLG-285`
-- Calendar, events, and notifications: `ANLG-286`
-- CloudSync activity deferral and transcript integrity: `ANLG-287`
-- On-device STT/LLM provider matrix: `ANLG-288`
+- AEC quality: `GRAIL-98`
+- Automatic speaker identification: `GRAIL-222`
+- Real-world capture across devices, rooms, and participants: `GRAIL-284`
+- Auth callback and sign-out edge cases: `GRAIL-285`
+- Calendar, events, and notifications: `GRAIL-286`
+- CloudSync activity deferral and transcript integrity: `GRAIL-287`
+- On-device STT/LLM provider matrix: `GRAIL-288`
 
 ## Build the Staging Candidate
 
@@ -58,7 +58,7 @@ Leave the MacBook open on its built-in speakers and microphone with no external 
 3. Back up any needed staging data, then remove the staging application data:
 
    ```bash
-   rm -rf ~/Library/Application\ Support/com.hyprnote.staging
+   rm -rf ~/Library/Application\ Support/com.grail.staging
    ```
 
 4. Launch through LaunchServices without an onboarding override:
@@ -69,7 +69,7 @@ Leave the MacBook open on its built-in speakers and microphone with no external 
 
 Missing app data starts onboarding normally. Do not use `ONBOARDING=1`; resetting permissions asynchronously after initialization can suppress the microphone prompt. Do not edit permission databases.
 
-Complete onboarding for real: grant each permission, sign in with the Pro or trialing test account, select Grail cloud (`anarlog`) in Settings → Voice and Settings → Intelligence, and turn on encrypted cloud sync in Settings → Sync. Use that account's existing recovery key when prompted. Creating a new key on an account that already has sync fails this item.
+Complete onboarding for real: grant each permission, sign in with the Pro or trialing test account, select Grail cloud (`grail`) in Settings → Voice and Settings → Intelligence, and turn on encrypted cloud sync in Settings → Sync. Use that account's existing recovery key when prompted. Creating a new key on an account that already has sync fails this item.
 
 ## Checklist
 
@@ -111,12 +111,12 @@ Complete onboarding for real: grant each permission, sign in with the Pro or tri
 - Record the note title shown in the app. Quit Grail Staging. Do not reset permissions again. Wipe staging data once more:
 
   ```bash
-  rm -rf ~/Library/Application\ Support/com.hyprnote.staging
+  rm -rf ~/Library/Application\ Support/com.grail.staging
   ```
 
 - Launch through LaunchServices, sign in with the same Pro or trialing account, and enter the same recovery key.
 - The same note, transcript, and summary reappear after restore. A missing note, empty transcript, or missing summary fails this item.
-- Mid-recording deferral, chat/enhance leases, and hash-stable transcript integrity stay informational under `ANLG-287`.
+- Mid-recording deferral, chat/enhance leases, and hash-stable transcript integrity stay informational under `GRAIL-287`.
 
 Verify results programmatically where possible through the app's supported interfaces and logs. Do not query the app database directly.
 

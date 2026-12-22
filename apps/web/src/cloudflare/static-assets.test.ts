@@ -11,7 +11,7 @@ test("serves static asset metadata from the shared R2 origin without leaking app
     async (url: string, options: RequestInit) => {
       assert.equal(
         url,
-        `https://static.fastrepl.com/anarlog/desktop/${digest}/icon.svg`,
+        `https://static.fastrepl.com/grail/desktop/${digest}/icon.svg`,
       );
       assert.equal(options.method, "HEAD");
       const headers = new Headers(options.headers);

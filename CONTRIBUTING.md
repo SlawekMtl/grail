@@ -91,7 +91,7 @@ To test hosted transcription and summaries while keeping Drive requests local,
 set `VITE_API_URL=http://localhost:3001` and
 `VITE_AI_API_URL=https://api.anarlog.so` in `apps/desktop/.env`, then restart the
 desktop dev process. This requires an account and Pro entitlement accepted by
-the hosted service. The local API can remain `ANARLOG_SERVICE=core`. Omitting
+the hosted service. The local API can remain `GRAIL_SERVICE=core`. Omitting
 `VITE_AI_API_URL` keeps AI requests on `VITE_API_URL`. Explicit provider base URL
 settings still take precedence. Audio and summary requests use the hosted service
 and its normal usage limits.
@@ -135,7 +135,7 @@ build that exposes the action.
 | `packages/*`        | Shared TypeScript packages                              |
 | `crates/db-app`     | SQLite schema and migrations                            |
 | `supabase`          | Hosted database schema, functions, and tests            |
-| `skills/anarlog`    | Published CLI and MCP agent skill                       |
+| `skills/grail`    | Published CLI and MCP agent skill                       |
 | `docs`              | Mintlify product and reference documentation            |
 
 Sessions are the core data entity. Notes, transcripts, and summaries are all backed by sessions. ProseMirror documents use the TipTap JSON dialect.
@@ -178,7 +178,6 @@ mint validate
 mint broken-links --check-anchors --check-redirects
 ```
 
-Check the affected workflow under `.github/workflows/` for stricter package-specific commands.
 
 ## Open a pull request
 

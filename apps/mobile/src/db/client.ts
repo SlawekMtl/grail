@@ -6,12 +6,12 @@ import type {
   TransactionClient,
   TransactionStatement,
   Unsubscribe,
-} from "@anlg/db-runtime";
+} from "@grail/db-runtime";
 import {
   MobileDbBridge,
   type MobileDbBridgeLike,
   type QueryEventListener,
-} from "@anlg/mobile-bridge";
+} from "@grail/mobile-bridge";
 
 import { applyPendingLocalDatabaseReset } from "@/db/reset";
 import { captureOperationalError } from "@/lib/error-reporting";
@@ -43,7 +43,7 @@ function getBridge(): MobileDbBridgeLike {
     }
     const databaseDirectory = new Directory(Paths.document, "SQLite");
     databaseDirectory.create({ intermediates: true, idempotent: true });
-    const databaseUri = new File(databaseDirectory, "anarlog.db").uri;
+    const databaseUri = new File(databaseDirectory, "grail.db").uri;
     const databasePath = filePath(databaseUri);
     bridge = MobileDbBridge.open(databasePath, "disabled");
     bridge.configureAttachmentStorage(

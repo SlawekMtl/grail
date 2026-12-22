@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-api-auth = { workspace = true }
-anlg-api-env = { workspace = true }
-anlg-api-error = { workspace = true }
-anlg-pyannote-cloud = { workspace = true }
+grail-api-auth = { workspace = true }
+grail-api-env = { workspace = true }
+grail-api-error = { workspace = true }
+grail-pyannote-cloud = { workspace = true }
 
 axum = { workspace = true }
 base64 = { workspace = true }

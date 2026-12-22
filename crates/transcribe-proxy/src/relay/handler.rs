@@ -15,7 +15,7 @@ use tokio_tungstenite::{
 
 use owhisper_client::Provider;
 
-use super::append_anarlog_user_agent;
+use super::append_grail_user_agent;
 use super::builder::WebSocketProxyBuilder;
 use super::pending::{FlushError, PendingItem, PendingQueue};
 use super::types::{
@@ -98,8 +98,8 @@ impl WebSocketProxy {
             .clone()
             .into_client_request()
             .map_err(|e| crate::ProxyError::InvalidRequest(e.to_string()))?;
-        append_anarlog_user_agent(req.headers_mut());
-        anlg_observability::inject_current_trace_context(req.headers_mut());
+        append_grail_user_agent(req.headers_mut());
+        grail_observability::inject_current_trace_context(req.headers_mut());
 
         let connect_start = Instant::now();
         tracing::info!("upstream_connect_started");
@@ -109,7 +109,7 @@ impl WebSocketProxy {
         match upstream_result {
             Ok(Ok((stream, _))) => {
                 tracing::info!(
-                    anarlog.duration_ms = connect_start.elapsed().as_millis() as u64,
+                    grail.duration_ms = connect_start.elapsed().as_millis() as u64,
                     "upstream_connect_succeeded"
                 );
                 Ok(stream)
@@ -117,7 +117,7 @@ impl WebSocketProxy {
             Ok(Err(_e)) => {
                 tracing::warn!(
                     error.type = "upstream_connect_failed",
-                    anarlog.duration_ms = connect_start.elapsed().as_millis() as u64,
+                    grail.duration_ms = connect_start.elapsed().as_millis() as u64,
                     "upstream_connect_failed"
                 );
                 Err(crate::ProxyError::ConnectionFailed(
@@ -127,7 +127,7 @@ impl WebSocketProxy {
             Err(_) => {
                 tracing::warn!(
                     error.type = "upstream_connect_timeout",
-                    anarlog.timeout_ms = self.connect_timeout.as_millis() as u64,
+                    grail.timeout_ms = self.connect_timeout.as_millis() as u64,
                     "upstream_connect_timeout"
                 );
                 Err(crate::ProxyError::ConnectionTimeout)
@@ -236,7 +236,7 @@ impl WebSocketProxy {
                     on_close(duration).await;
                 }
                 tracing::info!(
-                    anarlog.duration_ms = duration.as_millis() as u64,
+                    grail.duration_ms = duration.as_millis() as u64,
                     "websocket_proxy_connection_closed"
                 );
                 return StreamingRunOutcome::Finished;
@@ -306,7 +306,7 @@ impl WebSocketProxy {
         }
 
         tracing::info!(
-            anarlog.duration_ms = duration.as_millis() as u64,
+            grail.duration_ms = duration.as_millis() as u64,
             "websocket_proxy_connection_closed"
         );
         if sent_client_close {
@@ -357,8 +357,8 @@ impl WebSocketProxy {
             }
             tracing::warn!(
                 error.type = "pending_queue_full",
-                anarlog.payload.size_bytes = %size,
-                anarlog.ws.is_control_message = %is_control,
+                grail.payload.size_bytes = %size,
+                grail.ws.is_control_message = %is_control,
                 "pending_queue_enqueue_failed"
             );
             let _ = shutdown_tx.send(ShutdownSignal::Close {
@@ -584,7 +584,7 @@ impl WebSocketProxy {
                     if startup_failover.trigger("upstream_ready_timeout", None).await {
                         tracing::warn!(
                             error.type = "upstream_ready_timeout",
-                            anarlog.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
+                            grail.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
                             "startup_upstream_ready_timeout_failing_over"
                         );
                         let _ = shutdown_tx.send(ShutdownSignal::Failover);
@@ -600,7 +600,7 @@ impl WebSocketProxy {
                     }
                     tracing::error!(
                         error.type = "upstream_ready_timeout",
-                        anarlog.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
+                        grail.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
                         "upstream_ready_timeout"
                     );
                     let _ = shutdown_tx.send(ShutdownSignal::Close {
@@ -721,8 +721,8 @@ impl WebSocketProxy {
                             }
                             let (code, reason) = convert::extract_axum_close(frame, "client_closed");
                             tracing::info!(
-                                anarlog.ws.close.code = code,
-                                anarlog.ws.close.reason = %reason,
+                                grail.ws.close.code = code,
+                                grail.ws.close.reason = %reason,
                                 "ws_client_close_received"
                             );
                             let _ = shutdown_tx.send(ShutdownSignal::Close {
@@ -829,7 +829,7 @@ impl WebSocketProxy {
                                     {
                                         tracing::warn!(
                                             http.response.status_code = upstream_err.http_code,
-                                            anarlog.stt.provider.error_code = ?upstream_err.provider_code,
+                                            grail.stt.provider.error_code = ?upstream_err.provider_code,
                                             error.type = "provider_rejected_stream",
                                             "upstream_startup_error_detected"
                                         );
@@ -842,7 +842,7 @@ impl WebSocketProxy {
                                 }
                                 tracing::warn!(
                                     http.response.status_code = upstream_err.http_code,
-                                    anarlog.stt.provider.error_code = ?upstream_err.provider_code,
+                                    grail.stt.provider.error_code = ?upstream_err.provider_code,
                                     error.type = "provider_rejected_stream",
                                     "upstream_error_detected"
                                 );
@@ -855,7 +855,7 @@ impl WebSocketProxy {
                                         Some(transformed) => (transformed, 1000),
                                         None => {
                                             let provider =
-                                                provider_name.as_deref().unwrap_or("anarlog");
+                                                provider_name.as_deref().unwrap_or("grail");
                                             let synthesized =
                                                 TerminalProviderError::from_provider_error(
                                                     &upstream_err,
@@ -942,8 +942,8 @@ impl WebSocketProxy {
                                 let (code, reason) =
                                     convert::extract_tungstenite_close(frame, "upstream_closed");
                                 tracing::warn!(
-                                    anarlog.ws.close.code = code,
-                                    anarlog.ws.close.reason = %reason,
+                                    grail.ws.close.code = code,
+                                    grail.ws.close.reason = %reason,
                                     "ws_upstream_startup_abnormal_close"
                                 );
                                 let _ = shutdown_tx.send(ShutdownSignal::Failover);
@@ -956,8 +956,8 @@ impl WebSocketProxy {
                                 convert::extract_tungstenite_close(frame, "upstream_closed");
                             if code == 1000 {
                                 tracing::info!(
-                                    anarlog.ws.close.code = code,
-                                    anarlog.ws.close.reason = %reason,
+                                    grail.ws.close.code = code,
+                                    grail.ws.close.reason = %reason,
                                     "ws_upstream_close_received"
                                 );
                                 let _ = shutdown_tx.send(ShutdownSignal::Close {
@@ -969,8 +969,8 @@ impl WebSocketProxy {
                                 sent_client_close = true;
                             } else {
                                 tracing::warn!(
-                                    anarlog.ws.close.code = code,
-                                    anarlog.ws.close.reason = %reason,
+                                    grail.ws.close.code = code,
+                                    grail.ws.close.reason = %reason,
                                     "ws_upstream_abnormal_close"
                                 );
                                 let _ = shutdown_tx.send(ShutdownSignal::Abort);
@@ -1001,7 +1001,7 @@ mod tests {
 
     #[tokio::test]
     #[allow(clippy::result_large_err)]
-    async fn channel_split_dial_preserves_custom_user_agent_and_appends_anarlog_once() {
+    async fn channel_split_dial_preserves_custom_user_agent_and_appends_grail_once() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();

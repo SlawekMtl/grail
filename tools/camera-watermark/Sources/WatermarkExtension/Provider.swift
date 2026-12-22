@@ -51,7 +51,7 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource {
   private var source: StreamSource!
   private var sink: StreamSink!
 
-  private let queue = DispatchQueue(label: "so.anarlog.camera.extension.frames")
+  private let queue = DispatchQueue(label: "com.grail.camera.extension.frames")
   private var timer: DispatchSourceTimer?
   private let format: CMFormatDescription
   private let idleFrame: CVPixelBuffer

@@ -16,7 +16,7 @@ const { JSDOM } = require("jsdom") as {
 
 test("drops a desktop link's connect-session token instead of keeping it for the connect flow", () => {
   const dom = new JSDOM("", {
-    url: "https://anarlog.so/app/integration?flow=desktop&scheme=anarlog&action=connect&integration_id=slack&handoff=nango#session_token=minted-by-another-account",
+    url: "https://anarlog.so/app/integration?flow=desktop&scheme=grail&action=connect&integration_id=slack&handoff=nango#session_token=minted-by-another-account",
   });
   const previousWindow = globalThis.window;
 
@@ -29,7 +29,7 @@ test("drops a desktop link's connect-session token instead of keeping it for the
     prepareIntegrationRoutePrivacy();
     assert.equal(
       dom.window.location.href,
-      "https://anarlog.so/app/integration?flow=desktop&scheme=anarlog&action=connect&integration_id=slack&handoff=nango",
+      "https://anarlog.so/app/integration?flow=desktop&scheme=grail&action=connect&integration_id=slack&handoff=nango",
     );
     assert.equal(dom.window.sessionStorage.length, 0);
     assert.equal(dom.window.localStorage.length, 0);

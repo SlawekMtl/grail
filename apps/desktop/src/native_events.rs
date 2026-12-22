@@ -52,7 +52,7 @@ gpui::actions!(
     ]
 );
 
-const MENU_ONLY: &str = "AnarlogAppMenu";
+const MENU_ONLY: &str = "GrailAppMenu";
 const FEEDBACK_URL: &str = "https://anarlog.so/discord";
 
 pub enum NativeEvent {
@@ -782,9 +782,9 @@ mod quit_monitor {
 
     pub(super) fn install_quit_event(events: &NativeEvents) -> *mut AnyObject {
         *QUITS.lock().unwrap_or_else(|e| e.into_inner()) = Some(events.quits.clone());
-        let class = AnyClass::get(c"AnarlogQuitEvents").unwrap_or_else(|| {
-            let mut decl = ClassBuilder::new(c"AnarlogQuitEvents", class!(NSObject))
-                .expect("AnarlogQuitEvents is registered once");
+        let class = AnyClass::get(c"GrailQuitEvents").unwrap_or_else(|| {
+            let mut decl = ClassBuilder::new(c"GrailQuitEvents", class!(NSObject))
+                .expect("GrailQuitEvents is registered once");
             unsafe {
                 decl.add_method(
                     sel!(handleQuitEvent:withReplyEvent:),
@@ -1117,7 +1117,7 @@ mod tests {
 
         events.route_tray_quits();
         crate::platform::tray::menu_event(tray_icon::menu::MenuEvent {
-            id: tray_icon::menu::MenuId::new("anlg_tray_quit"),
+            id: tray_icon::menu::MenuId::new("grail_tray_quit"),
         });
         reaches("the tray menu's Quit click", cx);
 
@@ -1155,7 +1155,7 @@ mod tests {
     fn a_launch_link_is_reported_until_it_opens() {
         let events = NativeEvents::default();
         assert!(!events.has_links());
-        assert!(events.open_urls(vec!["anarlog://auth/callback?code=1".into()]));
+        assert!(events.open_urls(vec!["grail://auth/callback?code=1".into()]));
         assert!(events.has_links());
         let Some(NativeEvent::DeepLink { id, .. }) = events.next() else {
             panic!("the link is queued");
@@ -1170,7 +1170,7 @@ mod tests {
         let events = NativeEvents::default();
         let links = |count: usize| {
             (0..count)
-                .map(|n| format!("anarlog-staging://auth/callback?code={n}"))
+                .map(|n| format!("grail-staging://auth/callback?code={n}"))
                 .collect::<Vec<_>>()
         };
         assert!(!events.open_urls(links(QUEUE + 1)));

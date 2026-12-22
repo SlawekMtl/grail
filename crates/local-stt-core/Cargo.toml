@@ -7,4 +7,4 @@ edition = "2024"
 default = []
 
 [dependencies]
-anlg-local-model = { workspace = true }
+grail-local-model = { workspace = true }

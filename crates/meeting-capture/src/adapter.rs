@@ -330,7 +330,7 @@ mod tests {
     ) -> CaptureWorkerCheckpoint {
         let url = match platform {
             MeetingPlatform::MicrosoftTeams => "https://teams.microsoft.com/l/meetup-join/test",
-            MeetingPlatform::Webex => "https://anarlog.webex.com/meet/test",
+            MeetingPlatform::Webex => "https://grail.webex.com/meet/test",
             _ => "https://example.com/meeting",
         };
         CaptureWorkerCheckpoint {

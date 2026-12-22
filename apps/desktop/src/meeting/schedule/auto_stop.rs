@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_notification_interface::{Notification, NotificationActionVariant, NotificationIcon};
+use grail_notification_interface::{Notification, NotificationActionVariant, NotificationIcon};
 use desktop_runtime::SessionId;
 
 use super::apps::{Inspection, MeetingPlatform, MicApp, is_browser, is_meeting_capable};

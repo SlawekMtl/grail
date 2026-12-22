@@ -4,15 +4,15 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-analytics = { workspace = true }
-anlg-api-auth = { workspace = true }
-anlg-api-env = { workspace = true }
-anlg-audio-mime = { workspace = true }
-anlg-http = { workspace = true }
-anlg-language = { workspace = true }
-anlg-observability = { workspace = true }
-anlg-supabase-storage = { workspace = true }
-anlg-user-error = { workspace = true }
+grail-analytics = { workspace = true }
+grail-api-auth = { workspace = true }
+grail-api-env = { workspace = true }
+grail-audio-mime = { workspace = true }
+grail-http = { workspace = true }
+grail-language = { workspace = true }
+grail-observability = { workspace = true }
+grail-supabase-storage = { workspace = true }
+grail-user-error = { workspace = true }
 owhisper-client = { workspace = true }
 owhisper-interface = { workspace = true, features = ["openapi"] }
 
@@ -39,9 +39,9 @@ urlencoding = { workspace = true }
 utoipa = { workspace = true }
 
 [dev-dependencies]
-anlg-audio-utils = { workspace = true }
-anlg-data = { workspace = true }
-anlg-language = { workspace = true }
+grail-audio-utils = { workspace = true }
+grail-data = { workspace = true }
+grail-language = { workspace = true }
 owhisper-interface = { workspace = true, features = ["openapi"] }
 
 hound = { workspace = true }

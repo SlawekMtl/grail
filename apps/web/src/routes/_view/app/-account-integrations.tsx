@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { listConnections } from "@anlg/api-client";
-import { DotsThree } from "@anlg/ui/components/icons";
+import { listConnections } from "@grail/api-client";
+import { DotsThree } from "@grail/ui/components/icons";
 import {
   AppFloatingPanel,
   appFloatingMenuPanelClassName,
@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@anlg/ui/components/ui/dropdown-menu";
+} from "@grail/ui/components/ui/dropdown-menu";
 
 import {
   connectionIdentityLabel,

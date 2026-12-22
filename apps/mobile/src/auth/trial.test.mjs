@@ -8,7 +8,7 @@ function fixture(responses) {
   return {
     requests,
     options: {
-      apiUrl: "https://api.anarlog.test/",
+      apiUrl: "https://api.grail.test/",
       accessToken: "synthetic-token",
       signal: new AbortController().signal,
       request: async (url, options) => {
@@ -30,9 +30,9 @@ test("eligible mobile accounts start the shared server trial without supplying a
   assert.deepEqual(
     requests.map(({ url, method }) => [url, method ?? "GET"]),
     [
-      ["https://api.anarlog.test/subscription/can-start-trial", "GET"],
+      ["https://api.grail.test/subscription/can-start-trial", "GET"],
       [
-        "https://api.anarlog.test/subscription/start-trial?interval=monthly",
+        "https://api.grail.test/subscription/start-trial?interval=monthly",
         "POST",
       ],
     ],
@@ -51,7 +51,7 @@ test("trial requests tell the API which mobile build sent them", async () => {
   ]);
   assert.equal(await enrollInTrial({ ...options, appVersion: "0.1.11" }), true);
   for (const request of requests) {
-    assert.equal(request.headers["x-anarlog-client-version"], "mobile@0.1.11");
+    assert.equal(request.headers["x-grail-client-version"], "mobile@0.1.11");
   }
 });
 
@@ -68,10 +68,10 @@ test("turning usage data off after the eligibility check marks the start-trial r
     return response;
   };
   options.usageDataHeaders = async () =>
-    analytics ? {} : { "x-anarlog-usage-data": "off" };
+    analytics ? {} : { "x-grail-usage-data": "off" };
   assert.equal(await enrollInTrial(options), true);
   assert.deepEqual(
-    requests.map(({ headers }) => headers["x-anarlog-usage-data"]),
+    requests.map(({ headers }) => headers["x-grail-usage-data"]),
     [undefined, "off"],
   );
 });

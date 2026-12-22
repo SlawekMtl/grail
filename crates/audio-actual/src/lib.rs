@@ -10,10 +10,10 @@ pub use speaker::*;
 
 pub use cpal;
 
-pub use anlg_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
-pub use anlg_audio_interface::AsyncSource;
+pub use grail_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
+pub use grail_audio_interface::AsyncSource;
 
-pub const TAP_DEVICE_NAME: &str = "anarlog-audio-tap";
+pub const TAP_DEVICE_NAME: &str = "grail-audio-tap";
 
 pub struct AudioOutput {}
 
@@ -23,7 +23,7 @@ impl AudioOutput {
         let (tx, rx) = std::sync::mpsc::channel();
 
         std::thread::spawn(move || {
-            if let Ok(stream) = anlg_audio_utils::open_default_playback_sink() {
+            if let Ok(stream) = grail_audio_utils::open_default_playback_sink() {
                 let file = std::io::Cursor::new(bytes);
                 if let Ok(source) = Decoder::try_from(file) {
                     let player = Player::connect_new(stream.mixer());
@@ -47,7 +47,7 @@ impl AudioOutput {
         let (tx, rx) = std::sync::mpsc::channel();
 
         std::thread::spawn(move || {
-            if let Ok(stream) = anlg_audio_utils::open_default_playback_sink() {
+            if let Ok(stream) = grail_audio_utils::open_default_playback_sink() {
                 let silence = Zero::new(nz!(2u16), nz!(48_000u32))
                     .take_duration(std::time::Duration::from_secs(1))
                     .repeat_infinite();
@@ -121,7 +121,7 @@ impl AudioProvider for ActualAudio {
 
     fn meeting_engine(
         &self,
-    ) -> Option<std::sync::Arc<dyn anlg_audio::meeting::MeetingCaptureEngine>> {
+    ) -> Option<std::sync::Arc<dyn grail_audio::meeting::MeetingCaptureEngine>> {
         if cfg!(target_os = "macos") {
             Some(native_meeting::shared_engine())
         } else {

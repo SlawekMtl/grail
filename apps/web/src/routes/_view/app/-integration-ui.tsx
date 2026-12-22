@@ -1,8 +1,8 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-import { PuzzlePiece } from "@anlg/ui/components/icons";
-import { OutlookIcon } from "@anlg/ui/components/icons/outlook";
-import { cn } from "@anlg/utils";
+import { PuzzlePiece } from "@grail/ui/components/icons";
+import { OutlookIcon } from "@grail/ui/components/icons/outlook";
+import { cn } from "@grail/utils";
 
 import { Icon } from "@/components/icon";
 import {

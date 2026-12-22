@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) const SNAPSHOT_BOOTSTRAP_MIN_GAP: u64 = 1024;
 pub(crate) const SNAPSHOT_PUBLISH_MIN_DELTA: u64 = 2000;
-const MAX_SNAPSHOT_DOWNLOAD_BYTES: usize = anlg_e2ee::MAX_SEALED_SNAPSHOT_BYTES;
+const MAX_SNAPSHOT_DOWNLOAD_BYTES: usize = grail_e2ee::MAX_SEALED_SNAPSHOT_BYTES;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,7 +99,7 @@ impl E2eeWitnessClient {
     pub(super) async fn try_bootstrap_from_snapshot_cancellable(
         &self,
         pool: &sqlx::SqlitePool,
-        keyring: &anlg_e2ee::WorkspaceKeyring,
+        keyring: &grail_e2ee::WorkspaceKeyring,
         cancellation: &E2eeWitnessCancellation,
     ) -> io::Result<Option<u64>> {
         let cursor = witness_cursor_cancellable(pool, &self.workspace_id, cancellation).await?;
@@ -129,7 +129,7 @@ impl E2eeWitnessClient {
         let Some(desc) = descriptor.snapshot else {
             return Ok(None);
         };
-        if desc.format_version != anlg_e2ee::SNAPSHOT_FORMAT_VERSION
+        if desc.format_version != grail_e2ee::SNAPSHOT_FORMAT_VERSION
             || desc.snapshot_sequence <= cursor
         {
             return Ok(None);
@@ -152,12 +152,12 @@ impl E2eeWitnessClient {
             ))
             .await??;
         if snapshot_bytes.len() as u64 != desc.payload_bytes
-            || anlg_e2ee::bytes_sha256(&snapshot_bytes) != desc.payload_sha256
+            || grail_e2ee::bytes_sha256(&snapshot_bytes) != desc.payload_sha256
         {
             return Err(invalid_data("E2EE snapshot checksum or size mismatch"));
         }
 
-        let payload = anlg_e2ee::open_snapshot(
+        let payload = grail_e2ee::open_snapshot(
             keyring,
             &self.workspace_id,
             desc.snapshot_sequence,
@@ -165,7 +165,7 @@ impl E2eeWitnessClient {
         )
         .map_err(|_| invalid_data("Invalid encrypted E2EE snapshot"))?;
 
-        anlg_db_app::import_e2ee_workspace_snapshot_cancellable(pool, keyring, &payload, || {
+        grail_db_app::import_e2ee_workspace_snapshot_cancellable(pool, keyring, &payload, || {
             cancellation.is_cancelled()
         })
         .await
@@ -176,7 +176,7 @@ impl E2eeWitnessClient {
     pub async fn maybe_publish_snapshot_cancellable(
         &self,
         pool: &sqlx::SqlitePool,
-        keyring: &anlg_e2ee::WorkspaceKeyring,
+        keyring: &grail_e2ee::WorkspaceKeyring,
         min_delta_events: u64,
         last_published_sequence: Option<u64>,
         cancellation: &E2eeWitnessCancellation,
@@ -217,14 +217,14 @@ impl E2eeWitnessClient {
                 return Ok(Some(desc.snapshot_sequence));
             }
         }
-        let Some(payload) = anlg_db_app::export_e2ee_workspace_snapshot(pool, &self.workspace_id)
+        let Some(payload) = grail_db_app::export_e2ee_workspace_snapshot(pool, &self.workspace_id)
             .await
             .map_err(replica_error)?
         else {
             return Ok(None);
         };
         let active_key = keyring.active();
-        let sealed = match anlg_e2ee::seal_snapshot(active_key, &payload) {
+        let sealed = match grail_e2ee::seal_snapshot(active_key, &payload) {
             Ok(bytes) if bytes.len() <= MAX_SNAPSHOT_DOWNLOAD_BYTES => bytes,
             Ok(bytes) => {
                 tracing::warn!(
@@ -236,7 +236,7 @@ impl E2eeWitnessClient {
                 );
                 return Ok(None);
             }
-            Err(anlg_e2ee::Error::InvalidPayload) => {
+            Err(grail_e2ee::Error::InvalidPayload) => {
                 tracing::warn!(
                     workspace_id = self.workspace_id,
                     snapshot_sequence = payload.snapshot_sequence,
@@ -248,7 +248,7 @@ impl E2eeWitnessClient {
         };
         let payload_bytes =
             u64::try_from(sealed.len()).map_err(|_| invalid_data("Snapshot size overflow"))?;
-        let payload_sha256 = anlg_e2ee::bytes_sha256(&sealed);
+        let payload_sha256 = grail_e2ee::bytes_sha256(&sealed);
         let record_count = u32::try_from(payload.records.len())
             .map_err(|_| invalid_data("Snapshot record count overflow"))?;
 
@@ -311,7 +311,7 @@ impl E2eeWitnessClient {
                         .json(&CommitSnapshotRequest {
                             snapshot_sequence: payload.snapshot_sequence,
                             object_key: &upload.object_key,
-                            format_version: anlg_e2ee::SNAPSHOT_FORMAT_VERSION,
+                            format_version: grail_e2ee::SNAPSHOT_FORMAT_VERSION,
                             payload_bytes,
                             payload_sha256: &payload_sha256,
                             record_count,

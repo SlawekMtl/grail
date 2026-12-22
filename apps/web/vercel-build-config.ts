@@ -102,7 +102,7 @@ const routes = [
     continue: true,
   },
   {
-    src: "^/apt/anarlog\\-archive\\-keyring\\.asc$",
+    src: "^/apt/grail\\-archive\\-keyring\\.asc$",
     headers: {
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
@@ -117,19 +117,19 @@ const routes = [
     },
   },
   {
-    src: "^/apt/pool/([^/]+)/amd64/anarlog\\.deb$",
+    src: "^/apt/pool/([^/]+)/amd64/grail\\.deb$",
     status: 302,
     headers: {
       Location:
-        "https://github.com/fastrepl/anarlog/releases/download/$1/anarlog-linux-x86_64.deb",
+        "https://github.com/fastrepl/anarlog/releases/download/$1/grail-linux-x86_64.deb",
     },
   },
   {
-    src: "^/apt/pool/([^/]+)/arm64/anarlog\\.deb$",
+    src: "^/apt/pool/([^/]+)/arm64/grail\\.deb$",
     status: 302,
     headers: {
       Location:
-        "https://github.com/fastrepl/anarlog/releases/download/$1/anarlog-linux-aarch64.deb",
+        "https://github.com/fastrepl/anarlog/releases/download/$1/grail-linux-aarch64.deb",
     },
   },
   ...desktopUpdateRoutes(GPUI_BRIDGE_VERSION),

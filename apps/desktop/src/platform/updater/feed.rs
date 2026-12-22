@@ -1,4 +1,4 @@
-use anlg_desktop_identity::Channel;
+use grail_desktop_identity::Channel;
 use serde_json::Value;
 
 use crate::platform::package::{BundleType, Os};
@@ -11,7 +11,7 @@ const NIGHTLY_MACOS: &str =
 const STABLE: &str = include_str!("../../../packaging/config/desktop.conf.stable.json");
 const STABLE_MACOS: &str = include_str!("../../../packaging/config/desktop.conf.stable-macos.json");
 
-pub const ENDPOINT_OVERRIDE: &str = "ANARLOG_NATIVE_UPDATE_URL";
+pub const ENDPOINT_OVERRIDE: &str = "GRAIL_NATIVE_UPDATE_URL";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Feed {
@@ -112,124 +112,21 @@ mod tests {
 
     const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFFNUI0ODhBNzhBMTEwQQpSV1FLRVlxbmlMVGxDdXJvaUVTTnlwNEF5R1Bodzh3WThMZUpNMVk4K0hhbnV4TDZ1TFFucC9Gbwo=";
 
-    fn url(channel: Channel, os: Os, arch: &str, bundle: BundleType) -> Option<(String, String)> {
-        let feed = feed(channel, true, os, arch, bundle, None)?;
-        assert_eq!(feed.pubkey, PUBKEY, "shipping's signing key");
-        let [endpoint] = <[String; 1]>::try_from(feed.endpoints).unwrap();
-        Some((endpoint, feed.target))
-    }
-
     #[test]
-    fn channel_builds_read_shipping_feed_for_their_package() {
-        let base = "https://desktop.anarlog.so/update";
-        for (channel, os, arch, bundle, path, query) in [
-            (
-                Channel::Stable,
-                Os::MacOs,
-                "aarch64",
-                BundleType::App,
-                "darwin-aarch64",
-                "stable",
-            ),
-            (
-                Channel::Stable,
-                Os::MacOs,
-                "x86_64",
-                BundleType::App,
-                "darwin-x86_64",
-                "stable",
-            ),
-            (
-                Channel::Stable,
-                Os::Linux,
-                "x86_64",
-                BundleType::AppImage,
-                "linux-x86_64-appimage",
-                "stable",
-            ),
-            (
-                Channel::Stable,
-                Os::Linux,
-                "aarch64",
-                BundleType::Deb,
-                "linux-aarch64-deb",
-                "stable",
-            ),
-            (
-                Channel::Stable,
-                Os::Windows,
-                "x86_64",
-                BundleType::Nsis,
-                "windows-x86_64-nsis",
-                "stable",
-            ),
-            (
-                Channel::Nightly,
-                Os::MacOs,
-                "aarch64",
-                BundleType::App,
-                "darwin-aarch64",
-                "nightly",
-            ),
-            (
-                Channel::Nightly,
-                Os::Linux,
-                "x86_64",
-                BundleType::Deb,
-                "linux-x86_64-deb",
-                "nightly",
-            ),
+    fn no_channel_reads_an_update_feed_without_an_override() {
+        for channel in [
+            Channel::Stable,
+            Channel::Nightly,
+            Channel::Staging,
+            Channel::Dev,
         ] {
-            assert_eq!(
-                url(channel, os, arch, bundle),
-                Some((
-                    format!("{base}/{path}/{{{{current_version}}}}?channel={query}"),
-                    path.to_owned()
-                )),
-                "{channel:?} {path}"
-            );
-        }
-        for channel in [Channel::Staging, Channel::Dev] {
-            assert_eq!(url(channel, Os::MacOs, "aarch64", BundleType::App), None);
-        }
-    }
-
-    #[test]
-    fn stable_targets_are_the_platforms_releases_publish() {
-        let plan: Value = serde_json::from_str(include_str!(
-            "../../../../../scripts/desktop-release-platforms.json"
-        ))
-        .unwrap();
-        let published = |os: &str| {
-            plan[os]["updatePlatforms"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|platform| platform.as_str().unwrap().to_owned())
-                .collect::<Vec<_>>()
-        };
-        let packages: [(&str, Os, &[BundleType]); 3] = [
-            ("macos", Os::MacOs, &[BundleType::App]),
-            ("linux", Os::Linux, &[BundleType::AppImage, BundleType::Deb]),
-            ("windows", Os::Windows, &[BundleType::Nsis]),
-        ];
-        for (plan_os, os, bundles) in packages {
-            let arches: &[&str] = if os == Os::Windows {
-                &["x86_64"]
-            } else {
-                &["aarch64", "x86_64"]
-            };
-            let mut targets = arches
-                .iter()
-                .flat_map(|arch| bundles.iter().map(move |bundle| (arch, bundle)))
-                .map(|(arch, bundle)| {
-                    feed(Channel::Stable, true, os, arch, *bundle, None)
-                        .unwrap()
-                        .target
-                })
-                .collect::<Vec<_>>();
-            targets.sort();
-            assert_eq!(targets, published(plan_os));
+            for (os, bundle) in [
+                (Os::MacOs, BundleType::App),
+                (Os::Linux, BundleType::AppImage),
+                (Os::Windows, BundleType::Nsis),
+            ] {
+                assert_eq!(feed(channel, true, os, "x86_64", bundle, None), None);
+            }
         }
     }
 

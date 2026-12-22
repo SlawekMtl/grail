@@ -20,22 +20,22 @@ const ALLOWED_PATH_PREFIXES: &[&str] = &[
 const TYPE_REPLACEMENTS: &[(&str, &str)] = &[
     (
         "GoogleListCalendarsResponse",
-        "anlg_google_calendar::ListCalendarsResponse",
+        "grail_google_calendar::ListCalendarsResponse",
     ),
     (
         "GoogleListEventsResponse",
-        "anlg_google_calendar::ListEventsResponse",
+        "grail_google_calendar::ListEventsResponse",
     ),
     (
         "OutlookListCalendarsResponse",
-        "anlg_outlook_calendar::ListCalendarsResponse",
+        "grail_outlook_calendar::ListCalendarsResponse",
     ),
     (
         "OutlookListEventsResponse",
-        "anlg_outlook_calendar::ListEventsResponse",
+        "grail_outlook_calendar::ListEventsResponse",
     ),
-    ("CollectionPage", "anlg_ticket_interface::CollectionPage"),
-    ("TicketPage", "anlg_ticket_interface::TicketPage"),
+    ("CollectionPage", "grail_ticket_interface::CollectionPage"),
+    ("TicketPage", "grail_ticket_interface::TicketPage"),
 ];
 
 fn main() {

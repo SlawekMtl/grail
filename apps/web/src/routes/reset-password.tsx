@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 
-import { ArrowLeft } from "@anlg/ui/components/icons";
+import { ArrowLeft } from "@grail/ui/components/icons";
 
 import {
   AuthShell,

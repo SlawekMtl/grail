@@ -1,4 +1,4 @@
-Package: anarlog
+Package: grail
 Version: 2.0.20
 Architecture: arm64
 Installed-Size: 1159607
@@ -12,7 +12,7 @@ Conflicts: char
 Replaces: char
 Description: Grail
  Grail desktop application.
-Filename: pool/desktop_v2.0.20/arm64/anarlog.deb
+Filename: pool/desktop_v2.0.20/arm64/grail.deb
 Size: 236454056
 MD5sum: 592b73c3a32587ec1ef26e7c8e228108
 SHA1: 3df4c8c6408db512c016685777ff5ed41bea274d

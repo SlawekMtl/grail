@@ -111,7 +111,7 @@ pub async fn apply(pool: &SqlitePool, write: Write) -> Result<()> {
 }
 
 async fn run(conn: &mut SqliteConnection, write: Write, now: &str) -> Result<()> {
-    use anlg_db_app as db;
+    use grail_db_app as db;
     match write {
         Write::CreateHuman { id, owner, name } => {
             db::create_human(conn, &id, &owner, &name, "", now)
@@ -253,7 +253,7 @@ async fn stored_additional_emails(conn: &mut SqliteConnection, id: &str) -> Resu
             .fetch_optional(&mut *conn)
             .await
             .map_err(failure)?;
-    Ok(anlg_db_app::human_additional_emails_from_metadata(
+    Ok(grail_db_app::human_additional_emails_from_metadata(
         metadata.as_deref().unwrap_or("{}"),
     ))
 }
@@ -268,7 +268,7 @@ async fn save_additional_emails(
         .then(|| serde_json::to_string(emails))
         .transpose()
         .map_err(failure)?;
-    anlg_db_app::update_human_additional_emails(conn, json.as_deref(), now, id)
+    grail_db_app::update_human_additional_emails(conn, json.as_deref(), now, id)
         .await
         .map_err(failure)?;
     Ok(())
@@ -288,7 +288,7 @@ async fn merge(
     duplicate: &str,
     now: &str,
 ) -> Result<()> {
-    use anlg_db_app as db;
+    use grail_db_app as db;
     let rows = db::list_merge_humans(conn, selected, duplicate)
         .await
         .map_err(failure)?;

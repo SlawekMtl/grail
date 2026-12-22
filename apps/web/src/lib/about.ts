@@ -3,7 +3,7 @@ export const ABOUT_UPDATED_ON = "2026-10-15";
 export const VALUE_PROP =
   "Grail is an open-source, bot-free AI meeting notetaker with device-audio capture, local SQLite meeting records, and a choice of local, hosted, or bring-your-own-key AI for transcription and summaries.";
 
-export const whatAnarlogDoes = [
+export const whatGrailDoes = [
   {
     title: "Bot-free meeting capture",
     body: "Grail records system audio and your microphone directly from your computer. Nothing joins the call, nothing shows up in the participant list, and no calendar permissions are needed. It works the same on Zoom, Google Meet, Teams, phone calls, and in-person conversations.",
@@ -49,7 +49,7 @@ export const differentiators = [
   },
 ] as const;
 
-export const whoUsesAnarlog = [
+export const whoUsesGrail = [
   "Engineers, developers, and technical founders who want a notetaker they can audit and fork",
   "Lawyers, healthcare, and finance professionals whose meetings cannot go through a third-party bot",
   "People whose company has banned cloud notetakers like Otter, Granola, or ChatGPT",
@@ -82,7 +82,7 @@ export const originStory = [
   "Hyprnote was renamed Char, then split into two products in 2026: Grail is the meeting notetaker, relicensed from GPL to MIT and kept open source; Char became a separate agentic notepad. Grail is built by Fastrepl, a small software studio between Seoul and San Francisco.",
 ] as const;
 
-export const howAnarlogWorks = [
+export const howGrailWorks = [
   {
     title: "Getting started",
     body: "Download the desktop app for macOS, Windows, or Linux and start recording. Free can run without an account after you configure and download supported local models. Pro is free for 30 days when you sign up with your work email (7 days with a personal email), and includes shared workspaces for teams.",
@@ -156,7 +156,7 @@ export const keyFacts = [
   {
     term: "Social",
     detail:
-      "github.com/fastrepl/anarlog, x.com/anarlogapp, linkedin.com/company/anarlog, reddit.com/r/anarlog",
+      "github.com/fastrepl/anarlog, x.com/anarlogapp, linkedin.com/company/grail, reddit.com/r/anarlog",
   },
 ] as const;
 

@@ -4,7 +4,7 @@ fn main() {
 
     if is_release && is_primary {
         panic!(
-            "\n\nanlg-data is a test-only crate.\nDo not add it to [dependencies]; use [dev-dependencies] instead.\n"
+            "\n\ngrail-data is a test-only crate.\nDo not add it to [dependencies]; use [dev-dependencies] instead.\n"
         );
     }
 }

@@ -17,15 +17,15 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-impl From<anlg_agent_access::Error> for Error {
-    fn from(error: anlg_agent_access::Error) -> Self {
+impl From<grail_agent_access::Error> for Error {
+    fn from(error: grail_agent_access::Error) -> Self {
         match error {
-            anlg_agent_access::Error::NotFound(what) => Self::NotFound(what),
-            anlg_agent_access::Error::Invalid(reason) => Self::operation("validate input", reason),
-            anlg_agent_access::Error::Conflict(reason) => {
+            grail_agent_access::Error::NotFound(what) => Self::NotFound(what),
+            grail_agent_access::Error::Invalid(reason) => Self::operation("validate input", reason),
+            grail_agent_access::Error::Conflict(reason) => {
                 Self::operation("update proposal", reason)
             }
-            anlg_agent_access::Error::Database { action, source } => {
+            grail_agent_access::Error::Database { action, source } => {
                 Self::operation(action, source.to_string())
             }
         }

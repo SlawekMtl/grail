@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::{cell::RefCell, rc::Rc};
 
-use anlg_listener_core::{DegradedError, LiveTranscriptSegment};
+use grail_listener_core::{DegradedError, LiveTranscriptSegment};
 use desktop_runtime::{CancellationToken, RuntimeHandle, SessionId};
 use futures::{StreamExt as _, channel::mpsc::UnboundedReceiver, future::poll_fn};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString, Task};
@@ -28,7 +28,7 @@ pub struct NoteSpeakers {
     pub assigned: HashMap<String, (SharedString, bool)>,
     pub microphone_owner: HashMap<String, bool>,
     pub self_name: Option<SharedString>,
-    pub speaker_intervals: Vec<anlg_transcript::SpeakerContextInterval>,
+    pub speaker_intervals: Vec<grail_transcript::SpeakerContextInterval>,
     pub live_started_at: i64,
 }
 
@@ -48,7 +48,7 @@ impl NoteSpeakers {
         let mut microphone_owner = HashMap::new();
         let folded = folded.as_ref().unwrap_or(&transcript);
         for segment in folded.segments.iter().filter(|segment| {
-            segment.key.channel == anlg_transcript::ChannelProfile::DirectMic
+            segment.key.channel == grail_transcript::ChannelProfile::DirectMic
                 && segment.key.speaker_human_id.is_none()
         }) {
             let owner = super::speaker::owns_microphone(segment);
@@ -431,7 +431,7 @@ pub fn online() -> bool {
 }
 
 pub fn paused_message(degraded: Option<&DegradedError>, provider: &str, online: bool) -> String {
-    let cloud = provider == "anarlog";
+    let cloud = provider == "grail";
     let local = LOCAL_PROVIDERS.contains(&provider);
     let name = crate::product::provider_catalog::STT
         .iter()
@@ -482,7 +482,7 @@ pub fn paused_message(degraded: Option<&DegradedError>, provider: &str, online: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_transcript::{ChannelProfile, SegmentKey};
+    use grail_transcript::{ChannelProfile, SegmentKey};
 
     fn update(phase: Phase) -> CaptureUpdate {
         CaptureUpdate {
@@ -694,11 +694,11 @@ mod tests {
         use gpui::BorrowAppContext as _;
 
         struct Vault(std::path::PathBuf);
-        impl anlg_storage::StorageRuntime for Vault {
-            fn global_base(&self) -> std::result::Result<std::path::PathBuf, anlg_storage::Error> {
+        impl grail_storage::StorageRuntime for Vault {
+            fn global_base(&self) -> std::result::Result<std::path::PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
-            fn vault_base(&self) -> std::result::Result<std::path::PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> std::result::Result<std::path::PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
         }
@@ -715,7 +715,7 @@ mod tests {
         let spawn = || {
             CaptureService::spawn(
                 runtime.clone(),
-                Arc::new(anlg_audio_mock::MockAudio::new(1)),
+                Arc::new(grail_audio_mock::MockAudio::new(1)),
                 Arc::new(Vault(directory.path().to_path_buf())),
                 resolver.clone(),
             )
@@ -768,10 +768,10 @@ mod tests {
                 .contains("because Deepgram is having an outage.")
         );
         let auth = DegradedError::AuthenticationFailed {
-            provider: "anarlog".into(),
+            provider: "grail".into(),
         };
         assert!(
-            paused_message(Some(&auth), "anarlog", true)
+            paused_message(Some(&auth), "grail", true)
                 .contains("because Grail couldn't verify your account.")
         );
         assert!(

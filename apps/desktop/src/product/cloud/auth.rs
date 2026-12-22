@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use anlg_supabase_auth::{Claims, session::Session};
+use grail_supabase_auth::{Claims, session::Session};
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use futures::future::BoxFuture;
 use reqwest::{Method, StatusCode, Url};
@@ -135,15 +135,15 @@ impl SessionStore for KeychainSession {
 }
 
 pub struct ShippingSession {
-    store: Arc<anlg_desktop_identity::session::SessionStore>,
+    store: Arc<grail_desktop_identity::session::SessionStore>,
     key: String,
 }
 
 impl ShippingSession {
-    pub fn new(store: anlg_desktop_identity::session::SessionStore, supabase: &Url) -> Self {
+    pub fn new(store: grail_desktop_identity::session::SessionStore, supabase: &Url) -> Self {
         Self {
             store: Arc::new(store),
-            key: anlg_desktop_identity::session::storage_key(
+            key: grail_desktop_identity::session::storage_key(
                 supabase.host_str().unwrap_or_default(),
             ),
         }
@@ -151,7 +151,7 @@ impl ShippingSession {
 
     fn blocking<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&anlg_desktop_identity::session::SessionStore, &str) -> Result<T>
+        work: impl FnOnce(&grail_desktop_identity::session::SessionStore, &str) -> Result<T>
         + Send
         + 'static,
     ) -> BoxFuture<'static, Result<T>> {
@@ -172,7 +172,7 @@ impl SessionStore for ShippingSession {
             let value = map.get(key).or_else(|| {
                 map.iter()
                     .find(|(name, _)| {
-                        name.ends_with(anlg_desktop_identity::session::SESSION_KEY_SUFFIX)
+                        name.ends_with(grail_desktop_identity::session::SESSION_KEY_SUFFIX)
                     })
                     .map(|(_, value)| value)
             });
@@ -192,7 +192,7 @@ impl SessionStore for ShippingSession {
             let value = value.map_err(|_| failure("Could not persist session"))?;
             let mut map = store.load();
             map.retain(|name, _| {
-                !name.ends_with(anlg_desktop_identity::session::SESSION_KEY_SUFFIX)
+                !name.ends_with(grail_desktop_identity::session::SESSION_KEY_SUFFIX)
             });
             map.insert(key.to_owned(), value);
             store.save(&map).map_err(|error| failure(&error))

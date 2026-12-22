@@ -1,5 +1,5 @@
-use anlg_api_auth::AuthContext;
-use anlg_pyannote_cloud::ClientInfo;
+use grail_api_auth::AuthContext;
+use grail_pyannote_cloud::ClientInfo;
 use axum::{
     Extension, Json, Router,
     body::Body,
@@ -21,12 +21,12 @@ use crate::{
 
 #[derive(Clone)]
 struct AppState {
-    client: anlg_pyannote_cloud::Client,
+    client: grail_pyannote_cloud::Client,
     job_handle_key: String,
 }
 
 const JOB_HANDLE_VERSION: &str = "v1";
-const JOB_HANDLE_DOMAIN: &[u8] = b"anarlog-pyannote-job-handle-v1";
+const JOB_HANDLE_DOMAIN: &[u8] = b"grail-pyannote-job-handle-v1";
 
 #[derive(Debug, Deserialize)]
 struct UpstreamApiError {
@@ -138,7 +138,7 @@ async fn job(
 async fn media_input(
     Extension(auth): Extension<AuthContext>,
     State(state): State<AppState>,
-    Json(mut body): Json<anlg_pyannote_cloud::types::GetMediaUploadUrl>,
+    Json(mut body): Json<grail_pyannote_cloud::types::GetMediaUploadUrl>,
 ) -> Result<Response> {
     let url = normalize_media_url(auth.claims.sub.as_str(), &body.url)?;
     body.url = url
@@ -216,7 +216,7 @@ async fn upstream_response(request: reqwest::RequestBuilder) -> Result<(StatusCo
 fn sanitize_diarize_request(
     user_id: &str,
     mut body: DiarizeRequest,
-) -> Result<anlg_pyannote_cloud::types::DiarizeRequest> {
+) -> Result<grail_pyannote_cloud::types::DiarizeRequest> {
     body.url = normalize_media_url(user_id, &body.url)?;
     Ok(body.into())
 }
@@ -224,7 +224,7 @@ fn sanitize_diarize_request(
 fn sanitize_identify_request(
     user_id: &str,
     mut body: IdentifyRequest,
-) -> Result<anlg_pyannote_cloud::types::IdentifyRequest> {
+) -> Result<grail_pyannote_cloud::types::IdentifyRequest> {
     body.url = normalize_media_url(user_id, &body.url)?;
     Ok(body.into())
 }
@@ -232,7 +232,7 @@ fn sanitize_identify_request(
 fn sanitize_voiceprint_request(
     user_id: &str,
     mut body: VoiceprintRequest,
-) -> Result<anlg_pyannote_cloud::types::VoiceprintRequest> {
+) -> Result<grail_pyannote_cloud::types::VoiceprintRequest> {
     body.url = normalize_media_url(user_id, &body.url)?;
     Ok(body.into())
 }
@@ -389,7 +389,7 @@ fn default_message(status: StatusCode) -> String {
 
 #[cfg(test)]
 mod tests {
-    use anlg_api_auth::{AuthContext, Claims};
+    use grail_api_auth::{AuthContext, Claims};
     use axum::http::Method;
     use axum::{Extension, Router, body::Body, body::to_bytes, http::Request, http::StatusCode};
     use serde_json::{Value, json};

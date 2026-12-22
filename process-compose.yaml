@@ -18,7 +18,7 @@ log_configuration:
 processes:
   ui-build:
     description: Build shared UI styles before starting the apps
-    command: pnpm exec turbo run build --filter=@anlg/ui
+    command: pnpm exec turbo run build --filter=@grail/ui
     log_location: ${PC_LOG_DIR:-.process-compose/logs}/ui-build.log
     availability:
       restart: exit_on_failure
@@ -30,7 +30,7 @@ processes:
 
   web:
     description: Run the website on http://localhost:3000
-    command: pnpm -F @anlg/web dev --strictPort
+    command: pnpm -F @grail/web dev --strictPort
     log_location: ${PC_LOG_DIR:-.process-compose/logs}/web.log
     depends_on:
       ui-build:

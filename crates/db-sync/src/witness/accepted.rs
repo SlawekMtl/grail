@@ -35,20 +35,20 @@ impl E2eeWitnessClient {
     ) -> io::Result<()> {
         if page.accepted {
             if page.head_sequence
-                < anlg_db_app::e2ee_cloud_accepted_head(pool, &self.workspace_id)
+                < grail_db_app::e2ee_cloud_accepted_head(pool, &self.workspace_id)
                     .await
                     .map_err(replica_error)?
             {
                 return Err(rollback_error());
             }
-            anlg_db_app::configure_e2ee_cloud_authority(
+            grail_db_app::configure_e2ee_cloud_authority(
                 pool,
                 &self.workspace_id,
                 page.cloud_authority_after,
             )
             .await
             .map_err(replica_error)
-        } else if anlg_db_app::e2ee_cloud_authority_enabled(pool, &self.workspace_id)
+        } else if grail_db_app::e2ee_cloud_authority_enabled(pool, &self.workspace_id)
             .await
             .map_err(replica_error)?
         {
@@ -63,7 +63,7 @@ impl E2eeWitnessClient {
     pub(super) async fn publish_accepted(
         &self,
         pool: &sqlx::SqlitePool,
-        keyring: &anlg_e2ee::WorkspaceKeyring,
+        keyring: &grail_e2ee::WorkspaceKeyring,
         initialize: bool,
         cancellation: &E2eeWitnessCancellation,
     ) -> io::Result<usize> {
@@ -71,7 +71,7 @@ impl E2eeWitnessClient {
         let mut published_batches = 0_usize;
         loop {
             cancellation.check()?;
-            anlg_db_app::rebase_e2ee_cloud_documents_cancellable(
+            grail_db_app::rebase_e2ee_cloud_documents_cancellable(
                 pool,
                 &self.workspace_id,
                 keyring,
@@ -81,14 +81,14 @@ impl E2eeWitnessClient {
             .map_err(replica_error)?;
             cancellation.check()?;
             let Some(batch) =
-                anlg_db_app::pending_e2ee_cloud_batch(pool, &self.workspace_id, initialize)
+                grail_db_app::pending_e2ee_cloud_batch(pool, &self.workspace_id, initialize)
                     .await
                     .map_err(replica_error)?
             else {
                 return Ok(published_batches);
             };
             cancellation.check()?;
-            anlg_db_app::preserve_e2ee_cloud_conflicts(pool, &self.workspace_id, keyring, &batch)
+            grail_db_app::preserve_e2ee_cloud_conflicts(pool, &self.workspace_id, keyring, &batch)
                 .await
                 .map_err(replica_error)?;
             cancellation.check()?;
@@ -109,7 +109,7 @@ impl E2eeWitnessClient {
                 && serde_json::from_slice::<serde_json::Value>(&bytes)
                     .is_ok_and(|v| v["error"]["code"] == "e2ee_replica_base_changed")
             {
-                anlg_db_app::reject_e2ee_cloud_batch(pool, &self.workspace_id, &batch.mutation_id)
+                grail_db_app::reject_e2ee_cloud_batch(pool, &self.workspace_id, &batch.mutation_id)
                     .await
                     .map_err(replica_error)?;
                 self.refresh_keyring_cancellable(pool, keyring, cancellation)
@@ -170,7 +170,7 @@ impl E2eeWitnessClient {
                 ));
             }
             cancellation.check()?;
-            anlg_db_app::configure_e2ee_cloud_authority(
+            grail_db_app::configure_e2ee_cloud_authority(
                 pool,
                 &self.workspace_id,
                 Some(receipt.cloud_authority_after),
@@ -187,7 +187,7 @@ impl E2eeWitnessClient {
                         .iter()
                         .find(|e| e.record_id == r.record_id)
                         .expect("validated receipt");
-                    anlg_db_app::E2eeWitnessEvent {
+                    grail_db_app::E2eeWitnessEvent {
                         sequence: r.sequence,
                         record_id: r.record_id,
                         workspace_id: self.workspace_id.clone(),
@@ -196,7 +196,7 @@ impl E2eeWitnessClient {
                     }
                 })
                 .collect::<Vec<_>>();
-            anlg_db_app::merge_e2ee_witness_events_with_keyring_cancellable(
+            grail_db_app::merge_e2ee_witness_events_with_keyring_cancellable(
                 pool,
                 keyring,
                 &self.workspace_id,
@@ -206,17 +206,17 @@ impl E2eeWitnessClient {
             .await
             .map_err(replica_error)?;
             cancellation.check()?;
-            anlg_db_app::acknowledge_e2ee_cloud_batch(pool, &self.workspace_id, &batch)
+            grail_db_app::acknowledge_e2ee_cloud_batch(pool, &self.workspace_id, &batch)
                 .await
                 .map_err(replica_error)?;
             published_batches += 1;
-            let cursor = anlg_db_app::e2ee_witness_cursor(pool, &self.workspace_id)
+            let cursor = grail_db_app::e2ee_witness_cursor(pool, &self.workspace_id)
                 .await
                 .map_err(replica_error)?;
             let contiguous_from_base =
                 receipt.head_sequence == batch.base_sequence.saturating_add(receipt_count as u64);
             if cursor == batch.base_sequence && contiguous_from_base {
-                anlg_db_app::advance_e2ee_witness_cursor(
+                grail_db_app::advance_e2ee_witness_cursor(
                     pool,
                     &self.workspace_id,
                     receipt.head_sequence,

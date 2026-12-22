@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
-import { AnarlogLogo } from "@/components/anarlog-logo";
+import { GrailLogo } from "@/components/grail-logo";
 import { openCookiePreferences } from "@/components/cookie-consent-banner";
 import { fetchUser } from "@/functions/auth";
 
@@ -34,7 +34,7 @@ const footerGroups = [
     links: [
       { label: "GitHub", href: "https://github.com/fastrepl/anarlog" },
       { label: "X", href: "https://x.com/anarlogapp" },
-      { label: "LinkedIn", href: "https://www.linkedin.com/company/anarlog/" },
+      { label: "LinkedIn", href: "https://www.linkedin.com/company/grail/" },
       { label: "Discord", href: "https://discord.gg/Vk882WS3gF" },
       { label: "Reddit", href: "https://www.reddit.com/r/anarlog/" },
     ],
@@ -151,10 +151,10 @@ export function SiteFooter({
       </div>
       <div className="relative mx-auto w-full max-w-6xl px-4 pt-12 pb-4 md:px-8 md:pt-16 md:pb-6">
         {client === "ios" ? (
-          <AnarlogLogo className="h-auto w-full opacity-15" />
+          <GrailLogo className="h-auto w-full opacity-15" />
         ) : (
           <Link to="/" aria-label="Grail home" className="group block">
-            <AnarlogLogo className="h-auto w-full opacity-15 transition-opacity group-hover:opacity-25 group-focus-visible:opacity-25" />
+            <GrailLogo className="h-auto w-full opacity-15 transition-opacity group-hover:opacity-25 group-focus-visible:opacity-25" />
           </Link>
         )}
       </div>

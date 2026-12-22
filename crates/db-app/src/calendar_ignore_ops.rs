@@ -178,7 +178,7 @@ fn parse_setting_list(value: Option<&str>) -> Vec<Box<RawValue>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_db_core::Db;
+    use grail_db_core::Db;
     use serde_json::json;
 
     fn now() -> String {

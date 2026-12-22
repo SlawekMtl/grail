@@ -10,17 +10,17 @@ import {
 test("parses the mobile checkout return without accepting other deep links", () => {
   assert.deepEqual(
     parseBillingCallbackUrl(
-      "anarlog://billing/refresh?checkout=paid&source=mobile",
+      "grail://billing/refresh?checkout=paid&source=mobile",
     ),
     { checkout: "paid", checkoutType: null, source: "mobile" },
   );
   assert.deepEqual(
     parseBillingCallbackUrl(
-      "anarlog://billing/refresh?checkout=canceled&checkout_type=trial&source=mobile",
+      "grail://billing/refresh?checkout=canceled&checkout_type=trial&source=mobile",
     ),
     { checkout: "canceled", checkoutType: "trial", source: "mobile" },
   );
-  assert.equal(parseBillingCallbackUrl("anarlog://auth/callback"), null);
+  assert.equal(parseBillingCallbackUrl("grail://auth/callback"), null);
   assert.equal(
     parseBillingCallbackUrl("attacker://billing/refresh?checkout=paid"),
     null,
@@ -29,20 +29,20 @@ test("parses the mobile checkout return without accepting other deep links", () 
 
 test("uses and validates the current build scheme for checkout", () => {
   assert.equal(
-    buildMobileBillingReturnUrl("anarlog-staging"),
-    "anarlog-staging://billing/refresh",
+    buildMobileBillingReturnUrl("grail-staging"),
+    "grail-staging://billing/refresh",
   );
   assert.deepEqual(
     parseBillingCallbackUrl(
-      "anarlog-staging://billing/refresh?checkout=paid&source=mobile",
-      "anarlog-staging",
+      "grail-staging://billing/refresh?checkout=paid&source=mobile",
+      "grail-staging",
     ),
     { checkout: "paid", checkoutType: null, source: "mobile" },
   );
   assert.equal(
     parseBillingCallbackUrl(
-      "anarlog://billing/refresh?checkout=paid&source=mobile",
-      "anarlog-staging",
+      "grail://billing/refresh?checkout=paid&source=mobile",
+      "grail-staging",
     ),
     null,
   );

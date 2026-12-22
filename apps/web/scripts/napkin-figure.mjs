@@ -74,7 +74,7 @@ Useful options:
 
 Environment:
   NAPKIN_API_TOKEN
-  Bucket-scoped R2 S3 credentials in ANARLOG_R2_* environment variables (Infisical prod /anarlog/web).
+  Bucket-scoped R2 S3 credentials in GRAIL_R2_* environment variables (Infisical prod /grail/web).
 
 Published figures are never replaced: regenerate under a new filename.
 `;

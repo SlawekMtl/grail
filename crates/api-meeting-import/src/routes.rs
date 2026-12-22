@@ -1,8 +1,8 @@
-use anlg_api_auth::AuthContext;
-use anlg_api_nango::{
+use grail_api_auth::AuthContext;
+use grail_api_nango::{
     Fathom, GoogleMeet, MicrosoftTeams, NangoConnectionState, NangoIntegrationId, Webex,
 };
-use anlg_meeting_import::{
+use grail_meeting_import::{
     fathom::FathomClient, google_meet::GoogleMeetClient, teams::TeamsClient, webex::WebexClient,
 };
 use axum::{Extension, Json};
@@ -141,7 +141,7 @@ async fn connection_http(
     nango_state: &NangoConnectionState,
     integration_id: &str,
     req: &ImportMeetingsRequest,
-) -> Result<anlg_nango::OwnedNangoHttpClient> {
+) -> Result<grail_nango::OwnedNangoHttpClient> {
     if req.connection_id.trim().is_empty() {
         return Err(MeetingImportError::BadRequest(
             "connection_id is required".to_string(),

@@ -37,7 +37,7 @@ impl FolderList {
         let mut known = HashSet::new();
         let mut icons = HashMap::new();
         for (path, explicit, icon) in rows {
-            let Ok(path) = anlg_fs_sync_core::normalize_folder_path(&path) else {
+            let Ok(path) = grail_fs_sync_core::normalize_folder_path(&path) else {
                 continue;
             };
             if path.is_empty() {
@@ -202,7 +202,7 @@ impl FolderPicker {
     fn rows(&self, cx: &gpui::App) -> (Vec<Row>, &'static str) {
         let typed = self.search.read(cx).buffer.text.trim().to_owned();
         let query = typed.to_lowercase();
-        let name = anlg_fs_sync_core::normalize_folder_path(&typed).ok();
+        let name = grail_fs_sync_core::normalize_folder_path(&typed).ok();
         let list = self.folders.clone().unwrap_or_default();
         let mut paths = list.paths.clone();
         if !self.current.is_empty() && !paths.contains(&self.current) {

@@ -42,14 +42,14 @@ const fixture = (globalThis.mobileSettingsFixture = {
     }),
 });
 const modules = {
-  "@anlg/provider-validation": `import { verifyProviderCredentials as verifyReal } from "${providerValidationUrl}";
+  "@grail/provider-validation": `import { verifyProviderCredentials as verifyReal } from "${providerValidationUrl}";
     export async function verifyProviderCredentials(credential, fetcher, signal) {
       const fixture = globalThis.mobileSettingsFixture;
       if (fixture.useRealProviderValidation)
         return verifyReal(credential, fetcher, signal);
       return fixture.verify(credential);
     }`,
-  "@anlg/mobile-bridge": `export const ProviderTranscriptionError = Object.fromEntries(["AudioTooLarge", "AudioMissing", "ResponseTooLarge", "InvalidSettings", "TimedOut", "RequestFailed"].map(tag => [tag, {instanceOf: error => error.tag === tag}]));
+  "@grail/mobile-bridge": `export const ProviderTranscriptionError = Object.fromEntries(["AudioTooLarge", "AudioMissing", "ResponseTooLarge", "InvalidSettings", "TimedOut", "RequestFailed"].map(tag => [tag, {instanceOf: error => error.tag === tag}]));
   export function renderStoredTranscript(json) {
     const request = JSON.parse(json);
     const fixture = globalThis.mobileSettingsFixture;
@@ -80,7 +80,7 @@ const modules = {
     }
     export function useLiveQuery() { throw new Error('Unexpected React hook in runtime test'); }`,
   "@/auth/client": `export const supabase = { auth: { getSession: async () => ({ data: { session: globalThis.mobileSettingsFixture.session } }) } };`,
-  "@/lib/env": `export const env = { apiUrl: 'https://hosted.anarlog.test', appUrl: 'https://anarlog.test', sentryDsn: 'synthetic-dsn', posthogApiKey: 'synthetic-analytics-key', posthogHost: 'https://analytics.test' };`,
+  "@/lib/env": `export const env = { apiUrl: 'https://hosted.grail.test', appUrl: 'https://grail.test', sentryDsn: 'synthetic-dsn', posthogApiKey: 'synthetic-analytics-key', posthogHost: 'https://analytics.test' };`,
   "@/lib/ids": `import { randomUUID } from 'node:crypto'; export const id = randomUUID; export const nowIso = () => new Date().toISOString();`,
   "expo-secure-store": `const fixture = globalThis.mobileSettingsFixture;
     export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = 'device-only';
@@ -269,7 +269,7 @@ test("failed verification never creates a provider or exposes it in selection", 
     (await readProviderStatus(null, "stt", "deepgram")).isConfigured,
     false,
   );
-  assert.equal((await readProviderConfig(null, "stt")).provider, "anarlog");
+  assert.equal((await readProviderConfig(null, "stt")).provider, "grail");
 });
 
 test("custom STT save and availability skip model-list verification", async () => {
@@ -292,7 +292,7 @@ test("provider availability follows saved device keys for transcription and summ
   for (const kind of ["stt", "llm"]) {
     for (const { id } of providersFor(kind)) {
       const status = await readProviderStatus("account-a", kind, id);
-      assert.equal(status.isConfigured, id === "anarlog", `${kind}/${id}`);
+      assert.equal(status.isConfigured, id === "grail", `${kind}/${id}`);
     }
     const config = defaultProviderConfig(kind, "openai");
     await saveProviderConnection("account-a", kind, config, "synthetic-key");
@@ -397,7 +397,7 @@ test("desktop list encoding and malformed preferences preserve usable defaults",
   assert.deepEqual(
     normalizeDictionary([
       " Grail ",
-      "anarlog",
+      "grail",
       "Two  words",
       "",
       "x".repeat(101),
@@ -464,11 +464,11 @@ test("provider keys stay in device-only secure storage, separated by account and
   );
   assert.equal(
     (await readProviderConfig("account-b", "llm")).provider,
-    "anarlog",
+    "grail",
   );
   assert.equal(
     (await readProviderConfig("account-a", "stt")).provider,
-    "anarlog",
+    "grail",
   );
   fixture.session = {
     user: { id: "account-a" },
@@ -806,7 +806,7 @@ test("saving provider credentials leaves the active selection unchanged", async 
   await saveProviderSetup("account-a", "llm", config, "synthetic-key");
   assert.equal(
     (await readProviderConfig("account-a", "llm")).provider,
-    "anarlog",
+    "grail",
   );
   assert.deepEqual(
     await readProviderSetup("account-a", "llm", "openai"),
@@ -822,7 +822,7 @@ test("saving provider credentials leaves the active selection unchanged", async 
   );
   assert.equal(
     (await readProviderConfig("account-a", "stt")).provider,
-    "anarlog",
+    "grail",
   );
   assert.equal(fixture.requests.length, 0);
 });
@@ -836,7 +836,7 @@ test("credentials can be saved before choosing a summary model", async () => {
   );
   assert.equal(
     (await readProviderConfig("account-a", "llm")).provider,
-    "anarlog",
+    "grail",
   );
   assert.equal(
     fixture.keys.get(providerStorageKey("account-a", "llm", "openai")).value,
@@ -1011,7 +1011,7 @@ test("invalid setup or a removed key cannot replace the current provider", async
   assert.equal(
     fixture.db
       .prepare(
-        "SELECT count(*) AS count FROM app_settings WHERE id LIKE 'anarlog.provider.%'",
+        "SELECT count(*) AS count FROM app_settings WHERE id LIKE 'grail.provider.%'",
       )
       .get().count,
     0,
@@ -1024,7 +1024,7 @@ test("invalid setup or a removed key cannot replace the current provider", async
   );
   assert.equal(
     (await readProviderConfig("account-a", "stt")).provider,
-    "anarlog",
+    "grail",
   );
   assert.deepEqual(
     await readProviderSetup("account-a", "stt", "deepgram"),
@@ -1063,7 +1063,7 @@ test("provider autosave waits for typing to stop and persists only the latest va
   );
   assert.equal(
     (await readProviderConfig("account-a", "llm")).provider,
-    "anarlog",
+    "grail",
   );
 });
 
@@ -1186,7 +1186,7 @@ test("missing keys cannot activate a provider and selecting Pro uses only the ac
     saveProviderConfig(null, "stt", defaultProviderConfig("stt", "openai")),
     /Enter an API key/,
   );
-  assert.equal((await readProviderConfig(null, "stt")).provider, "anarlog");
+  assert.equal((await readProviderConfig(null, "stt")).provider, "grail");
   signedInWith({
     subscription_status: "active",
     entitlements: ["hyprnote_pro"],
@@ -1212,7 +1212,7 @@ test("active trials use hosted models; expired trials cannot send STT or summary
   await summarizeSession("note-1");
   assert.equal(
     fixture.requests[0].url,
-    "https://hosted.anarlog.test/llm/chat/completions",
+    "https://hosted.grail.test/llm/chat/completions",
   );
   fixture.requests = [];
   signedInWith({ ...trial, trial_end: Date.now() / 1000 - 1 });
@@ -1255,18 +1255,18 @@ test("usage analytics off tells the hosted LLM proxy to skip analytics and never
   await summarizeSession("note-1");
   assert.equal(
     lastRequest().url,
-    "https://hosted.anarlog.test/llm/chat/completions",
+    "https://hosted.grail.test/llm/chat/completions",
   );
-  assert.equal(lastRequest().options.headers["x-anarlog-usage-data"], "off");
+  assert.equal(lastRequest().options.headers["x-grail-usage-data"], "off");
 
   await setPrivacyPreference("analytics", true);
   await summarizeSession("note-1");
   assert.equal(
     lastRequest().url,
-    "https://hosted.anarlog.test/llm/chat/completions",
+    "https://hosted.grail.test/llm/chat/completions",
   );
   assert.equal(
-    lastRequest().options.headers["x-anarlog-usage-data"],
+    lastRequest().options.headers["x-grail-usage-data"],
     undefined,
   );
 
@@ -1280,7 +1280,7 @@ test("usage analytics off tells the hosted LLM proxy to skip analytics and never
   await summarizeSession("note-1");
   assert.equal(lastRequest().url, "https://api.openai.com/v1/chat/completions");
   assert.equal(
-    lastRequest().options.headers["x-anarlog-usage-data"],
+    lastRequest().options.headers["x-grail-usage-data"],
     undefined,
   );
 });
@@ -1323,7 +1323,7 @@ test("accounts without Pro transcribe on a capable iPhone for free; Pro keeps Gr
     subscription_status: "active",
     entitlements: ["hyprnote_pro"],
   });
-  assert.equal((await resolveProvider("stt")).provider, "anarlog");
+  assert.equal((await resolveProvider("stt")).provider, "grail");
   await saveProviderConfig(
     "account-a",
     "stt",
@@ -1621,7 +1621,7 @@ test("turning off error reports disables the native SDK and privacy writes prese
   assert.equal(fixture.sentry.starts, 2);
   assert.equal(fixture.sentry.nativeEnabled, true);
   assert.equal(
-    JSON.parse(fixture.storage.get("anarlog:device-privacy")).analytics,
+    JSON.parse(fixture.storage.get("grail:device-privacy")).analytics,
     false,
   );
 });
@@ -1812,7 +1812,7 @@ test("a warm relaunch with the account still signed in keeps every event on the 
     await signInOnLaunch("warm-first", sentEvent, account);
     const analyticsStorage = () =>
       [...fixture.storage].filter(([key]) =>
-        key.startsWith("anarlog:analytics:"),
+        key.startsWith("grail:analytics:"),
       );
     const storedAfterFirstLaunch = analyticsStorage();
 
@@ -1915,10 +1915,10 @@ test("an upgraded install keeps its legacy anonymous id and links it at the firs
   withRecordedAnalytics(async (sentEvent) => {
     const account = randomUUID();
     for (const key of [...fixture.storage.keys()]) {
-      if (key.startsWith("anarlog:analytics:")) fixture.storage.delete(key);
+      if (key.startsWith("grail:analytics:")) fixture.storage.delete(key);
     }
     const legacyId = "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c";
-    fixture.storage.set("anarlog:analytics:distinct-id", legacyId);
+    fixture.storage.set("grail:analytics:distinct-id", legacyId);
 
     const upgraded = await launchAnalytics("legacy-upgrade");
     upgraded.identifyAnalytics(null);
@@ -1946,7 +1946,7 @@ test("first-run usage data opt-out stops analytics and error reports in one writ
     errorReports,
   });
   const stored = () =>
-    sharing(JSON.parse(fixture.storage.get("anarlog:device-privacy")));
+    sharing(JSON.parse(fixture.storage.get("grail:device-privacy")));
   await initializeErrorReporting();
   await setUsageDataSharing(true);
   await new Promise(setImmediate);
@@ -2011,7 +2011,7 @@ test("every provider keeps its key on this device and restores its own setup", a
       );
       assert.equal(
         (await readProviderConfig("account-a", kind)).provider,
-        "anarlog",
+        "grail",
         tag,
       );
       await saveProviderConfig("account-a", kind, config);
@@ -2301,7 +2301,7 @@ for (const definition of providersFor("llm").filter(
     );
     assert.equal(
       (await readProviderConfig("account-a", "llm")).provider,
-      "anarlog",
+      "grail",
     );
   });
 }
@@ -3289,11 +3289,11 @@ test("summaries block manual, automatic, and title requests without AI consent o
   );
   assert.equal(fixture.requests.length, 0);
 
-  await grantAiDataSharingConsent(["stt:anarlog"]);
+  await grantAiDataSharingConsent(["stt:grail"]);
   await assert.rejects(summarizeSession("note-1"), AiConsentRequiredError);
   assert.equal(fixture.requests.length, 0);
 
-  await grantAiDataSharingConsent(["llm:anarlog"]);
+  await grantAiDataSharingConsent(["llm:grail"]);
   await saveProviderConfig(
     "account-a",
     "llm",

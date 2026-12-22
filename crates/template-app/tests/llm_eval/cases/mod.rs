@@ -2,8 +2,8 @@ mod enhance;
 mod title;
 mod transcript_patch;
 
-use anlg_template_eval::EvalCase;
-use anlg_template_eval::Failed;
+use grail_template_eval::EvalCase;
+use grail_template_eval::Failed;
 
 pub fn all(samples: usize) -> Result<Vec<EvalCase>, Failed> {
     Ok(vec![

@@ -6,15 +6,15 @@ import {
   differentiators,
   faqs,
   team,
-  howAnarlogWorks,
+  howGrailWorks,
   keyFacts,
   originStory,
   VALUE_PROP,
-  whatAnarlogDoes,
-  whoUsesAnarlog,
+  whatGrailDoes,
+  whoUsesGrail,
 } from "@/lib/about";
 import {
-  ANARLOG_SITE_URL,
+  GRAIL_SITE_URL,
   getCanonicalUrl,
   getStructuredDataGraph,
 } from "@/lib/seo";
@@ -47,7 +47,7 @@ export const Route = createFileRoute("/about")({
               name: "Grail",
               legalName: "Fastrepl, Inc.",
               url: getCanonicalUrl(),
-              logo: `${ANARLOG_SITE_URL}/logo.svg`,
+              logo: `${GRAIL_SITE_URL}/logo.svg`,
               foundingDate: "2023",
               founder: {
                 "@type": "Person",
@@ -73,7 +73,7 @@ export const Route = createFileRoute("/about")({
               sameAs: [
                 "https://github.com/fastrepl/anarlog",
                 "https://x.com/anarlogapp",
-                "https://www.linkedin.com/company/anarlog/",
+                "https://www.linkedin.com/company/grail/",
                 "https://www.reddit.com/r/anarlog/",
               ],
             },
@@ -128,7 +128,7 @@ function AboutPage() {
         <section className="pt-10 pb-4 md:pt-12">
           <SectionHeading>What Grail does</SectionHeading>
           <div className="mt-6 flex flex-col gap-6">
-            {whatAnarlogDoes.map((item) => (
+            {whatGrailDoes.map((item) => (
               <div key={item.title}>
                 <h3 className="text-base font-medium text-[#181613]">
                   {item.title}
@@ -174,7 +174,7 @@ function AboutPage() {
         <section className="pt-10 pb-4 md:pt-12">
           <SectionHeading>Who uses Grail</SectionHeading>
           <ul className="mt-6 list-disc space-y-2 pl-5 text-sm leading-6 text-[#4f4940]">
-            {whoUsesAnarlog.map((item) => (
+            {whoUsesGrail.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
@@ -226,7 +226,7 @@ function AboutPage() {
         <section className="pt-10 pb-4 md:pt-12">
           <SectionHeading>How Grail works</SectionHeading>
           <div className="mt-6 flex flex-col gap-6">
-            {howAnarlogWorks.map((item) => (
+            {howGrailWorks.map((item) => (
               <div key={item.title}>
                 <h3 className="text-base font-medium text-[#181613]">
                   {item.title}

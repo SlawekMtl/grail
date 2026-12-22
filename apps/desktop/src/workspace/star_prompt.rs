@@ -21,7 +21,7 @@ const DUE_SQL: &str = "SELECT COUNT(*) >= 3 AS due FROM (
   SELECT 1 FROM sessions AS session
   WHERE session.deleted_at IS NULL
     AND COALESCE(CASE WHEN json_valid(session.event_json)
-      THEN json_extract(session.event_json, '$.tracking_id') END, '') != 'anarlog-onboarding-demo-v1'
+      THEN json_extract(session.event_json, '$.tracking_id') END, '') != 'grail-onboarding-demo-v1'
     AND (
       EXISTS (SELECT 1 FROM transcripts AS transcript WHERE transcript.session_id = session.id
         AND transcript.deleted_at IS NULL AND transcript.ended_at_ms IS NOT NULL)
@@ -526,7 +526,7 @@ mod tests {
             &runtime,
             "UPDATE sessions SET event_json = ?1 WHERE id = ?2",
             vec![
-                json!(json!({ "tracking_id": "anarlog-onboarding-demo-v1" }).to_string()),
+                json!(json!({ "tracking_id": "grail-onboarding-demo-v1" }).to_string()),
                 json!(demo),
             ],
         );

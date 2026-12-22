@@ -17,13 +17,13 @@ use crate::{
     actors::session::session_span,
     actors::{ChannelMode, ListenerMsg, RecMsg},
 };
-use anlg_audio::{AudioProvider, CaptureChannel, CaptureFrame};
+use grail_audio::{AudioProvider, CaptureChannel, CaptureFrame};
 
 use pipeline::Pipeline;
 pub use stream::active_mic_device;
 use stream::start_source_loop;
 
-use anlg_device_monitor::{DeviceMonitorHandle, DeviceSwitch, DeviceSwitchMonitor};
+use grail_device_monitor::{DeviceMonitorHandle, DeviceSwitch, DeviceSwitchMonitor};
 
 pub enum SourceMsg {
     SetMicMute(bool),
@@ -169,7 +169,7 @@ impl DeviceChangeWatcher {
                 Ok(event)
                     if !device_switch_updates_capture(
                         &event,
-                        anlg_audio_device::bluetooth_input_owns_system_defaults(),
+                        grail_audio_device::bluetooth_input_owns_system_defaults(),
                     ) =>
                 {
                     tracing::info!(?event, "device_switch_ignored_bluetooth_handoff");
@@ -188,7 +188,7 @@ impl DeviceChangeWatcher {
                     };
                     let observed = headphone_only_output();
                     if routing.observe(observed) {
-                        if anlg_audio_device::bluetooth_input_owns_system_defaults() {
+                        if grail_audio_device::bluetooth_input_owns_system_defaults() {
                             tracing::info!(
                                 headphone_output = observed,
                                 "output_routing_ignored_bluetooth_handoff"
@@ -209,7 +209,7 @@ impl DeviceChangeWatcher {
 }
 
 fn headphone_only_output() -> bool {
-    anlg_audio_device::headphone_only_output().is_some()
+    grail_audio_device::headphone_only_output().is_some()
 }
 
 pub(crate) fn mic_isolated(mic_device: &Option<String>, audio: &dyn AudioProvider) -> bool {
@@ -613,19 +613,19 @@ mod tests {
         actors::source::ListenerRouting,
         actors::{RecMsg, RecorderEnqueueResult},
     };
-    use anlg_audio::{CaptureConfig, CaptureEvent, CaptureFrame, CaptureStream, Error};
+    use grail_audio::{CaptureConfig, CaptureEvent, CaptureFrame, CaptureStream, Error};
 
     struct TestRuntime {
         progress_tx: mpsc::UnboundedSender<SessionProgressEvent>,
         error_tx: Option<mpsc::UnboundedSender<SessionErrorEvent>>,
     }
 
-    impl anlg_storage::StorageRuntime for TestRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
     }
@@ -894,12 +894,12 @@ mod tests {
 
     struct EndedCapture(TestRuntime);
 
-    impl anlg_storage::StorageRuntime for EndedCapture {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for EndedCapture {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             self.0.global_base()
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             self.0.vault_base()
         }
     }
@@ -1299,7 +1299,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             live_speaker,
-            anlg_audio_utils::f32_to_i16_bytes(expected_speaker.into_iter())
+            grail_audio_utils::f32_to_i16_bytes(expected_speaker.into_iter())
         );
         let health = source
             .call(SourceMsg::GetCaptureHealth, Some(Duration::from_secs(1)))
@@ -1326,7 +1326,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let wav = dir.path().join("decoded.wav");
-        anlg_mp3::decode_to_wav(&dir.path().join("partial-audio/audio.mp3"), &wav).unwrap();
+        grail_mp3::decode_to_wav(&dir.path().join("partial-audio/audio.mp3"), &wav).unwrap();
         let mut reader = hound::WavReader::open(wav).unwrap();
         assert_eq!(reader.spec().channels, 2);
         assert!(reader.duration() >= 16_000);

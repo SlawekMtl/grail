@@ -2,8 +2,8 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
-import { squircleFocusVisibleClassName } from "@anlg/ui/lib/squircle";
-import { cn } from "@anlg/utils";
+import { squircleFocusVisibleClassName } from "@grail/ui/lib/squircle";
+import { cn } from "@grail/utils";
 
 const buttonVariants = cva(
   cn([

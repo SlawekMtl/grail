@@ -4,8 +4,8 @@ use std::{
     sync::Arc,
 };
 
-use anlg_db_execute::{DbExecutor, TransactionStatement};
-use anlg_fs_sync_core::{FsSyncCore, normalize_folder_path};
+use grail_db_execute::{DbExecutor, TransactionStatement};
+use grail_fs_sync_core::{FsSyncCore, normalize_folder_path};
 use desktop_runtime::{CancellationToken, Reply, Result, RuntimeHandle, ServiceError, SessionId};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -145,7 +145,7 @@ async fn rename_row(executor: &DbExecutor, vault: &Path, base: Value, path: &str
             }
             match fs.rename_folder(old, &path) {
                 Ok(_) => {}
-                Err(anlg_fs_sync_core::Error::Path(message))
+                Err(grail_fs_sync_core::Error::Path(message))
                     if message == "folder_source_missing" =>
                 {
                     fs.create_folder(&path).map_err(failure)?
@@ -218,7 +218,7 @@ async fn remove(executor: &DbExecutor, vault: &Path, base: Value) -> Result<()> 
         let folder = row["folder_path"].as_str().unwrap_or("");
         match fs.move_session(id, folder, "") {
             Ok(_) => moved.push((id, folder)),
-            Err(anlg_fs_sync_core::Error::Path(message)) if message == "session_source_missing" => {
+            Err(grail_fs_sync_core::Error::Path(message)) if message == "session_source_missing" => {
             }
             Err(error) => {
                 rollback_moves(&fs, &moved)?;
@@ -321,7 +321,7 @@ pub(super) async fn move_notes(
         }
         match fs.move_session(id, old, &path) {
             Ok(_) => moved.push((id, old)),
-            Err(anlg_fs_sync_core::Error::Path(message)) if message == "session_source_missing" => {
+            Err(grail_fs_sync_core::Error::Path(message)) if message == "session_source_missing" => {
             }
             Err(error) => {
                 for (id, old) in moved.iter().rev() {

@@ -73,13 +73,13 @@ export async function resolveActiveAiRecipients(
       config: await readProviderConfig(accountId, kind),
     })),
   );
-  const canUseAnarlog =
+  const canUseGrail =
     options?.includeInaccessible === true ||
     options?.bypass === true ||
     options?.hasPro !== false;
   const recipients: AiConsentRecipient[] = [];
   for (const { kind, config } of configs) {
-    if (config.provider === "anarlog" && !canUseAnarlog) continue;
+    if (config.provider === "grail" && !canUseGrail) continue;
     if (config.provider === ON_DEVICE_TRANSCRIPTION_PROVIDER) continue;
     recipients.push(describeAiRecipient(kind, config));
   }

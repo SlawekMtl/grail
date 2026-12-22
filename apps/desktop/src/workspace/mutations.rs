@@ -1,4 +1,4 @@
-use anlg_db_execute::{DbExecutor, TransactionStatement};
+use grail_db_execute::{DbExecutor, TransactionStatement};
 use desktop_runtime::{Result, ServiceError};
 use serde_json::Value;
 
@@ -29,7 +29,7 @@ pub(super) async fn transaction(
         .await
         .map(|_| ())
         .map_err(|error| match error {
-            anlg_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
+            grail_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
             error => failure(error),
         })
 }

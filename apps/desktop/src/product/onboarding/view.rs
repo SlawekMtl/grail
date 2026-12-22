@@ -665,7 +665,7 @@ impl OnboardingView {
                             "onboarding_trial",
                             Some("decision"),
                             &error.to_string(),
-                            Some("anarlog"),
+                            Some("grail"),
                             None,
                         );
                     }
@@ -745,7 +745,7 @@ impl OnboardingView {
                             "onboarding_trial",
                             Some("start_trial"),
                             &error.to_string(),
-                            Some("anarlog"),
+                            Some("grail"),
                             None,
                         );
                     }
@@ -820,7 +820,7 @@ impl OnboardingView {
                             "onboarding_trial",
                             Some("switch_to_work_email"),
                             &error.to_string(),
-                            Some("anarlog"),
+                            Some("grail"),
                             None,
                         );
                     }

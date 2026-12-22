@@ -213,7 +213,7 @@ impl Github for PublicGithub {
             let response = reqwest::Client::new()
                 .get(format!("https://api.github.com{path}"))
                 .header("accept", "application/vnd.github+json")
-                .header("user-agent", "anarlog-desktop")
+                .header("user-agent", "grail-desktop")
                 .send()
                 .await
                 .map_err(failed)?;

@@ -61,7 +61,7 @@ final class WebexAdapterTests: XCTestCase {
   }
 
   /// The helper sends this line to Grail's adapter, which reads these keys and no others.
-  func testEncodesTheRosterAnarlogReads() throws {
+  func testEncodesTheRosterGrailReads() throws {
     guard
       case .meeting(let meeting) = MeetingAXAdapter.project(
         bundleID: "Cisco-Systems.Spark", snapshot: snapshot())

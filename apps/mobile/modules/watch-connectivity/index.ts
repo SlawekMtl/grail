@@ -1,2 +1,2 @@
-export { default } from "./src/AnarlogWatchConnectivityModule";
-export * from "./src/AnarlogWatchConnectivity.types";
+export { default } from "./src/GrailWatchConnectivityModule";
+export * from "./src/GrailWatchConnectivity.types";

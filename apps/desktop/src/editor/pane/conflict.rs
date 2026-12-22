@@ -124,7 +124,7 @@ impl EditorPane {
                         let failed =
                             |error: sqlx::Error| ServiceError::Failed(error.to_string().into());
                         let mut connection = services.db.pool().acquire().await.map_err(failed)?;
-                        anlg_db_app::keep_session_document_version(&mut connection, &document_id.0)
+                        grail_db_app::keep_session_document_version(&mut connection, &document_id.0)
                             .await
                             .map_err(failed)?;
                         Ok(())
@@ -256,7 +256,7 @@ const CHANGED_WHILE_RESTORING: &str = "The note changed while restoring. Try aga
 pub(super) fn stored_prosemirror(body: Arc<str>, format: &str) -> Result<Arc<str>, String> {
     match format {
         "prosemirror_json" => Ok(normalize_stored_prosemirror(body)),
-        "markdown" => Ok(anlg_tiptap::md_to_tiptap_json(&body)?.to_string().into()),
+        "markdown" => Ok(grail_tiptap::md_to_tiptap_json(&body)?.to_string().into()),
         format => Err(format!("Unsupported stored format: {format}")),
     }
 }

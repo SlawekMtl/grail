@@ -10,8 +10,8 @@ const VERIFY_BIN: &str = env!("CARGO_BIN_EXE_verify-updater-signature");
 #[test]
 fn cli_signs_artifact_and_verifies_against_tauri_and_standalone_configs() {
     let dir = tempfile::tempdir().unwrap();
-    let artifact_path = dir.path().join("Anarlog_1.0.0_x64-setup.exe");
-    let sig_path = dir.path().join("Anarlog_1.0.0_x64-setup.exe.sig");
+    let artifact_path = dir.path().join("Grail_1.0.0_x64-setup.exe");
+    let sig_path = dir.path().join("Grail_1.0.0_x64-setup.exe.sig");
     fs::write(&artifact_path, b"signed-installer-payload").unwrap();
 
     let password = "ci-secret-password";

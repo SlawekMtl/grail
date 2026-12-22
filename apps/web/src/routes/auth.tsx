@@ -2,8 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 
-import { ArrowLeft, Buildings, Envelope } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { ArrowLeft, Buildings, Envelope } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import {
   AuthShell,

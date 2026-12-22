@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-api-auth = { workspace = true }
-anlg-api-error = { workspace = true }
-anlg-api-nango = { workspace = true }
-anlg-github-issues = { workspace = true, features = ["utoipa"] }
-anlg-linear = { workspace = true }
-anlg-ticket-interface = { workspace = true, features = ["utoipa"] }
+grail-api-auth = { workspace = true }
+grail-api-error = { workspace = true }
+grail-api-nango = { workspace = true }
+grail-github-issues = { workspace = true, features = ["utoipa"] }
+grail-linear = { workspace = true }
+grail-ticket-interface = { workspace = true, features = ["utoipa"] }
 
 axum = { workspace = true }
 utoipa = { workspace = true }

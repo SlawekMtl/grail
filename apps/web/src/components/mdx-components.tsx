@@ -1,7 +1,7 @@
 import { type ComponentType, useState, useSyncExternalStore } from "react";
 
-import { ArrowRight } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { ArrowRight } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { Image as OptimizedImage } from "@/components/image";
 import {

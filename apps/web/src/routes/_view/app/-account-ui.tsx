@@ -1,4 +1,4 @@
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 export const accountCardClassName = cn([
   "overflow-hidden rounded-[24px] border border-[#e5ddcf] bg-white",

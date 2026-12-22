@@ -13,7 +13,7 @@ set -euo pipefail
 }
 
 qa_process_status=0
-pgrep -x "anarlog-staging" >/dev/null || qa_process_status=$?
+pgrep -x "grail-staging" >/dev/null || qa_process_status=$?
 case "$qa_process_status" in
   0)
     echo "Quit Grail Staging before resetting permissions." >&2
@@ -27,7 +27,7 @@ case "$qa_process_status" in
 esac
 
 for qa_service in Microphone AudioCapture ScreenCapture Accessibility Calendar Reminders; do
-  tccutil reset "$qa_service" com.hyprnote.staging
+  tccutil reset "$qa_service" com.grail.staging
 done
 
-echo "Permissions reset for com.hyprnote.staging. Launch normally, without ONBOARDING."
+echo "Permissions reset for com.grail.staging. Launch normally, without ONBOARDING."

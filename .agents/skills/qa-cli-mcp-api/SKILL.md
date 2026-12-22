@@ -97,7 +97,7 @@ Postgres directly for the live happy-path tests.
 Run from the repository root:
 
 ```bash
-cargo test --locked -p anarlog-cli
+cargo test --locked -p grail-cli
 cargo test --locked -p api-cloud
 cargo test --locked -p api openapi::tests
 cargo check --locked -p api-client
@@ -116,10 +116,10 @@ generation. A generated diff after the second run is a failure.
 
 ## Local CLI
 
-Build the candidate CLI with `cargo build -p anarlog-cli`, then use the built
+Build the candidate CLI with `cargo build -p grail-cli`, then use the built
 binary for every step.
 
-1. Run `anarlog --json doctor`.
+1. Run `grail --json doctor`.
    - PASS when it exits `0`, reports `schema_version: "1"`, uses command
      `doctor`, reports `ready: true`, and resolves the intended QA database.
 2. Run `meetings list` with JSON output.
@@ -160,7 +160,7 @@ Launch the exact desktop candidate and add a temporary receiver under
 
 ## Local stdio MCP
 
-Start `anarlog mcp` through a real MCP client over stdio. Do not validate this
+Start `grail mcp` through a real MCP client over stdio. Do not validate this
 lane by invoking server handlers directly.
 
 1. Connect with the current MCP lifecycle and run `tools/list`. Repeat the handshake with a legacy `2025-11-25` client.

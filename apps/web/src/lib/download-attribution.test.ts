@@ -82,7 +82,7 @@ test("keeps first-touch labels for 30 days only with analytics consent and witho
       assert.deepEqual(rememberDownloadAttribution(now), labels);
       assert.deepEqual(
         JSON.parse(
-          window.localStorage.getItem("anarlog.download-attribution") ?? "{}",
+          window.localStorage.getItem("grail.download-attribution") ?? "{}",
         ).attribution,
         labels,
       );
@@ -110,7 +110,7 @@ test("drops labels that could identify the visitor or a private page", () => {
   withPage("https://anarlog.so/", "", () => {
     acceptAnalytics();
     window.localStorage.setItem(
-      "anarlog.download-attribution",
+      "grail.download-attribution",
       JSON.stringify({
         attribution: {
           utm_source: "Alice Smith",
@@ -123,7 +123,7 @@ test("drops labels that could identify the visitor or a private page", () => {
     assert.deepEqual(readDownloadAttribution(), { landing_path: "/download" });
 
     window.localStorage.setItem(
-      "anarlog.download-attribution",
+      "grail.download-attribution",
       JSON.stringify({
         attribution: { utm_source: "Alice Smith" },
         createdAt: Date.now(),

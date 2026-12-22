@@ -1,6 +1,6 @@
-use anlg_api_auth::AuthContext;
-use anlg_api_nango::{NangoConnectionError, NangoConnectionState, NangoIntegrationId, Outlook};
-use anlg_outlook_calendar::{ListCalendarsResponse, ListEventsResponse, OutlookCalendarClient};
+use grail_api_auth::AuthContext;
+use grail_api_nango::{NangoConnectionError, NangoConnectionState, NangoIntegrationId, Outlook};
+use grail_outlook_calendar::{ListCalendarsResponse, ListEventsResponse, OutlookCalendarClient};
 use axum::{Extension, Json};
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -134,7 +134,7 @@ pub async fn list_events(
         other => other.to_string(),
     });
 
-    let outlook_req = anlg_outlook_calendar::ListEventsRequest {
+    let outlook_req = grail_outlook_calendar::ListEventsRequest {
         calendar_id: req.calendar_id,
         start_date_time,
         end_date_time,
@@ -156,7 +156,7 @@ pub async fn list_events(
 fn connection_error(err: NangoConnectionError) -> CalendarError {
     if matches!(err, NangoConnectionError::Database(_)) {
         tracing::warn!(
-            anarlog.error.stage = "connection_lookup",
+            grail.error.stage = "connection_lookup",
             error.type = "database",
             "outlook_calendar_read_failed"
         );
@@ -167,9 +167,9 @@ fn connection_error(err: NangoConnectionError) -> CalendarError {
 async fn outlook_read_error(
     state: &NangoConnectionState,
     connection_id: &str,
-    err: anlg_outlook_calendar::Error,
+    err: grail_outlook_calendar::Error,
 ) -> CalendarError {
-    use anlg_outlook_calendar::Error;
+    use grail_outlook_calendar::Error;
     let mapped = map_provider_error(state, Outlook::ID, connection_id, &err).await;
     if matches!(mapped, CalendarError::Internal(_)) {
         let (stage, kind, status) = match &err {
@@ -177,15 +177,15 @@ async fn outlook_read_error(
             Error::RepeatedNextLink => ("pagination", "repeated_next_link", None),
             Error::TooManyPages => ("pagination", "too_many_pages", None),
             Error::Json(_) => ("decode", "invalid_graph_response", None),
-            Error::Http(source) => match source.downcast_ref::<anlg_nango::Error>() {
-                Some(anlg_nango::Error::Api(status, _)) => {
+            Error::Http(source) => match source.downcast_ref::<grail_nango::Error>() {
+                Some(grail_nango::Error::Api(status, _)) => {
                     ("upstream", "provider_http", Some(*status))
                 }
                 _ => ("transport", "http_client", None),
             },
         };
         tracing::warn!(
-            anarlog.error.stage = stage,
+            grail.error.stage = stage,
             error.type = kind,
             upstream.status_code = status,
             "outlook_calendar_read_failed"
@@ -198,8 +198,8 @@ async fn outlook_read_error(
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use anlg_nango::{NangoClient, OwnedNangoHttpClient, OwnedNangoProxy};
-    use anlg_outlook_calendar::{ListEventsRequest, OutlookCalendarClient};
+    use grail_nango::{NangoClient, OwnedNangoHttpClient, OwnedNangoProxy};
+    use grail_outlook_calendar::{ListEventsRequest, OutlookCalendarClient};
     use axum::{Router, extract::OriginalUri, routing::get};
     use serde_json::json;
 

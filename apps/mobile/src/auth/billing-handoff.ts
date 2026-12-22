@@ -22,7 +22,7 @@ const isCheckoutType = (
 
 export function parseBillingCallbackUrl(
   url: string,
-  scheme = "anarlog",
+  scheme = "grail",
 ): BillingCallback | null {
   try {
     const parsed = new URL(url);

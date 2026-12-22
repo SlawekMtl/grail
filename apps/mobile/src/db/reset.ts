@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 
-const DATABASE_FILENAME = "anarlog.db";
-const RESET_MARKER_FILENAME = "anarlog.db.reset-requested";
+const DATABASE_FILENAME = "grail.db";
+const RESET_MARKER_FILENAME = "grail.db.reset-requested";
 
 function databaseDirectory(): Directory {
   return new Directory(Paths.document, "SQLite");

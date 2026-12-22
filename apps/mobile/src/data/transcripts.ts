@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { renderStoredTranscript } from "@anlg/mobile-bridge";
+import { renderStoredTranscript } from "@grail/mobile-bridge";
 
 import { execute, useLiveQuery } from "@/db";
 import { captureOperationalError } from "@/lib/error-reporting";

@@ -320,7 +320,7 @@ pub struct AuthenticatedUserId(pub String);
 
 /// Sent by clients whose user turned usage data off; the server then captures no analytics for
 /// the request.
-pub const USAGE_DATA_HEADER: &str = "x-anarlog-usage-data";
+pub const USAGE_DATA_HEADER: &str = "x-grail-usage-data";
 
 /// Request extension set when [`USAGE_DATA_HEADER`] is `off`.
 #[derive(Clone, Copy)]

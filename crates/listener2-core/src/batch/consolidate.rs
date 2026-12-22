@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use anlg_pyannote_local::clustering::normalize;
-use anlg_voiceprint::{
+use grail_pyannote_local::clustering::normalize;
+use grail_voiceprint::{
     MIN_UNIQUE_MARGIN, MIN_UNIQUE_SCORE, SelectedSpan, SpanConfig, SpanWord, cosine_similarity,
     select_speaker_spans,
 };
@@ -100,7 +100,7 @@ pub(super) async fn consolidate_hosted_speakers(
         Ok(Ok(relabels)) => {
             let summary = apply_relabels(&mut output.response, &relabels);
             tracing::info!(
-                anarlog.stt.provider.name = CONSOLIDATION_PROVIDER,
+                grail.stt.provider.name = CONSOLIDATION_PROVIDER,
                 elapsed_ms = started_at.elapsed().as_millis() as u64,
                 consolidation.channels = ?summary,
                 "speaker_consolidation_completed"
@@ -108,7 +108,7 @@ pub(super) async fn consolidate_hosted_speakers(
         }
         Ok(Err(_error)) => {
             tracing::warn!(
-                anarlog.stt.provider.name = CONSOLIDATION_PROVIDER,
+                grail.stt.provider.name = CONSOLIDATION_PROVIDER,
                 elapsed_ms = started_at.elapsed().as_millis() as u64,
                 error.type = "speaker_consolidation_failed",
                 "speaker_consolidation_failed"
@@ -191,14 +191,14 @@ fn consolidate_channels(
     known: &[KnownSpeaker],
 ) -> Result<Vec<ChannelRelabel>, String> {
     heartbeat.emit(DIARIZATION_PROGRESS_START);
-    let source = anlg_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
+    let source = grail_audio_utils::source_from_path(file_path).map_err(|e| e.to_string())?;
     let channel_files = resample_audio_to_channel_files_until(file_path, source, || {
         heartbeat.beat(DIARIZATION_PROGRESS_START);
         runtime.is_cancelled()
     })?;
 
     heartbeat.emit(DIARIZATION_PROGRESS_START);
-    let mut extractor = anlg_embedding::EmbeddingExtractor::new().map_err(|e| e.to_string())?;
+    let mut extractor = grail_embedding::EmbeddingExtractor::new().map_err(|e| e.to_string())?;
     let progress_span = 1.0 - DIARIZATION_PROGRESS_START;
 
     let mut relabels = Vec::new();
@@ -265,7 +265,7 @@ fn embed_profiles(
     profiles: &mut [SpeakerProfile],
     spans: &[SelectedSpan],
     audio: &mut MixedAudioSource,
-    extractor: &mut anlg_embedding::EmbeddingExtractor,
+    extractor: &mut grail_embedding::EmbeddingExtractor,
 ) -> Result<(), String> {
     let mut sums: Vec<(Vec<f32>, f32)> = vec![(Vec::new(), 0.0); profiles.len()];
     let mut buffer = Vec::new();
@@ -285,7 +285,7 @@ fn embed_profiles(
             continue;
         }
         buffer.resize(end - start, 0.0);
-        anlg_pyannote_local::AudioSource::read(audio, start, &mut buffer)
+        grail_pyannote_local::AudioSource::read(audio, start, &mut buffer)
             .map_err(|e| e.to_string())?;
         let Some(embedding) = extractor
             .compute_optional(&buffer)

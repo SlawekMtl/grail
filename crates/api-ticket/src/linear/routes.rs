@@ -1,7 +1,7 @@
-use anlg_api_auth::AuthContext;
-use anlg_api_nango::{Linear, NangoConnectionState, NangoIntegrationId};
-use anlg_linear::LinearClient;
-use anlg_ticket_interface::{CollectionPage, CollectionRef, TicketPage, TicketSummary};
+use grail_api_auth::AuthContext;
+use grail_api_nango::{Linear, NangoConnectionState, NangoIntegrationId};
+use grail_linear::LinearClient;
+use grail_ticket_interface::{CollectionPage, CollectionRef, TicketPage, TicketSummary};
 use axum::{Extension, Json};
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -59,7 +59,7 @@ pub async fn list_teams(
     let client = LinearClient::new(http);
 
     let teams = client
-        .list_teams(anlg_linear::ListTeamsRequest {
+        .list_teams(grail_linear::ListTeamsRequest {
             first: req.limit,
             after: req.cursor,
         })
@@ -124,7 +124,7 @@ pub async fn create_issue(
     let client = LinearClient::new(http);
 
     let issue = client
-        .create_issue(anlg_linear::CreateIssueRequest {
+        .create_issue(grail_linear::CreateIssueRequest {
             team_id: req.team_id,
             title: req.title,
             description: req.description,
@@ -171,7 +171,7 @@ pub async fn list_tickets(
     let client = LinearClient::new(http);
 
     let issues = client
-        .list_issues(anlg_linear::ListIssuesRequest {
+        .list_issues(grail_linear::ListIssuesRequest {
             team_id: Some(req.team_id.clone()),
             first: req.limit,
             after: req.cursor,

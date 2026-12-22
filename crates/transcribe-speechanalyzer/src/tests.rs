@@ -28,7 +28,7 @@ fn locale_matching_widens_only_for_bare_language_tags() {
 #[test]
 fn session_locale_requires_a_system_settings_language() {
     if !cfg!(target_os = "macos") {
-        let korean: anlg_language::Language = "ko".parse().unwrap();
+        let korean: grail_language::Language = "ko".parse().unwrap();
         assert_eq!(resolve_session_locale(&[korean]), None);
         return;
     }
@@ -37,12 +37,12 @@ fn session_locale_requires_a_system_settings_language() {
         return;
     };
 
-    let unsupported: anlg_language::Language = "hi".parse().unwrap();
+    let unsupported: grail_language::Language = "hi".parse().unwrap();
     assert_eq!(resolve_session_locale(&[unsupported]), None);
 
     if let Some(first) = preferred.first() {
         let base = first.split('-').next().unwrap();
-        let language: anlg_language::Language = base.parse().unwrap();
+        let language: grail_language::Language = base.parse().unwrap();
         assert_eq!(
             resolve_session_locale(&[language]).as_deref(),
             Some(first.as_str())

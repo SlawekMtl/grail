@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
-use anlg_api_auth::AuthContext;
-use anlg_nango::{NangoClient, OwnedNangoHttpClient, OwnedNangoProxy};
+use grail_api_auth::AuthContext;
+use grail_nango::{NangoClient, OwnedNangoHttpClient, OwnedNangoProxy};
 use axum::{
     extract::FromRequestParts,
     http::{StatusCode, request::Parts},
@@ -256,7 +256,7 @@ impl IntoResponse for NangoConnectionError {
             ),
         };
 
-        anlg_api_error::error_response(status, code, &message)
+        grail_api_error::error_response(status, code, &message)
     }
 }
 

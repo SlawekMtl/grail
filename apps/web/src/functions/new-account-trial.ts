@@ -8,8 +8,8 @@ type TrialRequest = (accessToken: string) => Promise<{
 
 async function requestTrial(accessToken: string) {
   const [{ startTrial }, { createClient }, { env }] = await Promise.all([
-    import("@anlg/api-client"),
-    import("@anlg/api-client/client"),
+    import("@grail/api-client"),
+    import("@grail/api-client/client"),
     import("../env.ts"),
   ]);
   const client = createClient({

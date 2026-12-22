@@ -1,5 +1,5 @@
 use crate::Segment;
-use anlg_whisper::Language;
+use grail_whisper::Language;
 
 #[derive(Default)]
 pub struct LoadedWhisperBuilder {}

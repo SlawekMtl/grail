@@ -1,4 +1,4 @@
-use anlg_http::HttpClient;
+use grail_http::HttpClient;
 use serde::Deserialize;
 
 use crate::error::Error;
@@ -123,7 +123,7 @@ impl CalendarEvent {
     pub fn imported(
         &self,
         meeting: &OnlineMeeting,
-        transcript: Vec<anlg_zoom::TranscriptSegment>,
+        transcript: Vec<grail_zoom::TranscriptSegment>,
     ) -> Option<ImportedMeeting> {
         let id = meeting
             .id

@@ -1,5 +1,5 @@
 {
-  "name": "@anlg/pricing",
+  "name": "@grail/pricing",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,8 +8,8 @@
     "./ui": "./src/plan-feature-list.tsx"
   },
   "dependencies": {
-    "@anlg/ui": "workspace:^",
-    "@anlg/utils": "workspace:^"
+    "@grail/ui": "workspace:^",
+    "@grail/utils": "workspace:^"
   },
   "devDependencies": {
     "@types/react": "^19.2.14"

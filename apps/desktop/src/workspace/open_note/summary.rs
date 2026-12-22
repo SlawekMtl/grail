@@ -141,7 +141,7 @@ pub(super) fn load_model(runtime: &RuntimeHandle) -> Result<desktop_runtime::Rep
 
 fn model_state(settings: &crate::meeting::config::Preferences) -> ModelState {
     let provider = settings.text("current_llm_provider");
-    let hosted = matches!(provider.as_str(), "anarlog" | "hyprnote");
+    let hosted = matches!(provider.as_str(), "grail" | "hyprnote");
     let base_url =
         settings.provider(crate::meeting::config::ProviderKind::Llm, &provider)["base_url"]
             .as_str()

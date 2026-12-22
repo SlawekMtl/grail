@@ -1,13 +1,13 @@
 use std::collections::{HashMap, VecDeque};
 
-use anlg_attachment_sync_core::valid_sha256;
+use grail_attachment_sync_core::valid_sha256;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::product::cloud::shared_view::SharedNoteAttachment;
 
-const MAX_SHARED_ATTACHMENT_BYTES: u64 = anlg_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
+const MAX_SHARED_ATTACHMENT_BYTES: u64 = grail_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionShareAttachment {
@@ -79,11 +79,11 @@ pub fn derive_shared_attachment_refs(
 ) -> (String, String) {
     let content_type = normalize_shared_content_type(&attachment.content_type);
     let attachment_ref = derive_blind_ref(&format!(
-        "anarlog-shared-attachment-v1\0{share_id}\0{}",
+        "grail-shared-attachment-v1\0{share_id}\0{}",
         attachment.id
     ));
     let version_ref = derive_blind_ref(&format!(
-        "anarlog-shared-attachment-version-v1\0{share_id}\0{}\0{}\0{}\0{}\0{content_type}",
+        "grail-shared-attachment-version-v1\0{share_id}\0{}\0{}\0{}\0{}\0{content_type}",
         attachment.id, attachment.sha256, attachment.size_bytes, attachment.filename
     ));
     (attachment_ref, version_ref)

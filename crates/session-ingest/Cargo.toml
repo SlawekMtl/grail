@@ -15,7 +15,7 @@ default = ["apply"]
 apply = ["dep:sha2", "dep:sqlx", "dep:thiserror"]
 
 [dev-dependencies]
-anlg-agent-access = { workspace = true }
-anlg-db-app = { workspace = true }
-anlg-db-core = { workspace = true }
+grail-agent-access = { workspace = true }
+grail-db-app = { workspace = true }
+grail-db-core = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }

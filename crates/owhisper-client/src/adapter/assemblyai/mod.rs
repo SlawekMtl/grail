@@ -10,7 +10,7 @@ pub struct AssemblyAIAdapter;
 
 impl AssemblyAIAdapter {
     pub fn language_support_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         let supported = language::streaming_languages(model);
@@ -22,7 +22,7 @@ impl AssemblyAIAdapter {
     }
 
     pub fn language_support_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         LanguageSupport::min(
@@ -33,14 +33,14 @@ impl AssemblyAIAdapter {
     }
 
     pub fn is_supported_languages_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()
     }
 
     pub fn is_supported_languages_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages, model).is_supported()

@@ -2,8 +2,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
-import { Check, Copy } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { Check, Copy } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import {
   DEFAULT_DESKTOP_SCHEME,

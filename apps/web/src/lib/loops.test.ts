@@ -10,7 +10,7 @@ test("sends lifecycle events with contact data and idempotency", async () => {
     apiKey: "loops-key",
     email: "alex@example.com",
     userId: "user-123",
-    eventName: "anarlogAccountConfirmed",
+    eventName: "grailAccountConfirmed",
     firstName: "Alex",
     idempotencyKey: "account-onboarding:event-123",
     fetcher: async (url, init) => {
@@ -27,7 +27,7 @@ test("sends lifecycle events with contact data and idempotency", async () => {
   assert.deepEqual(JSON.parse(String(request?.init?.body)), {
     email: "alex@example.com",
     userId: "user-123",
-    eventName: "anarlogAccountConfirmed",
+    eventName: "grailAccountConfirmed",
     firstName: "Alex",
   });
 });
@@ -38,7 +38,7 @@ test("sends event properties without requiring account contact fields", async ()
   await sendLoopsEvent({
     apiKey: "loops-key",
     email: "founder@example.com",
-    eventName: "anarlogYcPerkRequested",
+    eventName: "grailYcPerkRequested",
     eventProperties: {
       source: "yc_perk_page",
       verificationUrl: "https://www.ycombinator.com/verify/founder-token",
@@ -52,7 +52,7 @@ test("sends event properties without requiring account contact fields", async ()
 
   assert.deepEqual(JSON.parse(String(request?.init?.body)), {
     email: "founder@example.com",
-    eventName: "anarlogYcPerkRequested",
+    eventName: "grailYcPerkRequested",
     eventProperties: {
       source: "yc_perk_page",
       verificationUrl: "https://www.ycombinator.com/verify/founder-token",
@@ -92,7 +92,7 @@ test("surfaces Loops API errors", async () => {
       apiKey: "invalid-key",
       email: "alex@example.com",
       userId: "user-123",
-      eventName: "anarlogAccountConfirmed",
+      eventName: "grailAccountConfirmed",
       firstName: "Alex",
       idempotencyKey: "account-onboarding:event-123",
       fetcher: async () => new Response("invalid token", { status: 401 }),

@@ -8,7 +8,7 @@ use crate::{
 };
 
 pub(in crate::routes) const DEVICE_FINGERPRINT_HEADER: &str = "x-device-fingerprint";
-pub(in crate::routes) const DEVICE_NAME_HEADER: &str = "x-anarlog-device-name";
+pub(in crate::routes) const DEVICE_NAME_HEADER: &str = "x-grail-device-name";
 pub(in crate::routes) const E2EE_MEMBER_PUBLIC_KEY_HEADER: &str =
     "x-anarlog-e2ee-member-public-key";
 const MAX_DEVICE_NAME_BYTES: usize = 128;

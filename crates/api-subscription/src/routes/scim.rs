@@ -266,7 +266,7 @@ async fn replace_user(
 
 #[cfg(test)]
 mod tests {
-    use anlg_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
+    use grail_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
     use axum::{
         body::{Body, to_bytes},
         http::{Method, Request, StatusCode},

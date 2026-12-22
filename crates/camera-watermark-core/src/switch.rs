@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallPlatform, CaptureAuthority, CaptureIdentity, ConfirmedCall, MeetingLifecycleEvent,
     MeetingLifecycleObserver,
 };
-use anlg_detect::meeting_camera::{
+use grail_detect::meeting_camera::{
     BackgroundEffect, BackgroundOutcome, BackgroundReading, NativeMeetingApp, Outcome,
 };
 use serde::{Deserialize, Serialize};
@@ -97,19 +97,19 @@ pub trait SwitchHost: Send + Sync {
         app: NativeMeetingApp,
         pid: i32,
         cancelled: &dyn Fn() -> bool,
-    ) -> anlg_detect::meeting_camera::Result<Outcome>;
+    ) -> grail_detect::meeting_camera::Result<Outcome>;
     fn read_background(
         &self,
         app: NativeMeetingApp,
         pid: i32,
-    ) -> anlg_detect::meeting_camera::Result<BackgroundReading>;
+    ) -> grail_detect::meeting_camera::Result<BackgroundReading>;
     fn turn_off_background(
         &self,
         app: NativeMeetingApp,
         pid: i32,
         known: BackgroundEffect,
         cancelled: &dyn Fn() -> bool,
-    ) -> anlg_detect::meeting_camera::Result<BackgroundOutcome>;
+    ) -> grail_detect::meeting_camera::Result<BackgroundOutcome>;
 }
 
 enum Route {
@@ -545,7 +545,7 @@ fn sleep_unless(duration: Duration, cancel: &AtomicBool) -> bool {
 mod tests {
     use std::sync::atomic::AtomicBool;
 
-    use anlg_audio::meeting::{CaptureEndReason, CaptureEngine, CaptureScope, LifecycleOwner};
+    use grail_audio::meeting::{CaptureEndReason, CaptureEngine, CaptureScope, LifecycleOwner};
 
     use super::*;
     use crate::prefs::CameraScene;
@@ -663,7 +663,7 @@ mod tests {
             app: NativeMeetingApp,
             pid: i32,
             cancelled: &dyn Fn() -> bool,
-        ) -> anlg_detect::meeting_camera::Result<Outcome> {
+        ) -> grail_detect::meeting_camera::Result<Outcome> {
             if cancelled() {
                 return Ok(Outcome::Cancelled);
             }
@@ -674,12 +674,12 @@ mod tests {
             &self,
             app: NativeMeetingApp,
             _pid: i32,
-        ) -> anlg_detect::meeting_camera::Result<BackgroundReading> {
+        ) -> grail_detect::meeting_camera::Result<BackgroundReading> {
             self.step(format!("read {}", app.as_str()));
             self.reading
                 .lock()
                 .unwrap()
-                .ok_or(anlg_detect::meeting_camera::Error::PermissionRequired)
+                .ok_or(grail_detect::meeting_camera::Error::PermissionRequired)
         }
         fn turn_off_background(
             &self,
@@ -687,7 +687,7 @@ mod tests {
             _pid: i32,
             known: BackgroundEffect,
             cancelled: &dyn Fn() -> bool,
-        ) -> anlg_detect::meeting_camera::Result<BackgroundOutcome> {
+        ) -> grail_detect::meeting_camera::Result<BackgroundOutcome> {
             if cancelled() {
                 return Ok(BackgroundOutcome::Cancelled);
             }
@@ -1206,7 +1206,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_anarlogs_background_and_asks_when_the_apps_wont_come_off() {
+    fn keeps_grails_background_and_asks_when_the_apps_wont_come_off() {
         let t = Setup::new(Some(call(CallPlatform::Zoom, 11)));
         t.reading(BackgroundReading::On(BackgroundEffect::Blur));
         *t.host.turn_off.lock().unwrap() = BackgroundOutcome::Unavailable;
@@ -1275,7 +1275,7 @@ mod tests {
     }
 
     #[test]
-    fn a_background_the_person_picks_while_anarlog_sends_its_own_is_what_the_camera_draws() {
+    fn a_background_the_person_picks_while_grail_sends_its_own_is_what_the_camera_draws() {
         for (request, receipt) in [(1, None), (2, Some(false))] {
             let t = Setup::new(Some(call(CallPlatform::MicrosoftTeams, 12)));
             t.reading(BackgroundReading::On(BackgroundEffect::Blur));

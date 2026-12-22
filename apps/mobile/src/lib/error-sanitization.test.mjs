@@ -10,7 +10,7 @@ import {
 test("removes user content while preserving safe diagnostics", () => {
   const event = sanitizeMobileErrorEvent({
     platform: "javascript",
-    tags: { "anarlog.operation": "session_save" },
+    tags: { "grail.operation": "session_save" },
     user: {
       id: "user-1",
       email: "private@example.com",
@@ -47,7 +47,7 @@ test("removes user content while preserving safe diagnostics", () => {
     },
     breadcrumbs: [
       {
-        category: "anarlog.operation",
+        category: "grail.operation",
         message: "auth_session_restore",
         data: {
           outcome: "persisted_fallback",
@@ -62,7 +62,7 @@ test("removes user content while preserving safe diagnostics", () => {
       {
         category: "navigation",
         data: {
-          from: "anarlog://note/123?token=secret",
+          from: "grail://note/123?token=secret",
           to: "https://anarlog.so/app/?share=secret",
         },
       },
@@ -90,7 +90,7 @@ test("removes user content while preserving safe diagnostics", () => {
   });
   assert.deepEqual(event.breadcrumbs, [
     {
-      category: "anarlog.operation",
+      category: "grail.operation",
       level: undefined,
       message: "auth_session_restore",
       timestamp: undefined,

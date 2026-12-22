@@ -91,7 +91,7 @@ mod tests {
         let pubkey = encoded_pubkey(&pk);
         let raw_secret = sk.to_box(None).unwrap().to_string();
         let b64_secret = STANDARD.encode(&raw_secret);
-        let artifact = b"anarlog-release-artifact-bytes";
+        let artifact = b"grail-release-artifact-bytes";
 
         for secret in [&raw_secret, &b64_secret] {
             let signature = sign_artifact(artifact, secret, Some(password)).unwrap();

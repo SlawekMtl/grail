@@ -1,5 +1,5 @@
 use super::*;
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::{ListenParams, stream::StreamResponse};
 
 fn transcript(response: &StreamResponse) -> (&str, bool, f64, f64) {
@@ -162,7 +162,7 @@ fn provider_selection_survives_custom_and_loopback_endpoints() {
             &[],
             None
         ),
-        AdapterKind::Anarlog
+        AdapterKind::Grail
     );
     let url = NvidiaAdapter::default().build_ws_url(
         "http://localhost:9000?provider=nvidia",

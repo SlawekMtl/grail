@@ -16,7 +16,7 @@ pub mod whisper;
 
 use std::{path::PathBuf, sync::Arc};
 
-use anlg_calendar::CalendarProviderType;
+use grail_calendar::CalendarProviderType;
 use desktop_runtime::{Result, RuntimeHandle, ServiceError};
 use futures::future::BoxFuture;
 
@@ -39,7 +39,7 @@ pub trait HostEffects: Send + Sync {
     fn relaunch(&self) -> BoxFuture<'static, Result<()>>;
     fn use_model(
         &self,
-        model: anlg_local_model::LocalModel,
+        model: grail_local_model::LocalModel,
         endpoint: String,
     ) -> BoxFuture<'static, Result<()>>;
 }
@@ -56,7 +56,7 @@ pub struct LocalServices {
     pub storage_root: PathBuf,
     pub database_dir: PathBuf,
     pub storage_pointer: Option<PathBuf>,
-    pub shipping_store: Option<Arc<anlg_desktop_identity::store_json::StoreJson>>,
+    pub shipping_store: Option<Arc<grail_desktop_identity::store_json::StoreJson>>,
 }
 
 impl ProductServices for LocalServices {
@@ -226,34 +226,34 @@ impl LocalServices {
                     let id = model.cli_name();
                     let in_process = matches!(
                         &model,
-                        anlg_local_model::LocalModel::Soniqo(_)
-                            | anlg_local_model::LocalModel::AppleSpeech(_)
-                            | anlg_local_model::LocalModel::Whisper(_)
+                        grail_local_model::LocalModel::Soniqo(_)
+                            | grail_local_model::LocalModel::AppleSpeech(_)
+                            | grail_local_model::LocalModel::Whisper(_)
                     );
                     let selected = match &model {
-                        anlg_local_model::LocalModel::Soniqo(_) => {
-                            matches!(stt_provider.as_str(), "soniqo" | "anarlog" | "hyprnote")
+                        grail_local_model::LocalModel::Soniqo(_) => {
+                            matches!(stt_provider.as_str(), "soniqo" | "grail" | "hyprnote")
                                 && stt_model == id
                         }
-                        anlg_local_model::LocalModel::AppleSpeech(_) => {
+                        grail_local_model::LocalModel::AppleSpeech(_) => {
                             matches!(
                                 stt_provider.as_str(),
-                                "apple_speech" | "apple-speech" | "anarlog" | "hyprnote"
+                                "apple_speech" | "apple-speech" | "grail" | "hyprnote"
                             ) && stt_model == id
                         }
-                        anlg_local_model::LocalModel::Whisper(_) => {
+                        grail_local_model::LocalModel::Whisper(_) => {
                             stt_provider == "local_file" && stt_model == id
                         }
-                        anlg_local_model::LocalModel::GgufLlm(_) => {
+                        grail_local_model::LocalModel::GgufLlm(_) => {
                             llm_provider == "local" && llm_model == id
                         }
                         _ => false,
                     };
                     let progress = match &state.progress {
-                        Some(anlg_model_downloader::DownloadStatus::Downloading(percent)) => {
+                        Some(grail_model_downloader::DownloadStatus::Downloading(percent)) => {
                             format!(" · Downloading {percent}%")
                         }
-                        Some(anlg_model_downloader::DownloadStatus::Failed(error)) => {
+                        Some(grail_model_downloader::DownloadStatus::Failed(error)) => {
                             format!(" · {error}")
                         }
                         _ => String::new(),
@@ -299,7 +299,7 @@ impl LocalServices {
                         available.push(("download", "Download", Action::DownloadModel));
                         if matches!(
                             state.progress,
-                            Some(anlg_model_downloader::DownloadStatus::Downloading(_))
+                            Some(grail_model_downloader::DownloadStatus::Downloading(_))
                         ) {
                             available.push(("cancel", "Cancel download", Action::CancelDownload));
                         }
@@ -362,7 +362,7 @@ impl LocalServices {
                         Vec::new()
                     }
                 };
-                for provider in anlg_calendar::available_providers() {
+                for provider in grail_calendar::available_providers() {
                     let id = provider_id(provider);
                     rows.push(row(
                         id,
@@ -625,7 +625,7 @@ impl LocalServices {
                         .set_title("Export meeting")
                         .set_file_name(format!(
                             "{}.{}",
-                            anlg_meeting_import::safe_file_component(meeting.title()),
+                            grail_meeting_import::safe_file_component(meeting.title()),
                             options.format.extension()
                         ))
                         .add_filter("Export", &[options.format.extension()])

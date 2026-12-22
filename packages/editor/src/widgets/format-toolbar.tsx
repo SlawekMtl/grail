@@ -27,9 +27,9 @@ import {
   TextItalic,
   TextStrikethrough,
   TextUnderline,
-} from "@anlg/ui/components/icons";
-import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { useMountEffect } from "@grail/ui/hooks/use-mount-effect";
+import { cn } from "@grail/utils";
 
 import { schema } from "../note/schema";
 

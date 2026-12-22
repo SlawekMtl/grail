@@ -88,20 +88,20 @@ fn request_server_endpoint(request: &Request<Body>, scheme: &str) -> (Option<Str
 
 #[cfg(test)]
 async fn app_with_env(env: &'static crate::env::RuntimeConfig) -> Router {
-    app_with_session_gate(env, anlg_transcribe_proxy::SessionGate::new()).await
+    app_with_session_gate(env, grail_transcribe_proxy::SessionGate::new()).await
 }
 
 async fn app_with_session_gate(
     env: &'static crate::env::RuntimeConfig,
-    session_gate: anlg_transcribe_proxy::SessionGate,
+    session_gate: grail_transcribe_proxy::SessionGate,
 ) -> Router {
-    let service = env.anarlog_service;
+    let service = env.grail_service;
     let analytics = build_analytics_client(env);
     let mut routes = Router::new();
     if service.includes(Service::Ai) {
         routes = routes.merge(proxy::route(
             routes::ai(env, session_gate.clone(), analytics.clone()),
-            &env.upstreams.anarlog_ai_origin,
+            &env.upstreams.grail_ai_origin,
             &session_gate,
             &env.supabase.supabase_service_role_key,
         ));
@@ -109,7 +109,7 @@ async fn app_with_session_gate(
     if service.includes(Service::Sync) {
         routes = routes.merge(proxy::route(
             routes::sync(env, session_gate.clone()),
-            &env.upstreams.anarlog_sync_origin,
+            &env.upstreams.grail_sync_origin,
             &session_gate,
             &env.supabase.supabase_service_role_key,
         ));
@@ -117,7 +117,7 @@ async fn app_with_session_gate(
     if service.includes(Service::Core) {
         routes = routes.merge(proxy::route(
             routes::core(env, analytics.clone()),
-            &env.upstreams.anarlog_core_origin,
+            &env.upstreams.grail_core_origin,
             &session_gate,
             &env.supabase.supabase_service_role_key,
         ));
@@ -125,22 +125,22 @@ async fn app_with_session_gate(
     if service.includes(Service::Billing) {
         routes = routes.merge(proxy::route(
             routes::billing(env, analytics),
-            &env.upstreams.anarlog_billing_origin,
+            &env.upstreams.grail_billing_origin,
             &session_gate,
             &env.supabase.supabase_service_role_key,
         ));
     }
     let subsystem_health_state = SubsystemHealthState {
         service,
-        region: env.anarlog_region,
+        region: env.grail_region,
         integrations_configured: env.nango.is_some(),
         billing_configured: env.subscription.is_some(),
-        billing_webhooks: env.anarlog_billing_webhooks,
+        billing_webhooks: env.grail_billing_webhooks,
         sync_configured: service.includes(Service::Sync),
         transcription_configured: env
             .stt
             .as_ref()
-            .is_some_and(|stt| !anlg_transcribe_proxy::ApiKeys::from(&stt.stt).0.is_empty()),
+            .is_some_and(|stt| !grail_transcribe_proxy::ApiKeys::from(&stt.stt).0.is_empty()),
         llm_configured: env
             .llm
             .as_ref()
@@ -265,16 +265,16 @@ fn observe_requests(router: Router, env: &'static Env) -> Router {
                             http.response.status_code = tracing::field::Empty,
                             server.address = tracing::field::Empty,
                             server.port = tracing::field::Empty,
-                            anarlog.subsystem = "edge",
-                            anarlog.stt.provider.name = tracing::field::Empty,
-                            anarlog.stt.routing_strategy = tracing::field::Empty,
-                            anarlog.stt.model = tracing::field::Empty,
-                            anarlog.stt.language_codes = tracing::field::Empty,
-                            anarlog.audio.sample_rate_hz = tracing::field::Empty,
-                            anarlog.audio.channel_count = tracing::field::Empty,
+                            grail.subsystem = "edge",
+                            grail.stt.provider.name = tracing::field::Empty,
+                            grail.stt.routing_strategy = tracing::field::Empty,
+                            grail.stt.model = tracing::field::Empty,
+                            grail.stt.language_codes = tracing::field::Empty,
+                            grail.audio.sample_rate_hz = tracing::field::Empty,
+                            grail.audio.channel_count = tracing::field::Empty,
                             gen_ai.provider.name = tracing::field::Empty,
-                            anarlog.gen_ai.request.streaming = tracing::field::Empty,
-                            anarlog.gen_ai.request.message_count = tracing::field::Empty,
+                            grail.gen_ai.request.streaming = tracing::field::Empty,
+                            grail.gen_ai.request.message_count = tracing::field::Empty,
                             error.type = tracing::field::Empty,
                             otel.status_code = tracing::field::Empty,
                             otel.kind = "server",
@@ -287,7 +287,7 @@ fn observe_requests(router: Router, env: &'static Env) -> Router {
                         if let Some(server_port) = server_port {
                             span.record("server.port", server_port as i64);
                         }
-                        anlg_observability::set_remote_parent(&span, request.headers());
+                        grail_observability::set_remote_parent(&span, request.headers());
                         span
                     })
                     .on_request(|request: &Request<Body>, span: &tracing::Span| {
@@ -313,7 +313,7 @@ fn observe_requests(router: Router, env: &'static Env) -> Router {
                                 response.status().as_u16() as i64,
                             );
                             if response.status().is_server_error() {
-                                anlg_observability::mark_span_as_error(
+                                grail_observability::mark_span_as_error(
                                     span,
                                     &response.status().as_u16().to_string(),
                                 );
@@ -321,14 +321,14 @@ fn observe_requests(router: Router, env: &'static Env) -> Router {
                             tracing::info!(
                                 parent: span,
                                 http.response.status_code = %response.status().as_u16(),
-                                anarlog.duration_ms = %latency.as_millis(),
+                                grail.duration_ms = %latency.as_millis(),
                                 "http_request_finished"
                             );
                             if needs_failure_report(response) {
                                 tracing::error!(
                                     parent: span,
                                     error.type = %response.status().as_u16(),
-                                    anarlog.duration_ms = %latency.as_millis(),
+                                    grail.duration_ms = %latency.as_millis(),
                                     "http_request_failed"
                                 );
                             }
@@ -343,11 +343,11 @@ fn observe_requests(router: Router, env: &'static Env) -> Router {
                             {
                                 return;
                             }
-                            anlg_observability::mark_span_as_error(span, "http_server_failure");
+                            grail_observability::mark_span_as_error(span, "http_server_failure");
                             tracing::warn!(
                                 parent: span,
                                 error.type = "http_server_failure",
-                                anarlog.duration_ms = %latency.as_millis(),
+                                grail.duration_ms = %latency.as_millis(),
                                 "http_request_failed"
                             );
                         },
@@ -356,13 +356,13 @@ fn observe_requests(router: Router, env: &'static Env) -> Router {
     )
 }
 
-fn build_analytics_client(env: &Env) -> Arc<anlg_analytics::AnalyticsClient> {
-    let mut builder = anlg_analytics::AnalyticsClientBuilder::default()
+fn build_analytics_client(env: &Env) -> Arc<grail_analytics::AnalyticsClient> {
+    let mut builder = grail_analytics::AnalyticsClientBuilder::default()
         .with_event_property(
             "app_version",
             option_env!("APP_VERSION").unwrap_or("unknown"),
         )
-        .with_event_property("service", env.anarlog_service.name())
+        .with_event_property("service", env.grail_service.name())
         .with_event_property("channel", "hosted")
         .with_event_property(
             "environment",
@@ -430,7 +430,7 @@ fn main() -> std::io::Result<()> {
 
     let _guard = sentry::init(sentry::ClientOptions {
         dsn: env.sentry_dsn.as_ref().and_then(|s| s.parse().ok()),
-        release: option_env!("APP_VERSION").map(|v| format!("anarlog-api@{}", v).into()),
+        release: option_env!("APP_VERSION").map(|v| format!("grail-api@{}", v).into()),
         environment: Some(
             if cfg!(debug_assertions) {
                 "development"
@@ -446,22 +446,22 @@ fn main() -> std::io::Result<()> {
         session_mode: sentry::SessionMode::Request,
         attach_stacktrace: true,
         max_breadcrumbs: 100,
-        before_send: Some(Arc::new(anlg_user_error::sanitize_sentry_event)),
+        before_send: Some(Arc::new(grail_user_error::sanitize_sentry_event)),
         ..Default::default()
     });
 
     sentry::configure_scope(|scope| {
-        scope.set_tag("service.namespace", "anarlog");
-        scope.set_tag("service.name", env.anarlog_service.name());
+        scope.set_tag("service.namespace", "grail");
+        scope.set_tag("service.name", env.grail_service.name());
         if let Some(revision) = option_env!("GH_SHA").filter(|revision| !revision.is_empty()) {
             scope.set_tag("serving_revision", revision);
         }
     });
 
-    let observability = observability::init(env.anarlog_service.name(), &env.observability);
+    let observability = observability::init(env.grail_service.name(), &env.observability);
 
     if let Some(stt) = &env.stt {
-        anlg_transcribe_proxy::ApiKeys::from(&stt.stt).log_configured_providers();
+        grail_transcribe_proxy::ApiKeys::from(&stt.stt).log_configured_providers();
     }
 
     tokio::runtime::Builder::new_multi_thread()
@@ -469,18 +469,18 @@ fn main() -> std::io::Result<()> {
         .build()?
         .block_on(async {
             let (listener, addr) = bind_dual_stack_listener(env.port).await.unwrap();
-            let session_gate = anlg_transcribe_proxy::SessionGate::new();
+            let session_gate = grail_transcribe_proxy::SessionGate::new();
             let shutdown_signals = OsShutdownSignals::new();
             let app = app_with_session_gate(env, session_gate.clone()).await;
             let cancellation = CancellationToken::new();
-            let worker_task = env.anarlog_attachment_backup_gc_enabled.then(|| {
+            let worker_task = env.grail_attachment_backup_gc_enabled.then(|| {
                 let (stripe, loops) = env
                     .subscription
                     .as_ref()
                     .expect("cleanup requires Stripe and Loops configuration");
                 let config =
-                    anlg_api_subscription::SubscriptionConfig::new(&env.supabase, stripe, loops);
-                let worker = anlg_api_subscription::CleanupWorker::new(&config);
+                    grail_api_subscription::SubscriptionConfig::new(&env.supabase, stripe, loops);
+                let worker = grail_api_subscription::CleanupWorker::new(&config);
                 let worker_cancellation = cancellation.clone();
                 tokio::spawn(worker.run(worker_cancellation))
             });
@@ -524,7 +524,7 @@ struct SubsystemHealthState {
     sync_configured: bool,
     transcription_configured: bool,
     llm_configured: bool,
-    session_gate: anlg_transcribe_proxy::SessionGate,
+    session_gate: grail_transcribe_proxy::SessionGate,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -541,7 +541,7 @@ impl ServiceReadiness {
         expected_role: bool,
         configured: bool,
         webhook_ready: bool,
-        phase: anlg_transcribe_proxy::DrainPhase,
+        phase: grail_transcribe_proxy::DrainPhase,
     ) -> Self {
         if !expected_role {
             Self::WrongRole
@@ -551,8 +551,8 @@ impl ServiceReadiness {
             Self::WebhookUnavailable
         } else {
             match phase {
-                anlg_transcribe_proxy::DrainPhase::Accepting => Self::Ready,
-                anlg_transcribe_proxy::DrainPhase::Draining => Self::Draining,
+                grail_transcribe_proxy::DrainPhase::Accepting => Self::Ready,
+                grail_transcribe_proxy::DrainPhase::Draining => Self::Draining,
             }
         }
     }
@@ -570,11 +570,11 @@ enum SubsystemReadiness {
 }
 
 impl SubsystemReadiness {
-    fn evaluate(configured: bool, phase: anlg_transcribe_proxy::DrainPhase) -> Self {
+    fn evaluate(configured: bool, phase: grail_transcribe_proxy::DrainPhase) -> Self {
         match phase {
-            anlg_transcribe_proxy::DrainPhase::Draining => Self::Draining,
-            anlg_transcribe_proxy::DrainPhase::Accepting if configured => Self::Ready,
-            anlg_transcribe_proxy::DrainPhase::Accepting => Self::NotConfigured,
+            grail_transcribe_proxy::DrainPhase::Draining => Self::Draining,
+            grail_transcribe_proxy::DrainPhase::Accepting if configured => Self::Ready,
+            grail_transcribe_proxy::DrainPhase::Accepting => Self::NotConfigured,
         }
     }
 
@@ -617,7 +617,7 @@ async fn service_readiness(
     let phase = state.session_gate.phase();
     let readiness = ServiceReadiness::evaluate(expected_role, configured, webhook_ready, phase);
     let ready = readiness.is_ready();
-    let draining = phase == anlg_transcribe_proxy::DrainPhase::Draining;
+    let draining = phase == grail_transcribe_proxy::DrainPhase::Draining;
     subsystem_health_response(
         ready,
         serde_json::json!({
@@ -644,10 +644,10 @@ fn subsystem_health_response(ok: bool, body: serde_json::Value) -> axum::respons
 
 fn subsystem_readiness_response(
     configured: bool,
-    phase: anlg_transcribe_proxy::DrainPhase,
+    phase: grail_transcribe_proxy::DrainPhase,
 ) -> axum::response::Response {
     let readiness = SubsystemReadiness::evaluate(configured, phase);
-    let draining = phase == anlg_transcribe_proxy::DrainPhase::Draining;
+    let draining = phase == grail_transcribe_proxy::DrainPhase::Draining;
     subsystem_health_response(
         readiness.is_ready(),
         serde_json::json!({
@@ -679,7 +679,7 @@ async fn llm_health(
 const TERM_DRAIN_TIMEOUT: Duration = Duration::from_secs(270);
 
 async fn drain_status(
-    axum::extract::State(gate): axum::extract::State<anlg_transcribe_proxy::SessionGate>,
+    axum::extract::State(gate): axum::extract::State<grail_transcribe_proxy::SessionGate>,
 ) -> axum::Json<serde_json::Value> {
     axum::Json(serde_json::json!({
         "draining": gate.is_draining(),
@@ -770,7 +770,7 @@ impl ShutdownSignalSource for OsShutdownSignals {
 }
 
 async fn drive_shutdown(
-    gate: anlg_transcribe_proxy::SessionGate,
+    gate: grail_transcribe_proxy::SessionGate,
     mut signals: impl ShutdownSignalSource,
     force_timeout: Duration,
 ) -> ShutdownOutcome {
@@ -847,22 +847,22 @@ async fn version() -> &'static str {
 }
 
 fn configure_sentry_trace_scope(span: &tracing::Span, env: &Env, request_started_at: SystemTime) {
-    let Some(trace_identifiers) = anlg_observability::span_identifiers(span) else {
+    let Some(trace_identifiers) = grail_observability::span_identifiers(span) else {
         return;
     };
 
     let trace_url = build_honeycomb_trace_url(env, &trace_identifiers, request_started_at);
     sentry::configure_scope(|scope| {
         scope.set_tag(
-            "anarlog.honeycomb.trace_id",
+            "grail.honeycomb.trace_id",
             trace_identifiers.trace_id.as_str(),
         );
         scope.set_tag(
-            "anarlog.honeycomb.span_id",
+            "grail.honeycomb.span_id",
             trace_identifiers.span_id.as_str(),
         );
         if let Some(trace_url) = trace_url.as_deref() {
-            scope.set_tag("anarlog.honeycomb.trace_url", trace_url);
+            scope.set_tag("grail.honeycomb.trace_url", trace_url);
         }
 
         let mut context = std::collections::BTreeMap::new();
@@ -871,13 +871,13 @@ fn configure_sentry_trace_scope(span: &tracing::Span, env: &Env, request_started
         if let Some(trace_url) = trace_url {
             context.insert("trace_url".into(), Value::String(trace_url));
         }
-        scope.set_context("anarlog.honeycomb", Context::Other(context));
+        scope.set_context("grail.honeycomb", Context::Other(context));
     });
 }
 
 fn build_honeycomb_trace_url(
     env: &Env,
-    trace_identifiers: &anlg_observability::TraceIdentifiers,
+    trace_identifiers: &grail_observability::TraceIdentifiers,
     request_started_at: SystemTime,
 ) -> Option<String> {
     let team = env.observability.honeycomb_ui_team.as_deref()?;

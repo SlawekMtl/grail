@@ -16,7 +16,7 @@ use crate::error::Error;
 pub struct SpeechmaticsAdapter;
 
 impl SpeechmaticsAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -30,7 +30,7 @@ impl BatchSttAdapter for SpeechmaticsAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -95,7 +95,7 @@ fn transcription_config(params: &ListenParams) -> serde_json::Value {
     let language = params
         .languages
         .first()
-        .map(anlg_language::Language::iso639_code)
+        .map(grail_language::Language::iso639_code)
         .unwrap_or("en");
     let model = match params.model.as_deref() {
         Some(model) if !crate::providers::is_meta_model(model) => model,
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(
             transcription_config(&ListenParams {
                 model: Some("standard".to_string()),
-                languages: vec![anlg_language::ISO639::De.into()],
+                languages: vec![grail_language::ISO639::De.into()],
                 keywords: vec!["Grail".to_string()],
                 ..ListenParams::default()
             }),

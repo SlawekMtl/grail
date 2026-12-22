@@ -20,15 +20,15 @@ Sentry.init({
   environment: env.NODE_ENV,
   enabled: env.NODE_ENV === "production",
   release: Bun.env.APP_VERSION
-    ? `anarlog-billing@${Bun.env.APP_VERSION}`
+    ? `grail-billing@${Bun.env.APP_VERSION}`
     : undefined,
   sendDefaultPii: false,
   beforeSend: sanitizeErrorEvent,
   initialScope: {
     tags: {
       "service.name": "billing",
-      "service.namespace": "anarlog",
-      "anarlog.surface": "billing",
+      "service.namespace": "grail",
+      "grail.surface": "billing",
     },
   },
 });

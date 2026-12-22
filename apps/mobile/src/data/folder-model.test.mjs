@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { collectFolderPaths } from "@anlg/utils/folders";
+import { collectFolderPaths } from "@grail/utils/folders";
 
 import { FOLDER_PATHS_SQL, sessionFolderStatements } from "./folder-model.ts";
 

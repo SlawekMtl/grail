@@ -27,7 +27,7 @@ pub(super) const BATCH_LANGUAGES: &[&str] = &[
 ];
 
 pub(super) fn single_language_support_live(
-    language: &anlg_language::Language,
+    language: &grail_language::Language,
     supported: &[&str],
 ) -> LanguageSupport {
     if supported.contains(&language.iso639().code()) {
@@ -42,7 +42,7 @@ pub(super) fn single_language_support_live(
 const STT_3_7_ONLY_BATCH_LANGUAGES: &[&str] = &["nn", "xh", "yue", "zu"];
 
 pub(super) fn single_language_support_batch(
-    language: &anlg_language::Language,
+    language: &grail_language::Language,
     model: Option<&str>,
 ) -> LanguageSupport {
     let code = language.iso639().code();

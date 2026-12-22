@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use anlg_notification_interface::{Notification, NotificationContext, NotificationSource};
+pub use grail_notification_interface::{Notification, NotificationContext, NotificationSource};
 use desktop_runtime::{Result, ServiceError};
 
 #[derive(Clone, Copy, Debug)]
@@ -28,12 +28,12 @@ impl NotificationAdapter for NativeNotifications {
         #[cfg(target_os = "linux")]
         {
             gtk::init().map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-            anlg_notification_linux::show(notification);
+            grail_notification_linux::show(notification);
         }
         #[cfg(target_os = "macos")]
-        anlg_notification_macos::show(notification);
+        grail_notification_macos::show(notification);
         #[cfg(target_os = "windows")]
-        anlg_notification_windows::show(notification);
+        grail_notification_windows::show(notification);
         Ok(())
     }
 }
@@ -47,26 +47,26 @@ impl NativeNotifications {
         #[cfg(target_os = "macos")]
         {
             let cb = send.clone();
-            anlg_notification_macos::setup_collapsed_confirm_handler(move |key, _| {
+            grail_notification_macos::setup_collapsed_confirm_handler(move |key, _| {
                 cb(key, Action::Confirm)
             });
             let cb = send.clone();
-            anlg_notification_macos::setup_expanded_accept_handler(move |key, _| {
+            grail_notification_macos::setup_expanded_accept_handler(move |key, _| {
                 cb(key, Action::Accept)
             });
             let cb = send.clone();
-            anlg_notification_macos::setup_dismiss_handler(move |key, _| cb(key, Action::Dismiss));
+            grail_notification_macos::setup_dismiss_handler(move |key, _| cb(key, Action::Dismiss));
             let cb = send.clone();
-            anlg_notification_macos::setup_collapsed_timeout_handler(move |key, _| {
+            grail_notification_macos::setup_collapsed_timeout_handler(move |key, _| {
                 cb(key, Action::Timeout)
             });
             let cb = send.clone();
-            anlg_notification_macos::setup_option_selected_handler(move |key, index| {
+            grail_notification_macos::setup_option_selected_handler(move |key, index| {
                 if let Ok(index) = usize::try_from(index) {
                     cb(key, Action::Option(index));
                 }
             });
-            anlg_notification_macos::setup_footer_action_handler(move |key, _| {
+            grail_notification_macos::setup_footer_action_handler(move |key, _| {
                 send(key, Action::Footer)
             });
         }
@@ -102,7 +102,7 @@ impl NativeNotifications {
 
 pub fn dismiss_all() {
     #[cfg(target_os = "macos")]
-    anlg_notification_macos::dismiss_all();
+    grail_notification_macos::dismiss_all();
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     native_notifications::dismiss_all();
 }
@@ -138,9 +138,9 @@ pub fn request_attention() {
 }
 
 #[cfg(target_os = "linux")]
-use anlg_notification_linux as native_notifications;
+use grail_notification_linux as native_notifications;
 #[cfg(target_os = "windows")]
-use anlg_notification_windows as native_notifications;
+use grail_notification_windows as native_notifications;
 
 pub struct Notifications<A> {
     adapter: A,

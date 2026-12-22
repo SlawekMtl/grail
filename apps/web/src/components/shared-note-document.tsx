@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import "@anlg/editor/styles.css";
+import "@grail/editor/styles.css";
 
 import {
   getSafeSharedNoteHref,

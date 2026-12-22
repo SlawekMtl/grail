@@ -37,7 +37,7 @@ test("a private key is never accepted as the bundled extension key", () => {
     ]).toString("base64"),
   ]) {
     assert.throws(
-      () => pinnedExtension({ ANARLOG_BROWSER_MEETING_EXTENSION_KEY: key }),
+      () => pinnedExtension({ GRAIL_BROWSER_MEETING_EXTENSION_KEY: key }),
       /EXTENSION_KEY/,
     );
   }
@@ -47,15 +47,15 @@ test("the bundled bridge identity matches its pinned extension and is removed wh
   const dir = mkdtempSync(path.join(tmpdir(), "meeting-bridge-"));
   try {
     const extension = pinnedExtension({
-      ANARLOG_BROWSER_MEETING_EXTENSION_KEY: publicDer,
+      GRAIL_BROWSER_MEETING_EXTENSION_KEY: publicDer,
     });
-    const channel = channelFor("com.hyprnote.stable");
+    const channel = channelFor("com.grail.stable");
     writeNativeHostConfig(dir, channel, extension);
     const config = path.join(dir, "native-host.json");
     assert.deepEqual(JSON.parse(readFileSync(config, "utf8")), {
       version: 1,
       extensionId: extension.id,
-      nativeHost: "so.anarlog.browser_meeting",
+      nativeHost: "com.grail.browser_meeting",
     });
     writeNativeHostConfig(dir, channel, null);
     assert.equal(existsSync(config), false);
@@ -66,14 +66,14 @@ test("the bundled bridge identity matches its pinned extension and is removed wh
 
 test("an extension key that pins a different id than the app expects is refused", () => {
   const { id } = pinnedExtension({
-    ANARLOG_BROWSER_MEETING_EXTENSION_KEY: publicDer,
+    GRAIL_BROWSER_MEETING_EXTENSION_KEY: publicDer,
   });
   assert.match(id, /^[a-p]{32}$/);
   assert.throws(
     () =>
       pinnedExtension({
-        ANARLOG_BROWSER_MEETING_EXTENSION_KEY: publicDer,
-        ANARLOG_BROWSER_MEETING_EXTENSION_ID: "a".repeat(32),
+        GRAIL_BROWSER_MEETING_EXTENSION_KEY: publicDer,
+        GRAIL_BROWSER_MEETING_EXTENSION_ID: "a".repeat(32),
       }),
     new RegExp(`gives extension id ${id}`),
   );
@@ -85,7 +85,7 @@ test("the App Store build never gets meeting helpers", () => {
 
 test("channel config resolution reads GPUI packaging configs without touching desktop/src-tauri", () => {
   const stableByChannel = resolveChannelConfigPath({
-    ANARLOG_CHANNEL: "stable",
+    GRAIL_CHANNEL: "stable",
   });
   assert.equal(existsSync(stableByChannel), true);
   assert.ok(
@@ -104,7 +104,7 @@ test("channel config resolution reads GPUI packaging configs without touching de
   );
   assert.throws(
     () => resolveChannelConfigPath({}),
-    /DESKTOP_CONF_PATH or ANARLOG_CHANNEL/,
+    /DESKTOP_CONF_PATH or GRAIL_CHANNEL/,
   );
 });
 
@@ -117,16 +117,16 @@ test("a camera version sysextd can't order is refused instead of bundled", () =>
       APPLE_TEAM_ID: "ABCDE12345",
       DEVELOPER_ID_APPLICATION:
         "Developer ID Application: Grail (ABCDE12345)",
-      ANARLOG_CAMERA_APP_PROFILE: profile,
-      ANARLOG_CAMERA_EXTENSION_PROFILE: profile,
+      GRAIL_CAMERA_APP_PROFILE: profile,
+      GRAIL_CAMERA_EXTENSION_PROFILE: profile,
     };
     assert.deepEqual(
-      cameraSigning({ ...env, ANARLOG_CAMERA_VERSION: "1.4.2/1042" }).missing,
+      cameraSigning({ ...env, GRAIL_CAMERA_VERSION: "1.4.2/1042" }).missing,
       [],
     );
     assert.throws(
-      () => cameraSigning({ ...env, ANARLOG_CAMERA_VERSION: "1.4.2" }),
-      /ANARLOG_CAMERA_VERSION/,
+      () => cameraSigning({ ...env, GRAIL_CAMERA_VERSION: "1.4.2" }),
+      /GRAIL_CAMERA_VERSION/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

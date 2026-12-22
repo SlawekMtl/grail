@@ -1,4 +1,4 @@
-use anlg_pyannote_cloud::types;
+use grail_pyannote_cloud::types;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

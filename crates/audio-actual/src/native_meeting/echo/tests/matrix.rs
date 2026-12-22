@@ -36,9 +36,9 @@ struct Signals {
 
 #[test]
 fn echo_cancellation_holds_its_baselines_across_rooms_delays_and_speakers() {
-    let mut far = speech(anlg_data::english_1::AUDIO_PATH, 15, 16, -20.0);
+    let mut far = speech(grail_data::english_1::AUDIO_PATH, 15, 16, -20.0);
     silence(&mut far, 8.0, 12.0);
-    let mut near = speech(anlg_data::english_2::AUDIO_PATH, 7, 16, -26.0);
+    let mut near = speech(grail_data::english_2::AUDIO_PATH, 7, 16, -26.0);
     silence(&mut near, 0.0, 8.5);
     let floor = noise(far.len(), -70.0);
     let signals = Signals { far, near, floor };

@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
-use anlg_desktop_identity::store_json::StoreJson;
+use grail_desktop_identity::store_json::StoreJson;
 use desktop_runtime::{
     CancellationToken, Generation, Reply, RuntimeHandle, ServiceError, SessionId,
 };

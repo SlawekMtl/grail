@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{
     Alternatives, Channel, Metadata, PENDING_COMMIT_EXTRA_KEY, PENDING_COMMIT_ID_EXTRA_KEY,
@@ -25,7 +25,7 @@ impl RealtimeSttAdapter for ElevenLabsAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         ElevenLabsAdapter::is_supported_languages_live(languages)
@@ -109,7 +109,7 @@ impl RealtimeSttAdapter for ElevenLabsAdapter {
             Err(_e) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "elevenlabs_json_parse_failed"
                 );
                 return vec![];
@@ -257,7 +257,7 @@ impl RealtimeSttAdapter for ElevenLabsAdapter {
             }
             ElevenLabsMessage::Unknown => {
                 tracing::debug!(
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "elevenlabs_unknown_message"
                 );
                 vec![]
@@ -540,7 +540,7 @@ impl ElevenLabsAdapter {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
     use owhisper_interface::ListenParams;
     use owhisper_interface::stream::{
         PENDING_COMMIT_EXTRA_KEY, PROVISIONAL_PARTIALS_EXTRA_KEY, SEGMENT_INDEX_EXTRA_KEY,

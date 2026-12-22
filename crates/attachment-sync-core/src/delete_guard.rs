@@ -4,8 +4,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use anlg_db_app::{ATTACHMENT_LOCAL_PRESENT_SQL, RETENTION_EVICTED_AUDIO_SQL};
-use anlg_e2ee::{
+use grail_db_app::{ATTACHMENT_LOCAL_PRESENT_SQL, RETENTION_EVICTED_AUDIO_SQL};
+use grail_e2ee::{
     AttachmentBlobCiphertextMetadata, AttachmentBlobContext, AttachmentBlobMetadata,
     AttachmentBlobPlaintextMetadata, WorkspaceKey,
 };
@@ -227,7 +227,7 @@ pub fn delete_source_changed(error: &Error) -> bool {
     match error {
         Error::LocalAttachmentUnavailable
         | Error::ChecksumMismatch
-        | Error::E2ee(anlg_e2ee::AttachmentBlobError::SourceMismatch) => true,
+        | Error::E2ee(grail_e2ee::AttachmentBlobError::SourceMismatch) => true,
         Error::Io(source) => source.kind() == std::io::ErrorKind::NotFound,
         _ => false,
     }
@@ -257,7 +257,7 @@ pub fn seal_delete_guard(
     let metadata = match key.seal_attachment_blob(context, &mut source, &mut destination, expected)
     {
         Ok(metadata) => metadata,
-        Err(anlg_e2ee::AttachmentBlobError::Io(error))
+        Err(grail_e2ee::AttachmentBlobError::Io(error))
             if error.kind() == std::io::ErrorKind::ConnectionAborted =>
         {
             return Err(Error::Cancelled);
@@ -284,7 +284,7 @@ pub fn stage_delete_guard_restore(
     let mut temp = tempfile::NamedTempFile::new_in(destination_parent)?;
     match key.open_attachment_blob(context, &mut source, &mut temp, expected) {
         Ok(_) => {}
-        Err(anlg_e2ee::AttachmentBlobError::Io(error))
+        Err(grail_e2ee::AttachmentBlobError::Io(error))
             if error.kind() == std::io::ErrorKind::ConnectionAborted =>
         {
             return Err(Error::Cancelled);
@@ -443,7 +443,7 @@ fn unique_attachment_conflict_path(destination: &Path) -> Result<PathBuf> {
         .file_name()
         .ok_or(Error::LocalAttachmentUnavailable)?
         .to_string_lossy();
-    Ok(parent.join(format!("{filename}.anarlog-conflict-{}", Uuid::new_v4())))
+    Ok(parent.join(format!("{filename}.grail-conflict-{}", Uuid::new_v4())))
 }
 
 pub async fn create_delete_guard_root(path: &Path) -> Result<()> {
@@ -765,7 +765,7 @@ where
     let expected = plaintext_metadata(&record.expected_sha256, record.expected_size_bytes)?;
     let expected_size = expected.size_bytes;
     let remote_workspace_id =
-        anlg_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
+        grail_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
     let key = workspace_key(&remote_workspace_id)?;
     let (attachment_ref, version_ref) =
         attachment_backup_refs(&key, &remote_workspace_id, &record.attachment_id, &expected)?;
@@ -1074,7 +1074,7 @@ where
             }
             let expected = plaintext_metadata(&record.expected_sha256, record.expected_size_bytes)?;
             let remote_workspace_id =
-                anlg_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
+                grail_db_app::local_library_remote_workspace(pool, &record.workspace_id).await?;
             let key = workspace_key(&remote_workspace_id)?;
             let metadata = delete_guard_metadata(&record, &key, &remote_workspace_id, &expected)?
                 .ok_or(Error::DeleteGuardChanged)?;
@@ -1289,7 +1289,7 @@ where
         if retention_policy == RetentionEvictedDeletePolicy::RecoverFromGuard
             && attachment.source_type == "session_audio"
         {
-            anlg_db_app::set_session_audio_retention_exempt(
+            grail_db_app::set_session_audio_retention_exempt(
                 &mut transaction,
                 &attachment.session_id,
                 &attachment.sha256,
@@ -1514,7 +1514,7 @@ mod tests {
         std::fs::write(&source_path, canonical).unwrap();
         std::fs::write(&destination, local_edit).unwrap();
 
-        let key = anlg_e2ee::RecoveryKey::generate()
+        let key = grail_e2ee::RecoveryKey::generate()
             .unwrap()
             .workspace_key("workspace-a")
             .unwrap();
@@ -1587,7 +1587,7 @@ mod tests {
         std::fs::write(&source_path, canonical).unwrap();
         std::fs::write(&guard_path, existing_bytes).unwrap();
 
-        let key = anlg_e2ee::RecoveryKey::generate()
+        let key = grail_e2ee::RecoveryKey::generate()
             .unwrap()
             .workspace_key("workspace-a")
             .unwrap();
@@ -1685,10 +1685,10 @@ mod tests {
 
     struct CommitFixture {
         _dir: tempfile::TempDir,
-        db: anlg_db_core::Db,
+        db: grail_db_core::Db,
         paths: TransferPaths,
         attachment_path: PathBuf,
-        recovery_key: anlg_e2ee::RecoveryKey,
+        recovery_key: grail_e2ee::RecoveryKey,
         object_key: String,
         canonical: Vec<u8>,
         sha256: String,
@@ -1697,8 +1697,8 @@ mod tests {
     impl CommitFixture {
         async fn setup(canonical: &[u8]) -> Self {
             let dir = tempfile::tempdir().unwrap();
-            let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-            anlg_db_app::prepare_schema(&db).await.unwrap();
+            let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+            grail_db_app::prepare_schema(&db).await.unwrap();
             sqlx::query(
                 "INSERT INTO sessions (id, workspace_id, title) VALUES ('s1', 'ws1', 'Note')",
             )
@@ -1752,7 +1752,7 @@ mod tests {
             .unwrap();
 
             let paths = TransferPaths::new(dir.path().join("cache"), dir.path().join("data"));
-            let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+            let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
             Self {
                 _dir: dir,
                 db,
@@ -2239,8 +2239,8 @@ mod tests {
      {
         for evict_during_write_lock in [false, true] {
             let dir = tempfile::tempdir().unwrap();
-            let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-            anlg_db_app::prepare_schema(&db).await.unwrap();
+            let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+            grail_db_app::prepare_schema(&db).await.unwrap();
             sqlx::query(
                 "INSERT INTO sessions (id, workspace_id, title) VALUES ('s1', 'ws1', 'Audio')",
             )
@@ -2292,7 +2292,7 @@ mod tests {
             .unwrap();
 
             let paths = TransferPaths::new(dir.path().join("cache"), dir.path().join("data"));
-            let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+            let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
             let control = crate::control::DownloadControl::default();
             let prep_id = Uuid::new_v4().to_string();
             control.begin(&prep_id, None).unwrap();
@@ -2321,11 +2321,11 @@ mod tests {
             assert!(guard_path.is_file());
 
             if !evict_during_write_lock {
-                anlg_db_app::begin_session_audio_unlink(db.pool(), "s1", &sha256)
+                grail_db_app::begin_session_audio_unlink(db.pool(), "s1", &sha256)
                     .await
                     .unwrap();
                 std::fs::remove_file(&audio_path).unwrap();
-                anlg_db_app::finish_session_audio_unlink(db.pool(), "s1", &sha256)
+                grail_db_app::finish_session_audio_unlink(db.pool(), "s1", &sha256)
                     .await
                     .unwrap();
             }
@@ -2355,11 +2355,11 @@ mod tests {
                         if evict_during_write_lock
                             && !evicted_once.swap(true, std::sync::atomic::Ordering::SeqCst)
                         {
-                            anlg_db_app::begin_session_audio_unlink(&pool, "s1", &sha)
+                            grail_db_app::begin_session_audio_unlink(&pool, "s1", &sha)
                                 .await
                                 .unwrap();
                             std::fs::remove_file(&path).unwrap();
-                            anlg_db_app::finish_session_audio_unlink(&pool, "s1", &sha)
+                            grail_db_app::finish_session_audio_unlink(&pool, "s1", &sha)
                                 .await
                                 .unwrap();
                         }
@@ -2437,7 +2437,7 @@ mod tests {
             assert!(guard_path.is_file());
             assert!(!audio_path.exists());
             assert_eq!(
-                anlg_db_app::get_session_audio_retention_exempt_sha(db.pool(), "s1")
+                grail_db_app::get_session_audio_retention_exempt_sha(db.pool(), "s1")
                     .await
                     .unwrap(),
                 None
@@ -2467,7 +2467,7 @@ mod tests {
             assert_eq!(std::fs::read(&audio_path).unwrap(), canonical);
             assert!(!guard_path.exists());
             assert_eq!(
-                anlg_db_app::get_session_audio_retention_exempt_sha(db.pool(), "s1")
+                grail_db_app::get_session_audio_retention_exempt_sha(db.pool(), "s1")
                     .await
                     .unwrap(),
                 Some(sha256.clone())

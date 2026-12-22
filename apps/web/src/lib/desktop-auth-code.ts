@@ -115,6 +115,6 @@ function hashCode(code: string) {
 
 function sessionKey(code: string) {
   return Buffer.from(
-    hkdfSync("sha256", code, Buffer.alloc(0), "anarlog desktop auth code", 32),
+    hkdfSync("sha256", code, Buffer.alloc(0), "grail desktop auth code", 32),
   );
 }

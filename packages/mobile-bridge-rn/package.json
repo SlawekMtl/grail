@@ -1,5 +1,5 @@
 {
-  "name": "@anlg/mobile-bridge",
+  "name": "@grail/mobile-bridge",
   "version": "0.1.0",
   "description": "React Native bindings for Grail's Rust mobile database bridge",
   "private": true,
@@ -42,7 +42,7 @@
     "type": "modules",
     "jsSrcsDir": "src",
     "android": {
-      "javaPackageName": "so.anarlog.mobilebridge"
+      "javaPackageName": "com.grail.mobilebridge"
     }
   }
 }

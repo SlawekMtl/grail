@@ -3,13 +3,13 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const APP_ID = "so.anarlog.camera";
+export const APP_ID = "com.grail.camera";
 export const EXTENSION_ID = `${APP_ID}.extension`;
 export const BUNDLE_NAME = "Grail Camera.app";
-export const EXECUTABLE = "anarlog-camera";
+export const EXECUTABLE = "grail-camera";
 export const AGENT_LABEL = `${APP_ID}.agent`;
 const PLACEHOLDER_TEAM = "UNSIGNED";
-const DEFAULT_HOST_BUNDLE_ID = "com.hyprnote.stable";
+const DEFAULT_HOST_BUNDLE_ID = "com.grail.stable";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const defaultIcon = path.join(
@@ -100,7 +100,7 @@ export function bundle({
   const version = bundleVersion(versionArg);
   const iconKeys = { CFBundleIconFile: "icon" };
   cpSync(
-    path.join(products, "anarlog-camera-extension"),
+    path.join(products, "grail-camera-extension"),
     path.join(sysext, "MacOS", EXTENSION_ID),
   );
   writeFileSync(
@@ -220,19 +220,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     return index >= 0 ? args[index + 1] : undefined;
   };
   const hosts =
-    value("--host-bundle-id") ?? process.env.ANARLOG_CAMERA_HOST_BUNDLE_ID;
+    value("--host-bundle-id") ?? process.env.GRAIL_CAMERA_HOST_BUNDLE_ID;
   console.log(
     bundle({
       debug: args.includes("--debug"),
-      teamId: value("--team-id") ?? process.env.ANARLOG_CAMERA_TEAM_ID,
+      teamId: value("--team-id") ?? process.env.GRAIL_CAMERA_TEAM_ID,
       identity:
-        value("--identity") ?? process.env.ANARLOG_CAMERA_IDENTITY ?? "-",
+        value("--identity") ?? process.env.GRAIL_CAMERA_IDENTITY ?? "-",
       appProfile:
-        value("--app-profile") ?? process.env.ANARLOG_CAMERA_APP_PROFILE,
+        value("--app-profile") ?? process.env.GRAIL_CAMERA_APP_PROFILE,
       extensionProfile:
         value("--extension-profile") ??
-        process.env.ANARLOG_CAMERA_EXTENSION_PROFILE,
-      version: value("--version") ?? process.env.ANARLOG_CAMERA_VERSION,
+        process.env.GRAIL_CAMERA_EXTENSION_PROFILE,
+      version: value("--version") ?? process.env.GRAIL_CAMERA_VERSION,
       hostBundleIds: hosts ? hosts.split(",") : undefined,
       icon: value("--icon"),
       out: value("--out"),

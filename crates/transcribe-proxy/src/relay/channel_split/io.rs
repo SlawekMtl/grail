@@ -224,7 +224,7 @@ async fn forward_split_data_message(
                     return true;
                 }
                 tracing::error!(
-                    anarlog.payload.size_bytes = bytes.len(),
+                    grail.payload.size_bytes = bytes.len(),
                     "invalid_stereo_frame_alignment"
                 );
                 let _ = event_tx
@@ -442,7 +442,7 @@ pub(super) async fn relay_client_to_upstreams(
                 if startup_failover.trigger("upstream_ready_timeout", None).await {
                     tracing::warn!(
                         error.type = "upstream_ready_timeout",
-                        anarlog.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
+                        grail.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
                         "startup_upstream_ready_timeout_failing_over"
                     );
                     let _ = shutdown_tx.send(ShutdownSignal::Failover);
@@ -457,7 +457,7 @@ pub(super) async fn relay_client_to_upstreams(
                 }
                 tracing::error!(
                     error.type = "upstream_ready_timeout",
-                    anarlog.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
+                    grail.timeout_ms = UPSTREAM_READY_TIMEOUT.as_millis() as u64,
                     "upstream_ready_timeout"
                 );
                 let _ = event_tx
@@ -593,8 +593,8 @@ pub(super) async fn relay_upstream_to_events(
                         }
                         if proxy_debug_enabled() {
                             tracing::info!(
-                                anarlog.stream.channel = channel,
-                                anarlog.payload.size_bytes = text.len(),
+                                grail.stream.channel = channel,
+                                grail.payload.size_bytes = text.len(),
                                 raw = %text,
                                 "channel_split_upstream_text"
                             );

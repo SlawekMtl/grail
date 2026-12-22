@@ -6,13 +6,13 @@ static PROPERTIES: LazyLock<[(&str, Value); 4]> = LazyLock::new(|| {
     [
         (
             "cpu_class",
-            cpu_class(&anlg_host::cpu_brand(), std::env::consts::ARCH).into(),
+            cpu_class(&grail_host::cpu_brand(), std::env::consts::ARCH).into(),
         ),
         (
             "ram_gb_bucket",
-            ram_gb_bucket(anlg_host::total_memory_bytes()).into(),
+            ram_gb_bucket(grail_host::total_memory_bytes()).into(),
         ),
-        ("os_version", anlg_host::os_version().into()),
+        ("os_version", grail_host::os_version().into()),
         ("locale", locale(sys_locale::get_locale().as_deref()).into()),
     ]
 });

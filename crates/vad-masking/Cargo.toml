@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dev-dependencies]
-anlg-audacity = { workspace = true }
+grail-audacity = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 hound = { workspace = true }
 
 [dependencies]
-anlg-audio-utils = { workspace = true }
-anlg-vad = { workspace = true, features = ["earshot"] }
+grail-audio-utils = { workspace = true }
+grail-vad = { workspace = true, features = ["earshot"] }

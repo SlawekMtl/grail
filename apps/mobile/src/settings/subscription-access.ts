@@ -12,7 +12,7 @@ import {
 } from "./subscription-oauth";
 
 const options: SecureStore.SecureStoreOptions = {
-  keychainService: "so.anarlog.mobile.providers",
+  keychainService: "com.grail.mobile.providers",
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 const pending = new Map<string, Promise<unknown>>();

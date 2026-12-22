@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, sync::LazyLock, time::Duration};
 
-use anlg_db_execute::TransactionStatement;
+use grail_db_execute::TransactionStatement;
 use regex::Regex;
 use serde_json::json;
 
@@ -13,7 +13,7 @@ pub const CHAT_INTERVAL: Duration = Duration::from_secs(5);
 pub const SCREEN_INTERVAL: Duration = Duration::from_secs(3);
 pub const DISCLOSURE_MESSAGE: &str =
     "I'm using Grail to record and transcribe this meeting. https://anarlog.so";
-pub const DISCLOSURE_VERSION: &str = "anarlog-disclosure-v1";
+pub const DISCLOSURE_VERSION: &str = "grail-disclosure-v1";
 pub const DISCLOSURE_ATTEMPTS: usize = 30;
 pub const DISCLOSURE_RETRY: Duration = Duration::from_secs(1);
 

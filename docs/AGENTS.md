@@ -5,7 +5,7 @@
 - This is the Mintlify project published at `https://docs.anarlog.so`.
 - Write for Grail users, developers, and agents using the CLI or MCP server.
 - Configuration lives in `docs.json`; content pages are MDX.
-- The public agent skill is served from `skill.md`. Keep its workflow aligned with the packaged skill in `../skills/anarlog/`.
+- The public agent skill is served from `skill.md`. Keep its workflow aligned with the packaged skill in `../skills/grail/`.
 
 ## Sources of truth
 
@@ -19,7 +19,7 @@
 - Use active voice and second person.
 - Keep headings and sentences concise.
 - Put the result before implementation detail.
-- Use `Grail` for the product and `anarlog` for the executable.
+- Use `Grail` for the product and `grail` for the executable.
 - Use root-relative links between Mintlify pages. Use `https://docs.anarlog.so` in external instructions and agent metadata.
 
 ## Accuracy boundaries

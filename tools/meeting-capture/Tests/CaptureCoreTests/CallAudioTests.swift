@@ -67,7 +67,7 @@ final class CallAudioScopeTests: XCTestCase {
   func testTheWholeMacLeavesOutOnlyTheRecorder() {
     let processes = [
       AudioProcess(object: 100, pid: 10, bundleID: "com.google.Chrome"),
-      AudioProcess(object: 700, pid: 70, bundleID: "so.anarlog.meeting-capture"),
+      AudioProcess(object: 700, pid: 70, bundleID: "com.grail.meeting-capture"),
     ]
     XCTAssertEqual(
       tapPlan(.system, processes: processes, recorder: 70),

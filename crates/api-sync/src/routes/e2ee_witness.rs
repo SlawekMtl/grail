@@ -1,7 +1,7 @@
 mod accepted;
 mod snapshot;
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -234,10 +234,10 @@ async fn receive_internal_witness_wake(
     if workspace.to_string() != body.workspace_id {
         return axum::http::StatusCode::BAD_REQUEST;
     }
-    let Some(ts) = headers.get("x-anlg-wake-ts").and_then(|v| v.to_str().ok()) else {
+    let Some(ts) = headers.get("x-grail-wake-ts").and_then(|v| v.to_str().ok()) else {
         return axum::http::StatusCode::UNAUTHORIZED;
     };
-    let Some(sig) = headers.get("x-anlg-wake-sig").and_then(|v| v.to_str().ok()) else {
+    let Some(sig) = headers.get("x-grail-wake-sig").and_then(|v| v.to_str().ok()) else {
         return axum::http::StatusCode::UNAUTHORIZED;
     };
     if !state.witness_wakes.verify_wake(&body.workspace_id, ts, sig) {
@@ -789,7 +789,7 @@ fn is_blinded_id(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use anlg_api_auth::Claims;
+    use grail_api_auth::Claims;
     use axum::{
         body::{Body, to_bytes},
         http::{Method, Request, StatusCode},
@@ -1546,8 +1546,8 @@ mod tests {
             .method(Method::POST)
             .uri("/internal/e2ee/witness/wake")
             .header("content-type", "application/json")
-            .header("x-anlg-wake-ts", "9999999999")
-            .header("x-anlg-wake-sig", "invalid")
+            .header("x-grail-wake-ts", "9999999999")
+            .header("x-grail-wake-sig", "invalid")
             .body(Body::from(
                 serde_json::to_vec(&json!({ "workspaceId": OWNER })).unwrap(),
             ))

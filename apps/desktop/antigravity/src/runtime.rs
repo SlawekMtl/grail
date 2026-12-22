@@ -244,7 +244,7 @@ pub(crate) async fn install(
 
     let unpacked = staging.path().join("runtime");
     let (from, to) = (archive.clone(), unpacked.clone());
-    tokio::task::spawn_blocking(move || anlg_model_downloader::extract_zip(from, to))
+    tokio::task::spawn_blocking(move || grail_model_downloader::extract_zip(from, to))
         .await
         .map_err(|e| failed(&e))?
         .map_err(|e| failed(&e))?;

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 test("EAS iOS uploads the main app dSYM that Xcode generates after the Sentry build phase", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "anarlog-eas-success-"));
+  const root = mkdtempSync(join(tmpdir(), "grail-eas-success-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const scripts = join(root, "apps/mobile/scripts");
   const build = join(root, "apps/mobile/ios/build");
@@ -41,7 +41,7 @@ test("EAS iOS uploads the main app dSYM that Xcode generates after the Sentry bu
   const sentryCli = join(root, "sentry-cli");
   writeFileSync(
     sentryCli,
-    '#!/bin/bash\nprintf "%s\\n" "$*" > "$ANARLOG_TEST_LOG"\ntest -s "$3/Grail.app.dSYM/Contents/Resources/DWARF/Grail" && echo found >> "$ANARLOG_TEST_LOG"\n',
+    '#!/bin/bash\nprintf "%s\\n" "$*" > "$GRAIL_TEST_LOG"\ntest -s "$3/Grail.app.dSYM/Contents/Resources/DWARF/Grail" && echo found >> "$GRAIL_TEST_LOG"\n',
     { mode: 0o755 },
   );
   const run = (env) =>
@@ -50,7 +50,7 @@ test("EAS iOS uploads the main app dSYM that Xcode generates after the Sentry bu
       env: {
         PATH: "/usr/bin:/bin",
         SENTRY_CLI_EXECUTABLE: sentryCli,
-        ANARLOG_TEST_LOG: log,
+        GRAIL_TEST_LOG: log,
         ...env,
       },
     });

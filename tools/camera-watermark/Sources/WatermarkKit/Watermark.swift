@@ -108,7 +108,7 @@ public struct WatermarkLayout: Equatable {
     if let image = style.image, image.height > 0 {
       aspect = CGFloat(image.width) / CGFloat(image.height)
     } else {
-      aspect = AnarlogBrand.logoSize.width / AnarlogBrand.logoSize.height
+      aspect = GrailBrand.logoSize.width / GrailBrand.logoSize.height
     }
     let width = min(height * aspect, maxWidth)
     return CGSize(width: width, height: width / aspect)
@@ -262,14 +262,14 @@ public enum Watermark {
       ctx.interpolationQuality = .high
       ctx.draw(image, in: rect)
     } else {
-      AnarlogBrand.drawLogo(
+      GrailBrand.drawLogo(
         in: ctx, origin: CGPoint(x: rect.minX, y: rect.maxY), height: rect.height, color: color)
     }
   }
 
   public static func idleLogoRect(frame: CGSize) -> CGRect {
     let height = frame.height * 0.09
-    let width = height * AnarlogBrand.logoSize.width / AnarlogBrand.logoSize.height
+    let width = height * GrailBrand.logoSize.width / GrailBrand.logoSize.height
     return CGRect(
       x: (frame.width - width) / 2, y: frame.height / 2 - height * 0.15, width: width,
       height: height)
@@ -282,7 +282,7 @@ public enum Watermark {
     ctx.fill(CGRect(origin: .zero, size: frame))
 
     let logo = idleLogoRect(frame: frame)
-    AnarlogBrand.drawLogo(
+    GrailBrand.drawLogo(
       in: ctx, origin: CGPoint(x: logo.minX, y: logo.maxY), height: logo.height, color: white(1))
 
     let line = textLine(idleText, size: unit * 0.035, color: white(0.6), maxWidth: frame.width)

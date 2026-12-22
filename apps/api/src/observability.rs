@@ -22,33 +22,33 @@ use tracing_subscriber::registry::LookupSpan;
 
 #[derive(Deserialize)]
 pub struct Env {
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     pub otel_service_name: Option<String>,
     #[serde(flatten)]
     direct: DirectHoneycombEnv,
     #[serde(flatten)]
     collector: OtelCollectorEnv,
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     pub honeycomb_ui_base_url: Option<String>,
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     pub honeycomb_ui_team: Option<String>,
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     pub honeycomb_ui_environment: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct DirectHoneycombEnv {
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     honeycomb_api_key: Option<String>,
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     honeycomb_api_endpoint: Option<String>,
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     honeycomb_dataset: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct OtelCollectorEnv {
-    #[serde(default, deserialize_with = "anlg_api_env::filter_empty")]
+    #[serde(default, deserialize_with = "grail_api_env::filter_empty")]
     otel_exporter_otlp_endpoint: Option<String>,
 }
 
@@ -57,7 +57,7 @@ pub struct ObservabilityGuard {
 }
 
 pub fn init(service_name: &str, env: &Env) -> ObservabilityGuard {
-    anlg_observability::install_trace_context_propagator();
+    grail_observability::install_trace_context_propagator();
     let otel_provider = init_otel_tracer_provider(service_name, env);
     let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "info,tower_http=debug".into());
@@ -112,8 +112,8 @@ impl<'writer> FormatFields<'writer> for SafeSpanFields {
                 "http.route"
                     | "http.request.method"
                     | "http.response.status_code"
-                    | "anarlog.error.stage"
-                    | "anarlog.operation"
+                    | "grail.error.stage"
+                    | "grail.operation"
                     | "service.peer.name"
             ) {
                 write!(writer, " {key}={value}")?;
@@ -180,7 +180,7 @@ struct SafeEventVisitor {
 
 impl SafeEventVisitor {
     fn record_string(&mut self, field: &Field, value: &str) {
-        self.user_error_detected |= anlg_user_error::is_user_error_text(value);
+        self.user_error_detected |= grail_user_error::is_user_error_text(value);
         if field.name() == "message" {
             if is_safe_event_message(value) {
                 self.message = Some(value.to_string());
@@ -237,7 +237,7 @@ impl Visit for SafeEventVisitor {
 
     fn record_error(&mut self, field: &Field, value: &(dyn std::error::Error + 'static)) {
         if !self.user_error_detected {
-            self.user_error_detected = anlg_user_error::is_user_error_text(&value.to_string());
+            self.user_error_detected = grail_user_error::is_user_error_text(&value.to_string());
         }
         let _ = field;
     }
@@ -275,7 +275,7 @@ fn init_otel_tracer_provider(service_name: &str, env: &Env) -> Option<SdkTracerP
     let version = option_env!("APP_VERSION").unwrap_or("unknown");
 
     let mut resource_attributes = vec![
-        KeyValue::new("service.namespace", "anarlog"),
+        KeyValue::new("service.namespace", "grail"),
         KeyValue::new("service.name", configured_service_name),
         KeyValue::new("service.version", version.to_string()),
         KeyValue::new("deployment.environment", environment),
@@ -321,7 +321,7 @@ impl<E: SpanExporter> SpanExporter for SanitizingSpanExporter<E> {
             sanitize_span_status(&mut span.status, span_has_user_error);
             span.attributes = sanitize_attributes(std::mem::take(&mut span.attributes));
             span.events.events.retain(|event| {
-                !anlg_user_error::is_user_error_text(&event.name)
+                !grail_user_error::is_user_error_text(&event.name)
                     && !event
                         .attributes
                         .iter()
@@ -354,7 +354,7 @@ fn sanitize_span_status(status: &mut Status, span_has_user_error: bool) {
         return;
     };
 
-    if span_has_user_error || anlg_user_error::is_user_error_text(description) {
+    if span_has_user_error || grail_user_error::is_user_error_text(description) {
         *status = Status::Unset;
     } else {
         *description = Cow::Borrowed("operation_failed");
@@ -363,10 +363,10 @@ fn sanitize_span_status(status: &mut Status, span_has_user_error: bool) {
 
 fn value_contains_user_error(value: &Value) -> bool {
     match value {
-        Value::String(value) => anlg_user_error::is_user_error_text(value.as_str()),
+        Value::String(value) => grail_user_error::is_user_error_text(value.as_str()),
         Value::Array(Array::String(values)) => values
             .iter()
-            .any(|value| anlg_user_error::is_user_error_text(value.as_str())),
+            .any(|value| grail_user_error::is_user_error_text(value.as_str())),
         _ => false,
     }
 }
@@ -385,10 +385,10 @@ fn is_sensitive_attribute_key(key: &str) -> bool {
     let normalized = key.to_ascii_lowercase();
     if matches!(
         normalized.as_str(),
-        "anarlog.stt.provider.name"
-            | "anarlog.error.stage"
-            | "anarlog.operation"
-            | "anarlog.surface"
+        "grail.stt.provider.name"
+            | "grail.error.stage"
+            | "grail.operation"
+            | "grail.surface"
             | "db.system.name"
             | "deployment.environment"
             | "error.code"
@@ -473,10 +473,10 @@ fn is_safe_attribute_value(key: &str, value: &Value) -> bool {
 fn is_safe_string_attribute_key(key: &str) -> bool {
     matches!(
         key.to_ascii_lowercase().as_str(),
-        "anarlog.error.stage"
-            | "anarlog.operation"
-            | "anarlog.stt.provider.name"
-            | "anarlog.surface"
+        "grail.error.stage"
+            | "grail.operation"
+            | "grail.stt.provider.name"
+            | "grail.surface"
             | "db.system.name"
             | "deployment.environment"
             | "error.code"
@@ -647,7 +647,7 @@ mod tests {
         let attributes = sanitize_attributes(vec![
             KeyValue::new("error.type", "provider_timeout"),
             KeyValue::new("http.response.status_code", 503_i64),
-            KeyValue::new("anarlog.stt.provider.name", "deepgram"),
+            KeyValue::new("grail.stt.provider.name", "deepgram"),
             KeyValue::new("http.route", "/v1/transcribe/{id}"),
             KeyValue::new(
                 "serving_revision",
@@ -668,7 +668,7 @@ mod tests {
             vec![
                 "error.type",
                 "http.response.status_code",
-                "anarlog.stt.provider.name",
+                "grail.stt.provider.name",
                 "http.route",
                 "serving_revision"
             ]
@@ -739,7 +739,7 @@ mod tests {
 
         tracing::subscriber::with_default(subscriber, || {
             tracing::info!(
-                anarlog.operation = %format_args!(
+                grail.operation = %format_args!(
                     "cloudsync_token.{}.{}.{}",
                     "draining", "accepted_replica", "sqlite_sync_legacy"
                 ),
@@ -750,7 +750,7 @@ mod tests {
         let output = String::from_utf8(buffer.0.lock().expect("log buffer lock").clone())
             .expect("utf-8 log output");
         assert!(output.contains(
-            "anarlog.operation=cloudsync_token.draining.accepted_replica.sqlite_sync_legacy"
+            "grail.operation=cloudsync_token.draining.accepted_replica.sqlite_sync_legacy"
         ));
     }
 

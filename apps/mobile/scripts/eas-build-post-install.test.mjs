@@ -13,7 +13,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 function runHook(t, platform, { ndk = true } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "anarlog-eas-hook-"));
+  const root = mkdtempSync(join(tmpdir(), "grail-eas-hook-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const scripts = join(root, "apps/mobile/scripts");
   const bin = join(root, "cargo/bin");
@@ -38,14 +38,14 @@ function runHook(t, platform, { ndk = true } = {}) {
   writeFileSync(persistedPath, "");
   writeFileSync(
     join(bin, "set-env"),
-    '#!/bin/bash\ntest "$1" = PATH || exit 1\nprintf "%s" "$2" > "$ANARLOG_TEST_PATH_FILE"\n',
+    '#!/bin/bash\ntest "$1" = PATH || exit 1\nprintf "%s" "$2" > "$GRAIL_TEST_PATH_FILE"\n',
     { mode: 0o755 },
   );
   writeFileSync(join(bin, "sudo"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   for (const command of ["rustup", "cargo", "pod"]) {
     writeFileSync(
       join(bin, command),
-      `#!/bin/bash\nprintf '%s|%s|%s|%s\\n' '${command}' "$*" "$PWD" "\${ANDROID_NDK_HOME:-}" >> "$ANARLOG_TEST_COMMAND_LOG"\n`,
+      `#!/bin/bash\nprintf '%s|%s|%s|%s\\n' '${command}' "$*" "$PWD" "\${ANDROID_NDK_HOME:-}" >> "$GRAIL_TEST_COMMAND_LOG"\n`,
       { mode: 0o755 },
     );
   }
@@ -54,8 +54,8 @@ function runHook(t, platform, { ndk = true } = {}) {
     CARGO_HOME: join(root, "cargo"),
     EAS_BUILD_PLATFORM: platform,
     ANDROID_HOME: join(root, "sdk"),
-    ANARLOG_TEST_COMMAND_LOG: log,
-    ANARLOG_TEST_PATH_FILE: persistedPath,
+    GRAIL_TEST_COMMAND_LOG: log,
+    GRAIL_TEST_PATH_FILE: persistedPath,
   };
   const result = spawnSync("bash", [join(scripts, "hook.sh")], {
     encoding: "utf8",

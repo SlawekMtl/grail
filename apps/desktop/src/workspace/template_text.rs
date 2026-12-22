@@ -265,7 +265,7 @@ fn block_lines(block: &Value, lines: &mut Vec<String>) {
         }
         _ => {
             let markdown =
-                anlg_tiptap::tiptap_json_to_md(&json!({"type": "doc", "content": [block]}))
+                grail_tiptap::tiptap_json_to_md(&json!({"type": "doc", "content": [block]}))
                     .unwrap_or_default();
             lines.extend(
                 markdown
@@ -298,7 +298,7 @@ fn literal(text: &str) -> Vec<Value> {
 }
 
 fn inline(line: &str) -> Vec<Value> {
-    let marked = anlg_tiptap::md_to_tiptap_json(line)
+    let marked = grail_tiptap::md_to_tiptap_json(line)
         .ok()
         .and_then(|document| match content(&document) {
             [paragraph] if paragraph["type"] == "paragraph" => Some(content(paragraph).to_vec()),
@@ -380,7 +380,7 @@ fn inline_lines(inline: &[Value]) -> Vec<String> {
             }
             let document =
                 json!({"type": "doc", "content": [{"type": "paragraph", "content": segment}]});
-            anlg_tiptap::tiptap_json_to_md(&document)
+            grail_tiptap::tiptap_json_to_md(&document)
                 .map(|markdown| markdown.trim_end_matches('\n').to_owned())
                 .unwrap_or_else(|_| {
                     segment
@@ -420,7 +420,7 @@ mod tests {
     #[test]
     fn prompts_write_back_unchanged_and_render_as_note_blocks() {
         let auto =
-            anlg_template_app::template_source(anlg_template_app::EditableTemplate::EnhanceFormat);
+            grail_template_app::template_source(grail_template_app::EditableTemplate::EnhanceFormat);
         for source in [
             auto,
             "# Next Steps\n- Owner: deadline\n\n## Risks\n- Use # (h1) headings, not ## or ###",

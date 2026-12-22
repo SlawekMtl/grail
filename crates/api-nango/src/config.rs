@@ -1,5 +1,5 @@
-use anlg_api_env::{NangoEnv, SupabaseEnv};
-use anlg_nango::NangoClient;
+use grail_api_env::{NangoEnv, SupabaseEnv};
+use grail_nango::NangoClient;
 
 #[derive(Clone)]
 pub struct NangoConfig {
@@ -38,8 +38,8 @@ impl NangoConfig {
     }
 }
 
-pub(crate) fn build_nango_client(config: &NangoConfig) -> Result<NangoClient, anlg_nango::Error> {
-    let mut builder = anlg_nango::NangoClient::builder().api_key(&config.nango.nango_api_key);
+pub(crate) fn build_nango_client(config: &NangoConfig) -> Result<NangoClient, grail_nango::Error> {
+    let mut builder = grail_nango::NangoClient::builder().api_key(&config.nango.nango_api_key);
     if let Some(api_base) = &config.nango.nango_api_base {
         builder = builder.api_base(api_base);
     }

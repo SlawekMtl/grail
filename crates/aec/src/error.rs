@@ -4,18 +4,18 @@ use serde::{Serialize, ser::Serializer};
 pub enum Error {
     #[cfg(feature = "onnx")]
     #[error(transparent)]
-    AnlgOnnxError(#[from] anlg_onnx::Error),
+    GrailOnnxError(#[from] grail_onnx::Error),
 
     #[cfg(feature = "onnx")]
     #[error(transparent)]
-    OrtError(#[from] anlg_onnx::ort::Error),
+    OrtError(#[from] grail_onnx::ort::Error),
 
     #[error(transparent)]
     FftError(#[from] realfft::FftError),
 
     #[cfg(feature = "onnx")]
     #[error(transparent)]
-    ShapeError(#[from] anlg_onnx::ndarray::ShapeError),
+    ShapeError(#[from] grail_onnx::ndarray::ShapeError),
 
     #[error("Missing output tensor: {0}")]
     MissingOutput(String),

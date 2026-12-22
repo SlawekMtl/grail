@@ -23,7 +23,7 @@ const credentials = {
 test("requests validated replica credentials with the E2EE identity", async () => {
   let request;
   const result = await requestReplicaCredentials({
-    apiUrl: "https://api.anarlog.test/base",
+    apiUrl: "https://api.grail.test/base",
     accessToken: "access-token",
     accountUserId: "user-123",
     identity,
@@ -40,7 +40,7 @@ test("requests validated replica credentials with the E2EE identity", async () =
   assert.deepEqual(result, credentials);
   assert.equal(
     request.input.toString(),
-    "https://api.anarlog.test/sync/replica/credentials",
+    "https://api.grail.test/sync/replica/credentials",
   );
   assert.equal(request.init.method, "POST");
   const headers = new Headers(request.init.headers);
@@ -51,9 +51,9 @@ test("requests validated replica credentials with the E2EE identity", async () =
     identity.memberPublicKey,
   );
   assert.equal(headers.get("x-device-fingerprint"), "device-1234");
-  assert.equal(headers.get("x-anarlog-device-name"), "John's iPhone");
+  assert.equal(headers.get("x-grail-device-name"), "John's iPhone");
   assert.equal(
-    headers.get("x-anarlog-cloudsync-transports"),
+    headers.get("x-grail-cloudsync-transports"),
     "replica, accepted_replica",
   );
 });
@@ -61,7 +61,7 @@ test("requests validated replica credentials with the E2EE identity", async () =
 test("asks for an update when the API refuses an outdated client", async () => {
   await assert.rejects(
     requestReplicaCredentials({
-      apiUrl: "https://api.anarlog.test",
+      apiUrl: "https://api.grail.test",
       accessToken: "access-token",
       accountUserId: "user-123",
       identity,
@@ -80,7 +80,7 @@ test("asks for an update when the API refuses an outdated client", async () => {
 test("rejects credentials that do not match the signed-in identity", async () => {
   await assert.rejects(
     requestReplicaCredentials({
-      apiUrl: "https://api.anarlog.test",
+      apiUrl: "https://api.grail.test",
       accessToken: "access-token",
       accountUserId: "user-123",
       identity,
@@ -99,7 +99,7 @@ test("rejects credentials that do not match the signed-in identity", async () =>
 test("surfaces the sync device limit distinctly", async () => {
   await assert.rejects(
     requestReplicaCredentials({
-      apiUrl: "https://api.anarlog.test",
+      apiUrl: "https://api.grail.test",
       accessToken: "access-token",
       accountUserId: "user-123",
       identity,
@@ -120,7 +120,7 @@ test("rejects a malformed local identity before making a request", async () => {
   let requested = false;
   await assert.rejects(
     requestReplicaCredentials({
-      apiUrl: "https://api.anarlog.test",
+      apiUrl: "https://api.grail.test",
       accessToken: "access-token",
       accountUserId: "user-123",
       identity: { keyId: "invalid", memberPublicKey: "invalid" },
@@ -139,7 +139,7 @@ test("rejects a malformed local identity before making a request", async () => {
 test("bounds an unavailable credential request", async () => {
   await assert.rejects(
     requestReplicaCredentials({
-      apiUrl: "https://api.anarlog.test",
+      apiUrl: "https://api.grail.test",
       accessToken: "access-token",
       accountUserId: "user-123",
       identity,

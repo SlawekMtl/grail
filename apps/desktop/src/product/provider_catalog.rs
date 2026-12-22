@@ -19,7 +19,7 @@ impl ProviderInfo {
 
 pub const STT: &[ProviderInfo] = &[
     ProviderInfo {
-        id: "anarlog",
+        id: "grail",
         name: "Grail",
         badge: Some("Recommended"),
         base_url: "",
@@ -462,7 +462,7 @@ pub const STT: &[ProviderInfo] = &[
 
 pub const LLM: &[ProviderInfo] = &[
     ProviderInfo {
-        id: "anarlog",
+        id: "grail",
         name: "Grail",
         badge: Some("Recommended"),
         base_url: "",
@@ -850,7 +850,7 @@ pub fn stt_models(provider: &str) -> &'static [&'static str] {
             "zoom-scribe-pt",
             "zoom-scribe-es",
         ],
-        "anarlog" => &["cloud"],
+        "grail" => &["cloud"],
         "soniqo" => &["soniqo-parakeet-streaming", "soniqo-parakeet-batch"],
         "apple_speech" => &["apple-speech"],
         "local_file" => &[
@@ -1105,7 +1105,7 @@ pub fn stt_model_label(model: &str) -> &str {
 }
 
 pub fn stt_model<'a>(provider: &str, model: &'a str) -> &'a str {
-    if model.is_empty() && matches!(provider, "anarlog" | "hyprnote") {
+    if model.is_empty() && matches!(provider, "grail" | "hyprnote") {
         "cloud"
     } else {
         model
@@ -1114,7 +1114,7 @@ pub fn stt_model<'a>(provider: &str, model: &'a str) -> &'a str {
 
 pub fn default_stt_model(provider: &str) -> Option<&'static str> {
     Some(match provider {
-        "anarlog" => "cloud",
+        "grail" => "cloud",
         "zoom_scribe" => "zoom-scribe-multilingual",
         "soniqo" => "soniqo-parakeet-streaming",
         "apple_speech" => "apple-speech",
@@ -1161,7 +1161,7 @@ pub fn default_stt_model(provider: &str) -> Option<&'static str> {
     })
 }
 
-pub const ANARLOG_LLM_MODELS: &[(&str, &str)] = &[
+pub const GRAIL_LLM_MODELS: &[(&str, &str)] = &[
     ("Auto", "Pro (Cloud)"),
     ("~anthropic/claude-sonnet-latest", "Claude Sonnet"),
     ("~anthropic/claude-opus-latest", "Claude Opus"),

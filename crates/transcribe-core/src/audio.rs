@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_audio_chunking::{AudioChunk, Chunker, SpeechChunker, SpeechChunkingConfig};
+use grail_audio_chunking::{AudioChunk, Chunker, SpeechChunker, SpeechChunkingConfig};
 
 pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 
@@ -9,7 +9,7 @@ const MAX_CHUNK_SAMPLES: usize = TARGET_SAMPLE_RATE as usize * 25;
 
 pub fn chunk_channel_audio<E>(samples: &[f32]) -> Result<Vec<AudioChunk>, E>
 where
-    E: From<anlg_audio_chunking::Error>,
+    E: From<grail_audio_chunking::Error>,
 {
     let mut chunker =
         SpeechChunker::new(SpeechChunkingConfig::speech(DEFAULT_SPEECH_REDEMPTION_TIME))?;
@@ -57,7 +57,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use anlg_audio_chunking::{AudioChunk, Chunker};
+    use grail_audio_chunking::{AudioChunk, Chunker};
 
     use super::*;
     use crate::{initial_resolved_until, next_resolved_until};
@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn empty_audio_marks_channel_complete() {
-        let chunks = chunk_channel_audio::<anlg_audio_chunking::Error>(&[]).unwrap();
+        let chunks = chunk_channel_audio::<grail_audio_chunking::Error>(&[]).unwrap();
 
         assert!(chunks.is_empty());
         assert_eq!(initial_resolved_until(&chunks, 40.0), 40.0);

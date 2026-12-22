@@ -190,7 +190,7 @@ impl BatchSttAdapter for SonioxAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         SonioxAdapter::is_supported_languages_batch(languages)

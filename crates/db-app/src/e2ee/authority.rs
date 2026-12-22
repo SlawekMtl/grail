@@ -357,7 +357,7 @@ pub async fn acknowledge_e2ee_cloud_batch(
 pub async fn preserve_e2ee_cloud_conflicts(
     pool: &SqlitePool,
     workspace_id: &str,
-    keyring: &anlg_e2ee::WorkspaceKeyring,
+    keyring: &grail_e2ee::WorkspaceKeyring,
     batch: &E2eeCloudBatch,
 ) -> E2eeReplicaResult<()> {
     use super::chunks::{chunk_field, join_chunks, parse_chunk_field};
@@ -487,7 +487,7 @@ const REBASE_DOCUMENTS_TX_BATCH: i64 = 8;
 pub async fn rebase_e2ee_cloud_documents(
     pool: &SqlitePool,
     workspace_id: &str,
-    keyring: &anlg_e2ee::WorkspaceKeyring,
+    keyring: &grail_e2ee::WorkspaceKeyring,
 ) -> E2eeReplicaResult<()> {
     rebase_e2ee_cloud_documents_cancellable(pool, workspace_id, keyring, || false).await
 }
@@ -495,7 +495,7 @@ pub async fn rebase_e2ee_cloud_documents(
 pub async fn rebase_e2ee_cloud_documents_cancellable(
     pool: &SqlitePool,
     workspace_id: &str,
-    keyring: &anlg_e2ee::WorkspaceKeyring,
+    keyring: &grail_e2ee::WorkspaceKeyring,
     is_cancelled: impl Fn() -> bool + Sync,
 ) -> E2eeReplicaResult<()> {
     use super::replica_storage::{
@@ -503,7 +503,7 @@ pub async fn rebase_e2ee_cloud_documents_cancellable(
         upsert_local_state,
     };
     use super::{check_e2ee_cancellation, yield_once};
-    use anlg_tiptap::merge::{MergeSide, merge_documents};
+    use grail_tiptap::merge::{MergeSide, merge_documents};
 
     check_e2ee_cancellation(&is_cancelled)?;
     let has_candidates: bool = sqlx::query_scalar(
@@ -652,7 +652,7 @@ pub async fn rebase_e2ee_cloud_documents_cancellable(
                     local.deleted,
                     &value,
                 ),
-                payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+                payload_hash: grail_e2ee::payload_hash(&sealed.payload),
                 payload: sealed.payload,
                 edited_at_ms: local.edited_at_ms.and_then(|v| i64::try_from(v).ok()),
                 republish: false,

@@ -1,5 +1,5 @@
-use anlg_agent_access as access;
-use anlg_api_auth::AuthContext;
+use grail_agent_access as access;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -718,8 +718,8 @@ kHmPRiazukxPLb6ilpRAewjW8nihRANCAATDskChT+Altkm9X7MI69T3IUmrQU0L\n\
     async fn mcp_supports_stateless_tool_discovery_on_every_public_host() {
         for host in [
             "api.anarlog.so",
-            "anarlog-gateway.fly.dev",
-            "anarlog-sync.fly.dev",
+            "grail-gateway.fly.dev",
+            "grail-sync.fly.dev",
         ] {
             assert_mcp_tool_discovery(host).await;
         }
@@ -841,7 +841,7 @@ kHmPRiazukxPLb6ilpRAewjW8nihRANCAATDskChT+Altkm9X7MI69T3IUmrQU0L\n\
         serde_json::json!({
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientInfo": {
-                "name": "anarlog-test",
+                "name": "grail-test",
                 "version": "1.0.0",
             },
             "io.modelcontextprotocol/clientCapabilities": {},

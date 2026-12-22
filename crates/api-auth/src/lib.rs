@@ -1,4 +1,4 @@
-use anlg_supabase_auth::server::{Error as SupabaseAuthError, SupabaseAuth};
+use grail_supabase_auth::server::{Error as SupabaseAuthError, SupabaseAuth};
 use axum::{
     extract::{Request, State},
     http::StatusCode,
@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-pub use anlg_supabase_auth::Claims;
+pub use grail_supabase_auth::Claims;
 
 #[derive(Clone)]
 pub struct AuthContext {

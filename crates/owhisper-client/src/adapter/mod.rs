@@ -4,7 +4,7 @@ mod url_builder;
 
 mod alebex;
 mod amazon_bedrock;
-mod anarlog;
+mod grail;
 pub(crate) mod aquavoice;
 mod argmax;
 pub(crate) mod assemblyai;
@@ -52,7 +52,7 @@ mod zoom_scribe;
 
 pub use alebex::*;
 pub use amazon_bedrock::*;
-pub use anarlog::*;
+pub use grail::*;
 pub use aquavoice::*;
 pub use argmax::*;
 pub use assemblyai::*;
@@ -101,7 +101,7 @@ use std::pin::Pin;
 use std::str::FromStr;
 use std::time::Duration;
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::batch::Response as BatchResponse;
 use owhisper_interface::batch_stream::BatchStreamEvent;
@@ -131,7 +131,7 @@ fn canonical_menu_language_code(code: &str) -> Option<String> {
         _ => language.as_str(),
     };
 
-    anlg_language::ISO639::from_str(language)
+    grail_language::ISO639::from_str(language)
         .ok()
         .map(|code| code.code().to_string())
 }
@@ -200,7 +200,7 @@ pub trait RealtimeSttAdapter: Clone + Default + Send + Sync + 'static {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool;
 
@@ -267,7 +267,7 @@ pub trait BatchSttAdapter: Clone + Default + Send + Sync + 'static {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool;
 
@@ -374,28 +374,28 @@ pub(crate) fn host_matches(base_url: &str, predicate: impl Fn(&str) -> bool) -> 
         .unwrap_or(false)
 }
 
-const ANARLOG_PROXY_HOST: &str = "api.anarlog.so";
+const GRAIL_PROXY_HOST: &str = "api.anarlog.so";
 
-fn is_anarlog_cloud_host(host: &str) -> bool {
-    host == ANARLOG_PROXY_HOST
+fn is_grail_cloud_host(host: &str) -> bool {
+    host == GRAIL_PROXY_HOST
 }
 
-fn is_anarlog_cloud(base_url: &str) -> bool {
-    host_matches(base_url, is_anarlog_cloud_host)
+fn is_grail_cloud(base_url: &str) -> bool {
+    host_matches(base_url, is_grail_cloud_host)
 }
 
-fn is_anarlog_local_proxy(base_url: &str) -> bool {
+fn is_grail_local_proxy(base_url: &str) -> bool {
     url::Url::parse(base_url)
         .ok()
         .map(|u| is_local_host(u.host_str().unwrap_or("")) && u.path().contains("/stt"))
         .unwrap_or(false)
 }
 
-pub fn is_anarlog_proxy(base_url: &str) -> bool {
-    is_anarlog_cloud(base_url) || is_anarlog_local_proxy(base_url)
+pub fn is_grail_proxy(base_url: &str) -> bool {
+    is_grail_cloud(base_url) || is_grail_local_proxy(base_url)
 }
 
-pub fn normalize_languages(languages: &[anlg_language::Language]) -> Vec<anlg_language::Language> {
+pub fn normalize_languages(languages: &[grail_language::Language]) -> Vec<grail_language::Language> {
     let mut seen = HashSet::new();
     let mut result = Vec::with_capacity(languages.len());
 
@@ -419,7 +419,7 @@ fn is_local_argmax(base_url: &str) -> bool {
         .map(|url| {
             is_local_host(url.host_str().unwrap_or(""))
                 && url.port() == Some(50060)
-                && !is_anarlog_local_proxy(base_url)
+                && !is_grail_local_proxy(base_url)
         })
         .unwrap_or(false)
 }
@@ -463,7 +463,7 @@ pub fn build_proxy_ws_url(api_base: &str) -> Option<(url::Url, Vec<(String, Stri
     let parsed: url::Url = api_base.parse().ok()?;
     let host = parsed.host_str()?;
 
-    if !is_anarlog_cloud_host(host) && !is_local_host(host) {
+    if !is_grail_cloud_host(host) && !is_local_host(host) {
         return None;
     }
 
@@ -585,19 +585,19 @@ pub enum AdapterKind {
     Nari,
     #[strum(serialize = "smallestai")]
     SmallestAI,
-    #[strum(serialize = "anarlog")]
-    Anarlog,
+    #[strum(serialize = "grail")]
+    Grail,
 }
 
 impl AdapterKind {
     pub fn from_url_and_languages(
         base_url: &str,
-        _languages: &[anlg_language::Language],
+        _languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> Self {
         use crate::providers::Provider;
 
-        if !is_anarlog_proxy(base_url)
+        if !is_grail_proxy(base_url)
             && let Ok(url) = url::Url::parse(base_url)
             && let Some(kind) = url
                 .query_pairs()
@@ -648,8 +648,8 @@ impl AdapterKind {
         if host_matches(base_url, |host| host == "platform-api.wisprflow.ai") {
             return Self::WisprFlow;
         }
-        if is_anarlog_proxy(base_url) {
-            return Self::Anarlog;
+        if is_grail_proxy(base_url) {
+            return Self::Grail;
         }
 
         if is_local_argmax(base_url) {
@@ -772,13 +772,13 @@ impl AdapterKind {
             | Self::SmallestAI
             | Self::WisprFlow
             | Self::GoogleGenerativeAi
-            | Self::Anarlog => true,
+            | Self::Grail => true,
         }
     }
 
     pub fn language_support_live(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         match self {
@@ -823,13 +823,13 @@ impl AdapterKind {
             Self::Nari => NariAdapter::language_support_live(languages, model),
             Self::SmallestAI => SmallestAIAdapter::language_support_live(languages, model),
             Self::GoogleGenerativeAi => GoogleGenerativeAiAdapter::language_support_live(languages),
-            Self::Anarlog => AnarlogAdapter::language_support_live(languages, model),
+            Self::Grail => GrailAdapter::language_support_live(languages, model),
         }
     }
 
     pub fn language_support_batch(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         match self {
@@ -876,13 +876,13 @@ impl AdapterKind {
             Self::GoogleGenerativeAi => {
                 GoogleGenerativeAiAdapter::language_support_batch(languages)
             }
-            Self::Anarlog => AnarlogAdapter::language_support_batch(languages, model),
+            Self::Grail => GrailAdapter::language_support_batch(languages, model),
         }
     }
 
     pub fn is_supported_languages_live(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         self.language_support_live(languages, model).is_supported()
@@ -890,7 +890,7 @@ impl AdapterKind {
 
     pub fn is_supported_languages_batch(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         self.language_support_batch(languages, model).is_supported()
@@ -898,7 +898,7 @@ impl AdapterKind {
 
     pub fn recommended_model_live(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
     ) -> Option<&'static str> {
         match self {
             Self::Deepgram => DeepgramAdapter::recommended_model_live(languages),
@@ -908,7 +908,7 @@ impl AdapterKind {
 
     pub fn recommended_model_batch(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
     ) -> Option<&'static str> {
         match self {
             Self::Deepgram => DeepgramAdapter::recommended_model_live(languages),

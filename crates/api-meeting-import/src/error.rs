@@ -15,7 +15,7 @@ pub enum MeetingImportError {
     Internal(String),
 
     #[error(transparent)]
-    NangoConnection(#[from] anlg_api_nango::NangoConnectionError),
+    NangoConnection(#[from] grail_api_nango::NangoConnectionError),
 }
 
 impl IntoResponse for MeetingImportError {
@@ -30,6 +30,6 @@ impl IntoResponse for MeetingImportError {
             Self::NangoConnection(err) => return err.into_response(),
         };
 
-        anlg_api_error::error_response(status, code, &message)
+        grail_api_error::error_response(status, code, &message)
     }
 }

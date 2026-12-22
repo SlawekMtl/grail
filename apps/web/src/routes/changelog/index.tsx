@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
-import { ArrowRight } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { ArrowRight } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { SiteShell } from "@/components/site-shell";
 import { changelogEntries, formatChangelogDate } from "@/lib/changelog";

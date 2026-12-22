@@ -5,16 +5,16 @@ edition = "2024"
 
 [features]
 earshot = ["dep:earshot"]
-silero-onnx = ["dep:anlg-onnx"]
+silero-onnx = ["dep:grail-onnx"]
 
 [dependencies]
-anlg-onnx = { workspace = true, optional = true }
+grail-onnx = { workspace = true, optional = true }
 earshot = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-anlg-data = { workspace = true }
-anlg-onnx = { workspace = true }
+grail-data = { workspace = true }
+grail-onnx = { workspace = true }
 approx = { workspace = true }
 criterion = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

@@ -101,7 +101,7 @@ impl Target {
                AND s.kind IN ('note', 'meeting')
                AND (s.event_id <> '' OR (s.started_at = '' AND s.ended_at = ''))
                AND CASE WHEN json_valid(s.event_json) THEN json_extract(s.event_json, '$.tracking_id') END
-                   IS NOT 'anarlog-onboarding-demo-v1'
+                   IS NOT 'grail-onboarding-demo-v1'
                AND NOT EXISTS (SELECT 1 FROM transcripts WHERE session_id = s.id)
                AND NOT EXISTS (SELECT 1 FROM session_attachments WHERE session_id = s.id
                                AND (content_type LIKE 'audio/%' OR filename LIKE 'audio.%'))

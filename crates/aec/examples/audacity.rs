@@ -2,8 +2,8 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anlg_audacity::{Project, Track};
-use anlg_audio_utils::{audio_file_metadata, resample_audio, source_from_path};
+use grail_audacity::{Project, Track};
+use grail_audio_utils::{audio_file_metadata, resample_audio, source_from_path};
 use clap::{Parser, ValueEnum};
 use hound::{SampleFormat, WavSpec, WavWriter};
 

@@ -8,12 +8,12 @@ function fakeSession(userId, accessToken) {
   return {
     access_token: accessToken,
     refresh_token: `refresh-${accessToken}`,
-    user: { id: userId, email: `${userId}@anarlog.test` },
+    user: { id: userId, email: `${userId}@grail.test` },
   };
 }
 
 test("new session installation waits for account A's key removal and failing sign-out storage fallback so account B credentials are not wiped", async () => {
-  const storageKey = "anarlog.auth.token";
+  const storageKey = "grail.auth.token";
   const storageMap = new Map([
     [storageKey, JSON.stringify(fakeSession("user-a", "token-a"))],
   ]);
@@ -43,7 +43,7 @@ test("new session installation waits for account A's key removal and failing sig
         const session = {
           access_token,
           refresh_token,
-          user: { id: "user-b", email: "user-b@anarlog.test" },
+          user: { id: "user-b", email: "user-b@grail.test" },
         };
         storageMap.set(storageKey, JSON.stringify(session));
         const applied = machine.applyAuthStateChange("SIGNED_IN", session);
@@ -126,7 +126,7 @@ test("new session installation waits for account A's key removal and failing sig
 });
 
 test("sign-out triggered while a deep-link session installation is pending cancels it without persisting stale credentials", async () => {
-  const storageKey = "anarlog.auth.token";
+  const storageKey = "grail.auth.token";
   const storageMap = new Map();
   let resolveFirstSignOut;
   let setSessionCalls = 0;
@@ -194,7 +194,7 @@ test("sign-out triggered while a deep-link session installation is pending cance
 });
 
 test("duplicate SDK SIGNED_OUT events during a draining logout do not discard a waiting browser sign-in", async () => {
-  const storageKey = "anarlog.auth.token";
+  const storageKey = "grail.auth.token";
   const storageMap = new Map([
     [storageKey, JSON.stringify(fakeSession("user-a", "token-a"))],
   ]);
@@ -227,7 +227,7 @@ test("duplicate SDK SIGNED_OUT events during a draining logout do not discard a 
         const session = {
           access_token,
           refresh_token,
-          user: { id: "user-b", email: "user-b@anarlog.test" },
+          user: { id: "user-b", email: "user-b@grail.test" },
         };
         storageMap.set(storageKey, JSON.stringify(session));
         const applied = machine.applyAuthStateChange("SIGNED_IN", session);
@@ -295,7 +295,7 @@ test("duplicate SDK SIGNED_OUT events during a draining logout do not discard a 
 });
 
 test("sign-out triggered while setSession is actively in flight runs afterward and clears credentials written by setSession", async () => {
-  const storageKey = "anarlog.auth.token";
+  const storageKey = "grail.auth.token";
   const storageMap = new Map();
   const events = [];
   let resolveSetSession;
@@ -327,7 +327,7 @@ test("sign-out triggered while setSession is actively in flight runs afterward a
         const session = {
           access_token,
           refresh_token,
-          user: { id: "user-b", email: "user-b@anarlog.test" },
+          user: { id: "user-b", email: "user-b@grail.test" },
         };
         storageMap.set(storageKey, JSON.stringify(session));
         events.push("set_session_persisted");
@@ -409,7 +409,7 @@ test("sign-out during the sign-in code exchange cancels the session install", as
       },
     },
     storage: { async removeItem() {} },
-    storageKey: "anarlog.auth.token",
+    storageKey: "grail.auth.token",
     onStateChange() {},
     onSignOutStarted() {},
     onNeedsStartupRestore() {},

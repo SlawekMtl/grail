@@ -5,7 +5,7 @@ infisical export \
   --format=dotenv \
   --output-file="apps/web/.env" \
   --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf \
-  --path="/anarlog/web"
+  --path="/grail/web"
 ```
 
 ## Design System

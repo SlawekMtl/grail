@@ -4,8 +4,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_audio::meeting::{CaptureIdentity, NoticeOutcome};
-use anlg_transcription_core::{
+use grail_audio::meeting::{CaptureIdentity, NoticeOutcome};
+use grail_transcription_core::{
     browser_meeting::{ExtensionStarts, StartReply},
     meeting::MeetingRuntime,
 };
@@ -1402,7 +1402,7 @@ fn spawn_post_disclosure(
                     .as_ref()
                     .zip(authority.as_ref())
                     .is_some_and(|(capture, authority)| {
-                        !anlg_audio::meeting::CaptureAuthority::is_current(
+                        !grail_audio::meeting::CaptureAuthority::is_current(
                             authority.as_ref(),
                             capture,
                         )
@@ -1686,7 +1686,7 @@ async fn on_call_when_recording_starts(
 
 async fn transact(
     runtime: &RuntimeHandle,
-    statements: Vec<anlg_db_execute::TransactionStatement>,
+    statements: Vec<grail_db_execute::TransactionStatement>,
 ) -> Result<()> {
     runtime
         .submit(move |services| async move {
@@ -2297,7 +2297,7 @@ mod tests {
     }
 
     fn count_notice_claims(runtime: &RuntimeHandle, account_id: &str, session_id: &str) -> i64 {
-        let claim_key = anlg_db_app::meeting_notice_claim_key(account_id, session_id);
+        let claim_key = grail_db_app::meeting_notice_claim_key(account_id, session_id);
         block_on(
             runtime
                 .submit(move |services| async move {
@@ -2433,7 +2433,7 @@ mod tests {
         assert_eq!(count_notice_claims(&runtime, "acct-1", "s-busy"), 1);
         meeting.finish(
             &capture_busy,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture_held = meeting.begin_recording("acct-1", "s-held", None).unwrap();
@@ -2476,7 +2476,7 @@ mod tests {
         assert!(!failed_held.load(Ordering::SeqCst));
         meeting.finish(
             &capture_held,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture_unavail = meeting
@@ -2529,7 +2529,7 @@ mod tests {
         }
         meeting.finish(
             &capture_unavail,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         block_on(runtime.shutdown()).unwrap();
@@ -2613,7 +2613,7 @@ mod tests {
 
         meeting.finish(
             &capture_a,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
         let capture_a2 = meeting.begin_recording("acct-1", "s-retry", None).unwrap();
         let reclaimed = block_on(notices.claim_native(&capture_a2, meeting.as_ref()));
@@ -2625,7 +2625,7 @@ mod tests {
         block_on(runtime.flush().unwrap().receive()).unwrap();
         meeting.finish(
             &capture_a2,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture_b = meeting
@@ -2670,7 +2670,7 @@ mod tests {
         );
         meeting.finish(
             &capture_b,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
         let capture_b2 = meeting
             .begin_recording("acct-1", "s-inflight", None)
@@ -2681,7 +2681,7 @@ mod tests {
         ));
         meeting.finish(
             &capture_b2,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         block_on(runtime.shutdown()).unwrap();
@@ -2692,7 +2692,7 @@ mod tests {
         account_id: &str,
         session_id: &str,
     ) -> Option<String> {
-        let claim_key = anlg_db_app::meeting_notice_claim_key(account_id, session_id);
+        let claim_key = grail_db_app::meeting_notice_claim_key(account_id, session_id);
         block_on(
             runtime
                 .submit(move |services| async move {
@@ -2860,7 +2860,7 @@ mod tests {
         );
         meeting.finish(
             &capture_a,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
         let capture_a2 = meeting
             .begin_recording("acct-1", "s-slack-ambig", None)
@@ -2871,7 +2871,7 @@ mod tests {
         ));
         meeting.finish(
             &capture_a2,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture_b = meeting
@@ -2934,7 +2934,7 @@ mod tests {
         );
         meeting.finish(
             &capture_b,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         block_on(runtime.shutdown()).unwrap();
@@ -3031,7 +3031,7 @@ mod tests {
         );
         meeting.finish(
             &capture_a,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
         let capture_a2 = meeting
             .begin_recording("acct-1", "s-stop-presend", None)
@@ -3045,7 +3045,7 @@ mod tests {
         block_on(runtime.flush().unwrap().receive()).unwrap();
         meeting.finish(
             &capture_a2,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         let capture_b = meeting
@@ -3088,7 +3088,7 @@ mod tests {
         );
         meeting.finish(
             &capture_b,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
         let capture_b2 = meeting
             .begin_recording("acct-1", "s-drop-presend", None)
@@ -3102,7 +3102,7 @@ mod tests {
         block_on(runtime.flush().unwrap().receive()).unwrap();
         meeting.finish(
             &capture_b2,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         block_on(runtime.shutdown()).unwrap();
@@ -3114,7 +3114,7 @@ mod tests {
     ) {
         use std::{path::PathBuf, sync::Mutex};
 
-        use anlg_audio::{
+        use grail_audio::{
             AudioProvider, CaptureConfig as AudioCaptureConfig, CaptureStream, Error as AudioError,
             meeting::{
                 CallApp, CaptureEngine, CaptureProvenance, CaptureScope, ConfirmedCall,
@@ -3122,17 +3122,17 @@ mod tests {
                 MicProcessing,
             },
         };
-        use anlg_storage::StorageRuntime;
+        use grail_storage::StorageRuntime;
         use futures::channel::oneshot;
 
         use crate::test_support::wait_until;
 
         struct TempStorage(PathBuf);
         impl StorageRuntime for TempStorage {
-            fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+            fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
-            fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.join("vault"))
             }
         }
@@ -3155,7 +3155,7 @@ mod tests {
             }
         }
 
-        struct NativeMockAudio(anlg_audio_mock::MockAudio);
+        struct NativeMockAudio(grail_audio_mock::MockAudio);
         impl AudioProvider for NativeMockAudio {
             fn open_capture(
                 &self,
@@ -3265,12 +3265,12 @@ mod tests {
         let resolver: crate::meeting::capture::StartResolver = Arc::new(move |session| {
             Box::pin(async move {
                 Ok(crate::meeting::capture::CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -3293,7 +3293,7 @@ mod tests {
         });
         let capture = crate::meeting::capture::CaptureService::spawn(
             runtime.clone(),
-            Arc::new(NativeMockAudio(anlg_audio_mock::MockAudio::new(1))),
+            Arc::new(NativeMockAudio(grail_audio_mock::MockAudio::new(1))),
             Arc::new(TempStorage(profile.path().to_path_buf())),
             resolver,
         )
@@ -3305,7 +3305,7 @@ mod tests {
         });
 
         let (playback, playback_rx) = playback::Playback::test_channel();
-        let watermark = anlg_camera_watermark_core::CameraWatermark::new(
+        let watermark = grail_camera_watermark_core::CameraWatermark::new(
             None,
             None,
             profile.path().join("camera-agent"),
@@ -3455,7 +3455,7 @@ mod tests {
                 CaptureScope::Call(ConfirmedCall {
                     pid: 42,
                     bundle_id: "com.google.Chrome".into(),
-                    platform: anlg_audio::meeting::CallPlatform::GoogleMeet,
+                    platform: grail_audio::meeting::CallPlatform::GoogleMeet,
                     call_url: Some("https://meet.google.com/abc-defg-hij".into()),
                 }),
                 CaptureProvenance {
@@ -3495,7 +3495,7 @@ mod tests {
         .unwrap();
         block_on(ready.receive()).unwrap();
         let meeting =
-            anlg_transcription_core::meeting::MeetingRuntime::new(directory.path().join("staging"));
+            grail_transcription_core::meeting::MeetingRuntime::new(directory.path().join("staging"));
         let notices = NoticeCoordinator::new(runtime.clone());
         notices.set_enabled(true);
 
@@ -3545,7 +3545,7 @@ mod tests {
         );
         meeting.finish(
             &capture_1,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
 
         notices.set_enabled(true);
@@ -3558,7 +3558,7 @@ mod tests {
         ));
         meeting.finish(
             &capture_2,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
         block_on(runtime.shutdown()).unwrap();
     }
@@ -3577,7 +3577,7 @@ mod tests {
         .unwrap();
         block_on(ready.receive()).unwrap();
         let meeting =
-            anlg_transcription_core::meeting::MeetingRuntime::new(directory.path().join("staging"));
+            grail_transcription_core::meeting::MeetingRuntime::new(directory.path().join("staging"));
         let notices = NoticeCoordinator::new(runtime.clone());
         notices.set_enabled(true);
 
@@ -3590,7 +3590,7 @@ mod tests {
             on_mic: Some(Arc::new(move || {
                 stop_meeting.finish(
                     &stop_capture,
-                    anlg_audio::meeting::CaptureEndReason::UserStopped,
+                    grail_audio::meeting::CaptureEndReason::UserStopped,
                 );
             })),
             ..StubDisclosureApps::succeeding()
@@ -3641,7 +3641,7 @@ mod tests {
         ));
         meeting.finish(
             &capture_2,
-            anlg_audio::meeting::CaptureEndReason::UserStopped,
+            grail_audio::meeting::CaptureEndReason::UserStopped,
         );
         block_on(runtime.shutdown()).unwrap();
     }
@@ -3964,7 +3964,7 @@ mod tests {
                         NativeEvent::DeepLink {
                             id: 1,
                             raw: format!(
-                                "anarlog://integration/callback?integration_id=hubspot&status=success&state={}",
+                                "grail://integration/callback?integration_id=hubspot&status=success&state={}",
                                 crate::product::cloud::begin_integration_flow()
                             ),
                         },
@@ -4584,7 +4584,7 @@ mod tests {
                     api: server.uri().parse().unwrap(),
                     web: server.uri().parse().unwrap(),
                     anon_key: "fixture-anon".into(),
-                    callback: "anarlog-dev://auth/callback".parse().unwrap(),
+                    callback: "grail-dev://auth/callback".parse().unwrap(),
                     secrets: SecretNames::Sandbox("offline-brief".into()),
                     device_fingerprint: "fixture-device".into(),
                     device_name: "Fixture device".into(),
@@ -4800,14 +4800,14 @@ mod tests {
     ) {
         use std::sync::{Mutex, mpsc};
 
-        use anlg_audio::{
+        use grail_audio::{
             AudioProvider, CaptureConfig as AudioConfig, CaptureStream, Error as AudioError,
         };
 
         use crate::meeting::capture::{CaptureConfig, CaptureService, StartResolver};
 
         struct HeldAudio(
-            anlg_audio_mock::MockAudio,
+            grail_audio_mock::MockAudio,
             Mutex<Option<mpsc::Receiver<()>>>,
         );
         impl AudioProvider for HeldAudio {
@@ -4922,12 +4922,12 @@ mod tests {
         let resolver: StartResolver = Arc::new(|session| {
             Box::pin(async move {
                 Ok(CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -4949,7 +4949,7 @@ mod tests {
             })
         });
         let audio = Arc::new(HeldAudio(
-            anlg_audio_mock::MockAudio::new(1),
+            grail_audio_mock::MockAudio::new(1),
             Mutex::new(None),
         ));
         let capture = CaptureService::spawn(

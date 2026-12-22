@@ -22,7 +22,7 @@ const ACTIVITY_SQL: &str = "
     transcript.started_at_ms,
     transcript.created_at,
     CASE WHEN json_valid(session.event_json)
-      THEN COALESCE(json_extract(session.event_json, '$.tracking_id') = 'anarlog-onboarding-demo-v1', 0)
+      THEN COALESCE(json_extract(session.event_json, '$.tracking_id') = 'grail-onboarding-demo-v1', 0)
       ELSE 0 END AS is_demo,
     MAX(CASE
       WHEN word.type = 'object'

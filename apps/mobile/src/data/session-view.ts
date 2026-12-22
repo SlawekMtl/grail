@@ -2,7 +2,7 @@ import {
   computeCurrentNoteTab,
   createEditorTabs,
   type SessionNoteView,
-} from "@anlg/utils/session";
+} from "@grail/utils/session";
 
 export type SessionViewSelection = {
   sessionId: string;

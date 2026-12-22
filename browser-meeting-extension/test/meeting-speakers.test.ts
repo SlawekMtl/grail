@@ -27,7 +27,7 @@ function call(lit: string | null, count = 3) {
 function start() {
   const sent: Event[] = [];
   const sendMessage = vi.fn((message: { type: string; events: Event[] }) => {
-    expect(message.type).toBe("anarlog_meeting_speakers");
+    expect(message.type).toBe("grail_meeting_speakers");
     sent.push(...message.events);
     return Promise.resolve();
   });
@@ -50,7 +50,7 @@ function start() {
   // Each recording injects the script into the tab again.
   const inject = () => vm.runInContext(script, tab);
   inject();
-  const stop = () => vm.runInContext("anarlogMeetingSpeakers.stop()", tab);
+  const stop = () => vm.runInContext("grailMeetingSpeakers.stop()", tab);
   return { sent, sendMessage, inject, stop, location };
 }
 

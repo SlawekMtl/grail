@@ -482,7 +482,7 @@ pub async fn apply(
             if count == 0 {
                 continue;
             }
-            let next = anlg_tiptap::md_to_tiptap_json(&replaced)
+            let next = grail_tiptap::md_to_tiptap_json(&replaced)
                 .map_err(failure)?
                 .to_string();
             summary_updates.push((
@@ -604,7 +604,7 @@ pub async fn apply(
             let mut affected = Vec::new();
             if let Some(next) = &next_title {
                 affected.push(
-                    anlg_db_app::update_session_title(
+                    grail_db_app::update_session_title(
                         &mut transaction,
                         &write_session,
                         &title,
@@ -617,9 +617,9 @@ pub async fn apply(
             }
             for (id, body, format, next) in &summary_updates {
                 affected.push(
-                    anlg_db_app::update_summary_document(
+                    grail_db_app::update_summary_document(
                         &mut transaction,
-                        anlg_db_app::SessionDocumentBodyUpdate {
+                        grail_db_app::SessionDocumentBodyUpdate {
                             id,
                             session_id: &write_session,
                             current_body: body,
@@ -634,9 +634,9 @@ pub async fn apply(
             }
             for (row, next_words, next_hints, next_memo) in &transcript_updates {
                 affected.push(
-                    anlg_db_app::update_session_transcript(
+                    grail_db_app::update_session_transcript(
                         &mut transaction,
-                        anlg_db_app::TranscriptContentUpdate {
+                        grail_db_app::TranscriptContentUpdate {
                             id: store::string(row, "id")?,
                             session_id: &write_session,
                             current_revision: store::integer(row, "content_revision")?,
@@ -804,7 +804,7 @@ async fn plan_move(
     });
     let next_note = merged
         .as_deref()
-        .map(|merged| anlg_tiptap::md_to_tiptap_json(merged).map(|doc| doc.to_string()))
+        .map(|merged| grail_tiptap::md_to_tiptap_json(merged).map(|doc| doc.to_string()))
         .transpose()
         .map_err(failure)?;
     let current = target_markdown.trim().to_owned();
@@ -861,7 +861,7 @@ pub async fn move_contents(
         );
         return Ok(result);
     }
-    let empty_note = anlg_tiptap::md_to_tiptap_json("")
+    let empty_note = grail_tiptap::md_to_tiptap_json("")
         .map_err(failure)?
         .to_string();
     let (from, to) = (source.clone(), target.clone());
@@ -883,7 +883,7 @@ pub async fn move_contents(
                 format!("session-audio:{from}"),
                 format!("session-audio:{to}"),
             );
-            let request = anlg_db_app::SessionAudioMove {
+            let request = grail_db_app::SessionAudioMove {
                 source_session_id: &from,
                 target_session_id: &to,
                 rewrite_audio_ids: false,
@@ -897,21 +897,21 @@ pub async fn move_contents(
                 .begin_with("BEGIN IMMEDIATE")
                 .await
                 .map_err(failure)?;
-            let transcripts = anlg_db_app::move_session_transcripts(&mut transaction, &request)
+            let transcripts = grail_db_app::move_session_transcripts(&mut transaction, &request)
                 .await
                 .map_err(failure)?;
             let summaries =
-                anlg_db_app::move_session_summary_documents(&mut transaction, &from, &to, &now)
+                grail_db_app::move_session_summary_documents(&mut transaction, &from, &to, &now)
                     .await
                     .map_err(failure)?;
             let action_items =
-                anlg_db_app::move_session_action_items(&mut transaction, &from, &to, &now)
+                grail_db_app::move_session_action_items(&mut transaction, &from, &to, &now)
                     .await
                     .map_err(failure)?;
-            anlg_db_app::move_session_voiceprint_exemplars(&mut transaction, &request)
+            grail_db_app::move_session_voiceprint_exemplars(&mut transaction, &request)
                 .await
                 .map_err(failure)?;
-            anlg_db_app::move_session_voiceprint_candidates(&mut transaction, &request)
+            grail_db_app::move_session_voiceprint_candidates(&mut transaction, &request)
                 .await
                 .map_err(failure)?;
             if let Some(next) = &next_note {
@@ -920,7 +920,7 @@ pub async fn move_contents(
                     transaction.rollback().await.map_err(failure)?;
                     return Err(failure("The target meeting has no note to merge into."));
                 };
-                let target_rows = anlg_db_app::rewrite_session_note_body(
+                let target_rows = grail_db_app::rewrite_session_note_body(
                     &mut transaction,
                     target_note,
                     &to,
@@ -929,7 +929,7 @@ pub async fn move_contents(
                 )
                 .await
                 .map_err(failure)?;
-                let source_rows = anlg_db_app::rewrite_session_note_body(
+                let source_rows = grail_db_app::rewrite_session_note_body(
                     &mut transaction,
                     source_note,
                     &from,
@@ -1181,7 +1181,7 @@ mod tests {
         );
         assert_eq!(
             input.assignments[1].scope,
-            anlg_transcript::IdentityScope::Words {
+            grail_transcript::IdentityScope::Words {
                 word_ids: saved.words[..3]
                     .iter()
                     .map(|word| word.id.clone())
@@ -1417,7 +1417,7 @@ mod tests {
         assert_eq!(next[1]["text"], "rocks");
         assert_eq!(replace_loose("Jon-Snow", "jon snow", "x").1, 0);
         assert_eq!(
-            keywords(["  Grail ".into(), "anarlog".into(), "x".into()]),
+            keywords(["  Grail ".into(), "grail".into(), "x".into()]),
             vec!["Grail".to_owned()]
         );
     }

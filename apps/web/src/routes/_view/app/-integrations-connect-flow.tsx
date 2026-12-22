@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { jwtDecode } from "jwt-decode";
 
-import { createSession, type SessionResponse } from "@anlg/api-client";
-import { createClient } from "@anlg/api-client/client";
-import { CircleNotch } from "@anlg/ui/components/icons";
+import { createSession, type SessionResponse } from "@grail/api-client";
+import { createClient } from "@grail/api-client/client";
+import { CircleNotch } from "@grail/ui/components/icons";
 
 import { env } from "@/env";
 import { getAccessToken } from "@/functions/access-token";

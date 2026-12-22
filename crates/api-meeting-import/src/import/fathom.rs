@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anlg_meeting_import::{
+use grail_meeting_import::{
     fathom::{FathomClient, FathomMeeting},
     meeting_file, meeting_has_content,
 };
@@ -9,7 +9,7 @@ use chrono::{Duration, Utc};
 use super::{ImportResult, MAX_PAGES};
 
 pub async fn import_meetings(
-    client: &FathomClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &FathomClient<grail_nango::OwnedNangoHttpClient>,
     known_meeting_ids: &[String],
 ) -> Result<ImportResult, String> {
     let known = known_meeting_ids.iter().cloned().collect::<HashSet<_>>();
@@ -63,9 +63,9 @@ pub async fn import_meetings(
 }
 
 async fn import_one(
-    client: &FathomClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &FathomClient<grail_nango::OwnedNangoHttpClient>,
     meeting: &FathomMeeting,
-) -> Result<anlg_meeting_import::ImportedMeeting, String> {
+) -> Result<grail_meeting_import::ImportedMeeting, String> {
     let recording_id = meeting
         .recording_id()
         .ok_or_else(|| "Fathom meeting is missing a recording id".to_string())?;

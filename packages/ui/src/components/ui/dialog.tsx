@@ -1,7 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as React from "react";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 import { X } from "../icons";
 

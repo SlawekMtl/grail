@@ -338,7 +338,7 @@ pub async fn update_session_proposal_status(
 
 #[cfg(test)]
 mod tests {
-    use anlg_db_core::Db;
+    use grail_db_core::Db;
 
     use super::*;
 

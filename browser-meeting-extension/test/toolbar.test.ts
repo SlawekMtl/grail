@@ -63,5 +63,5 @@ it("hands a clicked Meet call to the recorder and tells other pages to open a ca
     title: "Open a Google Meet call, then click Grail to record it.",
   });
   listeners.click({ id: 4, url: "https://meet.google.com/abc-defg-hij" });
-  expect(connectNative).toHaveBeenCalledWith("so.anarlog.browser_meeting");
+  expect(connectNative).toHaveBeenCalledWith("com.grail.browser_meeting");
 });

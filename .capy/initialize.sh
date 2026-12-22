@@ -8,10 +8,10 @@ bash .capy/tools.sh
 
 pnpm install --frozen-lockfile
 # Web checks and dev need the shared UI build first.
-pnpm -F @anlg/ui build
+pnpm -F @grail/ui build
 # Warm the cargo caches for the Linux-buildable crates so first checks compile incrementally.
-cargo check --locked -p api -p anarlog-cli
+cargo check --locked -p api -p grail-cli
 (cd apps/desktop && cargo check --locked)
 
-mkdir -p "$ANARLOG_CAPY_STATE"
-install_inputs_hash >"$ANARLOG_CAPY_STATE/install-inputs"
+mkdir -p "$GRAIL_CAPY_STATE"
+install_inputs_hash >"$GRAIL_CAPY_STATE/install-inputs"

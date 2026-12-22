@@ -6,7 +6,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useDeferredValue, useState } from "react";
 
-import { DotsThree, MagnifyingGlass } from "@anlg/ui/components/icons";
+import { DotsThree, MagnifyingGlass } from "@grail/ui/components/icons";
 import {
   AppFloatingPanel,
   appFloatingMenuPanelClassName,
@@ -15,8 +15,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@anlg/ui/components/ui/dropdown-menu";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/ui/dropdown-menu";
+import { cn } from "@grail/utils";
 
 import {
   deleteMyShare,
@@ -221,7 +221,7 @@ export function SharedNotesSection() {
                     <Link
                       to="/share/$shareId/"
                       params={{ shareId: share.shareId }}
-                      search={{ scheme: "anarlog" }}
+                      search={{ scheme: "grail" }}
                       className="block h-full p-4 pb-5"
                     >
                       {cardContent}
@@ -329,7 +329,7 @@ function ShareCardMenu({
             <Link
               to="/share/$shareId/"
               params={{ shareId }}
-              search={{ scheme: "anarlog" }}
+              search={{ scheme: "grail" }}
             >
               Open
             </Link>

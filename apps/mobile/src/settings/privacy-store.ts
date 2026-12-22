@@ -11,7 +11,7 @@ import {
 } from "./ai-consent-model";
 import type { ProviderKind } from "./providers-model";
 
-const STORAGE_KEY = "anarlog:device-privacy";
+const STORAGE_KEY = "grail:device-privacy";
 let snapshot = {
   ready: false,
   analytics: false,
@@ -92,7 +92,7 @@ export function loadPrivacyPreferences(): Promise<void> {
 
 export async function usageDataHeaders(): Promise<Record<string, string>> {
   await loadPrivacyPreferences().catch(() => {});
-  return snapshot.analytics ? {} : { "x-anarlog-usage-data": "off" };
+  return snapshot.analytics ? {} : { "x-grail-usage-data": "off" };
 }
 
 let saving = Promise.resolve();

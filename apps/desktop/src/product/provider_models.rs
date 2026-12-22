@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::OnceLock, time::Duration};
 
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_http::GRAIL_USER_AGENT;
 use futures::stream::{self, StreamExt};
 use serde_json::{Value, json};
 
@@ -57,7 +57,7 @@ pub fn supports_live_models(kind: ProviderKind, provider: &str) -> bool {
     match kind {
         ProviderKind::Llm => matches!(
             provider,
-            "anarlog"
+            "grail"
                 | "claude"
                 | "chatgpt"
                 | "grok"
@@ -156,7 +156,7 @@ fn fallback_models_in(
             .collect()
     };
     let builtin: Vec<ModelEntry> = match (kind, provider) {
-        (ProviderKind::Llm, "anarlog") => provider_catalog::ANARLOG_LLM_MODELS
+        (ProviderKind::Llm, "grail") => provider_catalog::GRAIL_LLM_MODELS
             .iter()
             .map(|(id, label)| ModelEntry {
                 id: (*id).to_owned(),
@@ -204,7 +204,7 @@ pub async fn fetch_models(
 
     match kind {
         ProviderKind::Llm => match provider {
-            "anarlog" => {
+            "grail" => {
                 if let (false, Some(token)) = (
                     trimmed_base.is_empty(),
                     cloud_token.map(str::trim).filter(|t| !t.is_empty()),
@@ -213,7 +213,7 @@ pub async fn fetch_models(
                     if let Some(body) =
                         get_json(&url, &[("authorization", &format!("Bearer {token}"))]).await
                     {
-                        let live = parse_anarlog_models(&body);
+                        let live = parse_grail_models(&body);
                         if !live.is_empty() {
                             return live;
                         }
@@ -678,11 +678,11 @@ async fn fetch_stt_models(
 fn http_client(url: &reqwest::Url) -> Option<&'static reqwest::Client> {
     static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
     static LOOPBACK_CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
-    let loopback = url.host_str().is_some_and(anlg_http::is_loopback_host);
+    let loopback = url.host_str().is_some_and(grail_http::is_loopback_host);
     if loopback { &LOOPBACK_CLIENT } else { &CLIENT }
         .get_or_init(|| {
             let builder = reqwest::Client::builder()
-                .user_agent(ANARLOG_USER_AGENT)
+                .user_agent(GRAIL_USER_AGENT)
                 .timeout(REQUEST_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none());
             #[cfg(test)]
@@ -988,7 +988,7 @@ fn parse_copilot_models(body: &Value) -> Vec<ModelEntry> {
     dedupe_entries(entries)
 }
 
-fn parse_anarlog_models(body: &Value) -> Vec<ModelEntry> {
+fn parse_grail_models(body: &Value) -> Vec<ModelEntry> {
     let Some(items) = body
         .get("data")
         .or_else(|| body.get("models"))
@@ -1622,7 +1622,7 @@ mod tests {
     };
 
     #[tokio::test]
-    async fn anarlog_llm_fetches_live_models_and_returns_none_on_error() {
+    async fn grail_llm_fetches_live_models_and_returns_none_on_error() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path("/llm/models"))
@@ -1640,7 +1640,7 @@ mod tests {
 
         let live = fetch_models(
             ProviderKind::Llm,
-            "anarlog",
+            "grail",
             &server.uri(),
             None,
             Some("tok-1"),
@@ -1662,7 +1662,7 @@ mod tests {
 
         let failed = fetch_models(
             ProviderKind::Llm,
-            "anarlog",
+            "grail",
             "http://127.0.0.1:9",
             None,
             Some("tok-1"),
@@ -2576,7 +2576,7 @@ mod tests {
         Mock::given(method("GET"))
             .and(path("/openai/v1/models"))
             .and(header("authorization", "Bearer gw-key"))
-            .and(header("user-agent", ANARLOG_USER_AGENT))
+            .and(header("user-agent", GRAIL_USER_AGENT))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "object": "list",
                 "data": [
@@ -2751,7 +2751,7 @@ mod tests {
             "kind": kind,
             "label": label,
             "route_ids": { "deepgram": route },
-            "listed": { "anarlog": listed, "char": true },
+            "listed": { "grail": listed, "char": true },
             "deprecated": null,
             "retired": null
         })
@@ -2761,7 +2761,7 @@ mod tests {
         serde_json::from_value(json!({
             "schema_version": 1,
             "models": models,
-            "defaults": { "anarlog": {
+            "defaults": { "grail": {
                 "llm": null,
                 "stt_live": null,
                 "stt_recorded": null,

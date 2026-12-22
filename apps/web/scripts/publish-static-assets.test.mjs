@@ -69,7 +69,7 @@ test("concurrent publishers cannot replace the first object at a permanent URL",
 });
 
 test("publishes immutable media to R2 once and refuses different bytes at a published path", async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), "anlg-static-assets-"));
+  const folder = await mkdtemp(join(tmpdir(), "grail-static-assets-"));
   t.after(() => rm(folder, { recursive: true, force: true }));
   await writeFile(join(folder, "icon space.svg"), "original");
   const assets = await collectStaticAssets(pathToFileURL(`${folder}/`));

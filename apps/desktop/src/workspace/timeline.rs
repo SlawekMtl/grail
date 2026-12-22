@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use anlg_fs_sync_core::normalize_folder_path;
+use grail_fs_sync_core::normalize_folder_path;
 use chrono::{
     DateTime, Datelike, FixedOffset, Local, NaiveDate, NaiveDateTime, TimeDelta, TimeZone, Utc,
 };
@@ -142,12 +142,12 @@ pub fn event_menu_labels_for(recurring: bool, locale: &str) -> Vec<String> {
 
 pub fn ignore(
     runtime: &RuntimeHandle,
-    kind: anlg_db_app::IgnoredCalendarItemKind,
+    kind: grail_db_app::IgnoredCalendarItemKind,
     id: Arc<str>,
 ) -> Result<Reply<()>> {
     runtime.submit(move |services| async move {
         let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-        anlg_db_app::update_ignored_calendar_item(services.db.pool(), kind, &id, true, &now)
+        grail_db_app::update_ignored_calendar_item(services.db.pool(), kind, &id, true, &now)
             .await
             .map_err(failure)
     })

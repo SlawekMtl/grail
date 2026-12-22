@@ -35,7 +35,7 @@ class Journey:
     def __init__(self, args):
         self.args = args
         self.out = os.path.abspath(args.out)
-        self.profile = os.path.join(os.environ["HOME"], "anarlog-profile")
+        self.profile = os.path.join(os.environ["HOME"], "grail-profile")
         self.base_url = f"http://127.0.0.1:{args.port}/v1"
         self.state = os.path.join(self.out, "fake-providers.json")
         self.app = None
@@ -108,7 +108,7 @@ class Journey:
         )
 
     def launch(self):
-        env = dict(os.environ, RUST_LOG="info,tantivy=warn", ANARLOG_DISABLE_SENTRY="1")
+        env = dict(os.environ, RUST_LOG="info,tantivy=warn", GRAIL_DISABLE_SENTRY="1")
         with open(os.path.join(self.out, "app.log"), "a") as log:
             self.app = subprocess.Popen(
                 [self.args.app, "--profile", self.profile],

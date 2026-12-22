@@ -1,7 +1,7 @@
 const PROVIDER_ICONS: Record<string, { light: number; dark: number }> = {
-  anarlog: {
-    light: require("../../assets/providers/anarlog.png"),
-    dark: require("../../assets/providers/anarlog.png"),
+  grail: {
+    light: require("../../assets/providers/grail.png"),
+    dark: require("../../assets/providers/grail.png"),
   },
   deepgram: {
     light: require("../../assets/providers/deepgram-light.png"),

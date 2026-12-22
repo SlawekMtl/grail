@@ -1,13 +1,13 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use anlg_attachment_sync_core::{
+use grail_attachment_sync_core::{
     CacheFileGuard, DownloadObject, MAX_PLAINTEXT_BYTES, TransferPaths, download_to_path,
     ensure_file_size, file_matches_cancellable_async, persist_staged_attachment,
     private_cache_path, read_range, seal_attachment_to_cache, stage_attachment_restore,
     valid_cache_id, valid_sha256, validate_range, validate_signed_download_url,
 };
-use anlg_e2ee::{
+use grail_e2ee::{
     AttachmentBlobCiphertextMetadata, AttachmentBlobContext, AttachmentBlobMetadata,
     AttachmentBlobPlaintextMetadata,
 };
@@ -228,8 +228,8 @@ struct UploadRecord {
 }
 
 pub(crate) async fn describe_upload(
-    db: Arc<anlg_db_core::Db>,
-    e2ee_sync_hook: Arc<anlg_db_sync::E2eeSyncHook>,
+    db: Arc<grail_db_core::Db>,
+    e2ee_sync_hook: Arc<grail_db_sync::E2eeSyncHook>,
     job_id: String,
     attempt_count: u32,
     operation: TransferOperation,
@@ -238,7 +238,7 @@ pub(crate) async fn describe_upload(
     let record = load_upload_record(db.pool(), &job_id, attempt_count).await?;
     let plaintext = validate_upload_record(&record)?;
     let remote_workspace_id =
-        anlg_db_app::local_library_remote_workspace(db.pool(), &record.workspace_id)
+        grail_db_app::local_library_remote_workspace(db.pool(), &record.workspace_id)
             .await
             .map_err(attachment_error)?;
     let key = workspace_key(&e2ee_sync_hook, &remote_workspace_id)?;
@@ -267,8 +267,8 @@ pub(crate) async fn describe_upload(
 }
 
 pub(crate) async fn prepare_upload(
-    db: Arc<anlg_db_core::Db>,
-    e2ee_sync_hook: Arc<anlg_db_sync::E2eeSyncHook>,
+    db: Arc<grail_db_core::Db>,
+    e2ee_sync_hook: Arc<grail_db_sync::E2eeSyncHook>,
     storage: AttachmentStorage,
     request: PrepareUploadRequest,
     operation: TransferOperation,
@@ -278,7 +278,7 @@ pub(crate) async fn prepare_upload(
     let record = load_upload_record(db.pool(), &request.job_id, request.attempt_count).await?;
     let plaintext = validate_upload_record(&record)?;
     let remote_workspace_id =
-        anlg_db_app::local_library_remote_workspace(db.pool(), &record.workspace_id)
+        grail_db_app::local_library_remote_workspace(db.pool(), &record.workspace_id)
             .await
             .map_err(attachment_error)?;
     let key = workspace_key(&e2ee_sync_hook, &remote_workspace_id)?;
@@ -392,7 +392,7 @@ pub(crate) async fn prepare_upload(
 }
 
 pub(crate) async fn read_upload_range(
-    db: Arc<anlg_db_core::Db>,
+    db: Arc<grail_db_core::Db>,
     storage: AttachmentStorage,
     request: UploadRangeRequest,
     operation: TransferOperation,
@@ -431,7 +431,7 @@ pub(crate) async fn read_upload_range(
 }
 
 pub(crate) async fn cleanup_upload_cache(
-    db: Arc<anlg_db_core::Db>,
+    db: Arc<grail_db_core::Db>,
     storage: AttachmentStorage,
     job_id: String,
     attempt_count: u32,
@@ -481,8 +481,8 @@ pub(crate) async fn cleanup_upload_cache(
 }
 
 pub(crate) async fn restore_attachment(
-    db: Arc<anlg_db_core::Db>,
-    e2ee_sync_hook: Arc<anlg_db_sync::E2eeSyncHook>,
+    db: Arc<grail_db_core::Db>,
+    e2ee_sync_hook: Arc<grail_db_sync::E2eeSyncHook>,
     storage: AttachmentStorage,
     request_json: String,
     operation: TransferOperation,
@@ -501,7 +501,7 @@ pub(crate) async fn restore_attachment(
     let plaintext = AttachmentBlobPlaintextMetadata::from_hex(plaintext_size, &attachment.sha256)
         .map_err(attachment_error)?;
     let remote_workspace_id =
-        anlg_db_app::local_library_remote_workspace(db.pool(), &attachment.workspace_id)
+        grail_db_app::local_library_remote_workspace(db.pool(), &attachment.workspace_id)
             .await
             .map_err(attachment_error)?;
     let key = e2ee_sync_hook
@@ -743,9 +743,9 @@ fn validate_upload_relative_path(record: &UploadRecord) -> Result<(), BridgeErro
 }
 
 fn workspace_key(
-    hook: &anlg_db_sync::E2eeSyncHook,
+    hook: &grail_db_sync::E2eeSyncHook,
     workspace_id: &str,
-) -> Result<anlg_e2ee::WorkspaceKey, BridgeError> {
+) -> Result<grail_e2ee::WorkspaceKey, BridgeError> {
     hook.workspace_key(workspace_id)
         .ok_or_else(|| attachment_error("attachment workspace key is unavailable"))
 }
@@ -886,7 +886,7 @@ fn validate_note_attachment_relative_path(value: &str, source_id: &str) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_attachment_sync_core::{hex_digest, seal_attachment_to_cache};
+    use grail_attachment_sync_core::{hex_digest, seal_attachment_to_cache};
     use sha2::{Digest, Sha256};
     use std::io::{Read, Write};
 
@@ -992,7 +992,7 @@ mod tests {
                 .await
                 .unwrap(),
         );
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
         let workspace_id = Uuid::new_v4().to_string();
         let session_id = Uuid::new_v4().to_string();
         let attachment_id = format!("session-audio:{session_id}");
@@ -1064,7 +1064,7 @@ mod tests {
             sqlx::query("INSERT INTO local_library_connections (account_user_id, library_workspace_id, active) VALUES (?, ?, 1)")
                 .bind(&remote_workspace_id).bind(&workspace_id).execute(db.pool()).await.unwrap();
         }
-        let hook = Arc::new(anlg_db_sync::E2eeSyncHook::default());
+        let hook = Arc::new(grail_db_sync::E2eeSyncHook::default());
         hook.set_personal_workspace(&remote_workspace_id, &recovery_key)
             .unwrap();
         let storage = AttachmentStorage::new(
@@ -1187,7 +1187,7 @@ mod tests {
                 .await
                 .unwrap(),
         );
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
         let workspace_id = Uuid::new_v4().to_string();
         let session_id = Uuid::new_v4().to_string();
         let attachment_id = format!("session-audio:{session_id}");
@@ -1258,7 +1258,7 @@ mod tests {
             stream.write_all(&body).unwrap();
         });
 
-        let hook = Arc::new(anlg_db_sync::E2eeSyncHook::default());
+        let hook = Arc::new(grail_db_sync::E2eeSyncHook::default());
         hook.set_personal_workspace(&workspace_id, &recovery_key)
             .unwrap();
         let request = serde_json::json!({
@@ -1330,7 +1330,7 @@ mod tests {
                 .await
                 .unwrap(),
         );
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
         let workspace_id = Uuid::new_v4().to_string();
         let session_id = Uuid::new_v4().to_string();
         let attachment_id = Uuid::new_v4().to_string();
@@ -1406,7 +1406,7 @@ mod tests {
             stream.write_all(&body).unwrap();
         });
 
-        let hook = Arc::new(anlg_db_sync::E2eeSyncHook::default());
+        let hook = Arc::new(grail_db_sync::E2eeSyncHook::default());
         hook.set_personal_workspace(&workspace_id, &recovery_key)
             .unwrap();
         let request = serde_json::json!({

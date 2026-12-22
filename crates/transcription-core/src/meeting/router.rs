@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CaptureEndReason, CaptureEngine, CaptureIdentity, CaptureInstant, CaptureProvenance,
     CaptureScope, EngineAvailability, MeetingCaptureControl, MeetingCaptureEngine,
     MeetingCaptureEvent, MeetingCaptureRequest, MeetingEventStream, ScopeRequest,
 };
-use anlg_audio::{AudioProvider, CaptureConfig, CaptureStream, Error};
+use grail_audio::{AudioProvider, CaptureConfig, CaptureStream, Error};
 use futures_util::future::BoxFuture;
 use futures_util::{FutureExt, StreamExt};
 
@@ -79,7 +79,7 @@ impl MeetingAudioRouter {
     }
 
     fn current_control(&self, capture: &CaptureIdentity) -> Option<Arc<dyn MeetingCaptureControl>> {
-        use anlg_audio::meeting::CaptureAuthority;
+        use grail_audio::meeting::CaptureAuthority;
 
         if !self.runtime.is_current(capture) {
             return None;
@@ -133,7 +133,7 @@ impl MeetingAudioRouter {
             .inner
             .meeting_engine()
             .map(|engine| engine.availability());
-        let mic_device = anlg_listener_core::actors::active_mic_device(
+        let mic_device = grail_listener_core::actors::active_mic_device(
             mic_device
                 .filter(|device| !device.is_empty())
                 .map(str::to_owned),
@@ -310,7 +310,7 @@ impl MeetingAudioRouter {
     }
 
     fn helper_ended(&self, capture: &CaptureIdentity, reason: CaptureEndReason) {
-        use anlg_audio::meeting::CaptureAuthority;
+        use grail_audio::meeting::CaptureAuthority;
 
         if !self.runtime.is_current(capture) {
             return;

@@ -20,7 +20,7 @@ impl BatchSttAdapter for GoogleGenerativeAiAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -292,7 +292,7 @@ mod tests {
                 .await;
 
             let result = client
-                .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+                .transcribe_file(grail_data::english_1::AUDIO_PATH)
                 .await;
             if status == "completed" {
                 let response = result.unwrap();

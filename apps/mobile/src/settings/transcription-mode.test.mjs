@@ -10,7 +10,7 @@ import {
 } from "./transcription-mode.ts";
 
 const LIVE_ONLY_PROVIDERS = new Set([
-  "anarlog",
+  "grail",
   "deepgram",
   "dashscope",
   "cartesia",
@@ -91,7 +91,7 @@ test("mobile model modes classify every preset remote model consistently with de
     );
   }
 
-  assert.equal(supportsLiveTranscription("anarlog", "cloud"), true);
+  assert.equal(supportsLiveTranscription("grail", "cloud"), true);
   for (const { id } of providersFor("stt")) {
     const isLiveOnly = LIVE_ONLY_PROVIDERS.has(id);
     const isBatchOnly = BATCH_ONLY_PROVIDERS.has(id);

@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use anlg_transcribe_proxy::{SessionGate, SessionPermit};
+use grail_transcribe_proxy::{SessionGate, SessionPermit};
 use axum::{
     Extension, Router,
     body::{Body, Bytes},
@@ -14,19 +14,19 @@ use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
 pub struct Env {
-    pub anarlog_ai_origin: Option<String>,
-    pub anarlog_sync_origin: Option<String>,
-    pub anarlog_core_origin: Option<String>,
-    pub anarlog_billing_origin: Option<String>,
+    pub grail_ai_origin: Option<String>,
+    pub grail_sync_origin: Option<String>,
+    pub grail_core_origin: Option<String>,
+    pub grail_billing_origin: Option<String>,
 }
 
 impl Env {
     pub fn validate(&self, role: crate::service::Service) -> Result<(), String> {
         for origin in [
-            &self.anarlog_ai_origin,
-            &self.anarlog_sync_origin,
-            &self.anarlog_core_origin,
-            &self.anarlog_billing_origin,
+            &self.grail_ai_origin,
+            &self.grail_sync_origin,
+            &self.grail_core_origin,
+            &self.grail_billing_origin,
         ]
         .into_iter()
         .flatten()
@@ -266,7 +266,7 @@ pub(crate) fn attach_permit_to_response(response: Response, permit: SessionPermi
 }
 
 async fn forward(State(proxy): State<Arc<Proxy>>, mut request: Request, _next: Next) -> Response {
-    if request.headers().contains_key("x-anarlog-proxy-hop") {
+    if request.headers().contains_key("x-grail-proxy-hop") {
         return (StatusCode::LOOP_DETECTED, "Upstream routing loop").into_response();
     }
     let kind = ProxyRequestKind::from_headers(request.headers());
@@ -305,7 +305,7 @@ async fn forward(State(proxy): State<Arc<Proxy>>, mut request: Request, _next: N
         headers.remove(name);
     }
     client_ip::sign(&mut headers, &proxy.signing_key);
-    headers.insert("x-anarlog-proxy-hop", HeaderValue::from_static("1"));
+    headers.insert("x-grail-proxy-hop", HeaderValue::from_static("1"));
     if let Some(host) = host {
         headers.insert("x-forwarded-host", host);
     }

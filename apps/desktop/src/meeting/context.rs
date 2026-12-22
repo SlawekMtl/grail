@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_template_app::{
+use grail_template_app::{
     ContextBlock, EnhanceSystem, EnhanceTemplate, EnhanceUser, Participant, Segment, Session,
     SessionContext, Template, TemplateSection, Transcript,
 };
@@ -167,7 +167,7 @@ fn decode_enhance_template(row: &Value) -> Result<EnhanceTemplate> {
 }
 
 async fn resolve_template(
-    executor: &anlg_db_execute::DbExecutor,
+    executor: &grail_db_execute::DbExecutor,
     explicit: Option<Option<String>>,
     summary: &str,
     memo: &str,
@@ -256,11 +256,11 @@ async fn load_context_opt(
         now_ms: None,
     };
     let language = Some(settings.text("ai_language")).filter(|s| !s.is_empty());
-    let system = anlg_template_app::render(Template::ChatSystem(anlg_template_app::ChatSystem {
+    let system = grail_template_app::render(Template::ChatSystem(grail_template_app::ChatSystem {
         language: language.clone(),
     }))
     .map_err(failure)?;
-    let block = anlg_template_app::render(Template::ContextBlock(ContextBlock {
+    let block = grail_template_app::render(Template::ContextBlock(ContextBlock {
         contexts: vec![SessionContext {
             session_id: Some(session.0.to_string()),
             title: content.session.title.clone(),
@@ -501,7 +501,7 @@ async fn snapshot(
             history.push(Message { id: string(&row, "id")?.into(), role: serde_json::from_value(row["role"].clone()).map_err(failure)?, parts });
         }
         Ok(Some(Snapshot {
-            session: Session { title: Some(title), started_at: Some(string(row, "created_at")?.into()), ended_at: None, event: event_name.map(|name| anlg_template_app::Event { name }) },
+            session: Session { title: Some(title), started_at: Some(string(row, "created_at")?.into()), ended_at: None, event: event_name.map(|name| grail_template_app::Event { name }) },
             memo, pre_memo, participants, template, summary, history, meeting_chat,
         }))
     })?.receive().await
@@ -514,7 +514,7 @@ pub fn markdown(body: &str, format: &str) -> Result<String> {
     match format {
         "markdown" | "text" => Ok(body.into()),
         "prosemirror_json" => {
-            anlg_tiptap::tiptap_json_to_md(&serde_json::from_str(body).map_err(failure)?)
+            grail_tiptap::tiptap_json_to_md(&serde_json::from_str(body).map_err(failure)?)
                 .map_err(failure)
         }
         _ => Err(failure("Document format cannot be used as AI context.")),
@@ -526,7 +526,7 @@ fn transcript_memo(memo: &str) -> String {
     if trimmed.starts_with('{')
         && let Ok(doc) = serde_json::from_str::<Value>(trimmed)
         && doc["type"] == "doc"
-        && let Ok(md) = anlg_tiptap::tiptap_json_to_md(&doc)
+        && let Ok(md) = grail_tiptap::tiptap_json_to_md(&doc)
     {
         return md;
     }

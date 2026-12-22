@@ -1473,7 +1473,7 @@ fn resolve_all(runtime: &RuntimeHandle, session: SessionId) -> Result<Reply<()>>
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(failure)?;
-        anlg_db_app::resolve_session_note_conflicts(&mut transaction, &session.0)
+        grail_db_app::resolve_session_note_conflicts(&mut transaction, &session.0)
             .await
             .map_err(failure)?;
         transaction.commit().await.map_err(failure)
@@ -1483,7 +1483,7 @@ fn resolve_all(runtime: &RuntimeHandle, session: SessionId) -> Result<Reply<()>>
 fn resolve_one(runtime: &RuntimeHandle, conflict: Arc<str>) -> Result<Reply<()>> {
     runtime.submit(move |services| async move {
         let mut connection = services.db.pool().acquire().await.map_err(failure)?;
-        anlg_db_app::resolve_session_conflict(&mut connection, &conflict)
+        grail_db_app::resolve_session_conflict(&mut connection, &conflict)
             .await
             .map_err(failure)?;
         Ok(())

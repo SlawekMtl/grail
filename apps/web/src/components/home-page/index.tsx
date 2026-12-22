@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
-import { ArrowRight } from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+import { ArrowRight } from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import { Icon } from "@/components/icon";
 import { SiteShell } from "@/components/site-shell";

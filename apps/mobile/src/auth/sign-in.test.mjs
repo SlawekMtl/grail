@@ -15,7 +15,7 @@ test("builds direct sign-in URLs for each method and build scheme", () => {
     assert.equal(url.origin, "https://anarlog.so");
     assert.equal(url.pathname, "/auth");
     assert.equal(url.searchParams.get("flow"), "desktop");
-    assert.equal(url.searchParams.get("scheme"), "anarlog");
+    assert.equal(url.searchParams.get("scheme"), "grail");
     assert.equal(url.searchParams.get("provider"), provider);
     assert.equal(url.searchParams.has("view"), false);
   }
@@ -25,20 +25,20 @@ test("builds direct sign-in URLs for each method and build scheme", () => {
 
     assert.equal(url.pathname, "/auth");
     assert.equal(url.searchParams.get("flow"), "desktop");
-    assert.equal(url.searchParams.get("scheme"), "anarlog");
+    assert.equal(url.searchParams.get("scheme"), "grail");
     assert.equal(url.searchParams.get("view"), view);
     assert.equal(url.searchParams.has("provider"), false);
   }
 
   const staging = new URL(
-    buildSignInUrl("https://anarlog.so", "google", "anarlog-staging"),
+    buildSignInUrl("https://anarlog.so", "google", "grail-staging"),
   );
-  assert.equal(staging.searchParams.get("scheme"), "anarlog-staging");
+  assert.equal(staging.searchParams.get("scheme"), "grail-staging");
 });
 
 test("tells the sign-in page when the iOS app opens it", () => {
   const ios = new URL(
-    buildSignInUrl("https://anarlog.so", "google", "anarlog", undefined, "ios"),
+    buildSignInUrl("https://anarlog.so", "google", "grail", undefined, "ios"),
   );
   assert.equal(ios.searchParams.get("client"), "ios");
   const android = new URL(buildSignInUrl("https://anarlog.so", "google"));
@@ -63,13 +63,13 @@ test("accepts only supported last-used sign-in methods", () => {
 test("reads the sign-in method carried by an auth callback", () => {
   assert.equal(
     parseAuthCallbackSignInMethod(
-      "anarlog://auth/callback?access_token=token&method=google",
+      "grail://auth/callback?access_token=token&method=google",
     ),
     "google",
   );
   assert.equal(
     parseAuthCallbackSignInMethod(
-      "anarlog://auth/callback?access_token=token&method=password",
+      "grail://auth/callback?access_token=token&method=password",
     ),
     null,
   );

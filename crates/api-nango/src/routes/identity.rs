@@ -1,4 +1,4 @@
-use anlg_nango::OwnedNangoProxy;
+use grail_nango::OwnedNangoProxy;
 
 #[derive(serde::Deserialize)]
 struct GoogleCalendarIdentity {
@@ -83,7 +83,7 @@ struct NotionOwnerUser {
 }
 
 pub(crate) async fn fetch_identity(
-    nango: &anlg_nango::NangoClient,
+    nango: &grail_nango::NangoClient,
     integration_id: &str,
     connection_id: &str,
 ) -> std::result::Result<(Option<String>, Option<String>), String> {
@@ -325,7 +325,7 @@ pub(crate) fn account_identity_from_tags(
 }
 
 pub(crate) async fn fetch_and_store_account_identity(
-    nango: &anlg_nango::NangoClient,
+    nango: &grail_nango::NangoClient,
     integration_id: &str,
     connection_id: &str,
 ) -> Option<String> {
@@ -346,7 +346,7 @@ pub(crate) async fn fetch_and_store_account_identity(
     };
     tags.insert("account_identity".to_string(), identity.clone());
 
-    let req = anlg_nango::PatchConnectionRequest {
+    let req = grail_nango::PatchConnectionRequest {
         end_user: None,
         tags: Some(tags),
     };
@@ -367,7 +367,7 @@ pub(crate) async fn fetch_and_store_account_identity(
 }
 
 pub(crate) fn spawn_identity_task(
-    nango: anlg_nango::NangoClient,
+    nango: grail_nango::NangoClient,
     integration_id: String,
     connection_id: String,
 ) {
@@ -414,7 +414,7 @@ mod tests {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    async fn nango_client(nango_mock: &MockServer) -> anlg_nango::NangoClient {
+    async fn nango_client(nango_mock: &MockServer) -> grail_nango::NangoClient {
         let supabase = MockServer::start().await;
         AppState::new(NangoConfig::for_test(&nango_mock.uri(), &supabase.uri())).nango
     }

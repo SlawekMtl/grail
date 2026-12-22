@@ -1,12 +1,12 @@
 import Foundation
 
 public enum AgentFiles {
-  public static let label = "so.anarlog.camera.agent"
+  public static let label = "com.grail.camera.agent"
   public static var plistName: String { "\(label).plist" }
 
   public static var directory: URL {
     FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent("Library/Application Support/so.anarlog.camera", isDirectory: true)
+      .appendingPathComponent("Library/Application Support/com.grail.camera", isDirectory: true)
   }
   public static var state: URL { directory.appendingPathComponent("state.json") }
   public static var status: URL { directory.appendingPathComponent("status.json") }

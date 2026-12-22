@@ -72,7 +72,7 @@ impl OpenRouterAdapter {
         }
     }
 
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -86,7 +86,7 @@ impl BatchSttAdapter for OpenRouterAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -298,7 +298,7 @@ mod tests {
                 &server.uri(),
                 "test-key",
                 params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();
@@ -354,7 +354,7 @@ mod tests {
         ] {
             let params = ListenParams {
                 model: Some(model.to_string()),
-                languages: vec![anlg_language::ISO639::En.into()],
+                languages: vec![grail_language::ISO639::En.into()],
                 keywords: if model == "google/chirp-3" {
                     vec!["Hyprnote".to_string()]
                 } else {
@@ -388,7 +388,7 @@ mod tests {
     async fn forwards_dictionary_keywords_as_openai_provider_options_for_gpt_transcribe() {
         let params = ListenParams {
             model: Some("openai/gpt-transcribe".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             keywords: vec!["Hyprnote".to_string(), "Grail".to_string()],
             ..Default::default()
         };
@@ -461,7 +461,7 @@ mod tests {
         ] {
             let params = ListenParams {
                 model: Some(model.to_string()),
-                languages: vec![anlg_language::ISO639::En.into()],
+                languages: vec![grail_language::ISO639::En.into()],
                 ..params_extra
             };
 
@@ -545,7 +545,7 @@ mod tests {
                     &server.uri(),
                     "sk-or-v1-fixture",
                     &ListenParams::default(),
-                    anlg_data::english_1::AUDIO_PATH,
+                    grail_data::english_1::AUDIO_PATH,
                 )
                 .await
                 .unwrap_err();
@@ -589,7 +589,7 @@ mod tests {
                         model: Some(model.into()),
                         ..Default::default()
                     },
-                    anlg_data::english_1::AUDIO_PATH,
+                    grail_data::english_1::AUDIO_PATH,
                 )
                 .await
                 .unwrap_err();

@@ -7,7 +7,7 @@ use futures::{
 };
 use gpui::{App, Global};
 
-pub use anlg_detect::{
+pub use grail_detect::{
     MeetingAccessibilityInspection as Inspection, MeetingApp, MeetingCapturedChatMessage,
     MeetingChatCaptureResult as ChatCapture, MeetingChatDirection,
     MeetingChatSendResult as ChatSend, MeetingPlatform, MeetingSurface,
@@ -203,7 +203,7 @@ type Job = Box<dyn FnOnce() + Send>;
 
 pub struct DetectMeetingApps {
     jobs: Mutex<mpsc::Sender<Job>>,
-    sampler: Arc<Mutex<anlg_detect::ScreenShareSampler>>,
+    sampler: Arc<Mutex<grail_detect::ScreenShareSampler>>,
 }
 
 impl DetectMeetingApps {
@@ -249,7 +249,7 @@ impl DetectMeetingApps {
 }
 
 fn mic_apps() -> Result<Vec<MicApp>, String> {
-    anlg_detect::list_mic_using_apps()
+    grail_detect::list_mic_using_apps()
         .map(|apps| {
             apps.into_iter()
                 .map(|app| MicApp::new(app.id, app.name))
@@ -265,7 +265,7 @@ impl MeetingApps for DetectMeetingApps {
 
     fn calls(&self) -> Reply<Vec<String>> {
         ready(
-            anlg_detect::list_apps_holding_power_assertion(TEAMS_CALL_ASSERTION)
+            grail_detect::list_apps_holding_power_assertion(TEAMS_CALL_ASSERTION)
                 .map(|apps| apps.into_iter().map(|app| app.id).collect())
                 .map_err(|error| error.to_string()),
         )
@@ -273,7 +273,7 @@ impl MeetingApps for DetectMeetingApps {
     }
 
     fn inspect(&self) -> Reply<Vec<Inspection>> {
-        self.run(|| Ok(anlg_detect::inspect_meeting_accessibility()))
+        self.run(|| Ok(grail_detect::inspect_meeting_accessibility()))
     }
 
     fn send_chat(&self, message: String, mic_app_ids: Vec<String>) -> ChatSendReply {
@@ -296,7 +296,7 @@ impl MeetingApps for DetectMeetingApps {
                                 .collect();
                             verified.sort();
                             verified.dedup();
-                            anlg_detect::send_meeting_chat_message(message, verified)
+                            grail_detect::send_meeting_chat_message(message, verified)
                         });
                     let _ = send.send(result);
                 }))
@@ -321,7 +321,7 @@ impl MeetingApps for DetectMeetingApps {
     fn capture_chat(&self) -> Reply<ChatCapture> {
         self.run(|| {
             let ids = mic_apps()?.into_iter().map(|app| app.id).collect();
-            Ok(anlg_detect::capture_meeting_chat_messages(ids))
+            Ok(grail_detect::capture_meeting_chat_messages(ids))
         })
     }
 
@@ -330,24 +330,24 @@ impl MeetingApps for DetectMeetingApps {
         self.run(move || {
             let mut sampler = sampler.lock().map_err(|error| error.to_string())?;
             if reset {
-                *sampler = anlg_detect::ScreenShareSampler::default();
+                *sampler = grail_detect::ScreenShareSampler::default();
             }
-            let Some(inspection) = sampler.follow(&anlg_detect::inspect_meeting_accessibility())
+            let Some(inspection) = sampler.follow(&grail_detect::inspect_meeting_accessibility())
             else {
                 sampler.pause();
                 return Ok(ScreenShare::default());
             };
-            let image = anlg_detect::capture_meeting_window(&inspection).inspect_err(|_| {
+            let image = grail_detect::capture_meeting_window(&inspection).inspect_err(|_| {
                 sampler.unfollow();
                 sampler.pause();
             })?;
-            if !sampler.observe(anlg_detect::FrameSignature::of(&image)) {
+            if !sampler.observe(grail_detect::FrameSignature::of(&image)) {
                 return Ok(ScreenShare {
                     platform: Some(inspection.platform),
                     ..Default::default()
                 });
             }
-            let (jpeg, width, height) = anlg_detect::encode_capture_jpeg(&image)?;
+            let (jpeg, width, height) = grail_detect::encode_capture_jpeg(&image)?;
             Ok(ScreenShare {
                 platform: Some(inspection.platform),
                 jpeg: Some(jpeg),

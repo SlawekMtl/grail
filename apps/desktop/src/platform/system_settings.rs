@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use anlg_desktop_identity::Channel;
+use grail_desktop_identity::Channel;
 use desktop_runtime::{Result, ServiceError};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -191,7 +191,7 @@ fn paths_match(a: &Path, b: &Path) -> bool {
 }
 
 fn default_sandbox_path() -> Option<PathBuf> {
-    std::env::home_dir().map(|home| home.join(".anarlog-gpui-sandbox"))
+    std::env::home_dir().map(|home| home.join(".grail-gpui-sandbox"))
 }
 
 fn extract_profile_arg(args: &[String]) -> Option<PathBuf> {
@@ -834,7 +834,7 @@ mod tests {
         );
         assert_eq!(
             cmd,
-            r#""C:\Program Files\Anarlog\Anarlog.exe" --profile "C:\Users\Jane Doe\Anarlog\\""#
+            r#""C:\Program Files\Grail\Grail.exe" --profile "C:\Users\Jane Doe\Grail\\""#
         );
         assert_eq!(
             parse_windows_command(&cmd),
@@ -932,13 +932,13 @@ mod tests {
 
         let desktop = format!(
             "[Desktop Entry]\nType=Application\nName={LOGIN_ITEM_PREFIX}\nExec={} --profile {}\n",
-            desktop_quote("/opt/A & B/anarlog"),
+            desktop_quote("/opt/A & B/grail"),
             desktop_quote(r#"/tmp/my "sandbox"\dir"#),
         );
         assert_eq!(
             parse_desktop_exec(&desktop),
             Some((
-                PathBuf::from("/opt/A & B/anarlog"),
+                PathBuf::from("/opt/A & B/grail"),
                 vec!["--profile".into(), r#"/tmp/my "sandbox"\dir"#.into()],
             ))
         );

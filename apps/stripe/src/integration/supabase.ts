@@ -1,4 +1,4 @@
-import { createClient } from "@anlg/supabase";
+import { createClient } from "@grail/supabase";
 
 import { env } from "../env";
 

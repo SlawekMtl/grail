@@ -56,9 +56,9 @@ const input = {
   workspaceId,
   period: "monthly" as const,
   quantity: 3,
-  successUrl: "https://anarlog.test/success",
-  cancelUrl: "https://anarlog.test/cancel",
-  returnUrl: "https://anarlog.test/team",
+  successUrl: "https://grail.test/success",
+  cancelUrl: "https://grail.test/cancel",
+  returnUrl: "https://grail.test/team",
 };
 
 test("workspace checkout selects the configured Pro price for each billing period", async () => {

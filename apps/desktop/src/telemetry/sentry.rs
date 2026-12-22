@@ -2,7 +2,7 @@ use std::io::{self, Write};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use anlg_desktop_identity::Channel;
+use grail_desktop_identity::Channel;
 use regex::Regex;
 use sentry::integrations::tracing::EventFilter;
 use sentry::protocol::{Context, EnvelopeItem, Event, Stacktrace, User, Value};
@@ -28,11 +28,11 @@ static SECRET_REGEX: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 const SAFE_TAGS: &[&str] = &[
-    "anarlog.error.stage",
-    "anarlog.operation",
-    "anarlog.session.type",
-    "anarlog.stt.provider.name",
-    "anarlog.surface",
+    "grail.error.stage",
+    "grail.operation",
+    "grail.session.type",
+    "grail.stt.provider.name",
+    "grail.surface",
     "error.code",
     "error.type",
     "http.response.status_code",
@@ -64,7 +64,7 @@ fn parse_dsn(raw: Option<&str>) -> Option<::sentry::types::Dsn> {
 
 pub(super) fn init(channel: Option<Channel>) -> Option<::sentry::ClientInitGuard> {
     let channel = channel?;
-    if std::env::var_os("ANARLOG_DISABLE_SENTRY").is_some() {
+    if std::env::var_os("GRAIL_DISABLE_SENTRY").is_some() {
         return None;
     }
     let dsn = parse_dsn(option_env!("SENTRY_DSN"))?;
@@ -77,15 +77,15 @@ fn start(
     transport: Arc<dyn TransportFactory>,
 ) -> ::sentry::ClientInitGuard {
     ::sentry::configure_scope(|scope| {
-        scope.set_tag("service.namespace", "anarlog");
+        scope.set_tag("service.namespace", "grail");
         scope.set_tag("service.name", "desktop");
-        scope.set_tag("anarlog.surface", "desktop-gpui");
+        scope.set_tag("grail.surface", "desktop-gpui");
         scope.set_tag("release_channel", channel.name());
     });
     let guard = ::sentry::init((
         dsn,
         ClientOptions {
-            release: Some(format!("anarlog-desktop@{}", crate::platform::package::VERSION).into()),
+            release: Some(format!("grail-desktop@{}", crate::platform::package::VERSION).into()),
             environment: Some(channel.name().into()),
             traces_sample_rate: 0.0,
             auto_session_tracking: false,
@@ -325,7 +325,7 @@ fn sanitize_stacktrace(stacktrace: &mut Stacktrace) {
             .abs_path
             .take()
             .or(frame.filename.take())
-            .and_then(|path| anlg_user_error::build_source_file(&path))
+            .and_then(|path| grail_user_error::build_source_file(&path))
             .or_else(|| Some("source".to_string()));
         frame.module = None;
         frame.package = None;
@@ -376,10 +376,10 @@ fn sanitize_context(key: &str, context: &mut Context, home_dir: Option<&str>) ->
             });
             return !values.is_empty();
         }
-        Context::Other(values) if key == "anarlog.session" => {
+        Context::Other(values) if key == "grail.session" => {
             values.retain(|field, value| match field.as_str() {
-                "anarlog.session.onboarding" => matches!(value, Value::Bool(_)),
-                "anarlog.session.transcription_mode" => {
+                "grail.session.onboarding" => matches!(value, Value::Bool(_)),
+                "grail.session.transcription_mode" => {
                     value.as_str().and_then(safe_identifier).is_some()
                 }
                 _ => false,
@@ -399,7 +399,7 @@ fn sanitize_sentry_event_with_home(
     let location = tracing_location_key(&event);
     let operation = location
         .is_none()
-        .then(|| event.tags.get("anarlog.operation"))
+        .then(|| event.tags.get("grail.operation"))
         .flatten()
         .and_then(|operation| safe_identifier(operation))
         .map(str::to_owned);
@@ -545,7 +545,7 @@ fn sanitize_sentry_event_with_home(
         }
         event
             .tags
-            .insert("anarlog.operation".to_string(), grouping_key.clone());
+            .insert("grail.operation".to_string(), grouping_key.clone());
         if let Some(code) = field_code {
             event
                 .tags
@@ -554,7 +554,7 @@ fn sanitize_sentry_event_with_home(
         }
         let stage = event
             .tags
-            .get("anarlog.error.stage")
+            .get("grail.error.stage")
             .cloned()
             .unwrap_or_else(|| "none".to_string());
         let cause = event
@@ -578,7 +578,7 @@ fn basename_only(path: &str) -> String {
 }
 
 pub(super) fn sanitize_sentry_event(event: Event<'static>) -> Option<Event<'static>> {
-    if anlg_user_error::should_drop_sentry_event(&event) {
+    if grail_user_error::should_drop_sentry_event(&event) {
         return None;
     }
     let home_dir = dirs::home_dir().map(|path| path.to_string_lossy().into_owned());
@@ -596,17 +596,17 @@ pub(super) fn capture_operational_error(
     if !super::crash_reporting_enabled() {
         return;
     }
-    if anlg_user_error::is_user_error_text(error) || anlg_user_error::is_ignored_error_text(error) {
+    if grail_user_error::is_user_error_text(error) || grail_user_error::is_ignored_error_text(error) {
         return;
     }
     ::sentry::with_scope(
         |scope| {
-            scope.set_tag("anarlog.operation", operation);
+            scope.set_tag("grail.operation", operation);
             if let Some(stage) = stage.and_then(safe_identifier) {
-                scope.set_tag("anarlog.error.stage", stage);
+                scope.set_tag("grail.error.stage", stage);
             }
             if let Some(provider) = provider.and_then(safe_identifier) {
-                scope.set_tag("anarlog.stt.provider.name", provider);
+                scope.set_tag("grail.stt.provider.name", provider);
             }
             if let Some(code) = status_code {
                 scope.set_tag("http.response.status_code", code.to_string());
@@ -629,9 +629,9 @@ pub(super) fn report_failure(event: &str, failure_stage: &str, error_code: &str)
     let event = safe_identifier(event)?;
     let id = ::sentry::with_scope(
         |scope| {
-            scope.set_tag("anarlog.operation", event);
+            scope.set_tag("grail.operation", event);
             if let Some(stage) = safe_identifier(failure_stage) {
-                scope.set_tag("anarlog.error.stage", stage);
+                scope.set_tag("grail.error.stage", stage);
             }
             if let Some(code) = safe_identifier(error_code) {
                 scope.set_tag("error.code", code);
@@ -669,7 +669,7 @@ impl<W: Write> RedactingWriter<W> {
             return Ok(());
         }
         let line = String::from_utf8_lossy(&self.buffer);
-        if !anlg_user_error::is_user_error_text(&line) {
+        if !grail_user_error::is_user_error_text(&line) {
             let redacted = redact_sensitive_text(&line, self.home_dir.as_deref());
             self.inner.write_all(redacted.as_bytes())?;
         }
@@ -762,7 +762,7 @@ pub(super) mod tests {
             .into(),
             tags: [
                 ("service.name".into(), "desktop".into()),
-                ("anarlog.surface".into(), "desktop-gpui".into()),
+                ("grail.surface".into(), "desktop-gpui".into()),
                 ("release_channel".into(), "stable".into()),
                 ("private-tag".into(), "secret".into()),
             ]
@@ -790,7 +790,7 @@ pub(super) mod tests {
         assert!(sanitized.user.is_none());
         assert!(sanitized.extra.is_empty());
         assert_eq!(
-            sanitized.tags.get("anarlog.surface").map(String::as_str),
+            sanitized.tags.get("grail.surface").map(String::as_str),
             Some("desktop-gpui")
         );
         assert_eq!(
@@ -961,31 +961,31 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn sanitize_keeps_only_safe_anarlog_session_fields() {
+    fn sanitize_keeps_only_safe_grail_session_fields() {
         let mut session = ::sentry::protocol::Map::new();
-        session.insert("anarlog.session.onboarding".into(), Value::Bool(true));
-        session.insert("anarlog.session.transcription_mode".into(), json!("live"));
-        session.insert("anarlog.session.id".into(), json!("secret-session-uuid"));
-        session.insert("anarlog.session.secret".into(), json!("should-drop"));
+        session.insert("grail.session.onboarding".into(), Value::Bool(true));
+        session.insert("grail.session.transcription_mode".into(), json!("live"));
+        session.insert("grail.session.id".into(), json!("secret-session-uuid"));
+        session.insert("grail.session.secret".into(), json!("should-drop"));
         let mut event = Event::default();
         event
             .contexts
-            .insert("anarlog.session".into(), Context::Other(session));
+            .insert("grail.session".into(), Context::Other(session));
 
         let sanitized = sanitize_sentry_event_with_home(event, None);
-        let Context::Other(kept) = sanitized.contexts.get("anarlog.session").unwrap() else {
-            panic!("expected anarlog.session context");
+        let Context::Other(kept) = sanitized.contexts.get("grail.session").unwrap() else {
+            panic!("expected grail.session context");
         };
         assert_eq!(
-            kept.get("anarlog.session.onboarding"),
+            kept.get("grail.session.onboarding"),
             Some(&Value::Bool(true))
         );
         assert_eq!(
-            kept.get("anarlog.session.transcription_mode"),
+            kept.get("grail.session.transcription_mode"),
             Some(&json!("live"))
         );
-        assert!(!kept.contains_key("anarlog.session.id"));
-        assert!(!kept.contains_key("anarlog.session.secret"));
+        assert!(!kept.contains_key("grail.session.id"));
+        assert!(!kept.contains_key("grail.session.secret"));
     }
 
     #[test]
@@ -1123,7 +1123,7 @@ pub(super) mod tests {
             "cloud_sync_manual",
             Some("push"),
             "connection reset by alice@example.com",
-            Some("anarlog"),
+            Some("grail"),
             Some(502),
             None,
         );
@@ -1135,14 +1135,14 @@ pub(super) mod tests {
         assert_eq!(
             captured[0]
                 .tags
-                .get("anarlog.operation")
+                .get("grail.operation")
                 .map(String::as_str),
             Some("cloud_sync_manual")
         );
         assert_eq!(
             captured[0]
                 .tags
-                .get("anarlog.error.stage")
+                .get("grail.error.stage")
                 .map(String::as_str),
             Some("push")
         );
@@ -1315,7 +1315,7 @@ pub(super) mod tests {
         assert_eq!(
             captured
                 .iter()
-                .map(|event| event.tags.get("anarlog.operation"))
+                .map(|event| event.tags.get("grail.operation"))
                 .collect::<Vec<_>>(),
             fingerprints
                 .iter()
@@ -1487,7 +1487,7 @@ pub(super) mod tests {
         assert_eq!(sessions.len(), 1);
         assert_eq!(
             sessions[0].attributes.release,
-            format!("anarlog-desktop@{}", crate::platform::package::VERSION)
+            format!("grail-desktop@{}", crate::platform::package::VERSION)
         );
         assert_eq!(
             sessions[0].attributes.environment.as_deref(),
@@ -1681,6 +1681,6 @@ pub(super) mod tests {
             events[0].tags.get("error.code").map(String::as_str),
             Some("permission_denied")
         );
-        assert!(!events[0].tags.contains_key("anarlog.error.stage"));
+        assert!(!events[0].tags.contains_key("grail.error.stage"));
     }
 }

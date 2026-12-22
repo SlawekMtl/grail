@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anlg_fs_sync_core::normalize_folder_path;
+use grail_fs_sync_core::normalize_folder_path;
 use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError};
 use serde_json::{Value, json};
 

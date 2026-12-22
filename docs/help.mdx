@@ -61,7 +61,7 @@ Browse a topic, then expand the question. If something is not working, go to [Tr
 ## Recording and notes
 
 <AccordionGroup>
-  <Accordion title="Does Grail join the call?" id="does-anarlog-join-the-call">
+  <Accordion title="Does Grail join the call?" id="does-grail-join-the-call">
     No. Grail captures your microphone and computer audio from the desktop without adding a meeting bot. See [Record meetings](/meetings).
   </Accordion>
 
@@ -102,7 +102,7 @@ Browse a topic, then expand the question. If something is not working, go to [Tr
     See [Models and providers](/models-and-providers), [Use Grail offline](/offline), and [Is there a reliable local model that can handle hour-long calls?](/help#local-model-hour-long-calls).
   </Accordion>
 
-  <Accordion title="Can I use Grail offline?" id="can-i-use-anarlog-offline">
+  <Accordion title="Can I use Grail offline?" id="can-i-use-grail-offline">
     Yes, if you prepare local models before disconnecting. Soniqo, Apple Speech, and On-device file transcription require a supported Apple Silicon Mac; Apple Speech also needs macOS 26 to report compatible system assets. LM Studio, Ollama, Unsloth, and eligible Apple Intelligence can provide local Intelligence models. See [Use Grail offline](/offline) and [How can I use on-device models?](/help#use-on-device-models).
   </Accordion>
 
@@ -124,7 +124,7 @@ Browse a topic, then expand the question. If something is not working, go to [Tr
     Chat uses the main language. When you configure additional spoken languages, summaries use the language used most in the transcript, falling back to the main language if detection is unavailable. See [Use multiple languages](/languages).
   </Accordion>
 
-  <Accordion title="Which AI models does Grail use?" id="which-ai-models-does-anarlog-use">
+  <Accordion title="Which AI models does Grail use?" id="which-ai-models-does-grail-use">
     There is no single hidden model. Your Transcription selection handles audio, and your Intelligence selection handles summaries, titles, and chat. Grail Cloud currently routes transcription by language and mode and offers Auto routing or a curated Cloud Intelligence model choice. See [Models and providers](/models-and-providers) for the current routes and local options.
   </Accordion>
 
@@ -132,7 +132,7 @@ Browse a topic, then expand the question. If something is not working, go to [Tr
     Grail stores app data locally by default. Hosted AI, calendars, sync, sharing, and the optional Cloud API receive the content needed for the feature you enable. See [Data, privacy, and retention](/data-and-privacy). Enterprise security reviews should start at the [security page](https://anarlog.so/security).
   </Accordion>
 
-  <Accordion title="Does Grail train on my meetings?" id="does-anarlog-train-on-my-meetings">
+  <Accordion title="Does Grail train on my meetings?" id="does-grail-train-on-my-meetings">
     The answer depends on the provider you choose. Local providers keep the model request on your computer. For Grail Cloud or a bring-your-own-key provider, review that provider's retention and training policy before sending sensitive content.
   </Accordion>
 
@@ -148,7 +148,7 @@ Browse a topic, then expand the question. If something is not working, go to [Tr
     Grail shares the generated summary, not your private memo. Retained audio is optional and must be included separately. Sharing is a Pro feature. See [Share meetings](/sharing).
   </Accordion>
 
-  <Accordion title="Can Grail recover my sync recovery key?" id="can-anarlog-recover-my-sync-recovery-key">
+  <Accordion title="Can Grail recover my sync recovery key?" id="can-grail-recover-my-sync-recovery-key">
     Grail cannot read or recover your sync key. Keep any recovery key you saved during setup. See [Recovery keys](/sync#recovery-keys) for key storage and recovery options.
   </Accordion>
 
@@ -168,7 +168,7 @@ Browse a topic, then expand the question. If something is not working, go to [Tr
     Grail supports macOS 15 or later. Windows x64 and Linux x64 or ARM64 builds are available in beta. See [Install the desktop app](/desktop-installation).
   </Accordion>
 
-  <Accordion title="Can agents reach my meetings while Grail is closed?" id="can-agents-reach-my-meetings-while-anarlog-is-closed">
+  <Accordion title="Can agents reach my meetings while Grail is closed?" id="can-agents-reach-my-meetings-while-grail-is-closed">
     The CLI and local MCP server read the local database, so they work while the app is closed. They can also stage a memo or summary proposal; review the **pending edit** banner in the desktop meeting note before applying it. Webhooks only deliver while the app is open. For hosted access from anywhere, explicitly enable [Cloud API & Connectors](/reference/api-cloud).
   </Accordion>
 </AccordionGroup>

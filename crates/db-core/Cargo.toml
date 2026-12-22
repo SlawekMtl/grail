@@ -7,8 +7,8 @@ edition = "2024"
 test-utils = []
 
 [dependencies]
-anlg-cloudsync = { workspace = true }
-anlg-db-change = { workspace = true }
+grail-cloudsync = { workspace = true }
+grail-db-change = { workspace = true }
 
 backon = { workspace = true }
 libsqlite3-sys = "0.35"

@@ -156,7 +156,7 @@ impl SaveJournal {
         let (events, receiver) = mpsc::channel(8);
         let worker = shared.clone();
         std::thread::Builder::new()
-            .name("anarlog-editor-save".into())
+            .name("grail-editor-save".into())
             .spawn(move || run(runtime, worker, events))
             .map_err(|error| failed(error.to_string()))?;
         Ok((Self { shared }, receiver))

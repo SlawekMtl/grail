@@ -6,8 +6,8 @@ import {
   Pause,
   Play,
   SpeakerHigh,
-} from "@anlg/ui/components/icons";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/icons";
+import { cn } from "@grail/utils";
 
 import type { SharedAttachmentResolver } from "@/components/shared-note-document";
 import {

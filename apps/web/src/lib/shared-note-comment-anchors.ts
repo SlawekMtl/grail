@@ -2,7 +2,7 @@ import {
   type CommentAnchor,
   type ResolvedAnchorRange,
   resolveCommentAnchors,
-} from "@anlg/editor/comments";
+} from "@grail/editor/comments";
 
 import type {
   SharedNoteComment,

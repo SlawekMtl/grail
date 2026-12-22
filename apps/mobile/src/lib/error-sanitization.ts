@@ -76,12 +76,12 @@ function safeStackFunction(value: unknown): string | undefined {
 }
 
 const SAFE_TAGS = new Set([
-  "anarlog.error.stage",
-  "anarlog.mobile.app_variant",
-  "anarlog.mobile.execution_environment",
-  "anarlog.mobile.os",
-  "anarlog.operation",
-  "anarlog.surface",
+  "grail.error.stage",
+  "grail.mobile.app_variant",
+  "grail.mobile.execution_environment",
+  "grail.mobile.os",
+  "grail.operation",
+  "grail.surface",
   "error.code",
   "error.type",
   "http.response.status_code",
@@ -137,7 +137,7 @@ export function sanitizeBreadcrumb<T extends BreadcrumbLike>(breadcrumb: T): T {
   return {
     category: breadcrumb.category,
     level: breadcrumb.level,
-    ...(breadcrumb.category === "anarlog.operation"
+    ...(breadcrumb.category === "grail.operation"
       ? { message: safeIdentifier(breadcrumb.message) }
       : {}),
     timestamp: breadcrumb.timestamp,
@@ -154,8 +154,8 @@ export function sanitizeMobileErrorEvent<T extends MobileErrorEvent>(event: T) {
   event.breadcrumbs = event.breadcrumbs?.map(sanitizeBreadcrumb);
 
   const operation =
-    typeof event.tags?.["anarlog.operation"] === "string"
-      ? event.tags["anarlog.operation"]
+    typeof event.tags?.["grail.operation"] === "string"
+      ? event.tags["grail.operation"]
       : undefined;
   const value = operation ? `${operation} failed` : "Mobile application error";
   for (const exception of event.exception?.values ?? []) {

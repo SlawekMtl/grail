@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_desktop_identity::store_json::StoreJson;
+use grail_desktop_identity::store_json::StoreJson;
 use desktop_runtime::{Result, RuntimeHandle, ServiceError};
 use gpui::Context;
 use serde_json::{Value, json};

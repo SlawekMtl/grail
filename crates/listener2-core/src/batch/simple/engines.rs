@@ -1,19 +1,19 @@
-use anlg_transcribe_core::{Engine, EngineError, Timing, Window, WindowText};
+use grail_transcribe_core::{Engine, EngineError, Timing, Window, WindowText};
 
 use super::local::{
     SoniqoChunkStrategy, soniqo_chunk_strategy, soniqo_language_hint, transcribe_soniqo_samples,
 };
 
 const SONIQO_SPEECH_AWARE_MAX_WINDOW_SAMPLES: usize =
-    anlg_transcribe_core::TARGET_SAMPLE_RATE as usize * 25;
+    grail_transcribe_core::TARGET_SAMPLE_RATE as usize * 25;
 
 pub struct SoniqoEngine {
-    model: anlg_transcribe_soniqo::SoniqoModel,
+    model: grail_transcribe_soniqo::SoniqoModel,
     id: String,
 }
 
 impl SoniqoEngine {
-    pub fn new(model: anlg_transcribe_soniqo::SoniqoModel) -> Self {
+    pub fn new(model: grail_transcribe_soniqo::SoniqoModel) -> Self {
         let model = model.batch_model();
         Self {
             model,
@@ -76,7 +76,7 @@ impl Engine for AppleSpeechEngine {
 
     fn transcribe_window(&mut self, window: Window<'_>) -> Result<WindowText, EngineError> {
         let transcript =
-            anlg_transcribe_speechanalyzer::transcribe_samples(window.samples, &self.locale)
+            grail_transcribe_speechanalyzer::transcribe_samples(window.samples, &self.locale)
                 .map_err(|error| EngineError(error.to_string()))?;
         Ok(WindowText {
             text: transcript.text,
@@ -95,7 +95,7 @@ impl Engine for AppleSpeechEngine {
 
 #[cfg(test)]
 mod tests {
-    use anlg_transcribe_core::conformance::{check, fixtures};
+    use grail_transcribe_core::conformance::{check, fixtures};
 
     use super::*;
 
@@ -115,7 +115,7 @@ mod tests {
     #[ignore = "needs Apple Silicon and the downloaded Parakeet model; FAS-425"]
     fn parakeet_batch_returns_every_window_of_speech() {
         assert_conforms(
-            &mut SoniqoEngine::new(anlg_transcribe_soniqo::SoniqoModel::ParakeetBatch),
+            &mut SoniqoEngine::new(grail_transcribe_soniqo::SoniqoModel::ParakeetBatch),
             0.25,
         );
     }

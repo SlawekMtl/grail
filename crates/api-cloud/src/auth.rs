@@ -1,4 +1,4 @@
-use anlg_api_auth::{AuthContext, Claims, OAuthTokenError};
+use grail_api_auth::{AuthContext, Claims, OAuthTokenError};
 use axum::{
     extract::{Request, State},
     http::header,
@@ -18,7 +18,7 @@ pub async fn require_cloud_connector_auth(
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .and_then(anlg_api_auth::AuthState::extract_token)
+        .and_then(grail_api_auth::AuthState::extract_token)
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .map(str::to_string)

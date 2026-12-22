@@ -27,7 +27,7 @@ fn test_zoom_chat_direction_uses_native_self_sender_label() {
 
 #[test]
 fn test_teams_current_native_description_preserves_metadata_without_inferring_direction() {
-    let raw = "anon cannon Sent ANLG-297 Teams native chat capture test Link https://example.com/teams Today at 5:08\u{202f}AM.";
+    let raw = "anon cannon Sent GRAIL-297 Teams native chat capture test Link https://example.com/teams Today at 5:08\u{202f}AM.";
     let parsed = parse_chat_message(&MeetingPlatform::MicrosoftTeams, raw).unwrap();
 
     assert_eq!(parsed.sender.as_deref(), Some("anon cannon"));
@@ -35,7 +35,7 @@ fn test_teams_current_native_description_preserves_metadata_without_inferring_di
     assert_eq!(parsed.direction, None);
     assert_eq!(
         parsed.text,
-        "ANLG-297 Teams native chat capture test https://example.com/teams"
+        "GRAIL-297 Teams native chat capture test https://example.com/teams"
     );
     assert_eq!(extract_links(&parsed.text), ["https://example.com/teams"]);
 
@@ -58,7 +58,7 @@ fn test_teams_current_native_description_preserves_metadata_without_inferring_di
 
 #[test]
 fn test_teams_current_firefox_description_preserves_metadata_without_inferring_direction() {
-    let raw = "anon cannon Sent ANLG-297 Firefox Teams web QA Link https://anarlog.so/firefox-teams 3:03 PM";
+    let raw = "anon cannon Sent GRAIL-297 Firefox Teams web QA Link https://anarlog.so/firefox-teams 3:03 PM";
     let parsed = parse_chat_message(&MeetingPlatform::MicrosoftTeams, raw).unwrap();
 
     assert_eq!(parsed.sender.as_deref(), Some("anon cannon"));
@@ -66,7 +66,7 @@ fn test_teams_current_firefox_description_preserves_metadata_without_inferring_d
     assert_eq!(parsed.direction, None);
     assert_eq!(
         parsed.text,
-        "ANLG-297 Firefox Teams web QA https://anarlog.so/firefox-teams"
+        "GRAIL-297 Firefox Teams web QA https://anarlog.so/firefox-teams"
     );
     assert_eq!(
         extract_links(&parsed.text),
@@ -114,13 +114,13 @@ fn test_native_webex_structured_message_preserves_metadata_and_direction() {
         fixture_node(
             4,
             "AXCell",
-            "ANLG-297 native Webex macOS QA https://anarlog.so/native-webex, You, 3:33\u{202f}PM, has hyperlinks, Press Enter key to navigate to the action buttons",
+            "GRAIL-297 native Webex macOS QA https://anarlog.so/native-webex, You, 3:33\u{202f}PM, has hyperlinks, Press Enter key to navigate to the action buttons",
             &[1, 0, 0],
         ),
         fixture_node(
             5,
             "AXTextArea",
-            "ANLG-297 native Webex macOS QA https://anarlog.so/native-webex",
+            "GRAIL-297 native Webex macOS QA https://anarlog.so/native-webex",
             &[1, 0, 0, 0],
         ),
     ];
@@ -132,7 +132,7 @@ fn test_native_webex_structured_message_preserves_metadata_and_direction() {
     assert_eq!(messages[0].direction, Some(MeetingChatDirection::Outgoing));
     assert_eq!(
         messages[0].text,
-        "ANLG-297 native Webex macOS QA https://anarlog.so/native-webex"
+        "GRAIL-297 native Webex macOS QA https://anarlog.so/native-webex"
     );
     assert_eq!(messages[0].links, ["https://anarlog.so/native-webex"]);
 }
@@ -141,7 +141,7 @@ fn test_native_webex_structured_message_preserves_metadata_and_direction() {
 fn test_webex_browser_message_preserves_live_metadata_and_direction() {
     let parsed = parse_chat_message(
         &MeetingPlatform::Webex,
-        "Message from You, Unverified, 3:43 PM, ANLG-297 Chrome Webex web QA https://anarlog.so/chrome-webex",
+        "Message from You, Unverified, 3:43 PM, GRAIL-297 Chrome Webex web QA https://anarlog.so/chrome-webex",
     )
     .unwrap();
 
@@ -150,7 +150,7 @@ fn test_webex_browser_message_preserves_live_metadata_and_direction() {
     assert_eq!(parsed.direction, Some(MeetingChatDirection::Outgoing));
     assert_eq!(
         parsed.text,
-        "ANLG-297 Chrome Webex web QA https://anarlog.so/chrome-webex"
+        "GRAIL-297 Chrome Webex web QA https://anarlog.so/chrome-webex"
     );
     assert_eq!(
         extract_links(&parsed.text),
@@ -159,7 +159,7 @@ fn test_webex_browser_message_preserves_live_metadata_and_direction() {
 
     let incoming = parse_chat_message(
         &MeetingPlatform::Webex,
-        "Message from John Jeong, fastrepl.com, 3:33 PM, ANLG-297 native Webex macOS QA https://anarlog.so/native-webex",
+        "Message from John Jeong, fastrepl.com, 3:33 PM, GRAIL-297 native Webex macOS QA https://anarlog.so/native-webex",
     )
     .unwrap();
     assert_eq!(incoming.sender.as_deref(), Some("John Jeong"));
@@ -183,7 +183,7 @@ fn test_native_linux_webex_structured_message_preserves_live_metadata() {
     );
     message_text.settable_value = true;
     message_text.value = Some(
-        "ANLG-297 Linux native Webex AT-SPI QA https://anarlog.so/linux-native-webex-atspi"
+        "GRAIL-297 Linux native Webex AT-SPI QA https://anarlog.so/linux-native-webex-atspi"
             .to_string(),
     );
     let nodes = vec![
@@ -199,7 +199,7 @@ fn test_native_linux_webex_structured_message_preserves_live_metadata() {
         fixture_node(
             4,
             "AXGroup",
-            "ANLG-297 Linux native Webex AT-SPI QA https://anarlog.so/linux-native-webex-atspi, sent by You, 09:39:52, has hyperlinks, press Enter key to enter the group, then Tab key to navigate to message actions.",
+            "GRAIL-297 Linux native Webex AT-SPI QA https://anarlog.so/linux-native-webex-atspi, sent by You, 09:39:52, has hyperlinks, press Enter key to enter the group, then Tab key to navigate to message actions.",
             &[1, 1, 0, 2, 0, 2, 0, 6, 0, 15, 0, 0],
         ),
         message_text,
@@ -212,7 +212,7 @@ fn test_native_linux_webex_structured_message_preserves_live_metadata() {
     assert_eq!(messages[0].direction, Some(MeetingChatDirection::Outgoing));
     assert_eq!(
         messages[0].text,
-        "ANLG-297 Linux native Webex AT-SPI QA https://anarlog.so/linux-native-webex-atspi"
+        "GRAIL-297 Linux native Webex AT-SPI QA https://anarlog.so/linux-native-webex-atspi"
     );
     assert_eq!(
         messages[0].links,
@@ -287,7 +287,7 @@ fn test_zoom_capture_requires_zoom_meeting_window_scope() {
 
 #[test]
 fn test_native_linux_zoom_structured_message_preserves_live_metadata() {
-    let message = "ANLG-297 Linux native Zoom AT-SPI QA https://anarlog.so/linux-native-zoom-atspi";
+    let message = "GRAIL-297 Linux native Zoom AT-SPI QA https://anarlog.so/linux-native-zoom-atspi";
     let mut window = fixture_node(0, "AXWindow", "Meeting", &[]);
     window.within_zoom_meeting_scope = true;
     let mut history = fixture_node(1, "AXList", "chat history", &[11, 59, 0, 25]);
@@ -401,19 +401,19 @@ fn test_chat_parsers_extract_sender_time_and_text() {
         ),
         (
             MeetingPlatform::Zoom,
-            "You, ANLG-76 AX integration 5844 https://example.com/ax-test, 4:16\u{202f}PM",
+            "You, GRAIL-76 AX integration 5844 https://example.com/ax-test, 4:16\u{202f}PM",
             "You",
             "4:16 PM",
-            "ANLG-76 AX integration 5844 https://example.com/ax-test",
+            "GRAIL-76 AX integration 5844 https://example.com/ax-test",
             &["https://example.com/ax-test"],
             None,
         ),
         (
             MeetingPlatform::Zoom,
-            "You to Everyone, 02:20 PM, ANLG-297 Chrome Zoom web QA https://anarlog.so/chrome-zoom",
+            "You to Everyone, 02:20 PM, GRAIL-297 Chrome Zoom web QA https://anarlog.so/chrome-zoom",
             "You",
             "02:20 PM",
-            "ANLG-297 Chrome Zoom web QA https://anarlog.so/chrome-zoom",
+            "GRAIL-297 Chrome Zoom web QA https://anarlog.so/chrome-zoom",
             &["https://anarlog.so/chrome-zoom"],
             None,
         ),
@@ -484,7 +484,7 @@ fn test_google_meet_capture_assembles_live_structured_message_leaves() {
     let mut text = fixture_node(
         5,
         "AXStaticText",
-        "ANLG-297 Chrome-to-Aside chat capture test",
+        "GRAIL-297 Chrome-to-Aside chat capture test",
         &[4, 1, 4, 0, 0, 0],
     );
     text.value = text.title.take();
@@ -536,7 +536,7 @@ fn test_google_meet_capture_assembles_live_structured_message_leaves() {
     assert_eq!(messages[0].timestamp.as_deref(), Some("4:14 AM"));
     assert_eq!(
         messages[0].text,
-        "ANLG-297 Chrome-to-Aside chat capture test https://example.com/chrome"
+        "GRAIL-297 Chrome-to-Aside chat capture test https://example.com/chrome"
     );
     assert_eq!(messages[0].links, ["https://example.com/chrome"]);
     assert_eq!(messages[1].text, "Second incoming message");
@@ -598,7 +598,7 @@ fn test_google_meet_capture_assembles_timestamp_sibling_messages() {
     let mut first_text = fixture_node(
         4,
         "AXStaticText",
-        "ANLG-297 Safari macOS chat QA",
+        "GRAIL-297 Safari macOS chat QA",
         &[4, 2, 2, 1, 0],
     );
     first_text.value = first_text.title.take();
@@ -620,7 +620,7 @@ fn test_google_meet_capture_assembles_timestamp_sibling_messages() {
     let mut second_text = fixture_node(
         9,
         "AXStaticText",
-        "ANLG-297 Chrome host to Safari",
+        "GRAIL-297 Chrome host to Safari",
         &[4, 2, 2, 6, 0],
     );
     second_text.value = second_text.title.take();
@@ -632,7 +632,7 @@ fn test_google_meet_capture_assembles_timestamp_sibling_messages() {
     let mut third_text = fixture_node(
         12,
         "AXStaticText",
-        "ANLG-297 second self-authored message",
+        "GRAIL-297 second self-authored message",
         &[4, 2, 2, 8, 0],
     );
     third_text.value = third_text.title.take();
@@ -662,19 +662,19 @@ fn test_google_meet_capture_assembles_timestamp_sibling_messages() {
     assert_eq!(messages[0].timestamp.as_deref(), Some("1:49 PM"));
     assert_eq!(
         messages[0].text,
-        "ANLG-297 Safari macOS chat QA https://anarlog.so/safari-qa"
+        "GRAIL-297 Safari macOS chat QA https://anarlog.so/safari-qa"
     );
     assert_eq!(messages[0].links, ["https://anarlog.so/safari-qa"]);
     assert_eq!(messages[1].sender.as_deref(), Some("John Jeong (JJ)"));
     assert_eq!(messages[1].timestamp.as_deref(), Some("1:50 PM"));
     assert_eq!(
         messages[1].text,
-        "ANLG-297 Chrome host to Safari https://anarlog.so/chrome-host"
+        "GRAIL-297 Chrome host to Safari https://anarlog.so/chrome-host"
     );
     assert_eq!(messages[1].links, ["https://anarlog.so/chrome-host"]);
     assert_eq!(messages[2].sender, None);
     assert_eq!(messages[2].timestamp.as_deref(), Some("1:51 PM"));
-    assert_eq!(messages[2].text, "ANLG-297 second self-authored message");
+    assert_eq!(messages[2].text, "GRAIL-297 second self-authored message");
 }
 
 #[test]

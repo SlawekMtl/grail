@@ -25,10 +25,10 @@ test("renders blog metadata into a post-specific image", async () => {
 
   assert.match(svg, /How to take better/);
   assert.match(svg, /John &amp; team - August 6, 2026/);
-  assert.match(createBlogOgSvg({ title: "Hi" }), />anarlog<\/text>/);
+  assert.match(createBlogOgSvg({ title: "Hi" }), />grail<\/text>/);
 
   const response = await renderBlogOgImage({ title: "Dynamic blog post" });
-  assert.match(process.env.FONTCONFIG_FILE ?? "", /anarlog-og-fonts\.conf$/);
+  assert.match(process.env.FONTCONFIG_FILE ?? "", /grail-og-fonts\.conf$/);
   const metadata = await sharp(
     Buffer.from(await response.arrayBuffer()),
   ).metadata();

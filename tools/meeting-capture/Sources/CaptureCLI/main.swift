@@ -9,7 +9,7 @@ struct CaptureCLI {
   static let live = LiveOutput()
   static let protocolVersion = 1
   static let usage =
-    "Usage: anarlog-meeting-capture version | calls | record --output DIR --capture-id ID [--scope discover|system|call --pid PID --bundle-id ID --platform P [--call-url URL]] [--microphone NAME_OR_UID] [--microphone-processing automatic|voice|voice-advanced-ducking|plain] [--accessibility on|off] [--seconds N]"
+    "Usage: grail-meeting-capture version | calls | record --output DIR --capture-id ID [--scope discover|system|call --pid PID --bundle-id ID --platform P [--call-url URL]] [--microphone NAME_OR_UID] [--microphone-processing automatic|voice|voice-advanced-ducking|plain] [--accessibility on|off] [--seconds N]"
 
   @MainActor
   static func main() async {

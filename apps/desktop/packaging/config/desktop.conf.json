@@ -1,7 +1,7 @@
 {
   "productName": "Grail Dev",
-  "mainBinaryName": "anarlog-dev",
-  "identifier": "com.hyprnote.dev",
+  "mainBinaryName": "grail-dev",
+  "identifier": "com.grail.dev",
   "bundle": {
     "publisher": "Fastrepl",
     "active": true,
@@ -85,7 +85,7 @@
     }
   },
   "deepLink": {
-    "schemes": ["anarlog-dev", "hypr", "char"]
+    "schemes": ["grail-dev", "hypr", "char"]
   },
   "updater": {
     "active": false,

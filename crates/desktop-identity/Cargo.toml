@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-host = { workspace = true }
-anlg-storage = { workspace = true }
+grail-host = { workspace = true }
+grail-storage = { workspace = true }
 dirs = { workspace = true }
 gethostname = { workspace = true }
 keyring = { workspace = true }

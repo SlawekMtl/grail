@@ -7,10 +7,10 @@ import {
 
 export const PRIVACY_POLICY_URL = "https://anarlog.so/privacy";
 
-export const ANARLOG_STT_SUBPROCESSORS =
+export const GRAIL_STT_SUBPROCESSORS =
   "Soniox, Deepgram, AssemblyAI, Gladia, ElevenLabs, Fireworks AI, OpenAI, Mistral, and Alibaba Cloud";
 
-export const ANARLOG_LLM_SUBPROCESSORS =
+export const GRAIL_LLM_SUBPROCESSORS =
   "OpenRouter (routing with zero data retention to Anthropic, OpenAI, Google, xAI, Moonshot AI, DeepSeek, Z.AI, and Mistral)";
 
 const SUBSCRIPTION_RECIPIENT_NAMES: Record<string, string> = {
@@ -29,7 +29,7 @@ export type AiConsentRecipient = {
   recipientSummary: string;
   dataSummary: string;
   purposeSummary: string;
-  isAnarlogManaged: boolean;
+  isGrailManaged: boolean;
 };
 
 export class AiConsentRequiredError extends Error {
@@ -75,7 +75,7 @@ function resolveRecipientEndpoint(
   const definition = providersFor(kind).find(
     (entry) => entry.id === providerId,
   );
-  if (providerId === "anarlog") {
+  if (providerId === "grail") {
     return {
       providerId,
       definition,
@@ -118,7 +118,7 @@ export function describeAiRecipient(
   const purposeSummary =
     kind === "stt" ? "Transcription" : "AI summaries and titles";
 
-  if (providerId === "anarlog") {
+  if (providerId === "grail") {
     return {
       key,
       kind,
@@ -129,11 +129,11 @@ export function describeAiRecipient(
           : "Grail Cloud (Summaries)",
       recipientSummary:
         kind === "stt"
-          ? `Grail (Fastrepl, Inc.) and its speech-to-text providers: ${ANARLOG_STT_SUBPROCESSORS}.`
-          : `Grail (Fastrepl, Inc.) via ${ANARLOG_LLM_SUBPROCESSORS}.`,
+          ? `Grail (Fastrepl, Inc.) and its speech-to-text providers: ${GRAIL_STT_SUBPROCESSORS}.`
+          : `Grail (Fastrepl, Inc.) via ${GRAIL_LLM_SUBPROCESSORS}.`,
       dataSummary,
       purposeSummary,
-      isAnarlogManaged: true,
+      isGrailManaged: true,
     };
   }
 
@@ -150,7 +150,7 @@ export function describeAiRecipient(
         : "Your configured custom AI endpoint.",
       dataSummary,
       purposeSummary,
-      isAnarlogManaged: false,
+      isGrailManaged: false,
     };
   }
 
@@ -176,7 +176,7 @@ export function describeAiRecipient(
     recipientSummary,
     dataSummary,
     purposeSummary,
-    isAnarlogManaged: false,
+    isGrailManaged: false,
   };
 }
 

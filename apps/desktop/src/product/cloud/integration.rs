@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_calendar::CalendarProviderType;
+use grail_calendar::CalendarProviderType;
 use desktop_runtime::{CancellationToken, Result, ServiceError, deeplink::IntegrationCallback};
 use futures::future::BoxFuture;
 use reqwest::{Method, Url};

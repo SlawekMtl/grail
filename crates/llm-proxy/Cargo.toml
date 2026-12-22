@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-analytics = { workspace = true }
-anlg-api-env = { workspace = true }
-anlg-http = { workspace = true }
-anlg-observability = { workspace = true }
-anlg-openrouter = { workspace = true }
-anlg-user-error = { workspace = true }
+grail-analytics = { workspace = true }
+grail-api-env = { workspace = true }
+grail-http = { workspace = true }
+grail-observability = { workspace = true }
+grail-openrouter = { workspace = true }
+grail-user-error = { workspace = true }
 
 async-stream = { workspace = true }
 axum = { workspace = true }

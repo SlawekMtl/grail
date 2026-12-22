@@ -129,28 +129,28 @@ importers:
 
   apps/mobile:
     dependencies:
-      '@anlg/db-react':
+      '@grail/db-react':
         specifier: workspace:*
         version: link:../../packages/db-react
-      '@anlg/db-runtime':
+      '@grail/db-runtime':
         specifier: workspace:*
         version: link:../../packages/db-runtime
-      '@anlg/design-system':
+      '@grail/design-system':
         specifier: workspace:^
         version: link:../../packages/design-system
-      '@anlg/mobile-bridge':
+      '@grail/mobile-bridge':
         specifier: workspace:*
         version: link:../../packages/mobile-bridge-rn
-      '@anlg/provider-validation':
+      '@grail/provider-validation':
         specifier: workspace:*
         version: link:../../packages/provider-validation
-      '@anlg/supabase':
+      '@grail/supabase':
         specifier: workspace:*
         version: link:../../packages/supabase
-      '@anlg/user-error':
+      '@grail/user-error':
         specifier: workspace:*
         version: link:../../packages/user-error
-      '@anlg/utils':
+      '@grail/utils':
         specifier: workspace:*
         version: link:../../packages/utils
       '@expo/material-symbols':
@@ -295,10 +295,10 @@ importers:
 
   apps/stripe:
     dependencies:
-      '@anlg/supabase':
+      '@grail/supabase':
         specifier: workspace:*
         version: link:../../packages/supabase
-      '@anlg/user-error':
+      '@grail/user-error':
         specifier: workspace:*
         version: link:../../packages/user-error
       '@sentry/bun':
@@ -350,28 +350,28 @@ importers:
 
   apps/web:
     dependencies:
-      '@anlg/api-client':
+      '@grail/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@anlg/changelog':
+      '@grail/changelog':
         specifier: workspace:^
         version: link:../../packages/changelog
-      '@anlg/editor':
+      '@grail/editor':
         specifier: workspace:*
         version: link:../../packages/editor
-      '@anlg/pricing':
+      '@grail/pricing':
         specifier: workspace:^
         version: link:../../packages/pricing
-      '@anlg/supabase':
+      '@grail/supabase':
         specifier: workspace:*
         version: link:../../packages/supabase
-      '@anlg/ui':
+      '@grail/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      '@anlg/user-error':
+      '@grail/user-error':
         specifier: workspace:*
         version: link:../../packages/user-error
-      '@anlg/utils':
+      '@grail/utils':
         specifier: workspace:*
         version: link:../../packages/utils
       '@floating-ui/dom':
@@ -576,7 +576,7 @@ importers:
 
   packages/changelog:
     dependencies:
-      '@anlg/utils':
+      '@grail/utils':
         specifier: workspace:^
         version: link:../utils
       react:
@@ -592,7 +592,7 @@ importers:
 
   packages/db-react:
     dependencies:
-      '@anlg/db-runtime':
+      '@grail/db-runtime':
         specifier: workspace:*
         version: link:../db-runtime
     devDependencies:
@@ -628,10 +628,10 @@ importers:
 
   packages/editor:
     dependencies:
-      '@anlg/ui':
+      '@grail/ui':
         specifier: workspace:^
         version: link:../ui
-      '@anlg/utils':
+      '@grail/utils':
         specifier: workspace:^
         version: link:../utils
       '@floating-ui/dom':
@@ -747,10 +747,10 @@ importers:
 
   packages/pricing:
     dependencies:
-      '@anlg/ui':
+      '@grail/ui':
         specifier: workspace:^
         version: link:../ui
-      '@anlg/utils':
+      '@grail/utils':
         specifier: workspace:^
         version: link:../utils
       react:
@@ -785,10 +785,10 @@ importers:
 
   packages/ui:
     dependencies:
-      '@anlg/design-system':
+      '@grail/design-system':
         specifier: workspace:^
         version: link:../design-system
-      '@anlg/utils':
+      '@grail/utils':
         specifier: workspace:^
         version: link:../utils
       '@hugeicons/core-free-icons':

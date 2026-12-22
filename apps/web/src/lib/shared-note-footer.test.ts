@@ -16,6 +16,6 @@ test("shared-note footer links to the download page with shared-note attribution
   );
   assert.match(
     html,
-    /<a class="button" href="https:\/\/anarlog\.so\/download\/\?utm_source=shared_note&amp;utm_medium=referral&amp;utm_campaign=shared_note_cta">Get Grail<\/a>/,
+    /<a class="button" href="https:\/\/grail\.so\/download\/\?utm_source=shared_note&amp;utm_medium=referral&amp;utm_campaign=shared_note_cta">Get Grail<\/a>/,
   );
 });

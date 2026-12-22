@@ -7,7 +7,7 @@ import {
   type AuthSignInMethod,
 } from "@/lib/auth-last-sign-in-method";
 
-const LAST_SIGN_IN_METHOD_COOKIE = "anarlog-last-sign-in-method";
+const LAST_SIGN_IN_METHOD_COOKIE = "grail-last-sign-in-method";
 const LAST_SIGN_IN_METHOD_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 export const fetchLastSignInMethod = createServerFn({ method: "GET" }).handler(

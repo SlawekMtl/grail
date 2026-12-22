@@ -1390,7 +1390,7 @@ impl OnboardingView {
     }
 
     fn finish_section(&self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let open_anarlog = i18n::t_resolved("Open Grail", cx);
+        let open_grail = i18n::t_resolved("Open Grail", cx);
         div()
             .flex()
             .flex_col()
@@ -1398,8 +1398,8 @@ impl OnboardingView {
             .gap_2()
             .child(
                 primary_button("onboarding-finish", colors)
-                    .a11y_button(open_anarlog.text)
-                    .a11y_language(open_anarlog.locale)
+                    .a11y_button(open_grail.text)
+                    .a11y_language(open_grail.locale)
                     .py_2()
                     .when(self.state.finishing, |button| {
                         button.opacity(0.7).child(spinner(
@@ -1409,7 +1409,7 @@ impl OnboardingView {
                         ))
                     })
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.finish(cx)))
-                    .child(open_anarlog.text),
+                    .child(open_grail.text),
             )
             .when(self.state.finish_failed, |column| {
                 column.child(

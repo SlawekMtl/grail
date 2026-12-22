@@ -1,13 +1,13 @@
 use std::path::{Component, Path};
 
-use anlg_e2ee::{AttachmentBlobPlaintextMetadata, WorkspaceKey};
+use grail_e2ee::{AttachmentBlobPlaintextMetadata, WorkspaceKey};
 use uuid::{Uuid, Version};
 
 use crate::cache::valid_sha256;
 use crate::error::{Error, Result};
 
 pub const FORMAT_VERSION: i16 = 1;
-pub const MAX_PLAINTEXT_BYTES: u64 = anlg_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
+pub const MAX_PLAINTEXT_BYTES: u64 = grail_e2ee::ATTACHMENT_BLOB_MAX_PLAINTEXT_BYTES;
 pub const MAX_ATTACHMENT_BYTES: u64 = MAX_PLAINTEXT_BYTES;
 pub const MAX_CIPHERTEXT_BYTES: u64 = 545_259_520;
 

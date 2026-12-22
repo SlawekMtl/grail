@@ -87,8 +87,8 @@ function install(): MeetingCamera {
   };
   context.globalThis = context;
   vm.runInNewContext(source, context);
-  return (context as unknown as { anarlogMeetingCamera: MeetingCamera })
-    .anarlogMeetingCamera;
+  return (context as unknown as { grailMeetingCamera: MeetingCamera })
+    .grailMeetingCamera;
 }
 
 async function select(camera: MeetingCamera, name: string) {

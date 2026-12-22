@@ -26,12 +26,12 @@ By default, canonical meeting notes, transcripts, and settings live in a local S
 
 | Platform | Default Stable database directory |
 | --- | --- |
-| **macOS** | `~/Library/Application Support/anarlog/` (upgraded installs may use `~/Library/Application Support/hyprnote/` or `~/Library/Application Support/com.hyprnote.stable/`) |
-| **Windows** | `%APPDATA%\anarlog\` |
-| **Linux** | `~/.local/share/anarlog/` (or `$XDG_DATA_HOME/anarlog/`) |
+| **macOS** | `~/Library/Application Support/grail/` (upgraded installs may use `~/Library/Application Support/hyprnote/` or `~/Library/Application Support/com.grail.stable/`) |
+| **Windows** | `%APPDATA%\grail\` |
+| **Linux** | `~/.local/share/grail/` (or `$XDG_DATA_HOME/grail/`) |
 
 <Warning>
-  Do not edit or query `app.db` directly while Grail runs. Use Grail's export tools or the `anarlog` CLI for portable copies, and deploy `managed_settings.json` into the directory containing `app.db` for endpoint policy lockdown.
+  Do not edit or query `app.db` directly while Grail runs. Use Grail's export tools or the `grail` CLI for portable copies, and deploy `managed_settings.json` into the directory containing `app.db` for endpoint policy lockdown.
 </Warning>
 
 ## GDPR Art. 35 DPIA reference table
@@ -45,7 +45,7 @@ Use these verified technical facts in your internal Data Protection Impact Asses
 | **Confidentiality & encryption** | Local data relies on OS disk encryption (FileVault / BitLocker). Data in transit uses HTTPS/TLS. Optional Cloud Sync encrypts notes on-device before upload using a key derived from a recovery key held in the OS keychain — Fastrepl cannot decrypt Cloud Sync content. |
 | **Subprocessor control** | In Local-Only or EU BYOK mode while signed out with MDM lockdown, zero Fastrepl cloud AI, STT, analytics, or sync subprocessors receive meeting content (note sharing and Cloud API & Connectors are outside managed policy and can create server-side copies while signed in). |
 | **International transfers** | In Local-Only and EU BYOK / Internal Gateway modes while signed out with MDM lockdown, zero meeting content is transferred to the United States (note sharing and Cloud API & Connectors are outside managed policy and can transfer shared or synced API copies to US-hosted Grail Cloud while signed in). Where Grail Cloud is used, Fastrepl provides a Standard DPA incorporating EU Standard Contractual Clauses (SCCs) on request at [team@fastrepl.com](mailto:team@fastrepl.com?subject=Grail%20DPA). |
-| **Deletion & portability** | Users export Markdown and JSON anytime (`anarlog meetings export`). Turning off Cloud API deletes server-readable copies immediately. Account deletion removes Fastrepl-controlled cloud records within 30 days. |
+| **Deletion & portability** | Users export Markdown and JSON anytime (`grail meetings export`). Turning off Cloud API deletes server-readable copies immediately. Account deletion removes Fastrepl-controlled cloud records within 30 days. |
 
 ## Works council (Betriebsrat) and employee privacy
 

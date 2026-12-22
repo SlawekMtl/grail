@@ -1,6 +1,6 @@
-use anlg_api_auth::AuthContext;
-use anlg_api_nango::{NangoConnectionState, NangoIntegrationId, Zoom};
-use anlg_zoom::ZoomClient;
+use grail_api_auth::AuthContext;
+use grail_api_nango::{NangoConnectionState, NangoIntegrationId, Zoom};
+use grail_zoom::ZoomClient;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

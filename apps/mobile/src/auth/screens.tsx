@@ -130,7 +130,7 @@ export function SignInScreen({
         <View style={styles.signInHeader} testID="sign-in-screen">
           <Image
             contentFit="contain"
-            source={require("../../assets/images/anarlog-wordmark.png")}
+            source={require("../../assets/images/grail-wordmark.png")}
             style={styles.wordmark}
           />
           <Text style={styles.signInTitle}>Start on your computer</Text>

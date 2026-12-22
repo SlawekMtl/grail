@@ -1,16 +1,16 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anlg_agent_access::{
+use grail_agent_access::{
     GetMeetingInput, GetMeetingTranscriptInput, GetRecurringMeetingHistoryInput, ListMeetingsInput,
     Meeting, MeetingExport, MeetingPage, TranscriptPage,
 };
-use anlg_supabase_auth::session::Session;
+use grail_supabase_auth::session::Session;
 use reqwest::{Response, StatusCode};
 use serde::de::DeserializeOwned;
 
 use crate::{Error, Result, commands::auth};
 
-const API_URL: &str = "https://api.anarlog.so";
+const API_URL: &str = "http://localhost:3001";
 
 pub(crate) struct CloudClient {
     base_url: String,
@@ -23,7 +23,7 @@ impl CloudClient {
         let session = auth::current_session()?.ok_or_else(|| {
             Error::cloud(
                 "unauthorized",
-                "Sign in with `anarlog auth login` before using --source cloud.",
+                "Sign in with `grail auth login` before using --source cloud.",
             )
         })?;
         Self::from_session(API_URL, session)
@@ -36,7 +36,7 @@ impl CloudClient {
         {
             return Err(Error::cloud(
                 "unauthorized",
-                "The Grail session has expired; open Grail or run `anarlog auth login` again.",
+                "The Grail session has expired; open Grail or run `grail auth login` again.",
             ));
         }
         Self::new(base_url, session.access_token)
@@ -45,7 +45,7 @@ impl CloudClient {
     fn new(base_url: &str, access_token: String) -> Result<Self> {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
-            .user_agent(format!("anarlog-cli/{}", crate::VERSION))
+            .user_agent(format!("grail-cli/{}", crate::VERSION))
             .build()
             .map_err(|error| Error::operation("create Cloud API client", error.to_string()))?;
         Ok(Self {

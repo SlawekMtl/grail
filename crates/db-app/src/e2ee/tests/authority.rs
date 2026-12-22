@@ -9,7 +9,7 @@ async fn title(pool: &SqlitePool) -> String {
 
 pub(super) async fn accept(
     pool: &SqlitePool,
-    keyring: &anlg_e2ee::WorkspaceKeyring,
+    keyring: &grail_e2ee::WorkspaceKeyring,
     batch: &E2eeCloudBatch,
     head: &mut u64,
 ) -> Vec<E2eeWitnessEvent> {
@@ -114,7 +114,7 @@ async fn cloud_order_survives_lower_client_revisions_and_pending_edits_survive_l
         sequence: head,
         workspace_id: "workspace-a".into(),
         record_id: sealed.record_id,
-        payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+        payload_hash: grail_e2ee::payload_hash(&sealed.payload),
         payload: sealed.payload,
     };
     for pool in [db.pool(), fresh.pool()] {
@@ -255,7 +255,7 @@ async fn cloud_rebase_merges_disjoint_document_edits_before_freezing_the_upload(
             sequence: head,
             workspace_id: "workspace-a".into(),
             record_id: sealed.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+            payload_hash: grail_e2ee::payload_hash(&sealed.payload),
             payload: sealed.payload,
         }],
     )
@@ -349,7 +349,7 @@ async fn accepting_an_offline_title_edit_does_not_resurrect_a_cloud_tombstone() 
             sequence: head,
             workspace_id: "workspace-a".into(),
             record_id: sealed.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+            payload_hash: grail_e2ee::payload_hash(&sealed.payload),
             payload: sealed.payload,
         }],
     )
@@ -446,7 +446,7 @@ async fn replaying_cloud_history_retires_an_edit_from_a_backup_taken_before_batc
             sequence: events.len() as u64 + 1,
             workspace_id: "workspace-a".into(),
             record_id: sealed.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+            payload_hash: grail_e2ee::payload_hash(&sealed.payload),
             payload: sealed.payload,
         }],
     )
@@ -695,7 +695,7 @@ async fn rebase_e2ee_cloud_documents_merges_multiple_pending_documents() {
             sequence: head,
             workspace_id: "workspace-a".into(),
             record_id: sealed.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+            payload_hash: grail_e2ee::payload_hash(&sealed.payload),
             payload: sealed.payload,
         });
     }
@@ -724,9 +724,9 @@ async fn rebase_e2ee_cloud_documents_merges_multiple_pending_documents() {
 async fn preserve_e2ee_cloud_conflicts_preflight_avoids_write_lock_when_clean() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("preflight.db");
-    let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+    let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
     crate::prepare_schema(&db).await.unwrap();
-    let locker = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+    let locker = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
     let keys = keys("workspace-a");
     let keyring = &keys["workspace-a"];
     let clean_batch = E2eeCloudBatch {
@@ -817,21 +817,21 @@ async fn null_cloud_authority_boundary_keeps_revision_tie_break_on_page_merge() 
                 sequence: 9,
                 workspace_id: "workspace-a".into(),
                 record_id: manifest.record_id,
-                payload_hash: anlg_e2ee::payload_hash(&manifest.payload),
+                payload_hash: grail_e2ee::payload_hash(&manifest.payload),
                 payload: manifest.payload,
             },
             E2eeWitnessEvent {
                 sequence: 10,
                 workspace_id: "workspace-a".into(),
                 record_id: high_rev.record_id.clone(),
-                payload_hash: anlg_e2ee::payload_hash(&high_rev.payload),
+                payload_hash: grail_e2ee::payload_hash(&high_rev.payload),
                 payload: high_rev.payload,
             },
             E2eeWitnessEvent {
                 sequence: 11,
                 workspace_id: "workspace-a".into(),
                 record_id: low_rev_later_seq.record_id,
-                payload_hash: anlg_e2ee::payload_hash(&low_rev_later_seq.payload),
+                payload_hash: grail_e2ee::payload_hash(&low_rev_later_seq.payload),
                 payload: low_rev_later_seq.payload,
             },
         ],
@@ -872,7 +872,7 @@ async fn export_snapshot_defers_when_witness_records_exceed_cursor() {
             sequence: 5,
             workspace_id: "workspace-a".into(),
             record_id: e1.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&e1.payload),
+            payload_hash: grail_e2ee::payload_hash(&e1.payload),
             payload: e1.payload,
         }],
     )
@@ -925,7 +925,7 @@ async fn import_snapshot_does_not_downgrade_newer_retained_witness_or_drop_repai
             json!("Newer Witness Title"),
         )
         .unwrap();
-    let newer_hash = anlg_e2ee::payload_hash(&newer.payload);
+    let newer_hash = grail_e2ee::payload_hash(&newer.payload);
     merge_e2ee_witness_events_with_keyring(
         db.pool(),
         keyring,
@@ -951,15 +951,15 @@ async fn import_snapshot_does_not_downgrade_newer_retained_witness_or_drop_repai
         .await
         .unwrap();
 
-    let snapshot = anlg_e2ee::WorkspaceSnapshotPayload {
+    let snapshot = grail_e2ee::WorkspaceSnapshotPayload {
         workspace_id: "workspace-a".to_string(),
         snapshot_sequence: 90,
         cloud_authority_after: Some(0),
-        records: vec![anlg_e2ee::SnapshotRecord {
+        records: vec![grail_e2ee::SnapshotRecord {
             record_id: older.record_id.clone(),
             revision: 1,
             writer_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-            payload_hash: anlg_e2ee::payload_hash(&older.payload),
+            payload_hash: grail_e2ee::payload_hash(&older.payload),
             payload: older.payload.clone(),
             sequence: 80,
         }],
@@ -1072,7 +1072,7 @@ async fn rebase_e2ee_cloud_documents_handles_multiple_tx_batches() {
             sequence: head,
             workspace_id: "workspace-a".into(),
             record_id: sealed.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+            payload_hash: grail_e2ee::payload_hash(&sealed.payload),
             payload: sealed.payload,
         });
     }
@@ -1126,7 +1126,7 @@ async fn export_snapshot_skips_when_exceeding_byte_budget() {
             sequence: 1,
             workspace_id: "workspace-a".into(),
             record_id: e1.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&e1.payload),
+            payload_hash: grail_e2ee::payload_hash(&e1.payload),
             payload: e1.payload,
         }],
     )
@@ -1226,7 +1226,7 @@ async fn rebase_e2ee_cloud_documents_cancellable_resumes_after_first_page() {
             sequence: head,
             workspace_id: "workspace-a".into(),
             record_id: sealed.record_id,
-            payload_hash: anlg_e2ee::payload_hash(&sealed.payload),
+            payload_hash: grail_e2ee::payload_hash(&sealed.payload),
             payload: sealed.payload,
         });
     }

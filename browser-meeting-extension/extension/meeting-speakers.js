@@ -1,9 +1,9 @@
-(function installAnarlogMeetingSpeakers(global) {
+(function installGrailMeetingSpeakers(global) {
   "use strict";
   // Another recording in a tab already reading: start over, so its first events say who is lit
   // and who is here now, rather than only what changes from here on.
-  if (global.anarlogMeetingSpeakers) {
-    global.anarlogMeetingSpeakers.restart();
+  if (global.grailMeetingSpeakers) {
+    global.grailMeetingSpeakers.restart();
     return;
   }
 
@@ -198,7 +198,7 @@
     try {
       void Promise.resolve(
         chrome.runtime.sendMessage({
-          type: "anarlog_meeting_speakers",
+          type: "grail_meeting_speakers",
           events,
         }),
       ).catch(gone);
@@ -225,6 +225,6 @@
     tick();
   }
 
-  global.anarlogMeetingSpeakers = { MEET, read, restart, stop };
+  global.grailMeetingSpeakers = { MEET, read, restart, stop };
   restart();
 })(globalThis);

@@ -1,6 +1,6 @@
 use std::{collections::HashSet, path::Path, sync::OnceLock};
 
-use anlg_notification_interface::NotificationIcon;
+use grail_notification_interface::NotificationIcon;
 use regex::Regex;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

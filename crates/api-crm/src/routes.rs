@@ -1,5 +1,5 @@
-use anlg_api_auth::AuthContext;
-use anlg_api_nango::NangoConnectionState;
+use grail_api_auth::AuthContext;
+use grail_api_nango::NangoConnectionState;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -294,8 +294,8 @@ pub async fn log_note(
 
 #[cfg(test)]
 mod tests {
-    use anlg_api_auth::AuthContext;
-    use anlg_api_nango::{NangoConfig, NangoConnectionState};
+    use grail_api_auth::AuthContext;
+    use grail_api_nango::{NangoConfig, NangoConnectionState};
     use axum::{
         Extension, Router,
         body::Body,
@@ -316,12 +316,12 @@ mod tests {
             .await;
 
         let config = NangoConfig::new(
-            &anlg_api_env::NangoEnv {
+            &grail_api_env::NangoEnv {
                 nango_api_base: Some(server.uri()),
                 nango_api_key: "fixture-key".to_string(),
                 nango_webhook_signing_key: "fixture-signing".to_string(),
             },
-            &anlg_api_env::SupabaseEnv {
+            &grail_api_env::SupabaseEnv {
                 supabase_url: server.uri(),
                 supabase_anon_key: "fixture-anon".to_string(),
                 supabase_service_role_key: "service-key".to_string(),

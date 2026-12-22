@@ -41,11 +41,11 @@ impl SupabaseClient {
     }
 
     fn with_trace_context(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        anlg_observability::with_current_trace_context(builder)
+        grail_observability::with_current_trace_context(builder)
     }
 
-    pub(crate) fn storage(&self) -> anlg_supabase_storage::SupabaseStorage {
-        anlg_supabase_storage::SupabaseStorage::new(
+    pub(crate) fn storage(&self) -> grail_supabase_storage::SupabaseStorage {
+        grail_supabase_storage::SupabaseStorage::new(
             self.http_client.clone(),
             &self.base_url,
             &self.service_role_key,
@@ -80,10 +80,10 @@ impl SupabaseClient {
         let status = response.status();
         tracing::info!(
             service.peer.name = "supabase",
-            anarlog.supabase.operation = "admin_rpc",
-            anarlog.supabase.function = %function_name,
+            grail.supabase.operation = "admin_rpc",
+            grail.supabase.function = %function_name,
             http.response.status_code = status.as_u16(),
-            anarlog.duration_ms = start.elapsed().as_millis() as u64,
+            grail.duration_ms = start.elapsed().as_millis() as u64,
             "supabase_request_finished"
         );
         if response
@@ -149,10 +149,10 @@ impl SupabaseClient {
             .map_err(|e| SubscriptionError::SupabaseRequest(e.to_string()))?;
         tracing::info!(
             service.peer.name = "supabase",
-            anarlog.supabase.operation = "rpc",
-            anarlog.supabase.function = %function_name,
+            grail.supabase.operation = "rpc",
+            grail.supabase.function = %function_name,
             http.response.status_code = response.status().as_u16(),
-            anarlog.duration_ms = start.elapsed().as_millis() as u64,
+            grail.duration_ms = start.elapsed().as_millis() as u64,
             "supabase_request_finished"
         );
 
@@ -204,10 +204,10 @@ impl SupabaseClient {
             .map_err(|e| SubscriptionError::SupabaseRequest(e.to_string()))?;
         tracing::info!(
             service.peer.name = "supabase",
-            anarlog.supabase.operation = "select",
-            anarlog.supabase.table = %table,
+            grail.supabase.operation = "select",
+            grail.supabase.table = %table,
             http.response.status_code = response.status().as_u16(),
-            anarlog.duration_ms = start.elapsed().as_millis() as u64,
+            grail.duration_ms = start.elapsed().as_millis() as u64,
             "supabase_request_finished"
         );
 
@@ -408,9 +408,9 @@ impl SupabaseClient {
             .map_err(|e| SubscriptionError::SupabaseRequest(e.to_string()))?;
         tracing::info!(
             service.peer.name = "supabase",
-            anarlog.supabase.operation = "admin_delete_user",
+            grail.supabase.operation = "admin_delete_user",
             http.response.status_code = response.status().as_u16(),
-            anarlog.duration_ms = start.elapsed().as_millis() as u64,
+            grail.duration_ms = start.elapsed().as_millis() as u64,
             "supabase_request_finished"
         );
 

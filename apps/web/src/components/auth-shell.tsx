@@ -1,4 +1,4 @@
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 export const authInputClassName = cn([
   "h-12 w-full rounded-full border border-[#d9d1c5] bg-white px-5",

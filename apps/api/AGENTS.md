@@ -5,16 +5,16 @@ infisical export \
   --format=dotenv \
   --output-file="apps/api/.env" \
   --projectId=2c657781-c315-4082-b5e1-33ab5755cfcf \
-  --path="/anarlog/ai"
+  --path="/grail/ai"
 ```
 
-`/anarlog/ai` is the API runtime view. Its Nango entries should reference the
-source secrets in `/anarlog/nango` rather than requiring API jobs to export a
+`/grail/ai` is the API runtime view. Its Nango entries should reference the
+source secrets in `/grail/nango` rather than requiring API jobs to export a
 second secret path.
 
 ## Service runtimes
 
-`ANARLOG_SERVICE` selects the routes started by the shared API binary:
+`GRAIL_SERVICE` selects the routes started by the shared API binary:
 
 | Value | Routes |
 | --- | --- |
@@ -27,15 +27,15 @@ second secret path.
 The billing image uses the `billing-runtime` Docker target: one Machine runs
 the Rust API and the existing `apps/stripe` webhook handler and seat worker.
 Rust exposes `/webhook/stripe`, preserving signed bytes through a loopback hop
-to port 8788. Only the billing role may enable `ANARLOG_BILLING_WEBHOOKS`.
+to port 8788. Only the billing role may enable `GRAIL_BILLING_WEBHOOKS`.
 Readiness at `/health/ready/billing-unified` requires the local webhook listener.
 The deployment profile deliberately uses that path so pre-consolidation Rust-only
 images cannot pass readiness during rollback. Retain a known combined billing
 image for rollback after moving the Stripe destination. The Bun supervisor drains Rust
 requests before stopping webhooks and awaiting claimed seat work.
 Billing secrets include DATABASE_URL and STRIPE_WEBHOOK_SECRET from
-`/anarlog/stripe-sync`; LOOPS_API_KEY comes from the API view LOOPS_KEY.
-Optional SLACK_ALERT_ANARLOG_WEBHOOK_URL and SLACK_ALERT_CHAR_WEBHOOK_URL from the
+`/grail/stripe-sync`; LOOPS_API_KEY comes from the API view LOOPS_KEY.
+Optional SLACK_ALERT_GRAIL_WEBHOOK_URL and SLACK_ALERT_CHAR_WEBHOOK_URL from the
 same path announce new Stripe customers in each product's channel. Deploys only
 import secrets and never unset them, so stop an alert by revoking its webhook in
 the Fastrepl Alerts Slack app or with `flyctl secrets unset`.
@@ -44,7 +44,7 @@ Core retains the existing subscription configuration for account deletion and SC
 All roles require Supabase configuration. Only `ai` and `all` require
 `OPENROUTER_API_KEY` and `API_BASE_URL`; the sync runtime requires its shared-note
 email configuration. Optional integration groups are validated only in their
-owning roles. `ANARLOG_ATTACHMENT_BACKUP_GC_ENABLED` is accepted only by `core`
+owning roles. `GRAIL_ATTACHMENT_BACKUP_GC_ENABLED` is accepted only by `core`
 and `all`. Assign cleanup to one deployment during migration.
 
 ## Encrypted replica sync
@@ -55,7 +55,7 @@ return `426 cloudsync_upgrade_required` otherwise. Account deletion relies on
 Supabase cascades when deleting the auth user.
 
 Deploy verification checks the encrypted replica using the eight
-`ANARLOG_REPLICA_VERIFY_*` values in `/anarlog/cloudsync` naming two dedicated
+`GRAIL_REPLICA_VERIFY_*` values in `/grail/cloudsync` naming two dedicated
 Pro accounts: two fresh devices converge through the serving API and the second
 account is refused the first one's workspace. It runs against the serving API
 before every deploy and again after a `sync` deploy against the candidate.
@@ -70,10 +70,10 @@ team's plan.
 Role selection does not change Fly routing or provision applications. Keep
 existing URLs working while clients and webhook providers migrate.
 
-Standalone profiles are `fly.ai.toml` (`anarlog-inference`),
-`fly.sync.toml` (`anarlog-sync`), `fly.core.toml` (`anarlog-core`), and
-`fly.billing.toml` (`anarlog-billing-api`). The default `fly.toml` and
-`fly.gateway.toml` route public and legacy custom domains through `anarlog-gateway`
+Standalone profiles are `fly.ai.toml` (`grail-inference`),
+`fly.sync.toml` (`grail-sync`), `fly.core.toml` (`grail-core`), and
+`fly.billing.toml` (`grail-billing-api`). The default `fly.toml` and
+`fly.gateway.toml` route public and legacy custom domains through `grail-gateway`
 to these services. Keep domain certificates and DNS routing on this shared gateway.
 Core owns durable cleanup; other profiles disable it. Never transfer cleanup
 ownership until the previous owner's worker has stopped.
@@ -90,8 +90,8 @@ extend its translation and tests before introducing additional Fly features.
 
 
 The combined compatibility runtime can forward each role through
-`ANARLOG_AI_ORIGIN`, `ANARLOG_SYNC_ORIGIN`, `ANARLOG_CORE_ORIGIN`, and
-`ANARLOG_BILLING_ORIGIN`. Unset origins keep the existing local route behavior.
+`GRAIL_AI_ORIGIN`, `GRAIL_SYNC_ORIGIN`, `GRAIL_CORE_ORIGIN`, and
+`GRAIL_BILLING_ORIGIN`. Unset origins keep the existing local route behavior.
 The proxy preserves uploads, response streams, and WebSocket upgrades; it does
 not retry writes or follow redirects. Drain permits cover proxied requests and
 upgraded connections through completion. Origins are rejected in standalone
@@ -109,18 +109,18 @@ routine deployments preserve worker ownership.
 
 ## EU AI processing
 
-`fly.eu-ai.toml` (`anarlog-eu-inference`, Fly `fra`) runs the `ai` role with
-`ANARLOG_REGION=eu`, which only `ai` accepts. Clients reach it directly at
+`fly.eu-ai.toml` (`grail-eu-inference`, Fly `fra`) runs the `ai` role with
+`GRAIL_REGION=eu`, which only `ai` accepts. Clients reach it directly at
 `api.eu.anarlog.so`, never through the US gateway, and it verifies the US
 Supabase project's JWTs through its JWKS. `api_cd.yaml` deploys it as `eu-ai`
-with secrets from `/anarlog/eu-ai`: the EU OpenRouter organization's key and the
+with secrets from `/grail/eu-ai`: the EU OpenRouter organization's key and the
 Soniox EU project's key. Its health check is `/health/ready/eu-ai`, which only an
 EU-region `ai` runtime passes, so an image without EU routing never goes live
 there.
 
 In the EU region:
 
-- Transcription serves only Grail routing (`provider=anarlog`) and only to
+- Transcription serves only Grail routing (`provider=grail`) and only to
   providers with an EU endpoint (`Provider::eu_api_base`), on that endpoint.
   Direct provider requests and async jobs are refused, and job status and
   provider callbacks are not routed, because async jobs store audio in Supabase.

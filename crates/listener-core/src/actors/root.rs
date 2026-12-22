@@ -14,7 +14,7 @@ use crate::actors::session::lifecycle::{
 use crate::actors::session::supervisor::spawn_linked_session_supervisor;
 use crate::actors::{SessionConfigUpdate, SessionContext, SessionMsg, SessionParams, session_span};
 use crate::{ListenerRuntime, SessionLifecycleEvent, Snapshot, StartSessionError, State};
-use anlg_audio::AudioProvider;
+use grail_audio::AudioProvider;
 
 pub enum RootMsg {
     RetryCleanup,
@@ -767,15 +767,15 @@ fn emit_tracked_session_ended(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_audio::{CaptureConfig, CaptureStream};
+    use grail_audio::{CaptureConfig, CaptureStream};
     use std::path::PathBuf;
 
     struct Runtime(PathBuf, std::sync::Mutex<Vec<(String, String)>>);
-    impl anlg_storage::StorageRuntime for Runtime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for Runtime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
     }
@@ -793,14 +793,14 @@ mod tests {
         fn emit_data(&self, _: crate::SessionDataEvent) {}
     }
     impl AudioProvider for Runtime {
-        fn open_capture(&self, _: CaptureConfig) -> Result<CaptureStream, anlg_audio::Error> {
+        fn open_capture(&self, _: CaptureConfig) -> Result<CaptureStream, grail_audio::Error> {
             unreachable!()
         }
         fn open_speaker_capture(
             &self,
             _: u32,
             _: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unreachable!()
         }
         fn open_mic_capture(
@@ -808,7 +808,7 @@ mod tests {
             _: Option<String>,
             _: u32,
             _: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unreachable!()
         }
         fn default_device_name(&self) -> String {
@@ -823,10 +823,10 @@ mod tests {
         fn play_bytes(&self, _: &'static [u8]) -> std::sync::mpsc::Sender<()> {
             unreachable!()
         }
-        fn probe_mic(&self, _: Option<String>) -> Result<(), anlg_audio::Error> {
+        fn probe_mic(&self, _: Option<String>) -> Result<(), grail_audio::Error> {
             Ok(())
         }
-        fn probe_speaker(&self) -> Result<(), anlg_audio::Error> {
+        fn probe_speaker(&self) -> Result<(), grail_audio::Error> {
             Ok(())
         }
     }
@@ -1032,11 +1032,11 @@ mod tests {
         dir: PathBuf,
         protected: std::sync::Mutex<std::io::Result<HashSet<String>>>,
     }
-    impl anlg_storage::StorageRuntime for ProtectedRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for ProtectedRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.dir.clone())
         }
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.dir.clone())
         }
     }
@@ -1096,11 +1096,11 @@ mod tests {
         allow_captures: std::sync::atomic::AtomicBool,
     }
 
-    impl anlg_storage::StorageRuntime for LifecycleRecordingRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for LifecycleRecordingRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.dir.clone())
         }
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(self.dir.clone())
         }
     }
@@ -1125,14 +1125,14 @@ mod tests {
     }
 
     impl AudioProvider for LifecycleRecordingRuntime {
-        fn open_capture(&self, _: CaptureConfig) -> Result<CaptureStream, anlg_audio::Error> {
+        fn open_capture(&self, _: CaptureConfig) -> Result<CaptureStream, grail_audio::Error> {
             Ok(CaptureStream::new(futures_util::stream::pending()))
         }
         fn open_speaker_capture(
             &self,
             _: u32,
             _: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unreachable!()
         }
         fn open_mic_capture(
@@ -1140,7 +1140,7 @@ mod tests {
             _: Option<String>,
             _: u32,
             _: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unreachable!()
         }
         fn default_device_name(&self) -> String {
@@ -1155,10 +1155,10 @@ mod tests {
         fn play_bytes(&self, _: &'static [u8]) -> std::sync::mpsc::Sender<()> {
             std::sync::mpsc::channel().0
         }
-        fn probe_mic(&self, _: Option<String>) -> Result<(), anlg_audio::Error> {
+        fn probe_mic(&self, _: Option<String>) -> Result<(), grail_audio::Error> {
             Ok(())
         }
-        fn probe_speaker(&self) -> Result<(), anlg_audio::Error> {
+        fn probe_speaker(&self) -> Result<(), grail_audio::Error> {
             Ok(())
         }
     }

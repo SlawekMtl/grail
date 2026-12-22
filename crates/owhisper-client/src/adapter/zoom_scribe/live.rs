@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::{ListenParams, stream::StreamResponse};
 use serde_json::{Value, json};
 
@@ -47,7 +47,7 @@ impl RealtimeSttAdapter for ZoomScribeAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()

@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallPlatform, CaptureInstant, MeetingCaptureEvent, ObservationSource, SpeakerObservation,
 };
 use serde_json::Value;

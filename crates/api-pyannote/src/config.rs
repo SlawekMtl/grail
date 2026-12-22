@@ -1,4 +1,4 @@
-use anlg_api_env::PyannoteEnv;
+use grail_api_env::PyannoteEnv;
 
 #[derive(Clone)]
 pub struct PyannoteConfig {
@@ -16,8 +16,8 @@ impl PyannoteConfig {
 
     pub fn client(
         &self,
-    ) -> Result<anlg_pyannote_cloud::Client, Box<dyn std::error::Error + Send + Sync>> {
-        anlg_pyannote_cloud::Client::builder(&self.api_key)
+    ) -> Result<grail_pyannote_cloud::Client, Box<dyn std::error::Error + Send + Sync>> {
+        grail_pyannote_cloud::Client::builder(&self.api_key)
             .base_url(&self.api_base)
             .build()
     }

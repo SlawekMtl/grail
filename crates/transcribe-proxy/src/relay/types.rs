@@ -100,7 +100,7 @@ pub(crate) async fn send_upstream_close_best_effort(
         .is_err()
     {
         tracing::debug!(
-            anarlog.timeout_ms = UPSTREAM_CLOSE_TIMEOUT.as_millis() as u64,
+            grail.timeout_ms = UPSTREAM_CLOSE_TIMEOUT.as_millis() as u64,
             "upstream_close_timed_out"
         );
     }
@@ -116,7 +116,7 @@ where
         .is_err()
     {
         tracing::debug!(
-            anarlog.timeout_ms = UPSTREAM_CLOSE_TIMEOUT.as_millis() as u64,
+            grail.timeout_ms = UPSTREAM_CLOSE_TIMEOUT.as_millis() as u64,
             "client_close_timed_out"
         );
     }
@@ -209,7 +209,7 @@ impl TerminalProviderError {
             provider: provider.to_string(),
         })
         .unwrap_or_else(|_| {
-            r#"{"type":"Error","error_code":503,"error_message":"provider error","provider":"anarlog"}"#
+            r#"{"type":"Error","error_code":503,"error_message":"provider error","provider":"grail"}"#
                 .to_string()
         })
     }

@@ -1,4 +1,4 @@
-# Native GPUI preview (ANLG-320)
+# Native GPUI preview (GRAIL-320)
 
 This is an opt-in, standalone native package. The existing desktop app remains the
 shipping application and the behavior reference. The implementation comes from PR
@@ -17,13 +17,13 @@ cargo run --locked
 cargo run --locked -- --profile /absolute/path/to/sandbox
 ```
 
-The default is `$HOME/.anarlog-gpui-sandbox/library.sqlite` (Windows:
-`%USERPROFILE%\.anarlog-gpui-sandbox\library.sqlite`). `--profile`
+The default is `$HOME/.grail-gpui-sandbox/library.sqlite` (Windows:
+`%USERPROFILE%\.grail-gpui-sandbox\library.sqlite`). `--profile`
 is a directory, not a database filename. Only use an isolated directory or a
 consistent SQLite backup; do not copy a live WAL database's main file alone.
 
 Packaged builds will instead run in channel mode: CD compiles in
-`ANARLOG_CHANNEL=stable|staging|nightly|dev`, and the app finds that channel's
+`GRAIL_CHANNEL=stable|staging|nightly|dev`, and the app finds that channel's
 shipping data through `crates/desktop-identity` (`src/launch.rs`). Unset builds,
 `cargo run` and tests stay in the sandbox, `--profile` always selects the sandbox,
 and a build kind that would resolve different folders than the shipping channel
@@ -42,10 +42,10 @@ rehearsal yet; don't ship one. Launch arguments the shipping app receives
 unknown ones are logged and ignored. A channel build also takes the
 shipping package's names: the channel identifier as Windows' AppUserModelID, the
 executable name as the Linux window class (the desktop entry's `StartupWMClass`), the
-tray ID `anlg-tray`, and on Linux it registers `<executable>-handler.desktop` for the
+tray ID `grail-tray`, and on Linux it registers `<executable>-handler.desktop` for the
 channel's schemes at each start, as shipping does.
 Both modes open the database like shipping, with the bundled sqlite-sync extension
-loaded (`anlg_db_core::open_app_db`), so a database that ran sqlite-sync opens and
+loaded (`grail_db_core::open_app_db`), so a database that ran sqlite-sync opens and
 migrates; slow migrations show their progress. A channel run waits up to a minute
 for the replaced app's launch and channel locks and applies its "Start fresh"
 marker; a sandbox refuses both at once. The canonical schema is prepared with
@@ -57,15 +57,15 @@ turned off) and also needs account sign-in and a recovery key; it advertises the
 
 Older shipping versions let users keep notes and recordings in another folder, recorded as
 `vault_path` in the data folder's `global.json`; each shipping start moves it back into the
-data folder (`anlg_storage::vault::consolidate_custom_vault`) and retries a failed copy at the
+data folder (`grail_storage::vault::consolidate_custom_vault`) and retries a failed copy at the
 next start. A channel run checks the same state once it holds shipping's locks
-(`anlg_desktop_identity::vault`): while that move is unfinished it refuses to open and names
+(`grail_desktop_identity::vault`): while that move is unfinished it refuses to open and names
 both folders, and it never moves, copies or deletes files itself. A recorded folder that is
 missing or is the data folder itself has nothing to move, so the run opens the data folder as
 shipping does.
 
 The first channel launch that opens the library writes `gpui-takeover.json` in the channel's
-data folder and never rewrites it (`anlg_desktop_identity::takeover`):
+data folder and never rewrites it (`grail_desktop_identity::takeover`):
 
 ```json
 { "version": "1.6.0", "at": "2026-11-21T09:30:00Z", "bundle": "App" }
@@ -99,17 +99,17 @@ isolated profile.
 Packaged files are found in the bundle layout (`src/platform/package.rs`):
 icons and notification icons in the resource folder
 (macOS `Contents/Resources`, the deb's `/usr/lib/<product>`, the AppImage's
-`usr/lib/<product>`, Windows' install folder), and the CLI (`anarlog-cli`) beside
+`usr/lib/<product>`, Windows' install folder), and the CLI (`grail-cli`) beside
 the executable. Debug builds read icons from `apps/desktop/packaging/resources`.
-`ANARLOG_NATIVE_RESOURCES` overrides both with one folder in the packaged layout
-(`icons/<name>.icns`, `notification-icons/`, `anarlog-cli`). The release version is
+`GRAIL_NATIVE_RESOURCES` overrides both with one folder in the packaged layout
+(`icons/<name>.icns`, `notification-icons/`, `grail-cli`). The release version is
 `APP_VERSION` at build time, as for the shipping app, else Cargo's.
 
 Shipping runs on-device transcription only through Soniqo and Apple Speech, and an
 on-device LLM only through Apple Foundation Models, all in process; its packages
 include no Argmax or llama.cpp server. Argmax and GGUF models therefore show "Not
 available in this build" unless an `argmax` or `llama-server` executable sits beside
-the app (or in `ANARLOG_NATIVE_RESOURCES`). Argmax also requires `ARGMAX_API_KEY`.
+the app (or in `GRAIL_NATIVE_RESOURCES`). Argmax also requires `ARGMAX_API_KEY`.
 
 Pinned tabs are restored and saved with CAS: a sandbox profile through
 `app_settings.gpui_pinned_tabs`, a channel run through shipping's `store.json`
@@ -155,7 +155,7 @@ resources in `packaging/`.
 # Stage the sidecars as desktop_cd.yaml does: `cargo xtask prepare-binaries` for the
 # CLI and Chrome host.
 # The channel is compiled in; keep it the one you bundle, which verify checks.
-ANARLOG_CHANNEL=staging APP_VERSION=1.5.0-dev.1+abc1234 cargo build --locked --release \
+GRAIL_CHANNEL=staging APP_VERSION=1.5.0-dev.1+abc1234 cargo build --locked --release \
   --target aarch64-apple-darwin
 python3 packaging/bundle.py bundle --channel staging --target aarch64-apple-darwin \
   --binary target/aarch64-apple-darwin/release/desktop-gpui \
@@ -176,7 +176,7 @@ The release build finds its files where the bundler puts them, as Tauri's
 `Contents/Resources`, the deb's `/usr/lib/<product>/`, the AppImage's
 `usr/lib/<product>/` and the NSIS install folder, and the CLI sidecar beside the
 executable. The bundle keeps shipping's layout with no bridge. Build with
-`ANARLOG_CHANNEL` and `APP_VERSION` set to the bundle's channel and version: `verify`
+`GRAIL_CHANNEL` and `APP_VERSION` set to the bundle's channel and version: `verify`
 runs the bundled binary with `--print-package` (the macOS app and the deb's copy) and
 checks the channel, version and package type it reports, and that the folders it reads
 resources and sidecars from are where the bundler put them. `--bundles` limits both
@@ -190,7 +190,7 @@ signing key are compiled in from the channel `desktop.conf*.json` configs in
 filled in (`darwin-aarch64`, `linux-x86_64-appimage`, `linux-x86_64-deb`,
 `windows-x86_64-nsis`). Stable and nightly have a feed; dev and staging have none, as in
 shipping. A `--profile` run of a channel build doesn't update the package it shares.
-`ANARLOG_NATIVE_UPDATE_URL` replaces the feed for rehearsals (also in a `--profile` run); the
+`GRAIL_NATIVE_UPDATE_URL` replaces the feed for rehearsals (also in a `--profile` run); the
 signing key stays the compiled one.
 
 The feed is checked at startup and every 30 minutes. With "Automatically install updates" on
@@ -259,7 +259,7 @@ Which clients the stable feed offers a GPUI build is decided by `apps/web/vercel
   points through the root transform. Screen geometry and the traffic lights stay in
   real points, so their gutters divide by the factor as shipping's do. Windows has
   no zoom yet and stays at 100%. Headless screens set the same window geometry
-  directly (`ANLG_SCREENS_ONLY=zoom`). The same adapter turns line-based wheel
+  directly (`GRAIL_SCREENS_ONLY=zoom`). The same adapter turns line-based wheel
   deltas into the pixels shipping's web view scrolls per notch, on every platform:
   Chromium's 100 px per three wheel lines on Windows, WebKit's 40 px per line on
   macOS, and WebKitGTK's window height to the 2/3 power per notch on Linux.
@@ -354,7 +354,7 @@ Both apps render the same seeded library without opening a window:
 
 ```sh
 # Native screens (and a copy of the seeded library) into /tmp/screens
-ANLG_SCREENS_DIR=/tmp/screens cargo test --test screens
+GRAIL_SCREENS_DIR=/tmp/screens cargo test --test screens
 # Shipping frontend with Tauri IPC mocked over a disposable copy of that library
 cp /tmp/screens/library.sqlite /tmp/shipping.sqlite
 PARITY_DB=/tmp/shipping.sqlite node parity/serve.mjs &
@@ -364,7 +364,7 @@ node parity/shoot.mjs http://127.0.0.1:1499/app/main /tmp/screens/shipping-note.
 ```
 
 `tests/screens/*.sql` hold the fictional library, applied in name order. Tests that
-drive `anlg-audio-mock` stay silent through `.cargo/config.toml` (`MOCK_PLAYBACK=0`). The screens
+drive `grail-audio-mock` stay silent through `.cargo/config.toml` (`MOCK_PLAYBACK=0`). The screens
 run starts with `platform::os::go_headless()`, so a click cannot show a system file dialog or
 alert, open another app, prompt for a permission or play a sound. The shipping capture uses
 headless Chromium from the Playwright cache (`CHROME` overrides it) and prints
@@ -516,7 +516,7 @@ an unrelated icon family or replace the repository font policy.
 
 ## Verification and remaining gates
 
-From `apps/desktop` (matches `.github/workflows/desktop_ci.yaml`):
+From `apps/desktop`:
 
 ```sh
 cargo fmt --check

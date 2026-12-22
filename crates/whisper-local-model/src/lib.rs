@@ -111,15 +111,15 @@ impl WhisperModel {
         }
     }
 
-    pub fn supported_languages(&self) -> Vec<anlg_language::Language> {
+    pub fn supported_languages(&self) -> Vec<grail_language::Language> {
         match self {
             WhisperModel::QuantizedTinyEn
             | WhisperModel::QuantizedBaseEn
-            | WhisperModel::QuantizedSmallEn => vec![anlg_language::ISO639::En.into()],
+            | WhisperModel::QuantizedSmallEn => vec![grail_language::ISO639::En.into()],
             WhisperModel::QuantizedTiny
             | WhisperModel::QuantizedBase
             | WhisperModel::QuantizedSmall
-            | WhisperModel::QuantizedLargeTurbo => anlg_language::whisper_multilingual(),
+            | WhisperModel::QuantizedLargeTurbo => grail_language::whisper_multilingual(),
         }
     }
 }
@@ -129,7 +129,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn model_urls_use_anarlog_domain() {
+    fn model_urls_use_grail_domain() {
         for model in [
             WhisperModel::QuantizedTiny,
             WhisperModel::QuantizedTinyEn,

@@ -1,4 +1,4 @@
-import { createClient } from "@anlg/api-client/client";
+import { createClient } from "@grail/api-client/client";
 
 import { env } from "@/env";
 import { getAccessToken } from "@/functions/access-token";

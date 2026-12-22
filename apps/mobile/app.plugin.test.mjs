@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import test from "node:test";
 
-import withAnarlogAndroidArchitectures from "./app.plugin.js";
+import withGrailAndroidArchitectures from "./app.plugin.js";
 
 test("packages only Android architectures with a bundled CloudSync library", async () => {
   const vendor = new URL(
@@ -16,9 +16,9 @@ test("packages only Android architectures with a bundled CloudSync library", asy
     { type: "comment", value: "Keep project settings" },
     { type: "property", key: "newArchEnabled", value: "true" },
   ];
-  const config = withAnarlogAndroidArchitectures({
+  const config = withGrailAndroidArchitectures({
     name: "Grail",
-    slug: "anarlog-mobile",
+    slug: "grail-mobile",
   });
   let result = {
     ...config,

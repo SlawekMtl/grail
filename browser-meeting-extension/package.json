@@ -1,5 +1,5 @@
 {
-  "name": "@anlg/browser-meeting-extension",
+  "name": "@grail/browser-meeting-extension",
   "version": "0.0.0",
   "private": true,
   "type": "module",

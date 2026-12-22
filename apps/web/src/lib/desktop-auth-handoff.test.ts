@@ -39,25 +39,25 @@ const { JSDOM } = require("jsdom") as {
 test("builds an encoded desktop auth callback", () => {
   assert.equal(
     buildDesktopAuthDeeplink(
-      "anarlog-staging",
+      "grail-staging",
       "fake access",
       "fake&refresh",
       "google",
     ),
-    "anarlog-staging://auth/callback?access_token=fake+access&refresh_token=fake%26refresh&method=google",
+    "grail-staging://auth/callback?access_token=fake+access&refresh_token=fake%26refresh&method=google",
   );
   assert.equal(
-    buildDesktopAuthDeeplink("anarlog-staging", undefined, "fake-refresh"),
+    buildDesktopAuthDeeplink("grail-staging", undefined, "fake-refresh"),
     null,
   );
 
   const nightly = buildDesktopAuthDeeplink(
-    "anarlog-nightly",
+    "grail-nightly",
     "access",
     "refresh",
   );
   assert.ok(nightly);
-  assert.ok(nightly.startsWith("anarlog-nightly://auth/callback?"));
+  assert.ok(nightly.startsWith("grail-nightly://auth/callback?"));
 });
 
 test("the code handoff never puts a session token in a URL", async () => {
@@ -97,14 +97,14 @@ test("the code handoff never puts a session token in a URL", async () => {
     const callbackPath = buildDesktopAuthCallbackPath(
       tokens.access_token,
       tokens.refresh_token,
-      "anarlog",
+      "grail",
       "google",
       state,
       challenge,
     );
     const code = await issueDesktopAuthCode(store, tokens, challenge);
     const deeplink = buildDesktopAuthCodeDeeplink(
-      "anarlog",
+      "grail",
       code,
       "google",
       state,
@@ -137,7 +137,7 @@ test("hands the sign-in request's country to the desktop app", () => {
   const state = "8d58e770-3a95-41ba-bfa1-ec03633a3a55";
   const url = new URL(
     buildDesktopAuthDeeplink(
-      "anarlog",
+      "grail",
       "access",
       "refresh",
       undefined,
@@ -149,7 +149,7 @@ test("hands the sign-in request's country to the desktop app", () => {
   assert.equal(url.searchParams.get("state"), state);
   const unknown = new URL(
     buildDesktopAuthDeeplink(
-      "anarlog",
+      "grail",
       "access",
       "refresh",
       undefined,
@@ -172,14 +172,14 @@ test("stores credentials before returning a token-free HTTP callback URL", () =>
     const path = buildDesktopAuthCallbackPath(
       "fake access",
       "fake&refresh",
-      "anarlog-staging",
+      "grail-staging",
       "email",
       state,
     );
     const url = new URL(path, dom.window.location.origin);
     assert.equal(url.searchParams.has("access_token"), false);
     assert.equal(url.searchParams.has("refresh_token"), false);
-    assert.equal(url.searchParams.get("scheme"), "anarlog-staging");
+    assert.equal(url.searchParams.get("scheme"), "grail-staging");
     assert.equal(url.searchParams.get("desktop_state"), state);
     assert.equal(url.searchParams.get("method"), "email");
     assert.deepEqual(consumeDesktopAuthHandoff(Date.now(), state), {
@@ -215,7 +215,7 @@ test("the OAuth callback stores the exchanged session before its token-free redi
       search: {
         code: "oauth-code",
         flow: "desktop",
-        scheme: "anarlog-staging",
+        scheme: "grail-staging",
         desktop_state: state,
         method: "google",
       },
@@ -239,7 +239,7 @@ test("the OAuth callback stores the exchanged session before its token-free redi
       assert.deepEqual(error.options.search, {
         flow: "desktop",
         handoff: "stored",
-        scheme: "anarlog-staging",
+        scheme: "grail-staging",
         method: "google",
         desktop_state: state,
       });
@@ -290,9 +290,9 @@ test("attempts the external protocol through an anchor navigation", () => {
     },
   } as unknown as Document;
 
-  attemptDesktopAppOpen("anarlog-staging://auth/callback", documentRef);
+  attemptDesktopAppOpen("grail-staging://auth/callback", documentRef);
 
-  assert.equal(link.href, "anarlog-staging://auth/callback");
+  assert.equal(link.href, "grail-staging://auth/callback");
   assert.equal(link.rel, "noreferrer");
   assert.equal(link.hidden, true);
   assert.equal(link.tabIndex, -1);
@@ -310,7 +310,7 @@ test("attempts automatic opening once under StrictMode and remounts", async () =
     globalThis,
     "IS_REACT_ACT_ENVIRONMENT",
   );
-  const deeplink = "anarlog-staging://auth/callback?access_token=a";
+  const deeplink = "grail-staging://auth/callback?access_token=a";
   const attempts: string[] = [];
 
   Object.defineProperty(globalThis, "window", {
@@ -334,7 +334,7 @@ test("attempts automatic opening once under StrictMode and remounts", async () =
     const target = event.target;
     if (
       target instanceof dom.window.HTMLAnchorElement &&
-      target.href.startsWith("anarlog-staging:")
+      target.href.startsWith("grail-staging:")
     ) {
       attempts.push(target.getAttribute("href") ?? "");
       event.preventDefault();
@@ -403,7 +403,7 @@ test("hands download labels to the desktop app and forgets them once a hand-off 
   })) {
     Object.defineProperty(globalThis, key, { configurable: true, value });
   }
-  dom.window.document.cookie = `anlg_cookie_consent=${encodeURIComponent(
+  dom.window.document.cookie = `grail_cookie_consent=${encodeURIComponent(
     JSON.stringify({ categories: ["necessary", "analytics"] }),
   )}`;
   dom.window.document.addEventListener("click", (event) =>
@@ -412,7 +412,7 @@ test("hands download labels to the desktop app and forgets them once a hand-off 
 
   assert.ok(rememberDownloadAttribution());
   const deeplink = buildDesktopAuthCodeDeeplink(
-    "anarlog-staging",
+    "grail-staging",
     "code",
     undefined,
     "8d58e770-3a95-41ba-bfa1-ec03633a3a55",
@@ -440,7 +440,7 @@ test("hands download labels to the desktop app and forgets them once a hand-off 
       root.render(
         createElement(AutoOpenProbe, {
           key: "unlabelled",
-          link: buildDesktopAuthCodeDeeplink("anarlog-staging", "other-code"),
+          link: buildDesktopAuthCodeDeeplink("grail-staging", "other-code"),
         }),
       );
     });
@@ -466,7 +466,7 @@ test("hands download labels to the desktop app and forgets them once a hand-off 
 });
 
 test("the desktop handoff page leaves connecting once, to ready or retry", () => {
-  const link = "anarlog://auth/callback?code=one-time";
+  const link = "grail://auth/callback?code=one-time";
   const rows = [
     [{ status: "connecting" }, link, { status: "ready", deeplink: link }],
     [{ status: "connecting" }, null, { status: "failed" }],

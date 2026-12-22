@@ -52,10 +52,10 @@ Meeting event deliveries time out after 10 seconds. Failed attempts retry after 
 
 | Header | Content |
 | --- | --- |
-| `x-anarlog-event` | Event name. |
-| `x-anarlog-delivery` | Unique delivery ID. |
-| `x-anarlog-timestamp` | Unix timestamp (seconds). |
-| `x-anarlog-signature` | `sha256=<hex>` — HMAC-SHA256 of the raw request body using your endpoint's `whsec_...` secret. |
+| `x-grail-event` | Event name. |
+| `x-grail-delivery` | Unique delivery ID. |
+| `x-grail-timestamp` | Unix timestamp (seconds). |
+| `x-grail-signature` | `sha256=<hex>` — HMAC-SHA256 of the raw request body using your endpoint's `whsec_...` secret. |
 
 ## Verify signatures
 
@@ -67,7 +67,7 @@ import crypto from "node:crypto";
 const expected = `sha256=${
   crypto.createHmac("sha256", secret).update(rawBody).digest("hex")
 }`;
-const signature = request.headers["x-anarlog-signature"];
+const signature = request.headers["x-grail-signature"];
 const received = typeof signature === "string" ? signature : "";
 const valid =
   Buffer.byteLength(received) === Buffer.byteLength(expected) &&

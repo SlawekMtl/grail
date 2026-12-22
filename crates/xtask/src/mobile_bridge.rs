@@ -96,7 +96,7 @@ fn repair_generated_native_projects() -> Result<()> {
     }
 
     let module_path =
-        android_path.join("src/main/java/so/anarlog/mobilebridge/MobileBridgeModule.kt");
+        android_path.join("src/main/java/com/grail/mobilebridge/MobileBridgeModule.kt");
     let contents = fs::read_to_string(&module_path)?;
     fs::write(
         module_path,

@@ -1,5 +1,5 @@
-use anlg_api_auth::AuthContext;
-use anlg_api_nango::{NangoConnectionState, NangoIntegrationId, Notion};
+use grail_api_auth::AuthContext;
+use grail_api_nango::{NangoConnectionState, NangoIntegrationId, Notion};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

@@ -17,9 +17,9 @@ import {
 
 type AnalyticsValue = null | boolean | number | string | string[] | number[];
 
-const FIRST_OPEN_KEY = "anarlog:analytics:first-opened";
-const DISTINCT_ID_KEY = "anarlog:analytics:distinct-id";
-const IDENTITY_KEY = "anarlog:analytics:identity";
+const FIRST_OPEN_KEY = "grail:analytics:first-opened";
+const DISTINCT_ID_KEY = "grail:analytics:distinct-id";
+const IDENTITY_KEY = "grail:analytics:identity";
 const SESSION_TIMEOUT_MS = 30 * 60 * 1_000;
 const appVersion = Constants.expoConfig?.version ?? "unknown";
 const enabled = Boolean(env.posthogApiKey) && !__DEV__;

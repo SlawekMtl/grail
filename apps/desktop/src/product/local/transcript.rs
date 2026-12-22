@@ -1,4 +1,4 @@
-use anlg_transcript::{
+use grail_transcript::{
     ChannelProfile, IdentityAssignment, IdentityScope, RenderTranscriptHuman,
     RenderTranscriptInput, RenderTranscriptWordInput,
 };
@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::{data::CanonicalMeeting, failure};
 
-pub fn render(meeting: &CanonicalMeeting) -> Result<Vec<anlg_export_core::TranscriptItem>> {
+pub fn render(meeting: &CanonicalMeeting) -> Result<Vec<grail_export_core::TranscriptItem>> {
     let mut humans = meeting
         .humans
         .iter()
@@ -55,7 +55,7 @@ pub fn render(meeting: &CanonicalMeeting) -> Result<Vec<anlg_export_core::Transc
                     .map(i32::try_from)
                     .transpose()
                     .map_err(failure)?,
-                synthetic_timing: anlg_transcript::synthetic_timing_from_metadata(
+                synthetic_timing: grail_transcript::synthetic_timing_from_metadata(
                     word.get("metadata"),
                 ),
             });
@@ -194,7 +194,7 @@ pub fn render(meeting: &CanonicalMeeting) -> Result<Vec<anlg_export_core::Transc
         humans,
     )
     .into_iter()
-    .map(|segment| anlg_export_core::TranscriptItem {
+    .map(|segment| grail_export_core::TranscriptItem {
         speaker: Some(segment.speaker_label),
         text: segment.text,
     })

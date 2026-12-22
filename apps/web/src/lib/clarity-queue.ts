@@ -2,7 +2,7 @@ export const MAX_QUEUED_CLARITY_OPERATIONS = 32;
 
 export type ClarityFunction = ((...args: unknown[]) => void) & {
   q?: IArguments[];
-  anarlogFallback?: true;
+  grailFallback?: true;
 };
 
 export function createClarityFallback(): ClarityFunction {
@@ -13,13 +13,13 @@ export function createClarityFallback(): ClarityFunction {
       fallback.q.splice(0, fallback.q.length - MAX_QUEUED_CLARITY_OPERATIONS);
     }
   };
-  fallback.anarlogFallback = true;
+  fallback.grailFallback = true;
   return fallback;
 }
 
 export function disableClarity(clarity: ClarityFunction | undefined) {
   if (!clarity) return;
-  if (clarity.anarlogFallback) {
+  if (clarity.grailFallback) {
     clarity.q = [];
   }
   clarity("consentv2", {

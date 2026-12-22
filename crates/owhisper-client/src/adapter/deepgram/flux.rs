@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{
     Alternatives, Channel, Metadata, ModelInfo, StreamResponse, Word,
@@ -144,7 +144,7 @@ impl RealtimeSttAdapter for DeepgramFluxAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         if languages.is_empty() {
@@ -186,7 +186,7 @@ impl RealtimeSttAdapter for DeepgramFluxAdapter {
             Err(_error) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len(),
+                    grail.payload.size_bytes = raw.len(),
                     "deepgram_flux_response_parse_failed"
                 );
                 return vec![];
@@ -270,7 +270,7 @@ struct FluxError {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::*;
 
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn flux_models_are_live_only() {
-        let languages = [anlg_language::Language::new(ISO639::En)];
+        let languages = [grail_language::Language::new(ISO639::En)];
         let model = Some(DeepgramModel::FluxGeneralEn);
 
         assert!(

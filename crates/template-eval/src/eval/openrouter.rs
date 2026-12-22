@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anlg_openrouter::{
+use grail_openrouter::{
     ChatCompletionRequest, ChatMessage, Client as OpenRouterClient, ResponseFormat, Role,
 };
 

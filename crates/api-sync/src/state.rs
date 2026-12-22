@@ -11,7 +11,7 @@ use crate::live_docs::LiveDocs;
 
 const UPSTREAM_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const WITNESS_WAKE_PEER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
-const WITNESS_WAKE_HMAC_DOMAIN: &[u8] = b"anlg-witness-wake-v1:";
+const WITNESS_WAKE_HMAC_DOMAIN: &[u8] = b"grail-witness-wake-v1:";
 const WITNESS_WAKE_SKEW_SECS: i64 = 60;
 const ATTACHMENT_VERIFICATION_CONCURRENCY: usize = 1;
 const WITNESS_WRITE_CONCURRENCY: usize = 4;
@@ -215,8 +215,8 @@ impl WitnessWakes {
                 let url = format!("{origin}/internal/e2ee/witness/wake");
                 client
                     .post(url)
-                    .header("x-anlg-wake-ts", &ts)
-                    .header("x-anlg-wake-sig", &sig)
+                    .header("x-grail-wake-ts", &ts)
+                    .header("x-grail-wake-sig", &sig)
                     .json(&body)
                     .send()
             });
@@ -249,7 +249,7 @@ impl WitnessWakes {
 pub struct ReplicaState {
     pub(crate) config: ReplicaConfig,
     pub(crate) client: reqwest::Client,
-    pub(crate) storage: anlg_supabase_storage::SupabaseStorage,
+    pub(crate) storage: grail_supabase_storage::SupabaseStorage,
     pub(crate) witness_wakes: WitnessWakes,
     pub(crate) witness_writes: WitnessWrites,
 }
@@ -261,7 +261,7 @@ impl ReplicaState {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("encrypted replica HTTP client must build");
-        let storage = anlg_supabase_storage::SupabaseStorage::new(
+        let storage = grail_supabase_storage::SupabaseStorage::new(
             client.clone(),
             &config.supabase_url,
             &config.supabase_service_role_key,
@@ -318,7 +318,7 @@ pub struct AppState {
     pub config: SyncConfig,
     pub(crate) replica: ReplicaState,
     pub client: reqwest::Client,
-    pub storage: anlg_supabase_storage::SupabaseStorage,
+    pub storage: grail_supabase_storage::SupabaseStorage,
     pub attachment_verification_slots: Arc<Semaphore>,
     pub(crate) live_docs: LiveDocs,
     pub(crate) live_session_gate: Option<Arc<dyn LiveSessionGate>>,

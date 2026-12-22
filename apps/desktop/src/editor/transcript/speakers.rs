@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use anlg_transcript::{ChannelProfile, SegmentKey};
+use grail_transcript::{ChannelProfile, SegmentKey};
 use desktop_runtime::CancellationToken;
 use gpui::{
     AnyElement, Context, Entity, Focusable, FontWeight, MouseButton, SharedString, Subscription,
@@ -1030,7 +1030,7 @@ mod tests {
 
     #[test]
     fn unnumbered_same_speaker_lookup_excludes_other_labels_channels_and_transcripts() {
-        use anlg_transcript::{RenderedTranscriptSegment, SegmentWord};
+        use grail_transcript::{RenderedTranscriptSegment, SegmentWord};
 
         let seg = |id: &str, channel: ChannelProfile, label: &str, word_id: &str| {
             RenderedTranscriptSegment {
@@ -1105,8 +1105,8 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         use crate::meeting::live::{LiveMeeting, LiveState, SessionMode};
-        use anlg_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
-        use anlg_transcript::{FinalizedWord, SegmentWord, WordState};
+        use grail_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
+        use grail_transcript::{FinalizedWord, SegmentWord, WordState};
 
         cx.executor().allow_parking();
         cx.update(crate::ui::theme::UiFonts::init);
@@ -1366,8 +1366,8 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         use crate::meeting::live::{LiveMeeting, LiveState, SessionMode};
-        use anlg_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
-        use anlg_transcript::{FinalizedWord, SegmentWord, WordState};
+        use grail_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
+        use grail_transcript::{FinalizedWord, SegmentWord, WordState};
 
         cx.executor().allow_parking();
         cx.update(crate::ui::theme::UiFonts::init);

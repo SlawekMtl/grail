@@ -1,6 +1,6 @@
 use axum::http::HeaderMap;
 
-pub(in crate::routes) const CLOUDSYNC_TRANSPORTS_HEADER: &str = "x-anarlog-cloudsync-transports";
+pub(in crate::routes) const CLOUDSYNC_TRANSPORTS_HEADER: &str = "x-grail-cloudsync-transports";
 
 pub(in crate::routes) const ACCEPTED_REPLICA_TRANSPORT: &str = "accepted_replica";
 

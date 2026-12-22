@@ -15,7 +15,7 @@ impl Bgm {
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
             use rodio::{Decoder, Player, Source};
-            let Ok(stream) = anlg_audio_utils::open_default_playback_sink() else {
+            let Ok(stream) = grail_audio_utils::open_default_playback_sink() else {
                 return;
             };
             let Ok(source) = Decoder::try_from(std::io::Cursor::new(SOUND)) else {

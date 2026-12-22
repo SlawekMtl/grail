@@ -15,7 +15,7 @@ processes:
     command: cargo run --locked -p api
     environment:
       - PORT=3001
-      - ANARLOG_SERVICE=all
+      - GRAIL_SERVICE=all
       - API_BASE_URL=http://localhost:3001
     log_location: ${PC_LOG_DIR:-.process-compose/logs}/api.log
     depends_on:

@@ -43,7 +43,7 @@ pub(crate) fn prepare_binaries() -> Result<()> {
 
     cmd!(
         sh,
-        "{cargo} build --locked --release --target {triple} -p anarlog-cli"
+        "{cargo} build --locked --release --target {triple} -p grail-cli"
     )
     .run()?;
 
@@ -52,11 +52,11 @@ pub(crate) fn prepare_binaries() -> Result<()> {
     let src = target_dir
         .join(&triple)
         .join("release")
-        .join(format!("anarlog{ext}"));
-    let dst = embedded_cli_dir.join(format!("anarlog-cli-{triple}{ext}"));
+        .join(format!("grail{ext}"));
+    let dst = embedded_cli_dir.join(format!("grail-cli-{triple}{ext}"));
     fs::copy(&src, &dst).with_context(|| format!("copy {} -> {}", src.display(), dst.display()))?;
 
-    println!("prepare-binaries: resources/cli/anarlog-cli-{triple}{ext}");
+    println!("prepare-binaries: resources/cli/grail-cli-{triple}{ext}");
     Ok(())
 }
 

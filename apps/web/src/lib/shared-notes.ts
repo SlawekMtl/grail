@@ -17,34 +17,34 @@ const handoffRequestIdSchema = z
   );
 export const sharedNoteDesktopSchemeSchema = z
   .enum([
-    "anarlog",
-    "anarlog-staging",
-    "anarlog-nightly",
-    "anarlog-dev",
+    "grail",
+    "grail-staging",
+    "grail-nightly",
+    "grail-dev",
     "hyprnote",
     "hyprnote-staging",
     "hyprnote-nightly",
     "hypr",
   ])
-  .catch("anarlog")
-  .default("anarlog");
+  .catch("grail")
+  .default("grail");
 export type SharedNoteDesktopScheme = z.infer<
   typeof sharedNoteDesktopSchemeSchema
 >;
 
 export function buildSharedNoteWebPath(
   pathname: string,
-  scheme: SharedNoteDesktopScheme = "anarlog",
+  scheme: SharedNoteDesktopScheme = "grail",
 ) {
   const parsedScheme = sharedNoteDesktopSchemeSchema.parse(scheme);
-  return parsedScheme === "anarlog"
+  return parsedScheme === "grail"
     ? pathname
     : `${pathname}?scheme=${parsedScheme}`;
 }
 
 export function buildAccountShareDeepLink(
   shareId: string,
-  scheme: SharedNoteDesktopScheme = "anarlog",
+  scheme: SharedNoteDesktopScheme = "grail",
 ) {
   const parsedShareId = shareIdSchema.parse(shareId);
   const parsedScheme = sharedNoteDesktopSchemeSchema.parse(scheme);
@@ -53,7 +53,7 @@ export function buildAccountShareDeepLink(
 
 export function buildShareHandoffDeepLink(
   requestId: string,
-  scheme: SharedNoteDesktopScheme = "anarlog",
+  scheme: SharedNoteDesktopScheme = "grail",
 ) {
   const parsedRequestId = handoffRequestIdSchema.parse(requestId);
   const parsedScheme = sharedNoteDesktopSchemeSchema.parse(scheme);

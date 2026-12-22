@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { cn } from "@anlg/utils";
+import { cn } from "@grail/utils";
 
 import { useMotionInView } from "@/hooks/use-motion-in-view";
 import { useMountEffect } from "@/hooks/useMountEffect";

@@ -302,7 +302,7 @@ pub(super) async fn folder_payload(services: &Services, path: &str) -> Result<Va
         .filter(|(_, folder, _, _)| crate::workspace::folders::is_in_folder(folder, &path))
         .map(|(title, folder, body, format)| {
             let body = if format == "markdown" {
-                anlg_tiptap::md_to_tiptap_json(&body)
+                grail_tiptap::md_to_tiptap_json(&body)
                     .map_err(|_| failure("A note in this folder cannot be shared"))?
             } else if body.is_empty() {
                 json!({"type": "doc", "content": []})

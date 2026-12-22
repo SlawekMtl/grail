@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn test_normalize_languages_deduplicates_same_base() {
-    use anlg_language::{ISO639, Language};
+    use grail_language::{ISO639, Language};
 
     let en: Language = ISO639::En.into();
     let en_gb = Language::with_region(ISO639::En, "GB");
@@ -17,7 +17,7 @@ fn test_normalize_languages_deduplicates_same_base() {
 
 #[test]
 fn test_normalize_languages_prefers_base_over_regional() {
-    use anlg_language::{ISO639, Language};
+    use grail_language::{ISO639, Language};
 
     let en_gb = Language::with_region(ISO639::En, "GB");
     let en: Language = ISO639::En.into();
@@ -30,7 +30,7 @@ fn test_normalize_languages_prefers_base_over_regional() {
 
 #[test]
 fn test_normalize_languages_keeps_regional_if_no_base() {
-    use anlg_language::{ISO639, Language};
+    use grail_language::{ISO639, Language};
 
     let en_gb = Language::with_region(ISO639::En, "GB");
     let es: Language = ISO639::Es.into();
@@ -44,7 +44,7 @@ fn test_normalize_languages_keeps_regional_if_no_base() {
 
 #[test]
 fn test_normalize_languages_multiple_variants() {
-    use anlg_language::{ISO639, Language};
+    use grail_language::{ISO639, Language};
 
     let en_us = Language::with_region(ISO639::En, "US");
     let en_gb = Language::with_region(ISO639::En, "GB");
@@ -81,17 +81,17 @@ fn test_documented_language_codes_are_menu_safe() {
 }
 
 #[test]
-fn test_is_anarlog_proxy() {
-    assert!(is_anarlog_proxy("https://api.anarlog.so/stt"));
-    assert!(is_anarlog_proxy("https://api.anarlog.so"));
-    assert!(is_anarlog_proxy("http://localhost:3001/stt"));
-    assert!(is_anarlog_proxy("http://127.0.0.1:3001/stt"));
+fn test_is_grail_proxy() {
+    assert!(is_grail_proxy("https://api.anarlog.so/stt"));
+    assert!(is_grail_proxy("https://api.anarlog.so"));
+    assert!(is_grail_proxy("http://localhost:3001/stt"));
+    assert!(is_grail_proxy("http://127.0.0.1:3001/stt"));
 
-    assert!(!is_anarlog_proxy("https://api.hyprnote.com/stt"));
-    assert!(!is_anarlog_proxy("https://api.char.com/stt"));
-    assert!(!is_anarlog_proxy("https://notchar.com/stt"));
-    assert!(!is_anarlog_proxy("https://api.deepgram.com"));
-    assert!(!is_anarlog_proxy("http://localhost:50060/v1"));
+    assert!(!is_grail_proxy("https://api.hyprnote.com/stt"));
+    assert!(!is_grail_proxy("https://api.char.com/stt"));
+    assert!(!is_grail_proxy("https://notchar.com/stt"));
+    assert!(!is_grail_proxy("https://api.deepgram.com"));
+    assert!(!is_grail_proxy("http://localhost:50060/v1"));
 }
 
 #[test]
@@ -108,86 +108,86 @@ fn test_is_local_argmax() {
 
 #[test]
 fn test_adapter_kind_from_url_and_languages() {
-    use anlg_language::ISO639::*;
+    use grail_language::ISO639::*;
 
-    let cases: &[(&str, &[anlg_language::ISO639], Option<&str>, AdapterKind)] = &[
+    let cases: &[(&str, &[grail_language::ISO639], Option<&str>, AdapterKind)] = &[
         (
             "https://api.anarlog.so/stt",
             &[En],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[En],
             Some("cloud"),
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[En, Ko],
             Some("cloud"),
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[Zh],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[Ja],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[Ar],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[De],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[En, Es],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[En, Ko],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[Ko, En],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "https://api.anarlog.so/stt",
             &[En, De],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "http://localhost:3001/stt",
             &[En],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "http://localhost:3001/stt",
             &[Ar],
             None,
-            AdapterKind::Anarlog,
+            AdapterKind::Grail,
         ),
         (
             "http://localhost:50060/v1",
@@ -234,7 +234,7 @@ fn test_adapter_kind_from_url_and_languages() {
     ];
 
     for (url, langs, model, expected) in cases {
-        let langs: Vec<anlg_language::Language> = langs.iter().map(|l| (*l).into()).collect();
+        let langs: Vec<grail_language::Language> = langs.iter().map(|l| (*l).into()).collect();
         assert_eq!(
             AdapterKind::from_url_and_languages(url, &langs, *model),
             *expected,
@@ -264,7 +264,7 @@ fn test_has_live_mode() {
         AdapterKind::SmallestAI,
         AdapterKind::WisprFlow,
         AdapterKind::GoogleGenerativeAi,
-        AdapterKind::Anarlog,
+        AdapterKind::Grail,
     ];
     for kind in live {
         assert!(kind.has_live_mode(), "{kind:?} should support live mode");
@@ -319,10 +319,10 @@ fn test_build_proxy_ws_url() {
             )),
         ),
         (
-            "https://api.anarlog.so/stt?provider=anarlog",
+            "https://api.anarlog.so/stt?provider=grail",
             Some((
                 "wss://api.anarlog.so/stt/listen",
-                vec![("provider", "anarlog")],
+                vec![("provider", "grail")],
             )),
         ),
         (
@@ -389,8 +389,8 @@ fn test_build_proxy_ws_url() {
 }
 
 #[test]
-fn test_anarlog_proxy_always_selects_anarlog_adapter() {
-    use anlg_language::ISO639::*;
+fn test_grail_proxy_always_selects_grail_adapter() {
+    use grail_language::ISO639::*;
 
     let proxy_urls = &[
         "https://api.anarlog.so/stt",
@@ -398,14 +398,14 @@ fn test_anarlog_proxy_always_selects_anarlog_adapter() {
         "http://127.0.0.1:3001/stt",
     ];
 
-    let language_combos: &[&[anlg_language::ISO639]] = &[&[En], &[Ko], &[En, De], &[En, Ko], &[Ar]];
+    let language_combos: &[&[grail_language::ISO639]] = &[&[En], &[Ko], &[En, De], &[En, Ko], &[Ar]];
 
     for url in proxy_urls {
         for langs in language_combos {
-            let langs: Vec<anlg_language::Language> = langs.iter().map(|l| (*l).into()).collect();
+            let langs: Vec<grail_language::Language> = langs.iter().map(|l| (*l).into()).collect();
             assert_eq!(
                 AdapterKind::from_url_and_languages(url, &langs, Some("cloud")),
-                AdapterKind::Anarlog,
+                AdapterKind::Grail,
                 "proxy URL should always select Grail adapter regardless of languages: url={url}, langs={langs:?}"
             );
         }
@@ -413,50 +413,50 @@ fn test_anarlog_proxy_always_selects_anarlog_adapter() {
 }
 
 #[test]
-fn test_anarlog_cloud_adapter_supports_all_languages() {
-    use anlg_language::ISO639::*;
+fn test_grail_cloud_adapter_supports_all_languages() {
+    use grail_language::ISO639::*;
 
-    let combos: &[&[anlg_language::ISO639]] = &[&[En], &[Ko], &[Ar], &[En, De], &[En, Ko], &[Zh]];
+    let combos: &[&[grail_language::ISO639]] = &[&[En], &[Ko], &[Ar], &[En, De], &[En, Ko], &[Zh]];
 
     for langs in combos {
-        let langs: Vec<anlg_language::Language> = langs.iter().map(|l| (*l).into()).collect();
+        let langs: Vec<grail_language::Language> = langs.iter().map(|l| (*l).into()).collect();
         assert!(
-            AdapterKind::Anarlog.is_supported_languages_live(&langs, Some("cloud")),
+            AdapterKind::Grail.is_supported_languages_live(&langs, Some("cloud")),
             "Grail adapter should support all languages: {langs:?}"
         );
     }
 }
 
 #[test]
-fn test_anarlog_soniqo_live_limits_parakeet_languages() {
-    use anlg_language::ISO639::*;
+fn test_grail_soniqo_live_limits_parakeet_languages() {
+    use grail_language::ISO639::*;
 
-    let fr: Vec<anlg_language::Language> = vec![Fr.into()];
-    let ko: Vec<anlg_language::Language> = vec![Ko.into()];
+    let fr: Vec<grail_language::Language> = vec![Fr.into()];
+    let ko: Vec<grail_language::Language> = vec![Ko.into()];
 
     assert!(
-        AdapterKind::Anarlog.is_supported_languages_live(&fr, Some("soniqo-parakeet-streaming"))
+        AdapterKind::Grail.is_supported_languages_live(&fr, Some("soniqo-parakeet-streaming"))
     );
     assert!(
-        !AdapterKind::Anarlog.is_supported_languages_live(&ko, Some("soniqo-parakeet-streaming"))
+        !AdapterKind::Grail.is_supported_languages_live(&ko, Some("soniqo-parakeet-streaming"))
     );
 }
 
 #[test]
-fn test_anarlog_soniqo_live_rejects_batch_only_models() {
-    use anlg_language::ISO639::*;
+fn test_grail_soniqo_live_rejects_batch_only_models() {
+    use grail_language::ISO639::*;
 
-    let fr: Vec<anlg_language::Language> = vec![Fr.into()];
+    let fr: Vec<grail_language::Language> = vec![Fr.into()];
 
-    assert!(!AdapterKind::Anarlog.is_supported_languages_live(&fr, Some("soniqo-parakeet-batch")));
-    assert!(!AdapterKind::Anarlog.is_supported_languages_live(&fr, Some("soniqo-qwen3-small")));
+    assert!(!AdapterKind::Grail.is_supported_languages_live(&fr, Some("soniqo-parakeet-batch")));
+    assert!(!AdapterKind::Grail.is_supported_languages_live(&fr, Some("soniqo-qwen3-small")));
 }
 
 #[test]
 fn test_direct_provider_urls_not_affected() {
-    use anlg_language::ISO639::*;
+    use grail_language::ISO639::*;
 
-    let en: Vec<anlg_language::Language> = vec![En.into()];
+    let en: Vec<grail_language::Language> = vec![En.into()];
     assert_eq!(
         AdapterKind::from_url_and_languages("https://api.deepgram.com/v1", &en, None),
         AdapterKind::Deepgram,
@@ -541,9 +541,9 @@ fn test_direct_provider_urls_not_affected() {
 
 #[test]
 fn test_append_provider_param_replaces_existing() {
-    let url = append_provider_param("https://api.anarlog.so/stt?provider=deepgram", "anarlog");
+    let url = append_provider_param("https://api.anarlog.so/stt?provider=deepgram", "grail");
     assert!(
-        url.contains("provider=anarlog"),
+        url.contains("provider=grail"),
         "new provider value should be present: {url}"
     );
     assert!(
@@ -561,7 +561,7 @@ fn test_append_provider_param_replaces_existing() {
 fn test_append_provider_param_preserves_other_params() {
     let url = append_provider_param(
         "https://api.anarlog.so/stt?model=cloud&provider=soniox&language=en",
-        "anarlog",
+        "grail",
     );
     assert!(
         url.contains("model=cloud"),
@@ -571,14 +571,14 @@ fn test_append_provider_param_preserves_other_params() {
         url.contains("language=en"),
         "language should be preserved: {url}"
     );
-    assert!(url.contains("provider=anarlog"));
+    assert!(url.contains("provider=grail"));
     assert!(!url.contains("provider=soniox"));
 }
 
 #[test]
 fn test_append_provider_param_no_existing_provider() {
-    let url = append_provider_param("https://api.anarlog.so/stt", "anarlog");
-    assert!(url.contains("provider=anarlog"));
+    let url = append_provider_param("https://api.anarlog.so/stt", "grail");
+    assert!(url.contains("provider=grail"));
     assert_eq!(url.matches("provider=").count(), 1);
 }
 

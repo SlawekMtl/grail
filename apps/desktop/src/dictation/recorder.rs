@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use anlg_audio::AudioProvider;
+use grail_audio::AudioProvider;
 use desktop_runtime::{Result, ServiceError};
 use futures::StreamExt;
 use tokio::sync::oneshot;
@@ -98,7 +98,7 @@ impl Recorder {
             .open_mic_capture(microphone, SAMPLE_RATE, CHUNK_SIZE)
             .map_err(|error| failed(format!("microphone capture failed: {error}")))?;
         let (_, path) = tempfile::Builder::new()
-            .prefix("anarlog-dictation-")
+            .prefix("grail-dictation-")
             .suffix(".wav")
             .tempfile()
             .and_then(|file| file.keep().map_err(|error| error.error))
@@ -209,7 +209,7 @@ pub fn amplitude(samples: &[f32]) -> f32 {
 }
 
 async fn record(
-    mut stream: anlg_audio::CaptureStream,
+    mut stream: grail_audio::CaptureStream,
     mut stop: oneshot::Receiver<StopMode>,
     path: &Path,
     mut preview: Option<Preview>,
@@ -299,7 +299,7 @@ mod tests {
                 stop_tx.send(StopMode::Finalize).ok().unwrap();
                 let preview = test_preview(runtime.handle(), "finalized at deadline");
                 let recorded = record(
-                    anlg_audio::CaptureStream::new(futures::stream::pending()),
+                    grail_audio::CaptureStream::new(futures::stream::pending()),
                     stop_rx,
                     &path,
                     Some(preview),
@@ -320,7 +320,7 @@ mod tests {
                 stop_tx.send(StopMode::Discard).ok().unwrap();
                 let preview = test_preview(runtime.handle(), "should be discarded");
                 let recorded = record(
-                    anlg_audio::CaptureStream::new(futures::stream::pending()),
+                    grail_audio::CaptureStream::new(futures::stream::pending()),
                     stop_rx,
                     &path,
                     Some(preview),
@@ -338,7 +338,7 @@ mod tests {
                 stop_tx.send(StopMode::Finalize).ok().unwrap();
                 let preview = test_preview(runtime.handle(), "finalized on stream exit");
                 let recorded = record(
-                    anlg_audio::CaptureStream::new(futures::stream::empty()),
+                    grail_audio::CaptureStream::new(futures::stream::empty()),
                     stop_rx,
                     &path,
                     Some(preview),

@@ -76,9 +76,9 @@ This is the API path, not a ChatGPT or Claude consumer subscription. Grail also 
 
 **Yes, on a supported Apple Silicon Mac, if you prepare a local speech model and a local Intelligence model independently, then test while disconnected.** Local summaries do not make transcription local. Local transcription does not make summaries local.
 
-<Image src="anarlog/blog/library/products/anarlog/desktop/2026-09-22-mac-local-transcription-settings.png" alt="Grail Transcription settings showing local Parakeet Batch and Streaming models" width={900} height={611} />
+<Image src="grail/blog/library/products/grail/desktop/2026-09-22-mac-local-transcription-settings.png" alt="Grail Transcription settings showing local Parakeet Batch and Streaming models" width={900} height={611} />
 
-<Image src="anarlog/blog/library/products/anarlog/desktop/2026-09-22-mac-local-intelligence.png" alt="Grail Intelligence settings with Ollama selected" width={900} height={611} />
+<Image src="grail/blog/library/products/grail/desktop/2026-09-22-mac-local-intelligence.png" alt="Grail Intelligence settings with Ollama selected" width={900} height={611} />
 
 Built-in on-device transcription in Grail currently requires Apple Silicon:
 
@@ -102,7 +102,7 @@ Then follow the [offline checklist](https://docs.anarlog.so/offline): disconnect
 
 Chat web search is a separate hosted path. [Models and providers](https://docs.anarlog.so/models-and-providers) notes that web search sends the query to Grail's research endpoint (currently Exa) even when both selected models are local.
 
-<span id="how-to-set-up-byok-in-anarlog" />
+<span id="how-to-set-up-byok-in-grail" />
 
 ## How do you set up BYOK in Grail, including Azure OpenAI, Mistral, Deepgram, and managed_settings.json?
 
@@ -112,9 +112,9 @@ Chat web search is a separate hosted path. [Models and providers](https://docs.a
 
 Open **Settings → Voice** and **Settings → Intelligence**. Changing one does not change the other. Mix them on purpose: on-device STT with a hosted LLM, Deepgram STT with a local LLM, or both local.
 
-<Image src="anarlog/blog/library/products/anarlog/desktop/2026-09-23-settings-transcription-dropdown.png" alt="Grail Settings, Transcription, with the model dropdown open" width={900} height={611} />
+<Image src="grail/blog/library/products/grail/desktop/2026-09-23-settings-transcription-dropdown.png" alt="Grail Settings, Transcription, with the model dropdown open" width={900} height={611} />
 
-<Image src="anarlog/blog/library/products/anarlog/desktop/2026-09-23-settings-intelligence-mistral.png" alt="Grail Settings, Intelligence, with Mistral selected and an API key field" width={900} height={611} />
+<Image src="grail/blog/library/products/grail/desktop/2026-09-23-settings-intelligence-mistral.png" alt="Grail Settings, Intelligence, with Mistral selected and an API key field" width={900} height={611} />
 
 ### 2. Add a hosted STT key when audio may leave the device
 
@@ -146,11 +146,11 @@ Default Stable paths:
 
 | Platform | File |
 | --- | --- |
-| macOS | `~/Library/Application Support/anarlog/managed_settings.json` |
-| Windows | `%APPDATA%\anarlog\managed_settings.json` |
-| Linux | `~/.local/share/anarlog/managed_settings.json` |
+| macOS | `~/Library/Application Support/grail/managed_settings.json` |
+| Windows | `%APPDATA%\grail\managed_settings.json` |
+| Linux | `~/.local/share/grail/managed_settings.json` |
 
-Upgraded installs may still keep `app.db` under a legacy `hyprnote/` or `com.hyprnote.stable/` directory. Put the policy in the directory that actually contains `app.db`.
+Upgraded installs may still keep `app.db` under a legacy `hyprnote/` or `com.grail.stable/` directory. Put the policy in the directory that actually contains `app.db`.
 
 `current_llm_provider` can be pinned to `""`, `custom`, `ollama`, `lmstudio`, `unsloth`, `apple_foundation`, `mistral`, `azure_openai`, or `azure_ai`. `current_stt_provider` can be pinned to `custom`, `soniqo`, `apple_speech`, `local_file`, `mistral`, `gladia`, `speechmatics`, `azure_speech`, or `nvidia`. **OpenAI, Anthropic, and Deepgram are not pin-able provider IDs in managed policy.** To force those vendors through a gateway, pin `custom` and lock `ai_provider:llm:custom` / `ai_provider:stt:custom` to an `https://` URL. `api_key` in the policy file must be `""`; plaintext secrets are rejected. Users or your secret tooling still put keys in the OS credential store.
 

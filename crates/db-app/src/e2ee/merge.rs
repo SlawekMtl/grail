@@ -1,5 +1,5 @@
-use anlg_e2ee::WorkspaceKeyring;
-use anlg_tiptap::merge::{MergeSide, merge_documents};
+use grail_e2ee::WorkspaceKeyring;
+use grail_tiptap::merge::{MergeSide, merge_documents};
 use serde_json::Value;
 
 use super::LocalState;

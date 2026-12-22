@@ -1,12 +1,12 @@
 # Grail meeting capture helper
 
-`anarlog-meeting-capture` records a meeting's microphone and call audio on one host clock for
+`grail-meeting-capture` records a meeting's microphone and call audio on one host clock for
 Grail's native meeting engine (`crates/audio-actual/src/native_meeting`). Where the helper is
 installed, the desktop app records every two-track capture of the Mac's current default input with
 it. A named microphone, onboarding's system-audio capture, other platforms, and builds without the
 helper keep the existing engine. Release builds don't bundle the helper yet. Qualification builds
 use `apps/desktop/packaging/prepare-meeting-helpers.mjs`; local trials can select a freshly
-built executable with `ANARLOG_MEETING_CAPTURE_HELPER`. Debug builds do not discover `.build`
+built executable with `GRAIL_MEETING_CAPTURE_HELPER`. Debug builds do not discover `.build`
 artifacts automatically, because an old helper there could silently change the recording engine.
 
 - The call track is a Core Audio process tap of the confirmed call's app and its helper processes,
@@ -32,15 +32,15 @@ Requires macOS 15+ and Xcode command-line tools. Tests use generated PCM and fak
 backends; set `CI=1` to skip the few that touch the audio engine of a real Mac.
 
 ```sh
-swift build -c release --package-path tools/meeting-capture --product anarlog-meeting-capture
+swift build -c release --package-path tools/meeting-capture --product grail-meeting-capture
 CI=1 swift test --package-path tools/meeting-capture
 ```
 
 ## Protocol
 
 ```
-anarlog-meeting-capture version | calls
-anarlog-meeting-capture record --output DIR --capture-id ID
+grail-meeting-capture version | calls
+grail-meeting-capture record --output DIR --capture-id ID
     [--scope discover | --scope system | --scope call --pid PID --bundle-id ID --platform P [--call-url URL]]
     [--microphone NAME_OR_UID] [--microphone-processing automatic|voice|voice-advanced-ducking|plain]
     [--accessibility on|off] [--seconds N]

@@ -1,5 +1,5 @@
 {
-  "name": "@anlg/provider-validation",
+  "name": "@grail/provider-validation",
   "private": true,
   "type": "module",
   "exports": {

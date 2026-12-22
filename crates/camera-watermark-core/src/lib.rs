@@ -33,7 +33,7 @@ pub fn helper_executable() -> Option<PathBuf> {
         return None;
     }
     #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("ANARLOG_CAMERA_HELPER") {
+    if let Some(path) = std::env::var_os("GRAIL_CAMERA_HELPER") {
         return Some(PathBuf::from(path));
     }
     let contents = std::env::current_exe()
@@ -41,5 +41,5 @@ pub fn helper_executable() -> Option<PathBuf> {
         .parent()?
         .parent()?
         .to_path_buf();
-    Some(contents.join("Helpers/Grail Camera.app/Contents/MacOS/anarlog-camera"))
+    Some(contents.join("Helpers/Grail Camera.app/Contents/MacOS/grail-camera"))
 }

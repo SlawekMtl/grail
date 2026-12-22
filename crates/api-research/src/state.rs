@@ -1,5 +1,5 @@
-use anlg_exa::ExaClient;
-use anlg_jina::JinaClient;
+use grail_exa::ExaClient;
+use grail_jina::JinaClient;
 
 use crate::config::ResearchConfig;
 

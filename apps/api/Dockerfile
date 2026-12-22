@@ -62,14 +62,14 @@ COPY patches patches
 COPY apps/stripe/package.json apps/stripe/package.json
 COPY packages/supabase/package.json packages/supabase/package.json
 COPY packages/user-error/package.json packages/user-error/package.json
-RUN pnpm fetch --prod --filter @anlg/stripe
+RUN pnpm fetch --prod --filter @grail/stripe
 
 FROM billing-deps AS billing-build
 COPY apps/stripe apps/stripe
 COPY packages/supabase packages/supabase
 COPY packages/user-error packages/user-error
-RUN pnpm install --filter @anlg/stripe --frozen-lockfile
-RUN pnpm --config.allowUnusedPatches=true deploy --filter @anlg/stripe --prod --legacy /runtime
+RUN pnpm install --filter @grail/stripe --frozen-lockfile
+RUN pnpm --config.allowUnusedPatches=true deploy --filter @grail/stripe --prod --legacy /runtime
 
 FROM oven/bun:1 AS bun-runtime
 

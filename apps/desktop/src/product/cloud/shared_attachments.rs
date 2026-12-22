@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use anlg_attachment_sync_core::{
+use grail_attachment_sync_core::{
     DownloadControl, Error as CoreError, LocalAttachment, SHARED_PREVIEW_SCOPE_PREFIX,
     SharedAttachmentUpload, TransferPaths, TusUploadConfig, cleanup_shared_upload_path,
     clear_shared_attachment_preview_scopes_at, clear_shared_attachment_scope,
@@ -222,7 +222,7 @@ impl LocalSessionAttachmentRow {
 pub async fn clear_preview_attachment_scopes(
     control: &DownloadControl,
     paths: &TransferPaths,
-) -> anlg_attachment_sync_core::Result<bool> {
+) -> grail_attachment_sync_core::Result<bool> {
     let clear = control.begin_scope_prefix_clear(SHARED_PREVIEW_SCOPE_PREFIX)?;
     clear.wait().await;
     clear_shared_attachment_preview_scopes_at(&paths.shared_preview_cache_root()).await
@@ -232,7 +232,7 @@ pub async fn clear_preview_scope(
     control: &DownloadControl,
     paths: &TransferPaths,
     lease_id: &str,
-) -> anlg_attachment_sync_core::Result<u64> {
+) -> grail_attachment_sync_core::Result<u64> {
     let scope_id = format!("{SHARED_PREVIEW_SCOPE_PREFIX}{lease_id}");
     let clear = control.begin_scope_clear(&scope_id)?;
     clear.wait().await;

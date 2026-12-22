@@ -12,7 +12,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use anlg_audio::AudioProvider;
+use grail_audio::AudioProvider;
 use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError};
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver, future::BoxFuture};
 use gpui::{
@@ -324,7 +324,7 @@ impl Dictation {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_actual::ActualAudio),
+            audio: Arc::new(grail_audio_actual::ActualAudio),
             insertion: Arc::new(insertion::NativeInsertion),
             authorize_microphone: Arc::new(microphone_authorized),
             transcribe: default_transcribe(),
@@ -1825,7 +1825,7 @@ fn insert_in_app(
 #[cfg(target_os = "macos")]
 fn microphone_authorized() -> Result<()> {
     use crate::platform::permissions::{NativePermissions, Permission, Status};
-    match NativePermissions::new(Arc::new(anlg_audio_actual::ActualAudio))
+    match NativePermissions::new(Arc::new(grail_audio_actual::ActualAudio))
         .check(Permission::Microphone)
     {
         Status::Granted | Status::NotRequired => Ok(()),
@@ -1873,7 +1873,7 @@ mod tests {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             insertion: Arc::new(NoInsertion),
             authorize_microphone: Arc::new(|| Ok(())),
             transcribe: default_transcribe(),
@@ -2004,7 +2004,7 @@ mod tests {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             insertion: Arc::new(NoInsertion),
             authorize_microphone: Arc::new(|| Ok(())),
             transcribe: default_transcribe(),
@@ -2288,7 +2288,7 @@ mod tests {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             insertion: Arc::new(NoInsertion),
             authorize_microphone: Arc::new(|| Ok(())),
             transcribe: default_transcribe(),
@@ -2526,7 +2526,7 @@ mod tests {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             insertion,
             authorize_microphone: Arc::new(|| Ok(())),
             transcribe,
@@ -2648,7 +2648,7 @@ mod tests {
         }
 
         struct GatedOpenMicAudio {
-            inner: anlg_audio_mock::MockAudio,
+            inner: grail_audio_mock::MockAudio,
             entered: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>>,
             release: Arc<Mutex<Option<std::sync::mpsc::Receiver<()>>>>,
         }
@@ -2656,8 +2656,8 @@ mod tests {
         impl AudioProvider for GatedOpenMicAudio {
             fn open_capture(
                 &self,
-                config: anlg_audio::CaptureConfig,
-            ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+                config: grail_audio::CaptureConfig,
+            ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
                 self.inner.open_capture(config)
             }
 
@@ -2665,7 +2665,7 @@ mod tests {
                 &self,
                 sample_rate: u32,
                 chunk_size: usize,
-            ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+            ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
                 self.inner.open_speaker_capture(sample_rate, chunk_size)
             }
 
@@ -2674,7 +2674,7 @@ mod tests {
                 device: Option<String>,
                 sample_rate: u32,
                 chunk_size: usize,
-            ) -> std::result::Result<anlg_audio::CaptureStream, anlg_audio::Error> {
+            ) -> std::result::Result<grail_audio::CaptureStream, grail_audio::Error> {
                 if let Some(entered) = self.entered.lock().unwrap().take() {
                     let _ = entered.send(());
                 }
@@ -2703,11 +2703,11 @@ mod tests {
             fn probe_mic(
                 &self,
                 device: Option<String>,
-            ) -> std::result::Result<(), anlg_audio::Error> {
+            ) -> std::result::Result<(), grail_audio::Error> {
                 self.inner.probe_mic(device)
             }
 
-            fn probe_speaker(&self) -> std::result::Result<(), anlg_audio::Error> {
+            fn probe_speaker(&self) -> std::result::Result<(), grail_audio::Error> {
                 self.inner.probe_speaker()
             }
         }
@@ -2777,7 +2777,7 @@ mod tests {
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
             audio: Arc::new(GatedOpenMicAudio {
-                inner: anlg_audio_mock::MockAudio::new(1),
+                inner: grail_audio_mock::MockAudio::new(1),
                 entered: Arc::new(Mutex::new(Some(mic_entered_tx))),
                 release: Arc::new(Mutex::new(Some(mic_release_rx))),
             }),
@@ -2921,7 +2921,7 @@ mod tests {
         futures::executor::block_on(runtime.shutdown()).unwrap();
     }
 
-    fn dictate_into_anarlog_field(
+    fn dictate_into_grail_field(
         cx: &mut gpui::TestAppContext,
         field: impl FnOnce(&mut Context<crate::ui::input::TextInput>) -> crate::ui::input::TextInput
         + 'static,
@@ -2975,7 +2975,7 @@ mod tests {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             insertion: Arc::new(PlatformInsertion {
                 calls: platform_calls.clone(),
             }),
@@ -3047,10 +3047,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn dictating_into_a_focused_anarlog_field_types_there_without_the_platform_capture(
+    fn dictating_into_a_focused_grail_field_types_there_without_the_platform_capture(
         cx: &mut gpui::TestAppContext,
     ) {
-        let (typed, error, platform_calls) = dictate_into_anarlog_field(
+        let (typed, error, platform_calls) = dictate_into_grail_field(
             cx,
             |cx| crate::ui::input::TextInput::new("", cx),
             |_, _, _, _| {},
@@ -3061,8 +3061,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_focused_secret_anarlog_field_is_never_dictated_into(cx: &mut gpui::TestAppContext) {
-        let (typed, error, platform_calls) = dictate_into_anarlog_field(
+    fn a_focused_secret_grail_field_is_never_dictated_into(cx: &mut gpui::TestAppContext) {
+        let (typed, error, platform_calls) = dictate_into_grail_field(
             cx,
             |cx| crate::ui::input::TextInput::new("", cx).secret(),
             |_, _, _, _| {},
@@ -3076,7 +3076,7 @@ mod tests {
     fn a_field_focus_left_during_dictation_is_not_typed_into_when_it_comes_back(
         cx: &mut gpui::TestAppContext,
     ) {
-        let (typed, error, _) = dictate_into_anarlog_field(
+        let (typed, error, _) = dictate_into_grail_field(
             cx,
             |cx| crate::ui::input::TextInput::new("", cx),
             |cx, window, focus, _| {
@@ -3099,7 +3099,7 @@ mod tests {
     fn a_field_whose_window_was_inactive_for_a_while_during_dictation_is_still_typed_into(
         cx: &mut gpui::TestAppContext,
     ) {
-        let (typed, error, _) = dictate_into_anarlog_field(
+        let (typed, error, _) = dictate_into_grail_field(
             cx,
             |cx| crate::ui::input::TextInput::new("", cx),
             |cx, window, _, _| {
@@ -3123,7 +3123,7 @@ mod tests {
     fn a_field_is_typed_into_when_the_compositor_activates_the_dictation_panel(
         cx: &mut gpui::TestAppContext,
     ) {
-        let (typed, error, _) = dictate_into_anarlog_field(
+        let (typed, error, _) = dictate_into_grail_field(
             cx,
             |cx| crate::ui::input::TextInput::new("", cx),
             |cx, _, _, overlay| {
@@ -3143,7 +3143,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         cx.update(|cx| cx.set_reduce_motion(true));
-        let (typed, error, _) = dictate_into_anarlog_field(
+        let (typed, error, _) = dictate_into_grail_field(
             cx,
             |cx| crate::ui::input::TextInput::new("", cx),
             |cx, field, focus, overlay| {
@@ -3313,7 +3313,7 @@ mod tests {
     #[gpui::test]
     fn a_field_that_rejects_the_transcript_reports_it_was_not_typed(cx: &mut gpui::TestAppContext) {
         let full = "x".repeat(4096);
-        let (typed, error, _) = dictate_into_anarlog_field(
+        let (typed, error, _) = dictate_into_grail_field(
             cx,
             {
                 let full = full.clone();
@@ -3333,7 +3333,7 @@ mod tests {
     fn a_field_whose_window_stops_taking_input_during_dictation_is_not_typed_into(
         cx: &mut gpui::TestAppContext,
     ) {
-        let (typed, error, _) = dictate_into_anarlog_field(
+        let (typed, error, _) = dictate_into_grail_field(
             cx,
             |cx| crate::ui::input::TextInput::new("", cx),
             |cx, window, _, _| {
@@ -3403,7 +3403,7 @@ mod tests {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             insertion: Arc::new(RecordingInsertion {
                 inserted: inserted.clone(),
             }),
@@ -3631,7 +3631,7 @@ mod tests {
             recorder: Arc::new(Recorder::new(tokio.handle().clone())),
             releasing: Arc::new(tokio::sync::watch::channel(0).0),
             runtime: tokio,
-            audio: Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            audio: Arc::new(grail_audio_mock::MockAudio::new(1)),
             insertion: Arc::new(RecordingInsertion {
                 inserted: inserted.clone(),
             }),

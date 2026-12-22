@@ -42,15 +42,15 @@ struct SessionConfig<'a> {
 }
 
 impl MetaAdapter {
-    pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_live(languages: &[grail_language::Language]) -> LanguageSupport {
         Self::language_support_impl(languages)
     }
 
-    pub fn language_support_batch(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(languages: &[grail_language::Language]) -> LanguageSupport {
         Self::language_support_impl(languages)
     }
 
-    fn language_support_impl(languages: &[anlg_language::Language]) -> LanguageSupport {
+    fn language_support_impl(languages: &[grail_language::Language]) -> LanguageSupport {
         if language::all_supported(languages) {
             LanguageSupport::Supported {
                 quality: LanguageQuality::NoData,

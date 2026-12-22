@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 
-import { normalizeFolderPath } from "@anlg/utils/folders";
+import { normalizeFolderPath } from "@grail/utils/folders";
 
 import { IconButton } from "@/components/ui/icon-button";
 import { CornerCurve, Radius, Spacing, Typography } from "@/constants/theme";

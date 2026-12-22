@@ -30,8 +30,8 @@ def capture(root, scene, out):
         **os.environ,
         "TZ": "UTC",
         "NEWSLETTER_SCENE": str(scene.resolve(strict=True)),
-        "ANLG_SCREENS_DIR": str(out.resolve()),
-        "ANLG_SCREENS_ONLY": "newsletter",
+        "GRAIL_SCREENS_DIR": str(out.resolve()),
+        "GRAIL_SCREENS_ONLY": "newsletter",
         "CARGO_PROFILE_TEST_DEBUG": "0",
     }
     subprocess.run(

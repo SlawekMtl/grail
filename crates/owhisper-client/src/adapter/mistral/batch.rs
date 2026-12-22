@@ -24,7 +24,7 @@ impl BatchSttAdapter for MistralAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         MistralAdapter::is_supported_languages_batch(languages, model)
@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn batch_fields_request_diarized_segments_without_language() {
         let fields = multipart_text_fields(&ListenParams {
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         });
 

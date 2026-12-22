@@ -41,25 +41,25 @@ test("trial checkout links do not turn into paid checkout when the router rewrit
 test("returns checkout outcome and attribution to the app", () => {
   assert.equal(
     buildBillingRefreshDeeplink({
-      scheme: "anarlog",
+      scheme: "grail",
       checkout: "paid",
       source: "mobile",
     }),
-    "anarlog://billing/refresh?checkout=paid&source=mobile",
+    "grail://billing/refresh?checkout=paid&source=mobile",
   );
 
   assert.equal(
     buildBillingRefreshDeeplink({
-      scheme: "anarlog-staging",
+      scheme: "grail-staging",
       checkout: "canceled",
       checkoutType: "trial",
       source: "mobile",
     }),
-    "anarlog-staging://billing/refresh?checkout=canceled&checkout_type=trial&source=mobile",
+    "grail-staging://billing/refresh?checkout=canceled&checkout_type=trial&source=mobile",
   );
 
   assert.equal(
-    buildBillingRefreshDeeplink({ scheme: "anarlog", source: "mobile" }),
-    "anarlog://billing/refresh?source=mobile",
+    buildBillingRefreshDeeplink({ scheme: "grail", source: "mobile" }),
+    "grail://billing/refresh?source=mobile",
   );
 });

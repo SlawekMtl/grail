@@ -1,8 +1,8 @@
-(function installAnarlogToolbar(global) {
+(function installGrailToolbar(global) {
   "use strict";
   const api = global.chrome;
-  const meeting = global.AnarlogMeetingBackground;
-  const controller = global.AnarlogMeetingController;
+  const meeting = global.GrailMeetingBackground;
+  const controller = global.GrailMeetingController;
   if (!api?.action || !meeting || !controller) return;
 
   const installMenus = async () => {

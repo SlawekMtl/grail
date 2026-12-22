@@ -1,4 +1,4 @@
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -20,7 +20,7 @@ use crate::{
 const MAX_DEVICE_NAME_BYTES: usize = 128;
 const MAX_ENROLLMENT_CIPHERTEXT_BYTES: usize = 2_048;
 const DEVICE_PLATFORMS: [&str; 5] = ["macos", "windows", "linux", "ios", "android"];
-pub(in crate::routes) const DEVICE_APPROVAL_HEADER: &str = "x-anarlog-device-approval";
+pub(in crate::routes) const DEVICE_APPROVAL_HEADER: &str = "x-grail-device-approval";
 const EXPLICIT_DEVICE_APPROVAL: &str = "explicit-v1";
 
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -197,7 +197,7 @@ struct EnrollmentRow {
     tag = "sync",
     params(
         ("x-device-fingerprint" = String, Header, description = "Current device fingerprint"),
-        ("x-anarlog-device-name" = Option<String>, Header, description = "Current device name")
+        ("x-grail-device-name" = Option<String>, Header, description = "Current device name")
     ),
     request_body = RegisterE2eeDeviceEnrollmentRequest,
     responses(

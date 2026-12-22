@@ -22,7 +22,7 @@ import {
   getSupabaseServerClient,
 } from "@/functions/supabase";
 
-const cookieName = "anarlog-identity-link";
+const cookieName = "grail-identity-link";
 const providerSchema = z.enum(["google", "apple", "azure", "github"]);
 const pendingSchema = z.object({
   userId: z.uuid(),

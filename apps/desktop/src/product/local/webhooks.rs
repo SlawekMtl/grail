@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_http::GRAIL_USER_AGENT;
 use desktop_runtime::{Result, RuntimeHandle, SessionId};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
@@ -27,8 +27,8 @@ pub struct WebhookInfo {
     pub last_delivery_status: String,
 }
 
-impl From<anlg_db_app::WebhookEndpointRow> for WebhookInfo {
-    fn from(row: anlg_db_app::WebhookEndpointRow) -> Self {
+impl From<grail_db_app::WebhookEndpointRow> for WebhookInfo {
+    fn from(row: grail_db_app::WebhookEndpointRow) -> Self {
         Self {
             id: row.id,
             url: row.url,
@@ -53,7 +53,7 @@ pub struct WebhookDelivery {
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<WebhookInfo>> {
-    Ok(anlg_db_app::list_webhook_endpoints(pool)
+    Ok(grail_db_app::list_webhook_endpoints(pool)
         .await
         .map_err(failure)?
         .into_iter()
@@ -77,7 +77,7 @@ pub async fn create(pool: &SqlitePool, url: &str, events: &[String]) -> Result<C
             KNOWN_EVENTS.join(", ")
         )));
     }
-    if anlg_db_app::list_webhook_endpoints(pool)
+    if grail_db_app::list_webhook_endpoints(pool)
         .await
         .map_err(failure)?
         .len()
@@ -87,8 +87,8 @@ pub async fn create(pool: &SqlitePool, url: &str, events: &[String]) -> Result<C
             "at most {MAX_ENDPOINTS} webhook endpoints can be configured"
         )));
     }
-    let secret = anlg_db_app::generate_webhook_secret();
-    let row = anlg_db_app::insert_webhook_endpoint(
+    let secret = grail_db_app::generate_webhook_secret();
+    let row = grail_db_app::insert_webhook_endpoint(
         pool,
         &uuid::Uuid::new_v4().to_string(),
         url,
@@ -104,14 +104,14 @@ pub async fn create(pool: &SqlitePool, url: &str, events: &[String]) -> Result<C
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<()> {
-    anlg_db_app::delete_webhook_endpoint(pool, id)
+    grail_db_app::delete_webhook_endpoint(pool, id)
         .await
         .map_err(failure)?;
     Ok(())
 }
 
 pub async fn set_active(pool: &SqlitePool, id: &str, active: bool) -> Result<WebhookInfo> {
-    anlg_db_app::set_webhook_endpoint_active(pool, id, active)
+    grail_db_app::set_webhook_endpoint_active(pool, id, active)
         .await
         .map_err(failure)?
         .map(WebhookInfo::from)
@@ -119,7 +119,7 @@ pub async fn set_active(pool: &SqlitePool, id: &str, active: bool) -> Result<Web
 }
 
 pub async fn test(pool: &SqlitePool, id: &str) -> Result<WebhookDelivery> {
-    let endpoint = anlg_db_app::get_webhook_endpoint(pool, id)
+    let endpoint = grail_db_app::get_webhook_endpoint(pool, id)
         .await
         .map_err(failure)?
         .ok_or_else(|| failure(format!("webhook '{id}' not found")))?;
@@ -141,7 +141,7 @@ pub fn dispatch(runtime: &RuntimeHandle, trigger: Trigger, session: SessionId) {
     };
     let reply = runtime.service(move |services| async move {
         let pool = services.db.pool().clone();
-        let endpoints = anlg_db_app::list_active_webhook_endpoints(&pool)
+        let endpoints = grail_db_app::list_active_webhook_endpoints(&pool)
             .await
             .map_err(failure)?
             .into_iter()
@@ -151,7 +151,7 @@ pub fn dispatch(runtime: &RuntimeHandle, trigger: Trigger, session: SessionId) {
         if endpoints.is_empty() {
             return Ok(());
         }
-        let export = anlg_agent_access::get_meeting_export(&pool, session.0.to_string())
+        let export = grail_agent_access::get_meeting_export(&pool, session.0.to_string())
             .await
             .map_err(failure)?;
         let transcript = export
@@ -202,7 +202,7 @@ fn deliveries() -> &'static Semaphore {
     &SLOTS
 }
 
-fn subscribes(endpoint: &anlg_db_app::WebhookEndpointRow, event: &str) -> bool {
+fn subscribes(endpoint: &grail_db_app::WebhookEndpointRow, event: &str) -> bool {
     let events: Vec<String> = serde_json::from_str(&endpoint.events_json).unwrap_or_default();
     events.is_empty() || events.iter().any(|subscribed| subscribed == event)
 }
@@ -222,15 +222,15 @@ fn envelope(event: &str, data: serde_json::Value) -> String {
 }
 
 async fn deliver(
-    endpoint: &anlg_db_app::WebhookEndpointRow,
+    endpoint: &grail_db_app::WebhookEndpointRow,
     event: &str,
     body: &str,
     delivery_id: &str,
 ) -> WebhookDelivery {
     let mut client = reqwest::Client::builder()
-        .user_agent(ANARLOG_USER_AGENT)
+        .user_agent(GRAIL_USER_AGENT)
         .timeout(Duration::from_secs(10));
-    let loopback = |url: &reqwest::Url| url.host_str().is_some_and(anlg_http::is_loopback_host);
+    let loopback = |url: &reqwest::Url| url.host_str().is_some_and(grail_http::is_loopback_host);
     if reqwest::Url::parse(&endpoint.url).is_ok_and(|url| loopback(&url)) {
         client = client
             .no_proxy()
@@ -254,14 +254,14 @@ async fn deliver(
     let response = client
         .post(&endpoint.url)
         .header("content-type", "application/json")
-        .header("x-anarlog-event", event)
-        .header("x-anarlog-delivery", delivery_id)
+        .header("x-grail-event", event)
+        .header("x-grail-delivery", delivery_id)
         .header(
-            "x-anarlog-timestamp",
+            "x-grail-timestamp",
             chrono::Utc::now().timestamp().to_string(),
         )
         .header(
-            "x-anarlog-signature",
+            "x-grail-signature",
             format!("sha256={}", signature(&endpoint.secret, body.as_bytes())),
         )
         .body(body.to_owned())
@@ -281,7 +281,7 @@ async fn deliver(
 }
 
 async fn record(pool: &SqlitePool, id: &str, status: &str) {
-    if let Err(error) = anlg_db_app::record_webhook_delivery(pool, id, status).await {
+    if let Err(error) = grail_db_app::record_webhook_delivery(pool, id, status).await {
         tracing::warn!(%error, "could not record the webhook delivery");
     }
 }
@@ -334,8 +334,8 @@ mod tests {
         ready.receive().await.unwrap();
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(header("x-anarlog-event", EVENT_TEST))
-            .and(header_exists("x-anarlog-signature"))
+            .and(header("x-grail-event", EVENT_TEST))
+            .and(header_exists("x-grail-signature"))
             .respond_with(ResponseTemplate::new(204))
             .expect(1)
             .mount(&server)

@@ -3,12 +3,12 @@ use std::{
     sync::Arc,
 };
 
-use anlg_db_app::{CloudsyncWorkspaceProjection, CloudsyncWorkspaceProjectionEntry};
-use anlg_db_sync::{
+use grail_db_app::{CloudsyncWorkspaceProjection, CloudsyncWorkspaceProjectionEntry};
+use grail_db_sync::{
     E2eeSyncHook, E2eeWitnessClient, E2eeWitnessConfig, ReplicaSyncEvent, ReplicaSyncTask,
     WitnessWatchTask,
 };
-use anlg_e2ee::{
+use grail_e2ee::{
     DeviceEnrollmentApprover, DeviceEnrollmentKey, DeviceEnrollmentNonce, DeviceEnrollmentPackage,
     RecoveryKey, WorkspaceKey, WorkspaceKeyGrant, WorkspaceKeyring,
 };
@@ -39,7 +39,7 @@ const APPROVAL: &str = "Approval requested. Approve this device on an enrolled d
 const APPROVAL_DENIED: &str = "Another device denied this request";
 const APPROVAL_INTERRUPTED: &str = "Approval was interrupted. Try again to get a new code";
 const APPROVAL_CANCELLED: &str = "Approval cancelled";
-const DEVICE_APPROVAL: (&str, &str) = ("x-anarlog-device-approval", "explicit-v1");
+const DEVICE_APPROVAL: (&str, &str) = ("x-grail-device-approval", "explicit-v1");
 const LOG_LIMIT: usize = 200;
 const ENABLED: &str = "cloud_sync_enabled";
 
@@ -444,7 +444,7 @@ impl Sync {
         self.hook.clone()
     }
 
-    pub fn replica_status(&self) -> anlg_db_sync::ReplicaSyncStatus {
+    pub fn replica_status(&self) -> grail_db_sync::ReplicaSyncStatus {
         self.hook.replica_status()
     }
 
@@ -534,7 +534,7 @@ impl Sync {
         account_id: &str,
         workspace_id: &str,
         recovery_key: &RecoveryKey,
-    ) -> std::result::Result<(), anlg_e2ee::Error> {
+    ) -> std::result::Result<(), grail_e2ee::Error> {
         self.hook
             .set_personal_workspace(workspace_id, recovery_key)?;
         let snapshot = self.hook.snapshot();
@@ -1044,9 +1044,9 @@ impl Sync {
                 &[
                     ("x-anarlog-e2ee-key-id", recovery.key_id()),
                     ("x-anarlog-e2ee-member-public-key", identity.public_key()),
-                    ("x-anarlog-cloudsync-transports", TRANSPORTS.into()),
+                    ("x-grail-cloudsync-transports", TRANSPORTS.into()),
                     ("x-device-fingerprint", config.device_fingerprint.clone()),
-                    ("x-anarlog-device-name", config.device_name.clone()),
+                    ("x-grail-device-name", config.device_name.clone()),
                 ],
             )
             .await?;
@@ -1206,7 +1206,7 @@ impl Sync {
             if is_cancelled() {
                 return Err(ServiceError::Cancelled);
             }
-            anlg_db_app::claim_cloudsync_workspace_cancellable(
+            grail_db_app::claim_cloudsync_workspace_cancellable(
                 services.db.pool(),
                 owner,
                 is_cancelled,
@@ -1225,7 +1225,7 @@ impl Sync {
             if is_cancelled() {
                 return Err(ServiceError::Cancelled);
             }
-            anlg_db_app::stage_cloudsync_workspace_reconciliation_cancellable(
+            grail_db_app::stage_cloudsync_workspace_reconciliation_cancellable(
                 services.db.pool(),
                 &projection,
                 is_cancelled,
@@ -1238,7 +1238,7 @@ impl Sync {
                     failure("Could not stage workspace changes; local data was retained")
                 }
             })?;
-            anlg_db_app::commit_cloudsync_workspace_projection_cancellable(
+            grail_db_app::commit_cloudsync_workspace_projection_cancellable(
                 services.db.pool(),
                 &projection,
                 false,
@@ -1358,8 +1358,8 @@ impl Sync {
                 }
             })
             .abort_handle();
-            let task = anlg_db_sync::spawn_replica_sync(services.db.clone(), self.hook.clone());
-            let watch = anlg_db_sync::spawn_witness_watch(services.db.clone(), self.hook.clone());
+            let task = grail_db_sync::spawn_replica_sync(services.db.clone(), self.hook.clone());
+            let watch = grail_db_sync::spawn_witness_watch(services.db.clone(), self.hook.clone());
             let snapshot = self.hook.snapshot();
             let existing = match &mut lifecycle.phase {
                 SyncPhase::Configuring(cfg) => cfg.delete_only.take(),
@@ -1455,7 +1455,7 @@ impl Sync {
                     continue;
                 }
                 let user = uuid(text(recipient, "userId")?)?;
-                let grant = anlg_e2ee::seal_workspace_key_for_member(
+                let grant = grail_e2ee::seal_workspace_key_for_member(
                     &key,
                     text(recipient, "publicKey")?,
                     id,
@@ -1575,10 +1575,10 @@ impl Sync {
             }
             Action::ConnectLocalLibrary => {
                 let _write_guard = self.synced_write_barrier.write().await;
-                let binding = anlg_db_app::ensure_cloudsync_workspace_binding(services.db.pool())
+                let binding = grail_db_app::ensure_cloudsync_workspace_binding(services.db.pool())
                     .await
                     .map_err(|_| failure("Could not read library identity"))?;
-                anlg_db_app::connect_local_library(services.db.pool(), owner, &binding)
+                grail_db_app::connect_local_library(services.db.pool(), owner, &binding)
                     .await
                     .map_err(|_| {
                         failure("Could not connect local library; existing notes retained")
@@ -1721,7 +1721,7 @@ impl Sync {
                 let Some(revealed) = row["revealedNonce"].as_str() else {
                     return Ok(None);
                 };
-                match anlg_e2ee::device_enrollment_code(
+                match grail_e2ee::device_enrollment_code(
                     owner,
                     &id,
                     &review.public_key,
@@ -1935,7 +1935,7 @@ impl Sync {
                     }
                 }
             }
-            let Ok(code) = anlg_e2ee::device_enrollment_code(
+            let Ok(code) = grail_e2ee::device_enrollment_code(
                 owner,
                 id,
                 &public_key,
@@ -2301,7 +2301,7 @@ async fn devices_response(core: &Core, lease: &AuthLease) -> Result<super::trans
             None,
             &[
                 ("x-device-fingerprint", config.device_fingerprint.clone()),
-                ("x-anarlog-device-name", config.device_name.clone()),
+                ("x-grail-device-name", config.device_name.clone()),
                 (DEVICE_APPROVAL.0, DEVICE_APPROVAL.1.into()),
             ],
         )
@@ -2392,7 +2392,7 @@ fn projection(value: &Value, account: &str) -> Result<CloudsyncWorkspaceProjecti
         personal_workspace_id: account.into(),
         workspaces,
     };
-    anlg_db_app::validate_cloudsync_workspace_projection(&projection)
+    grail_db_app::validate_cloudsync_workspace_projection(&projection)
         .map_err(|_| failure("Invalid workspace projection"))?;
     Ok(projection)
 }
@@ -2511,7 +2511,7 @@ mod tests {
         Enrollment {
             account: "account".into(),
             public_key: "public-key".into(),
-            nonce: anlg_e2ee::DeviceEnrollmentNonce::generate().unwrap(),
+            nonce: grail_e2ee::DeviceEnrollmentNonce::generate().unwrap(),
             commitment: "commitment".into(),
             approval,
         }
@@ -2754,7 +2754,7 @@ mod tests {
             .receive()
             .await
             .unwrap();
-        let hook = std::sync::Arc::new(anlg_db_sync::E2eeSyncHook::default());
+        let hook = std::sync::Arc::new(grail_db_sync::E2eeSyncHook::default());
         let phase = |name: &str| match name {
             "stopped" => SyncPhase::Stopped,
             "configuring" => SyncPhase::Configuring(ConfiguringState {
@@ -2768,8 +2768,8 @@ mod tests {
                 access_token: zeroize::Zeroizing::new("token".into()),
                 refresh_at: 0,
                 runtime: ReplicaRuntime {
-                    task: anlg_db_sync::spawn_replica_sync(db.clone(), hook.clone()),
-                    watch: anlg_db_sync::spawn_witness_watch(db.clone(), hook.clone()),
+                    task: grail_db_sync::spawn_replica_sync(db.clone(), hook.clone()),
+                    watch: grail_db_sync::spawn_witness_watch(db.clone(), hook.clone()),
                     telemetry_task: AbortOnDrop(tokio::spawn(async {}).abort_handle()),
                 },
                 attachment_keys: DeleteOnlyKeys {
@@ -2830,7 +2830,7 @@ mod tests {
     fn a_start_that_fails_after_approval_was_cancelled_keeps_the_cancelled_block_and_keys() {
         use super::{BlockedState, ConfigureSession, DeleteOnlyKeys, Sync, SyncPhase};
         use crate::product::cloud::calls::SyncBlock;
-        use anlg_e2ee::{WorkspaceKey, WorkspaceKeyring};
+        use grail_e2ee::{WorkspaceKey, WorkspaceKeyring};
 
         let key = WorkspaceKey::generate().unwrap();
         let key_id = key.key_id().to_owned();

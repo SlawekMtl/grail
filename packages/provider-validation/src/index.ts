@@ -180,7 +180,7 @@ export async function verifyProviderCredentials(
     if (request.checkAuthentication) {
       const control = credentialRequest({
         ...credential,
-        apiKey: "anarlog-invalid-key-verification",
+        apiKey: "grail-invalid-key-verification",
       });
       const rejected = await fetcher(control.url, {
         ...control.init,

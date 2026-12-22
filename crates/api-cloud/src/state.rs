@@ -1,4 +1,4 @@
-use anlg_agent_access::MeetingExport;
+use grail_agent_access::MeetingExport;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -42,7 +42,7 @@ impl CloudApiConfig {
 #[derive(Clone)]
 pub struct AppState {
     client: reqwest::Client,
-    auth: anlg_api_auth::AuthState,
+    auth: grail_api_auth::AuthState,
     config: CloudApiConfig,
 }
 
@@ -76,7 +76,7 @@ pub(crate) struct VerifiedUser {
 
 impl AppState {
     pub fn new(config: CloudApiConfig) -> Self {
-        let auth = anlg_api_auth::AuthState::new(&config.supabase_url);
+        let auth = grail_api_auth::AuthState::new(&config.supabase_url);
         Self {
             client: reqwest::Client::new(),
             auth,
@@ -91,7 +91,7 @@ impl AppState {
     pub(crate) async fn verify_oauth_token(
         &self,
         token: &str,
-    ) -> Result<anlg_api_auth::Claims, anlg_api_auth::OAuthTokenError> {
+    ) -> Result<grail_api_auth::Claims, grail_api_auth::OAuthTokenError> {
         self.auth
             .verify_oauth_token(token, self.oauth().resource(), crate::oauth::OAUTH_SCOPES)
             .await
@@ -100,7 +100,7 @@ impl AppState {
     pub(crate) async fn verify_session_token(
         &self,
         token: &str,
-    ) -> Result<anlg_api_auth::Claims, anlg_api_auth::AuthError> {
+    ) -> Result<grail_api_auth::Claims, grail_api_auth::AuthError> {
         self.auth.verify_token(token).await
     }
 

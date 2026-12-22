@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 use axum::{
     Extension, Json,
     extract::State,
@@ -121,8 +121,8 @@ fn canonical_user_id(value: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use anlg_api_auth::{AuthContext, Claims};
-    use anlg_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
+    use grail_api_auth::{AuthContext, Claims};
+    use grail_api_env::{LoopsEnv, StripeEnv, SupabaseEnv};
     use axum::{
         Extension,
         body::{Body, to_bytes},

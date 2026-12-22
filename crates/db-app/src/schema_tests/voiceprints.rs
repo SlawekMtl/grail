@@ -198,9 +198,9 @@ async fn widening_confirmation_sources_keeps_existing_exemplars() {
         .position(|step| step.id == "20260903120000_voiceprint_exemplars_isolated_mic")
         .unwrap();
     let db = Db::connect_memory_plain().await.unwrap();
-    anlg_db_migrate::migrate(
+    grail_db_migrate::migrate(
         &db,
-        anlg_db_migrate::DbSchema {
+        grail_db_migrate::DbSchema {
             steps: &APP_MIGRATION_STEPS[..rebuild_index],
             validate_cloudsync_table: cloudsync_alter_guard_required,
         },
@@ -215,7 +215,7 @@ async fn widening_confirmation_sources_keeps_existing_exemplars() {
     .await
     .unwrap();
 
-    anlg_db_migrate::migrate(&db, schema()).await.unwrap();
+    grail_db_migrate::migrate(&db, schema()).await.unwrap();
 
     let exemplars = list_active_voiceprint_exemplars_for_human(db.pool(), "workspace-1", "human-1")
         .await

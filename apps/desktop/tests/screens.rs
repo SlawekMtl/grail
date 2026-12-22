@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use anlg_listener_core::LiveTranscriptSegment;
-use anlg_transcript::{ChannelProfile, SegmentKey, SegmentWord};
+use grail_listener_core::LiveTranscriptSegment;
+use grail_transcript::{ChannelProfile, SegmentKey, SegmentWord};
 use desktop_gpui::{
     application::ApplicationView,
     chat::{ChatView, state::ChatEvent},
@@ -25,7 +25,7 @@ const WINDOW: (f32, f32) = (910., 600.);
 const STAR_PROMPT_STAR: (f32, f32) = (710., 79.);
 
 fn main() {
-    let Some(out) = std::env::var_os("ANLG_SCREENS_DIR").map(PathBuf::from) else {
+    let Some(out) = std::env::var_os("GRAIL_SCREENS_DIR").map(PathBuf::from) else {
         return;
     };
     unsafe { std::env::set_var("TZ", "UTC") };
@@ -37,7 +37,7 @@ fn main() {
     })
     .unwrap();
     finish_onboarding(&runtime);
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("updates") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("updates") {
         last_seen_version(&runtime, "2.0.11");
     }
 
@@ -66,7 +66,7 @@ fn main() {
     });
     #[cfg(debug_assertions)]
     let held_startup =
-        (std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("startup-error")).then(|| {
+        (std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("startup-error")).then(|| {
             let (release, held) = futures::channel::oneshot::channel();
             cx.update(|cx| {
                 cx.set_global(desktop_gpui::application::HeldStartup(
@@ -115,91 +115,91 @@ fn main() {
         startup_error(&mut cx, window, release, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("chat-edits") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("chat-edits") {
         chat_edits(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("account") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("account") {
         account_states(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("ai-features") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("ai-features") {
         ai_features(&mut cx, window, &runtime, profile.path(), &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("zoom") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("zoom") {
         zoom(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("processing-choice") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("processing-choice") {
         processing_choice(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("device-approval") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("device-approval") {
         device_approval(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("teams") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("teams") {
         teams_and_sync(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("navigation") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("navigation") {
         navigation(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("drawer") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("drawer") {
         drawer(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("list-sidebars") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("list-sidebars") {
         list_sidebars(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("dictation") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("dictation") {
         dictation(&mut cx, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("toasts") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("toasts") {
         toasts(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("updates") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("updates") {
         updates(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("note-title") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("note-title") {
         note_title(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("settings") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("settings") {
         settings_pages(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("language-chips") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("language-chips") {
         language_chips(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("note-menu") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("note-menu") {
         note_menu(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("self-label") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("self-label") {
         self_label(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("meeting-info-self") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("meeting-info-self") {
         meeting_info_self(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("header-tabs") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("header-tabs") {
         header_tabs(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("sync-versions") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("sync-versions") {
         sync_versions(&mut cx, window, &out);
         return;
     }
-    if std::env::var("ANLG_SCREENS_ONLY").as_deref() == Ok("star-prompt") {
+    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("star-prompt") {
         star_prompt(&mut cx, window, &out);
         return;
     }
@@ -1798,7 +1798,7 @@ fn polish(
         })],
     );
     capture(cx, window, out, "settings-insights-badges");
-    let badge = std::env::var("ANLG_SCREENS_BADGE")
+    let badge = std::env::var("GRAIL_SCREENS_BADGE")
         .ok()
         .and_then(|at| {
             at.split_once(',')
@@ -2560,16 +2560,16 @@ fn developers(
         local::{developers::DeveloperTools, developers_view::Developers},
     };
     let home = tempfile::tempdir().unwrap();
-    let bundled = home.path().join("resources/anarlog");
+    let bundled = home.path().join("resources/grail");
     std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
     std::fs::write(&bundled, b"fixture-cli").unwrap();
     std::fs::create_dir_all(home.path().join(".claude")).unwrap();
-    std::fs::create_dir_all(home.path().join(".codex/skills/anarlog")).unwrap();
-    std::fs::write(home.path().join(".codex/skills/anarlog/SKILL.md"), "skill").unwrap();
+    std::fs::create_dir_all(home.path().join(".codex/skills/grail")).unwrap();
+    std::fs::write(home.path().join(".codex/skills/grail/SKILL.md"), "skill").unwrap();
     let tools = DeveloperTools {
         bundled_cli: bundled,
         home: home.path().into(),
-        command_name: "anarlog",
+        command_name: "grail",
         version: "0.1.0",
     };
     tools.install_cli().unwrap();
@@ -3170,7 +3170,7 @@ fn finish_onboarding(runtime: &RuntimeHandle) {
             .execute(services.db.pool())
             .await
             .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-            if std::env::var("ANLG_SCREENS_ONLY").as_deref() != Ok("star-prompt") {
+            if std::env::var("GRAIL_SCREENS_ONLY").as_deref() != Ok("star-prompt") {
                 sqlx::query(
                     "INSERT INTO app_settings (id, value_json) VALUES ('github_star_prompt_answered', 'true')",
                 )
@@ -4346,8 +4346,8 @@ fn teams_and_sync(
     let verify = format!("POST /subscription/workspaces/{northwind}/domains/verify");
     let claim = |status: &str| {
         serde_json::json!({"domain": "northwind.example", "status": status,
-            "txt_record_name": "_anarlog-challenge.northwind.example",
-            "txt_record_value": "anarlog-domain-verification=3f9c2a7d41e85b06c1d7e2a9b4f60c38"})
+            "txt_record_name": "_grail-challenge.northwind.example",
+            "txt_record_value": "grail-domain-verification=3f9c2a7d41e85b06c1d7e2a9b4f60c38"})
     };
     fake.set(&verify, claim("unverified"));
     team(cx);

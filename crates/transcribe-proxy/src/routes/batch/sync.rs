@@ -15,7 +15,7 @@ use owhisper_client::{
 use owhisper_interface::ListenParams;
 use owhisper_interface::batch::Response as BatchResponse;
 
-use crate::anarlog_routing::{RetryConfig, RoutingMode};
+use crate::grail_routing::{RetryConfig, RoutingMode};
 use crate::provider_selector::SelectedProvider;
 use crate::query_params::QueryParams;
 
@@ -87,11 +87,11 @@ fn log_batch_routing_trace(trace: &BatchRoutingTrace, success: bool, user_error:
         .to_string()
     });
     if success {
-        tracing::info!(trace_json = %trace_json, "anarlog_batch_routing_trace");
+        tracing::info!(trace_json = %trace_json, "grail_batch_routing_trace");
     } else if user_error {
-        tracing::warn!(trace_json = %trace_json, "anarlog_batch_routing_trace");
+        tracing::warn!(trace_json = %trace_json, "grail_batch_routing_trace");
     } else {
-        tracing::error!(trace_json = %trace_json, "anarlog_batch_routing_trace");
+        tracing::error!(trace_json = %trace_json, "grail_batch_routing_trace");
     }
 }
 
@@ -118,7 +118,7 @@ fn prefer_channel_preserving_providers(
     }
 }
 
-pub(super) async fn handle_anarlog_batch(
+pub(super) async fn handle_grail_batch(
     state: &AppState,
     params: &QueryParams,
     listen_params: ListenParams,
@@ -128,7 +128,7 @@ pub(super) async fn handle_anarlog_batch(
     max_response_bytes: Option<usize>,
 ) -> Response {
     let mut provider_chain =
-        state.resolve_anarlog_provider_chain_for_mode(RoutingMode::Batch, params);
+        state.resolve_grail_provider_chain_for_mode(RoutingMode::Batch, params);
     prefer_channel_preserving_providers(&mut provider_chain, &listen_params);
 
     if provider_chain.is_empty() {
@@ -152,7 +152,7 @@ pub(super) async fn handle_anarlog_batch(
         provider_chain = ?provider_chain.iter().map(|p| p.provider()).collect::<Vec<_>>(),
         content_type = %content_type,
         body_size_bytes = %audio_size_bytes,
-        "anarlog_batch_transcription_request"
+        "grail_batch_transcription_request"
     );
 
     let mut last_error: Option<String> = None;
@@ -182,8 +182,8 @@ pub(super) async fn handle_anarlog_batch(
         providers_tried.push(provider);
         if mixes_channels {
             tracing::info!(
-                anarlog.stt.provider.name = ?provider,
-                anarlog.attempt.number = attempt + 1,
+                grail.stt.provider.name = ?provider,
+                grail.attempt.number = attempt + 1,
                 "multichannel_batch_downmixed_by_provider"
             );
         }
@@ -193,8 +193,8 @@ pub(super) async fn handle_anarlog_batch(
         {
             Ok((response, retries)) => {
                 tracing::info!(
-                    anarlog.stt.provider.name = ?provider,
-                    anarlog.attempt.number = attempt + 1,
+                    grail.stt.provider.name = ?provider,
+                    grail.attempt.number = attempt + 1,
                     "batch_transcription_succeeded"
                 );
                 trace.attempts.push(BatchRoutingAttempt {
@@ -211,10 +211,10 @@ pub(super) async fn handle_anarlog_batch(
             }
             Err((e, retries)) => {
                 tracing::warn!(
-                    anarlog.stt.provider.name = ?provider,
+                    grail.stt.provider.name = ?provider,
                     error.type = e.kind(),
-                    anarlog.attempt.number = attempt + 1,
-                    anarlog.remaining_provider_count = provider_chain.len() - attempt - 1,
+                    grail.attempt.number = attempt + 1,
+                    grail.remaining_provider_count = provider_chain.len() - attempt - 1,
                     "provider_failed_trying_next"
                 );
                 trace.attempts.push(BatchRoutingAttempt {
@@ -261,9 +261,9 @@ pub(super) async fn transcribe_with_retry(
             .retry(backoff)
             .notify(|err, dur| {
                 tracing::warn!(
-                    anarlog.stt.provider.name = ?selected.provider(),
+                    grail.stt.provider.name = ?selected.provider(),
                     error.type = err.kind(),
-                    anarlog.retry.delay_ms = dur.as_millis(),
+                    grail.retry.delay_ms = dur.as_millis(),
                     "retrying_transcription"
                 );
                 retries += 1;
@@ -359,7 +359,7 @@ fn map_provider_error(error: owhisper_client::Error) -> BatchAttemptError {
         } => {
             if let Some(status) = status {
                 classify_http_status(status.as_u16(), &message)
-            } else if anlg_user_error::is_user_error_text(&message) {
+            } else if grail_user_error::is_user_error_text(&message) {
                 BatchAttemptError::Client("provider account action required".to_string())
             } else if retryable {
                 BatchAttemptError::Retryable("provider unavailable".to_string())
@@ -395,7 +395,7 @@ fn map_http_error(err: reqwest::Error) -> BatchAttemptError {
 fn classify_http_status(status: u16, body: &str) -> BatchAttemptError {
     match status {
         401 | 403 => BatchAttemptError::Auth("invalid api key".to_string()),
-        429 if anlg_user_error::is_user_error_text(body) => {
+        429 if grail_user_error::is_user_error_text(body) => {
             BatchAttemptError::Client("quota exceeded".to_string())
         }
         429 => BatchAttemptError::Retryable("provider rate limited".to_string()),
@@ -445,7 +445,7 @@ fn classify_audio_processing_message(message: String) -> BatchAttemptError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     fn test_state(providers: &[Provider]) -> AppState {
         use crate::config::{CallbackConfig, SttProxyConfig, SupabaseConfig};
@@ -461,7 +461,7 @@ mod tests {
                 analytics: None,
                 upstream_urls: Default::default(),
                 session_init_urls: Default::default(),
-                anarlog_routing: Some(Default::default()),
+                grail_routing: Some(Default::default()),
                 supabase: SupabaseConfig {
                     url: None,
                     service_role_key: None,
@@ -493,7 +493,7 @@ mod tests {
 
     fn ordered_chain(state: &AppState, codes: &[&str], channels: u8) -> Vec<Provider> {
         let params = language_params(codes);
-        let mut chain = state.resolve_anarlog_provider_chain_for_mode(RoutingMode::Batch, &params);
+        let mut chain = state.resolve_grail_provider_chain_for_mode(RoutingMode::Batch, &params);
         prefer_channel_preserving_providers(
             &mut chain,
             &ListenParams {
@@ -537,7 +537,7 @@ mod tests {
         let state = test_state(&[Provider::Soniox]);
         let params = language_params(&["hu", "en"]);
 
-        let response = handle_anarlog_batch(
+        let response = handle_grail_batch(
             &state,
             &params,
             ListenParams {
@@ -567,7 +567,7 @@ mod tests {
         let state = test_state(&[Provider::Deepgram]);
         let params = language_params(&["hu", "en"]);
 
-        let response = handle_anarlog_batch(
+        let response = handle_grail_batch(
             &state,
             &params,
             ListenParams {
@@ -666,6 +666,6 @@ mod tests {
 
         assert!(matches!(err, BatchAttemptError::Client(_)));
         assert_eq!(err.message(), "quota exceeded");
-        assert!(anlg_user_error::is_user_error_text(err.message()));
+        assert!(grail_user_error::is_user_error_text(err.message()));
     }
 }

@@ -24,9 +24,9 @@ use crate::platform::{
 pub const NSIS_UPDATE_ARGS: [&str; 4] = ["/P", "/R", "/UPDATE", "/ARGS"];
 const LAUNCH_CHECK_TIMEOUT: Duration = Duration::from_millis(1500);
 const LAUNCH_RETRY_TIMEOUT: Duration = Duration::from_secs(5);
-const WINDOWS_INSTALLER_PREFIX: &str = "anarlog-updater-";
+const WINDOWS_INSTALLER_PREFIX: &str = "grail-updater-";
 const STAGE_LOCK_FILE: &str = "stage.lock";
-const STAGING_ROOT_LOCK_FILE: &str = "anarlog-updater-staging.lock";
+const STAGING_ROOT_LOCK_FILE: &str = "grail-updater-staging.lock";
 
 static EXEC_LOCK: Mutex<Option<ExecutableLock>> = Mutex::new(None);
 static STAGED_INSTALLER_LOCK: Mutex<Option<fs::File>> = Mutex::new(None);
@@ -95,7 +95,7 @@ fn executable_lock_path() -> Result<PathBuf> {
         .map_err(failure)?;
     let digest = sha2::Sha256::digest(exe.as_os_str().as_encoded_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok(std::env::temp_dir().join(format!("anarlog-exec-{hex}.lock")))
+    Ok(std::env::temp_dir().join(format!("grail-exec-{hex}.lock")))
 }
 
 pub fn hold_executable_lock() {
@@ -323,7 +323,7 @@ pub fn install_pending(dir: &Path, channel_run: bool, managed_settings: &Path) -
 }
 
 fn managed_automatic_updates(path: &Path) -> Option<bool> {
-    let settings = anlg_db_app::read_managed_settings(path).ok()?;
+    let settings = grail_db_app::read_managed_settings(path).ok()?;
     Some(settings.get("automatic_updates") != Some(&serde_json::Value::Bool(false)))
 }
 
@@ -554,7 +554,7 @@ fn stage_deb_package(bytes: &[u8]) -> Result<(tempfile::TempDir, PathBuf)> {
         return Err(failure("Expected a Debian package"));
     }
     let stage = tempfile::Builder::new()
-        .prefix("anarlog_deb_update")
+        .prefix("grail_deb_update")
         .tempdir()
         .map_err(failure)?;
     let package = stage.path().join("package.deb");
@@ -572,7 +572,7 @@ fn stage_deb_package(bytes: &[u8]) -> Result<(tempfile::TempDir, PathBuf)> {
 const ADMIN_REPLACE_SCRIPT: &str = r#"on run argv
     set currentPath to quoted form of (item 1 of argv)
     set newPath to quoted form of (item 2 of argv)
-    do shell script ("current=" & currentPath & "; new=" & newPath & "; parent=$(dirname -- \"$current\") && stage=$(mktemp -d \"$parent/.anarlog-update.XXXXXX\") || exit 1; trap 'rm -rf -- \"$stage\"' EXIT; mv -f -- \"$new\" \"$stage/incoming.app\" || exit 1; mv -f -- \"$current\" \"$stage/previous.app\" || exit 1; if mv -f -- \"$stage/incoming.app\" \"$current\"; then exit 0; fi; rm -rf -- \"$current\"; if mv -f -- \"$stage/previous.app\" \"$current\"; then exit 1; fi; trap - EXIT; exit 1") with administrator privileges
+    do shell script ("current=" & currentPath & "; new=" & newPath & "; parent=$(dirname -- \"$current\") && stage=$(mktemp -d \"$parent/.grail-update.XXXXXX\") || exit 1; trap 'rm -rf -- \"$stage\"' EXIT; mv -f -- \"$new\" \"$stage/incoming.app\" || exit 1; mv -f -- \"$current\" \"$stage/previous.app\" || exit 1; if mv -f -- \"$stage/incoming.app\" \"$current\"; then exit 0; fi; rm -rf -- \"$current\"; if mv -f -- \"$stage/previous.app\" \"$current\"; then exit 1; fi; trap - EXIT; exit 1") with administrator privileges
 end run"#;
 
 fn admin_replace_args(package: &Path, installation: &Path) -> Result<[String; 2]> {
@@ -720,7 +720,7 @@ mod tests {
     use super::*;
 
     fn alone(test: &str) -> bool {
-        const ALONE: &str = "ANLG_UPDATER_TEST_ALONE";
+        const ALONE: &str = "GRAIL_UPDATER_TEST_ALONE";
         if std::env::var_os(ALONE).is_some() {
             return true;
         }
@@ -810,14 +810,14 @@ mod tests {
     fn a_bundle_update_replaces_the_app_the_executable_runs_from() {
         assert_eq!(
             app_bundle(Path::new(
-                "/Applications/Grail.app/Contents/MacOS/anarlog"
+                "/Applications/Grail.app/Contents/MacOS/grail"
             )),
             Some(PathBuf::from("/Applications/Grail.app"))
         );
         for exe in [
-            "/usr/local/bin/anarlog",
-            "/Applications/Grail/Contents/MacOS/anarlog",
-            "/Applications/Grail.app/Contents/Resources/anarlog",
+            "/usr/local/bin/grail",
+            "/Applications/Grail/Contents/MacOS/grail",
+            "/Applications/Grail.app/Contents/Resources/grail",
         ] {
             assert_eq!(app_bundle(Path::new(exe)), None, "{exe}");
         }
@@ -1006,8 +1006,8 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let lock_path = dir.path().join("anarlog-exec-test.lock");
-        let gate_path = dir.path().join("anarlog-exec-test.gate");
+        let lock_path = dir.path().join("grail-exec-test.lock");
+        let gate_path = dir.path().join("grail-exec-test.gate");
         let keeps_shared = || {
             let probe = open_lock_file(&lock_path).unwrap();
             matches!(probe.try_lock(), Err(fs::TryLockError::WouldBlock))

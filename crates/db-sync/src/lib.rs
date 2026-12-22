@@ -30,13 +30,13 @@ pub(crate) fn spawn_background(
 }
 
 pub fn is_permanent_cloudsync_workspace_rejection(
-    error: &anlg_db_app::CloudsyncWorkspaceError,
+    error: &grail_db_app::CloudsyncWorkspaceError,
 ) -> bool {
     matches!(
         error,
-        anlg_db_app::CloudsyncWorkspaceError::InvalidWorkspaceId
-            | anlg_db_app::CloudsyncWorkspaceError::InvalidBinding
-            | anlg_db_app::CloudsyncWorkspaceError::AccountMismatch
-            | anlg_db_app::CloudsyncWorkspaceError::ForeignWorkspace { .. }
+        grail_db_app::CloudsyncWorkspaceError::InvalidWorkspaceId
+            | grail_db_app::CloudsyncWorkspaceError::InvalidBinding
+            | grail_db_app::CloudsyncWorkspaceError::AccountMismatch
+            | grail_db_app::CloudsyncWorkspaceError::ForeignWorkspace { .. }
     )
 }

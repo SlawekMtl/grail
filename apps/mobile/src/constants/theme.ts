@@ -6,7 +6,7 @@ import {
   DesignRadius,
   DesignSpacing,
   DesignTypography,
-} from "@anlg/design-system";
+} from "@grail/design-system";
 
 function palette(mode: keyof typeof DesignColors) {
   const tokens = DesignColors[mode];

@@ -1,5 +1,5 @@
 {
-  "name": "@anlg/supabase",
+  "name": "@grail/supabase",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

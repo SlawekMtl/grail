@@ -22,7 +22,7 @@ struct ApiDoc;
 
 pub fn openapi() -> utoipa::openapi::OpenApi {
     let mut doc = ApiDoc::openapi();
-    doc.merge(anlg_google_calendar::openapi::openapi());
-    doc.merge(anlg_outlook_calendar::openapi::openapi());
+    doc.merge(grail_google_calendar::openapi::openapi());
+    doc.merge(grail_outlook_calendar::openapi::openapi());
     doc
 }

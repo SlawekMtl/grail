@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::str::FromStr;
 
-use anlg_language::Language;
+use grail_language::Language;
 use axum::{
     extract::FromRequestParts,
     http::{StatusCode, request::Parts},
@@ -143,7 +143,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
     use axum::http::Uri;
 
     fn parse_query(query: &str) -> QueryParams {

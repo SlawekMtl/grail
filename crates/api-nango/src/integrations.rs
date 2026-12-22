@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anlg_nango::{ConnectionConfigOverride, IntegrationConfigDefault};
+use grail_nango::{ConnectionConfigOverride, IntegrationConfigDefault};
 
 pub trait NangoIntegrationId: Send + Sync + 'static {
     const ID: &'static str;

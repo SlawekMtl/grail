@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use anlg_audio::meeting::{CaptureIdentity, ObservedParticipant, SpeakingCue};
+use grail_audio::meeting::{CaptureIdentity, ObservedParticipant, SpeakingCue};
 
 use super::*;
 use crate::{
@@ -389,7 +389,7 @@ fn webex_call(
     }
     evidence.apply(&MeetingCaptureEvent::Ended {
         at: instant(30_000),
-        reason: anlg_audio::meeting::CaptureEndReason::UserStopped,
+        reason: grail_audio::meeting::CaptureEndReason::UserStopped,
     });
     named(&evidence, &speech(1, 0, 30_000))
 }

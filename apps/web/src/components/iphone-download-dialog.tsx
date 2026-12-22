@@ -1,13 +1,13 @@
 import type { RefObject } from "react";
 import { encode } from "uqr";
 
-import { ArrowUpRight } from "@anlg/ui/components/icons";
+import { ArrowUpRight } from "@grail/ui/components/icons";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from "@anlg/ui/components/ui/dialog";
+} from "@grail/ui/components/ui/dialog";
 
 import { iphoneDownload } from "@/lib/download";
 

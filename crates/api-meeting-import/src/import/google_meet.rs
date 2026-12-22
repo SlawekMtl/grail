@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use anlg_meeting_import::{
+use grail_meeting_import::{
     TranscriptSegment,
     google_meet::{
         ConferenceRecord, GoogleMeetClient, Participant, conference_origin_ms, entry_segment,
@@ -11,7 +11,7 @@ use anlg_meeting_import::{
 use super::{ImportResult, MAX_PAGES};
 
 pub async fn import_meetings(
-    client: &GoogleMeetClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &GoogleMeetClient<grail_nango::OwnedNangoHttpClient>,
     known_meeting_ids: &[String],
 ) -> Result<ImportResult, String> {
     let known = known_meeting_ids.iter().cloned().collect::<HashSet<_>>();
@@ -65,9 +65,9 @@ pub async fn import_meetings(
 }
 
 async fn import_one(
-    client: &GoogleMeetClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &GoogleMeetClient<grail_nango::OwnedNangoHttpClient>,
     record: &ConferenceRecord,
-) -> Result<anlg_meeting_import::ImportedMeeting, String> {
+) -> Result<grail_meeting_import::ImportedMeeting, String> {
     let conference_name = record
         .resource_name()
         .ok_or_else(|| "Google Meet conference is missing a name".to_string())?;
@@ -102,7 +102,7 @@ async fn import_one(
 }
 
 async fn transcript_entries(
-    client: &GoogleMeetClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &GoogleMeetClient<grail_nango::OwnedNangoHttpClient>,
     transcript_name: &str,
     origin_ms: u64,
     speakers: &HashMap<String, String>,
@@ -135,7 +135,7 @@ async fn transcript_entries(
 }
 
 async fn participant_names(
-    client: &GoogleMeetClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &GoogleMeetClient<grail_nango::OwnedNangoHttpClient>,
     conference_name: &str,
 ) -> Result<HashMap<String, String>, String> {
     let mut names = HashMap::new();
@@ -170,7 +170,7 @@ fn remember_participant(names: &mut HashMap<String, String>, participant: Partic
 }
 
 async fn space_title(
-    client: &GoogleMeetClient<anlg_nango::OwnedNangoHttpClient>,
+    client: &GoogleMeetClient<grail_nango::OwnedNangoHttpClient>,
     space_name: Option<&str>,
 ) -> String {
     let Some(space_name) = space_name.map(str::trim).filter(|value| !value.is_empty()) else {

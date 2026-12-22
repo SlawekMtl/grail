@@ -2,7 +2,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 
-use anlg_db_reactive::QueryEventSink;
+use grail_db_reactive::QueryEventSink;
 
 #[uniffi::export(with_foreign)]
 pub trait QueryEventListener: Send + Sync {

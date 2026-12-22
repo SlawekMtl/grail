@@ -75,15 +75,15 @@ async fn fail_task<M: DownloadableModel>(params: &DownloadTaskParams<M>, reason:
     cleanup_for_failure(params).await;
 }
 
-fn log_download_error(error: &anlg_file::Error) -> Option<String> {
-    if matches!(error, anlg_file::Error::Cancelled) {
+fn log_download_error(error: &grail_file::Error) -> Option<String> {
+    if matches!(error, grail_file::Error::Cancelled) {
         return None;
     }
 
     tracing::error!(error = %error, "model_download_error");
 
     let reason = match error {
-        anlg_file::Error::ReqwestError(e) => {
+        grail_file::Error::ReqwestError(e) => {
             if e.is_timeout() {
                 "Download timed out. Please check your internet connection and try again."
                     .to_string()
@@ -94,11 +94,11 @@ fn log_download_error(error: &anlg_file::Error) -> Option<String> {
                 format!("Network error: {}", e)
             }
         }
-        anlg_file::Error::FileIOError(e) => {
+        grail_file::Error::FileIOError(e) => {
             format!("File system error: {}", e)
         }
-        anlg_file::Error::Cancelled => unreachable!(),
-        anlg_file::Error::OtherError(msg) => msg.clone(),
+        grail_file::Error::Cancelled => unreachable!(),
+        grail_file::Error::OtherError(msg) => msg.clone(),
     };
     Some(reason)
 }

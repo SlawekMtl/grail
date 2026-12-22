@@ -1961,7 +1961,7 @@ fn resolve_shared_attachment_local_path(
     let paths = default_transfer_paths(vault);
     if let Ok(scope_dir) = paths.shared_scope_path(viewer) {
         let candidate =
-            anlg_attachment_sync_core::cached_shared_attachment_path(&scope_dir, cache_id);
+            grail_attachment_sync_core::cached_shared_attachment_path(&scope_dir, cache_id);
         if candidate.is_file() {
             return Some(candidate);
         }
@@ -3741,7 +3741,7 @@ mod tests {
                 api: server.uri().parse().unwrap(),
                 web: server.uri().parse().unwrap(),
                 anon_key: "fixture-anon".into(),
-                callback: "anarlog-dev://auth/callback".parse().unwrap(),
+                callback: "grail-dev://auth/callback".parse().unwrap(),
                 secrets: SecretNames::Sandbox("fixture".into()),
                 device_fingerprint: "fixture-device".into(),
                 device_name: "Fixture device".into(),
@@ -4619,7 +4619,7 @@ mod tests {
     ) {
         use std::sync::Mutex;
 
-        use anlg_attachment_sync_core::TransferPaths;
+        use grail_attachment_sync_core::TransferPaths;
         use sha2::{Digest, Sha256};
         use uuid::Uuid;
         use wiremock::{
@@ -4947,7 +4947,7 @@ mod tests {
     ) {
         use std::sync::Mutex;
 
-        use anlg_attachment_sync_core::TransferPaths;
+        use grail_attachment_sync_core::TransferPaths;
         use sha2::{Digest, Sha256};
         use uuid::Uuid;
         use wiremock::{
@@ -5221,7 +5221,7 @@ mod tests {
         let lease_scope = paths
             .shared_scope_path(&format!(
                 "{}{lease_id}",
-                anlg_attachment_sync_core::SHARED_PREVIEW_SCOPE_PREFIX
+                grail_attachment_sync_core::SHARED_PREVIEW_SCOPE_PREFIX
             ))
             .unwrap();
         assert!(

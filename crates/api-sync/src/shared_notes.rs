@@ -1,7 +1,7 @@
 use std::{net::IpAddr, time::Duration};
 
-use anlg_api_auth::AuthContext;
-use anlg_loops::LoopClient;
+use grail_api_auth::AuthContext;
+use grail_loops::LoopClient;
 use axum::{
     Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, Request, State},
@@ -50,7 +50,7 @@ const MAX_ACCESS_LIST_RESPONSE_BYTES: usize = 1024 * 1024;
 const SHARED_ATTACHMENT_BUCKET: &str = "shared-note-attachments";
 const ATTACHMENT_DOWNLOAD_TTL_SECONDS: i64 = 60;
 const FLY_CLIENT_IP_HEADER: &str = "fly-client-ip";
-const HANDOFF_SOURCE_DOMAIN: &[u8] = b"anarlog:shared-note-handoff-source:v1\0";
+const HANDOFF_SOURCE_DOMAIN: &[u8] = b"grail:shared-note-handoff-source:v1\0";
 const INVITATION_TRANSACTIONAL_ID: &str = "cmrvkrh3c0k0t0jvh80zpkk93";
 
 mod email_delivery;
@@ -63,7 +63,7 @@ pub fn recap_openapi() -> utoipa::openapi::OpenApi {
 pub struct SharedNotesState {
     config: SharedNotesConfig,
     client: reqwest::Client,
-    storage: anlg_supabase_storage::SupabaseStorage,
+    storage: grail_supabase_storage::SupabaseStorage,
     email_delivery: Option<email_delivery::EmailDelivery>,
 }
 
@@ -74,7 +74,7 @@ impl SharedNotesState {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("shared-note HTTP client must build");
-        let storage = anlg_supabase_storage::SupabaseStorage::new(
+        let storage = grail_supabase_storage::SupabaseStorage::new(
             client.clone(),
             &config.supabase_url,
             &config.supabase_service_role_key,

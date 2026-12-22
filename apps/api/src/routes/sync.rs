@@ -6,21 +6,21 @@ use crate::{
 use axum::{Router, middleware};
 use std::{num::NonZeroU32, sync::Arc, time::Duration};
 
-pub(crate) struct SyncLiveSessionGate(pub(crate) anlg_transcribe_proxy::SessionGate);
+pub(crate) struct SyncLiveSessionGate(pub(crate) grail_transcribe_proxy::SessionGate);
 
-impl anlg_api_sync::LiveSessionGate for SyncLiveSessionGate {
+impl grail_api_sync::LiveSessionGate for SyncLiveSessionGate {
     fn try_acquire(
         &self,
-    ) -> Result<anlg_api_sync::LiveSessionPermit, anlg_api_sync::LiveSessionDraining> {
+    ) -> Result<grail_api_sync::LiveSessionPermit, grail_api_sync::LiveSessionDraining> {
         self.0
             .try_acquire()
-            .map(|permit| Box::new(permit) as anlg_api_sync::LiveSessionPermit)
-            .map_err(|_| anlg_api_sync::LiveSessionDraining)
+            .map(|permit| Box::new(permit) as grail_api_sync::LiveSessionPermit)
+            .map_err(|_| grail_api_sync::LiveSessionDraining)
     }
 }
 
 pub(crate) fn build_sync_routes(
-    state: anlg_api_sync::AppState,
+    state: grail_api_sync::AppState,
     cloudsync_rate_limit_state: rate_limit::RateLimitState,
     device_rate_limit_state: rate_limit::RateLimitState,
     session_share_rate_limit_state: rate_limit::RateLimitState,
@@ -28,7 +28,7 @@ pub(crate) fn build_sync_routes(
     auth_state: AuthState,
 ) -> Router {
     let replica_state = state.replica_state();
-    let replica_routes = anlg_api_sync::replica_router(replica_state.clone())
+    let replica_routes = grail_api_sync::replica_router(replica_state.clone())
         .route_layer(middleware::from_fn_with_state(
             cloudsync_rate_limit_state.clone(),
             rate_limit::rate_limit,
@@ -38,7 +38,7 @@ pub(crate) fn build_sync_routes(
             auth_state.clone().with_required_entitlement("hyprnote_pro"),
             auth::require_auth,
         ));
-    let device_routes = anlg_api_sync::device_router(replica_state.clone())
+    let device_routes = grail_api_sync::device_router(replica_state.clone())
         .route_layer(middleware::from_fn_with_state(
             device_rate_limit_state,
             rate_limit::rate_limit,
@@ -48,7 +48,7 @@ pub(crate) fn build_sync_routes(
             auth_state.clone().with_required_entitlement("hyprnote_pro"),
             auth::require_auth,
         ));
-    let witness_routes = anlg_api_sync::e2ee_witness_router(replica_state)
+    let witness_routes = grail_api_sync::e2ee_witness_router(replica_state)
         .route_layer(middleware::from_fn_with_state(
             witness_rate_limit_state,
             rate_limit::wait_for_rate_limit,
@@ -60,7 +60,7 @@ pub(crate) fn build_sync_routes(
         ));
     let replica_routes = replica_routes.merge(device_routes).merge(witness_routes);
 
-    let cloudsync_routes = anlg_api_sync::cloudsync_router(state.clone())
+    let cloudsync_routes = grail_api_sync::cloudsync_router(state.clone())
         .route_layer(middleware::from_fn_with_state(
             cloudsync_rate_limit_state,
             rate_limit::rate_limit,
@@ -70,7 +70,7 @@ pub(crate) fn build_sync_routes(
             auth_state.clone().with_required_entitlement("hyprnote_pro"),
             auth::require_auth,
         ));
-    let session_share_routes = anlg_api_sync::session_share_router(state.clone())
+    let session_share_routes = grail_api_sync::session_share_router(state.clone())
         .route_layer(middleware::from_fn_with_state(
             session_share_rate_limit_state.clone(),
             rate_limit::rate_limit,
@@ -80,7 +80,7 @@ pub(crate) fn build_sync_routes(
             auth_state.clone().with_required_entitlement("hyprnote_pro"),
             auth::require_auth,
         ));
-    let web_edit_routes = anlg_api_sync::web_edit_router(state.clone())
+    let web_edit_routes = grail_api_sync::web_edit_router(state.clone())
         .route_layer(middleware::from_fn_with_state(
             session_share_rate_limit_state,
             rate_limit::rate_limit,
@@ -90,7 +90,7 @@ pub(crate) fn build_sync_routes(
             auth_state,
             auth::require_auth,
         ));
-    let live_socket_routes = anlg_api_sync::live_socket_router(state);
+    let live_socket_routes = grail_api_sync::live_socket_router(state);
 
     replica_routes
         .merge(cloudsync_routes)
@@ -101,7 +101,7 @@ pub(crate) fn build_sync_routes(
 
 pub(crate) fn router(
     env: &RuntimeConfig,
-    session_gate: anlg_transcribe_proxy::SessionGate,
+    session_gate: grail_transcribe_proxy::SessionGate,
 ) -> Router {
     let build_sync_rate_limit = || {
         let quota = || {
@@ -152,13 +152,13 @@ pub(crate) fn router(
         .build();
 
     let auth_state = AuthState::new(&env.supabase.supabase_url);
-    let sync_config = anlg_api_sync::SyncConfig::new(
+    let sync_config = grail_api_sync::SyncConfig::new(
         &env.supabase.supabase_url,
         &env.supabase.supabase_anon_key,
         &env.supabase.supabase_service_role_key,
     )
     .unwrap_or_else(|error| panic!("Failed to load environment: {error}"));
-    let shared_notes_config = anlg_api_sync::SharedNotesConfig::new(
+    let shared_notes_config = grail_api_sync::SharedNotesConfig::new(
         &env.supabase.supabase_url,
         &env.supabase.supabase_service_role_key,
     )
@@ -174,8 +174,8 @@ pub(crate) fn router(
     let shared_notes_config = shared_notes_config
         .with_resend_email(resend_api_key, resend_from_email)
         .unwrap_or_else(|error| panic!("Failed to load environment: {error}"));
-    let cloud_api_state = anlg_api_cloud::AppState::new(
-        anlg_api_cloud::CloudApiConfig::new(
+    let cloud_api_state = grail_api_cloud::AppState::new(
+        grail_api_cloud::CloudApiConfig::new(
             &env.supabase.supabase_url,
             &env.supabase.supabase_service_role_key,
         )
@@ -183,7 +183,7 @@ pub(crate) fn router(
     );
 
     tracing::info!("sync_configured");
-    let mut sync_state = anlg_api_sync::AppState::new(sync_config)
+    let mut sync_state = grail_api_sync::AppState::new(sync_config)
         .with_live_session_gate(Arc::new(SyncLiveSessionGate(session_gate)));
     if let Ok(app_name) = std::env::var("FLY_APP_NAME") {
         let app_name = app_name.trim().to_string();
@@ -196,7 +196,7 @@ pub(crate) fn router(
         }
     }
     let internal_wake_routes =
-        anlg_api_sync::internal_witness_wake_router(sync_state.replica_state());
+        grail_api_sync::internal_witness_wake_router(sync_state.replica_state());
     let sync_routes = build_sync_routes(
         sync_state,
         cloudsync_rate_limit,
@@ -205,14 +205,14 @@ pub(crate) fn router(
         e2ee_witness_rate_limit,
         auth_state.clone(),
     );
-    let shared_notes_state = anlg_api_sync::SharedNotesState::new(shared_notes_config);
-    let shared_notes_routes = anlg_api_sync::shared_notes_router(shared_notes_state.clone())
+    let shared_notes_state = grail_api_sync::SharedNotesState::new(shared_notes_config);
+    let shared_notes_routes = grail_api_sync::shared_notes_router(shared_notes_state.clone())
         .route_layer(middleware::from_fn_with_state(
             shared_notes_rate_limit.clone(),
             rate_limit::rate_limit_by_ip,
         ));
     let authenticated_shared_notes_routes =
-        anlg_api_sync::authenticated_shared_notes_router(shared_notes_state)
+        grail_api_sync::authenticated_shared_notes_router(shared_notes_state)
             .route_layer(middleware::from_fn_with_state(
                 shared_notes_rate_limit,
                 rate_limit::rate_limit_by_ip,
@@ -222,13 +222,13 @@ pub(crate) fn router(
                 auth_state.clone(),
                 auth::require_auth,
             ));
-    let cloud_api_management_routes = anlg_api_cloud::management_router(cloud_api_state.clone())
+    let cloud_api_management_routes = grail_api_cloud::management_router(cloud_api_state.clone())
         .route_layer(middleware::from_fn(auth::sentry_and_analytics))
         .route_layer(middleware::from_fn_with_state(
             auth_state.clone(),
             auth::require_auth,
         ));
-    let cloud_api_connector_routes = anlg_api_cloud::connector_router(cloud_api_state.clone())
+    let cloud_api_connector_routes = grail_api_cloud::connector_router(cloud_api_state.clone())
         .route_layer(middleware::from_fn_with_state(
             cloud_api_rate_limit,
             rate_limit::rate_limit,
@@ -236,9 +236,9 @@ pub(crate) fn router(
         .route_layer(middleware::from_fn(auth::sentry_and_analytics))
         .route_layer(middleware::from_fn_with_state(
             cloud_api_state.clone(),
-            anlg_api_cloud::require_cloud_connector_auth,
+            grail_api_cloud::require_cloud_connector_auth,
         ));
-    let cloud_api_oauth_routes = anlg_api_cloud::oauth_metadata_router(cloud_api_state);
+    let cloud_api_oauth_routes = grail_api_cloud::oauth_metadata_router(cloud_api_state);
 
     Router::new()
         .nest("/sync", sync_routes)

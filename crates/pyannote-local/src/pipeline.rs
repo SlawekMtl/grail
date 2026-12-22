@@ -1,4 +1,4 @@
-use anlg_voiceprint::{
+use grail_voiceprint::{
     MIN_UNIQUE_MARGIN, MIN_UNIQUE_SCORE, VoiceprintSpeakerKey, cosine_similarity,
     pick_unique_voiceprint_assignments,
 };
@@ -123,7 +123,7 @@ struct WindowEmbedding {
 
 pub struct Diarizer {
     segmenter: Segmenter,
-    embedder: anlg_embedding::EmbeddingExtractor,
+    embedder: grail_embedding::EmbeddingExtractor,
     config: DiarizationConfig,
 }
 
@@ -131,7 +131,7 @@ impl Diarizer {
     pub fn new(config: DiarizationConfig) -> Result<Self, crate::Error> {
         Ok(Self {
             segmenter: Segmenter::new()?,
-            embedder: anlg_embedding::EmbeddingExtractor::new()?,
+            embedder: grail_embedding::EmbeddingExtractor::new()?,
             config,
         })
     }
@@ -670,7 +670,7 @@ mod tests {
 
     #[test]
     fn diarizes_two_speaker_fixture() {
-        let audio = pcm_bytes_to_f32(anlg_data::english_1::AUDIO);
+        let audio = pcm_bytes_to_f32(grail_data::english_1::AUDIO);
         let mut diarizer = Diarizer::new(DiarizationConfig::default()).unwrap();
         let diarization = diarizer
             .diarize(&mut audio.as_slice(), &DiarizeRequest::default())
@@ -693,7 +693,7 @@ mod tests {
 
     #[test]
     fn exact_speaker_count_is_respected_on_fixture() {
-        let audio = pcm_bytes_to_f32(anlg_data::english_1::AUDIO);
+        let audio = pcm_bytes_to_f32(grail_data::english_1::AUDIO);
         let mut diarizer = Diarizer::new(DiarizationConfig::default()).unwrap();
         let request = DiarizeRequest {
             bounds: SpeakerBounds::exact(2),
@@ -705,7 +705,7 @@ mod tests {
 
     #[test]
     fn known_speaker_names_matching_cluster() {
-        let audio = pcm_bytes_to_f32(anlg_data::english_1::AUDIO);
+        let audio = pcm_bytes_to_f32(grail_data::english_1::AUDIO);
         let mut diarizer = Diarizer::new(DiarizationConfig::default()).unwrap();
         let first = diarizer
             .diarize(&mut audio.as_slice(), &DiarizeRequest::default())
@@ -738,7 +738,7 @@ mod tests {
 
     #[test]
     fn progress_reaches_one_after_the_last_window() {
-        let audio = pcm_bytes_to_f32(anlg_data::english_1::AUDIO);
+        let audio = pcm_bytes_to_f32(grail_data::english_1::AUDIO);
         let seen = std::cell::RefCell::new(Vec::new());
         let on_progress = |fraction: f32| seen.borrow_mut().push(fraction);
         let mut diarizer = Diarizer::new(DiarizationConfig::default()).unwrap();

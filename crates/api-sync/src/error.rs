@@ -334,7 +334,7 @@ impl IntoResponse for SyncError {
             ),
         };
 
-        let mut response = anlg_api_error::error_response(status, code, &message);
+        let mut response = grail_api_error::error_response(status, code, &message);
         if retry_after {
             response.headers_mut().insert(
                 axum::http::header::RETRY_AFTER,

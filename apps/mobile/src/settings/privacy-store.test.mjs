@@ -41,19 +41,19 @@ test("a failed privacy read keeps usage data off, never overwrites saved choices
   const saved = JSON.stringify({
     analytics: false,
     errorReports: false,
-    aiConsentedRecipients: ["stt:anarlog"],
+    aiConsentedRecipients: ["stt:grail"],
   });
-  fixture.storage.set("anarlog:device-privacy", saved);
+  fixture.storage.set("grail:device-privacy", saved);
   fixture.readError = new Error("storage unavailable");
 
-  assert.deepEqual(await usageDataHeaders(), { "x-anarlog-usage-data": "off" });
+  assert.deepEqual(await usageDataHeaders(), { "x-grail-usage-data": "off" });
   assert.equal(getPrivacyPreferences().errorReports, false);
   await assert.rejects(setPrivacyPreference("appLock", true));
-  assert.equal(fixture.storage.get("anarlog:device-privacy"), saved);
+  assert.equal(fixture.storage.get("grail:device-privacy"), saved);
 
   fixture.readError = null;
-  assert.deepEqual(await usageDataHeaders(), { "x-anarlog-usage-data": "off" });
+  assert.deepEqual(await usageDataHeaders(), { "x-grail-usage-data": "off" });
   assert.deepEqual(getPrivacyPreferences().aiConsentedRecipients, [
-    "stt:anarlog",
+    "stt:grail",
   ]);
 });

@@ -41,7 +41,7 @@ if env_log:
     Path(env_log).write_text(json.dumps({
         "APPDIR": os.environ.get("APPDIR"),
         "APPIMAGE": os.environ.get("APPIMAGE"),
-        "ANARLOG_NATIVE_RESOURCES": os.environ.get("ANARLOG_NATIVE_RESOURCES"),
+        "GRAIL_NATIVE_RESOURCES": os.environ.get("GRAIL_NATIVE_RESOURCES"),
     }))
 
 print(json.dumps({
@@ -52,7 +52,7 @@ print(json.dumps({
     "executables": str(executables),
     "seen_appdir": os.environ.get("APPDIR"),
     "seen_appimage": os.environ.get("APPIMAGE"),
-    "seen_native_resources": os.environ.get("ANARLOG_NATIVE_RESOURCES"),
+    "seen_native_resources": os.environ.get("GRAIL_NATIVE_RESOURCES"),
 }))
 """
 
@@ -159,17 +159,17 @@ sys.exit(1)
     path.chmod(0o644)
 
 
-def make_config(product="Grail Staging", exe="anarlog-staging"):
+def make_config(product="Grail Staging", exe="grail-staging"):
     return {
         "productName": product,
         "mainBinaryName": exe,
-        "identifier": "com.hyprnote.staging",
+        "identifier": "com.grail.staging",
         "bundle": {
             "publisher": "Fastrepl",
             "resources": {"src/staging.icns": "icons/staging.icns"},
             "linux": {"deb": {"depends": []}},
         },
-        "deepLink": {"schemes": ["anarlog-staging"]},
+        "deepLink": {"schemes": ["grail-staging"]},
     }
 
 
@@ -190,15 +190,10 @@ class ConfigAndGeneratorTests(unittest.TestCase):
     def test_load_config_merges_gpui_configs_without_tauri_or_cabinsketch(self):
         arm_stable = bundle.load_config("stable", "aarch64-apple-darwin")
         self.assertEqual(arm_stable["productName"], "Grail")
-        self.assertEqual(arm_stable["mainBinaryName"], "anarlog")
-        self.assertEqual(arm_stable["identifier"], "com.hyprnote.stable")
-        self.assertEqual(bundle.deep_link_schemes(arm_stable), ["anarlog", "hyprnote"])
-        self.assertEqual(
-            arm_stable["updater"]["endpoints"],
-            [
-                "https://desktop.anarlog.so/update/{{target}}-{{arch}}/{{current_version}}?channel=stable"
-            ],
-        )
+        self.assertEqual(arm_stable["mainBinaryName"], "grail")
+        self.assertEqual(arm_stable["identifier"], "com.grail.stable")
+        self.assertEqual(bundle.deep_link_schemes(arm_stable), ["grail", "hyprnote"])
+        self.assertIs(arm_stable["updater"]["active"], False)
         self.assertNotIn(
             "CabinSketch-Regular.ttf", arm_stable["bundle"]["resources"].values()
         )
@@ -235,8 +230,8 @@ class ConfigAndGeneratorTests(unittest.TestCase):
     def test_build_macos_info_plist_sets_version_schemes_and_omits_lsuielement(self):
         config = bundle.load_config("stable", "aarch64-apple-darwin")
         info = bundle.build_macos_info_plist(config, "2.1.0")
-        self.assertEqual(info["CFBundleIdentifier"], "com.hyprnote.stable")
-        self.assertEqual(info["CFBundleExecutable"], "anarlog")
+        self.assertEqual(info["CFBundleIdentifier"], "com.grail.stable")
+        self.assertEqual(info["CFBundleExecutable"], "grail")
         self.assertEqual(info["CFBundleName"], "Grail")
         self.assertEqual(info["CFBundleDisplayName"], "Grail")
         self.assertEqual(info["CFBundleShortVersionString"], "2.1.0")
@@ -244,23 +239,23 @@ class ConfigAndGeneratorTests(unittest.TestCase):
         self.assertEqual(info["LSMinimumSystemVersion"], "15.0")
         self.assertEqual(
             info["CFBundleURLTypes"][0]["CFBundleURLSchemes"],
-            ["anarlog", "hyprnote"],
+            ["grail", "hyprnote"],
         )
         self.assertNotIn("LSUIElement", info)
 
     def test_render_linux_desktop_entry_and_deb_control(self):
         config = bundle.load_config("stable", "x86_64-unknown-linux-gnu")
         deb_desktop = bundle.render_linux_desktop_entry(config, "deb")
-        self.assertIn("Exec=/usr/bin/anarlog %u\n", deb_desktop)
-        self.assertIn("StartupWMClass=anarlog", deb_desktop)
+        self.assertIn("Exec=/usr/bin/grail %u\n", deb_desktop)
+        self.assertIn("StartupWMClass=grail", deb_desktop)
         self.assertIn(
             "MimeType=x-scheme-handler/anarlog;x-scheme-handler/hyprnote;", deb_desktop
         )
 
         appimage_desktop = bundle.render_linux_desktop_entry(config, "appimage")
-        self.assertIn("Exec=anarlog %u\n", appimage_desktop)
-        self.assertNotIn("Exec=/usr/bin/anarlog", appimage_desktop)
-        self.assertIn("StartupWMClass=anarlog", appimage_desktop)
+        self.assertIn("Exec=grail %u\n", appimage_desktop)
+        self.assertNotIn("Exec=/usr/bin/grail", appimage_desktop)
+        self.assertIn("StartupWMClass=grail", appimage_desktop)
         self.assertIn(
             "MimeType=x-scheme-handler/anarlog;x-scheme-handler/hyprnote;",
             appimage_desktop,
@@ -270,7 +265,7 @@ class ConfigAndGeneratorTests(unittest.TestCase):
             bundle.render_linux_desktop_entry(config, "rpm")
 
         control = bundle.render_deb_control(config, "2.1.0", "amd64", 42000)
-        self.assertIn("Package: anarlog\n", control)
+        self.assertIn("Package: grail\n", control)
         self.assertIn("Version: 2.1.0\n", control)
         self.assertIn("Architecture: amd64\n", control)
         self.assertIn("Provides: char\n", control)
@@ -285,19 +280,19 @@ class ConfigAndGeneratorTests(unittest.TestCase):
             config,
             "2.1.0",
             Path("/stage"),
-            Path("/out/Anarlog_2.1.0_x64-setup.exe"),
+            Path("/out/Grail_2.1.0_x64-setup.exe"),
             Path("/icons/icon.ico"),
         )
         for expected in (
             'Name "Grail"',
-            'OutFile "/out/Anarlog_2.1.0_x64-setup.exe"',
+            'OutFile "/out/Grail_2.1.0_x64-setup.exe"',
             '${GetOptions} $R0 "/P" $R1',
             '${GetOptions} $R0 "/R" $R1',
             '${GetOptions} $R0 "/UPDATE" $R1',
             '${GetOptions} $R0 "/ARGS" $R1',
-            'taskkill /F /IM "anarlog.exe"',
+            'taskkill /F /IM "grail.exe"',
             '"Grail is running. Select OK to close it and continue." /SD IDOK IDOK close_app',
-            'WriteRegStr HKCU "Software\\Classes\\anarlog" "URL Protocol" ""',
+            'WriteRegStr HKCU "Software\\Classes\\grail" "URL Protocol" ""',
             'WriteRegStr HKCU "Software\\Classes\\hyprnote" "URL Protocol" ""',
             'WriteUninstaller "$INSTDIR\\uninstall.exe"',
         ):
@@ -313,7 +308,7 @@ class ConfigAndGeneratorTests(unittest.TestCase):
             )
         install = script.split('Section "Uninstall"')[0]
         tauri_key = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Grail"
-        gpui_key = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\com.hyprnote.stable"
+        gpui_key = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\com.grail.stable"
 
         cleanup = install.index(f'ReadRegStr $R0 HKCU "{tauri_key}" "InstallLocation"')
         self.assertLess(
@@ -390,7 +385,7 @@ class ConfigAndGeneratorTests(unittest.TestCase):
             sys_lib = root / "syslib"
             sys_lib.mkdir()
             appdir = root / "Grail.AppDir"
-            exe = appdir / "usr/bin/anarlog"
+            exe = appdir / "usr/bin/grail"
             exe.parent.mkdir(parents=True)
             exe.write_bytes(b"elf")
 
@@ -466,7 +461,7 @@ class VerifyLinuxAppImageTests(unittest.TestCase):
             write_self_extracting_appimage(
                 appimage,
                 product="Grail Staging",
-                exe="anarlog-staging",
+                exe="grail-staging",
                 channel="staging",
                 version="1.5.0",
                 bundle_type="AppImage",
@@ -487,7 +482,7 @@ class VerifyLinuxAppImageTests(unittest.TestCase):
                 mock.patch.dict(
                     os.environ,
                     {
-                        "ANARLOG_NATIVE_RESOURCES": "/stale/resources",
+                        "GRAIL_NATIVE_RESOURCES": "/stale/resources",
                         "APPDIR": "/stale/appdir",
                         "APPIMAGE": "/stale/appimage",
                         "TEST_ENV_LOG": str(env_log),
@@ -512,7 +507,7 @@ class VerifyLinuxAppImageTests(unittest.TestCase):
             child_env = json.loads(env_log.read_text())
             self.assertEqual(child_env["APPDIR"], seen_env["extra_env"]["APPDIR"])
             self.assertEqual(child_env["APPIMAGE"], seen_env["extra_env"]["APPIMAGE"])
-            self.assertIsNone(child_env["ANARLOG_NATIVE_RESOURCES"])
+            self.assertIsNone(child_env["GRAIL_NATIVE_RESOURCES"])
 
     def test_host_arch_reports_unpatched_marker_missing_sidecar_and_missing_resource(
         self,
@@ -525,7 +520,7 @@ class VerifyLinuxAppImageTests(unittest.TestCase):
             write_self_extracting_appimage(
                 appimage,
                 product="Grail Staging",
-                exe="anarlog-staging",
+                exe="grail-staging",
                 channel="staging",
                 version="1.5.0",
                 bundle_type=None,
@@ -543,7 +538,7 @@ class VerifyLinuxAppImageTests(unittest.TestCase):
 
             joined = "\n".join(checks.failures)
             self.assertIn("package type", joined)
-            self.assertIn("anarlog-cli", joined)
+            self.assertIn("grail-cli", joined)
             self.assertIn("Missing /usr/lib/Grail Staging", joined)
 
     def test_cross_arch_unsquashfs_fallback_checks_offset_and_bundle_marker(self):
@@ -573,7 +568,7 @@ class VerifyLinuxAppImageTests(unittest.TestCase):
                     write_fake_appdir_contents(
                         payload_dir,
                         product="Grail Staging",
-                        exe="anarlog-staging",
+                        exe="grail-staging",
                         channel="staging",
                         version="1.5.0",
                         bundle_type="AppImage",
@@ -645,7 +640,7 @@ shutil.copytree({str(payload_dir)!r}, dest)
                     write_self_extracting_appimage(
                         appimage,
                         product="Grail Staging",
-                        exe="anarlog-staging",
+                        exe="grail-staging",
                         channel="staging",
                         version="1.5.0",
                         bundle_type="AppImage",
@@ -684,7 +679,7 @@ shutil.copytree({str(payload_dir)!r}, dest)
             write_self_extracting_appimage(
                 appimage,
                 product="Grail Staging",
-                exe="anarlog-staging",
+                exe="grail-staging",
                 channel="staging",
                 version="1.5.0",
                 bundle_type="AppImage",
@@ -697,7 +692,7 @@ shutil.copytree({str(payload_dir)!r}, dest)
 
             self.assertTrue(
                 any(
-                    "Exec=anarlog-staging %u" in failure for failure in checks.failures
+                    "Exec=grail-staging %u" in failure for failure in checks.failures
                 ),
                 checks.failures,
             )
@@ -723,7 +718,7 @@ shutil.copytree({str(payload_dir)!r}, dest)
                     write_fake_appdir_contents(
                         root,
                         product="Grail Staging",
-                        exe="anarlog-staging",
+                        exe="grail-staging",
                         channel="staging",
                         version="1.5.0",
                         bundle_type="Deb",
@@ -749,7 +744,7 @@ shutil.copytree({str(payload_dir)!r}, dest)
                 else:
                     self.assertTrue(
                         any(
-                            "Exec=/usr/bin/anarlog-staging %u" in failure
+                            "Exec=/usr/bin/grail-staging %u" in failure
                             for failure in checks.failures
                         ),
                         checks.failures,
@@ -764,7 +759,7 @@ class MacOsMeetingHelperBundlingTests(unittest.TestCase):
         self,
         root: Path,
         *,
-        native_host: str = "so.anarlog.staging.browser_meeting",
+        native_host: str = "com.grail.staging.browser_meeting",
         include_capture: bool = True,
         include_extension: bool = True,
         include_camera: bool = True,
@@ -859,7 +854,7 @@ class MacOsMeetingHelperBundlingTests(unittest.TestCase):
         for label, kwargs in [
             ("missing_camera", {"include_camera": False}),
             ("missing_capture", {"include_capture": False}),
-            ("wrong_channel", {"native_host": "so.anarlog.browser_meeting"}),
+            ("wrong_channel", {"native_host": "com.grail.browser_meeting"}),
         ]:
             with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
                 helpers_dir = self._stage_helpers(Path(tmp), **kwargs)
@@ -911,7 +906,7 @@ class MacOsMeetingHelperBundlingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             contents = Path(tmp) / "Contents"
             (contents / "MacOS").mkdir(parents=True)
-            (contents / "MacOS/anarlog-meeting-capture").write_bytes(b"bin")
+            (contents / "MacOS/grail-meeting-capture").write_bytes(b"bin")
             ext_cfg = contents / "Resources" / bundle.MEETING_EXTENSION_CONFIG
             ext_cfg.parent.mkdir(parents=True)
             ext_cfg.write_text(
@@ -919,7 +914,7 @@ class MacOsMeetingHelperBundlingTests(unittest.TestCase):
                     {
                         "version": 1,
                         "extensionId": self.EXT_ID,
-                        "nativeHost": "so.anarlog.staging.browser_meeting",
+                        "nativeHost": "com.grail.staging.browser_meeting",
                     }
                 )
             )

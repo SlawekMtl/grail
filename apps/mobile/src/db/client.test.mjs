@@ -23,9 +23,9 @@ const fixture = (globalThis.dbClientFixture = {
 
 const modules = {
   "expo-file-system": `export class Directory { create() {} }
-    export class File { uri = 'file:///documents/SQLite/anarlog.db'; }
+    export class File { uri = 'file:///documents/SQLite/grail.db'; }
     export const Paths = { document: { uri: 'file:///documents' }, cache: { uri: 'file:///cache' } };`,
-  "@anlg/mobile-bridge": `export const MobileDbBridge = { open: () => globalThis.dbClientFixture.bridge };`,
+  "@grail/mobile-bridge": `export const MobileDbBridge = { open: () => globalThis.dbClientFixture.bridge };`,
   "@/db/reset": `export function applyPendingLocalDatabaseReset() { return null; }`,
   "@/lib/error-reporting": `export function captureOperationalError(_error, { operation }) { globalThis.dbClientFixture.reports.push(operation); }`,
 };
@@ -72,7 +72,7 @@ test("replica bootstrap reports a failed credential request but not the server's
     fixture.credentialsStatus = status;
     await assert.rejects(
       bootstrapE2eeReplica({
-        apiUrl: "https://api.anarlog.test",
+        apiUrl: "https://api.grail.test",
         accessToken: "access-token",
         accountUserId: "user-123",
         recoveryKeyCode: "recovery-key",

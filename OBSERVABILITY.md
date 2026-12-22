@@ -19,7 +19,7 @@ This repo has multiple binaries and runtime surfaces, but the same conventions a
 - `apps/api` is one OTEL service
 - `apps/desktop` is one Sentry/desktop service
 - internal route groups or modules are not separate OTEL services
-- internal logical breakdowns use `anarlog.subsystem`
+- internal logical breakdowns use `grail.subsystem`
 
 Current canonical subsystem values include:
 
@@ -51,7 +51,7 @@ We use three separate concepts:
 
 Every process should set:
 
-- `service.namespace = "anarlog"`
+- `service.namespace = "grail"`
 - `service.name = <logical process name>`
 - `service.version`
 - `deployment.environment`
@@ -78,13 +78,13 @@ For example, `edge`, `llm`, `stt`, and `subscription` inside `apps/api` are not 
 
 Use:
 
-- `anarlog.subsystem`
+- `grail.subsystem`
 
 Examples:
 
-- API ingress span: `anarlog.subsystem = "edge"`
-- LLM handler span: `anarlog.subsystem = "llm"`
-- STT websocket/session spans: `anarlog.subsystem = "stt"`
+- API ingress span: `grail.subsystem = "edge"`
+- LLM handler span: `grail.subsystem = "llm"`
+- STT websocket/session spans: `grail.subsystem = "stt"`
 
 Do not use a bare `service` span field for this.
 
@@ -161,7 +161,7 @@ It is not:
 
 - generate it once at ingress if missing
 - forward it unchanged when useful
-- record it as `anarlog.request.id`
+- record it as `grail.request.id`
 - keep it semantically separate from OTEL trace context
 
 Never do this:
@@ -205,11 +205,11 @@ Examples:
 - `gen_ai.usage.input_tokens`
 - `gen_ai.usage.output_tokens`
 
-### Rule 2: Custom fields must use `anarlog.*`
+### Rule 2: Custom fields must use `grail.*`
 
 If OTEL does not define a field, use:
 
-- `anarlog.*`
+- `grail.*`
 
 Do not use:
 
@@ -243,11 +243,11 @@ Use:
 
 ### Request and duration
 
-- `anarlog.request.id`
-- `anarlog.duration_ms`
-- `anarlog.retry.delay_ms`
-- `anarlog.timeout_s`
-- `anarlog.timeout.elapsed`
+- `grail.request.id`
+- `grail.duration_ms`
+- `grail.retry.delay_ms`
+- `grail.timeout_s`
+- `grail.timeout.elapsed`
 
 ### HTTP and routing
 
@@ -273,45 +273,45 @@ Use OTEL GenAI fields where available:
 - `gen_ai.usage.input_tokens`
 - `gen_ai.usage.output_tokens`
 
-Use `anarlog.*` for Grail-specific request metadata:
+Use `grail.*` for Grail-specific request metadata:
 
-- `anarlog.gen_ai.request.streaming`
-- `anarlog.gen_ai.request.message_count`
-- `anarlog.gen_ai.request.model_candidate_count`
-- `anarlog.gen_ai.request.tool_calling`
-- `anarlog.task.name`
+- `grail.gen_ai.request.streaming`
+- `grail.gen_ai.request.message_count`
+- `grail.gen_ai.request.model_candidate_count`
+- `grail.gen_ai.request.tool_calling`
+- `grail.task.name`
 
 ### STT and audio
 
 Use:
 
-- `anarlog.stt.provider.name`
-- `anarlog.stt.routing_strategy`
-- `anarlog.stt.model`
-- `anarlog.stt.language_codes`
-- `anarlog.stt.language_code`
-- `anarlog.stt.session.id`
-- `anarlog.stt.job.id`
-- `anarlog.stt.provider_session.id`
-- `anarlog.stt.provider_session.duration_s`
-- `anarlog.stt.provider_session.expires_at`
-- `anarlog.stt.provider.error_code`
-- `anarlog.audio.sample_rate_hz`
-- `anarlog.audio.channel_count`
-- `anarlog.audio.channel_index`
-- `anarlog.audio.size_bytes`
-- `anarlog.audio.duration_s`
-- `anarlog.audio.device`
+- `grail.stt.provider.name`
+- `grail.stt.routing_strategy`
+- `grail.stt.model`
+- `grail.stt.language_codes`
+- `grail.stt.language_code`
+- `grail.stt.session.id`
+- `grail.stt.job.id`
+- `grail.stt.provider_session.id`
+- `grail.stt.provider_session.duration_s`
+- `grail.stt.provider_session.expires_at`
+- `grail.stt.provider.error_code`
+- `grail.audio.sample_rate_hz`
+- `grail.audio.channel_count`
+- `grail.audio.channel_index`
+- `grail.audio.size_bytes`
+- `grail.audio.duration_s`
+- `grail.audio.device`
 
 ### Vendor-specific fields
 
 Keep vendor-specific fields namespaced:
 
-- `anarlog.supabase.*`
-- `anarlog.stripe.*`
-- `anarlog.connection.*`
-- `anarlog.integration.*`
-- `anarlog.bot.*`
+- `grail.supabase.*`
+- `grail.stripe.*`
+- `grail.connection.*`
+- `grail.integration.*`
+- `grail.bot.*`
 
 Always prefer `service.peer.name` for the downstream system name.
 
@@ -319,9 +319,9 @@ Always prefer `service.peer.name` for the downstream system name.
 
 If raw payload capture is necessary for debug logs, use:
 
-- `anarlog.payload.raw`
-- `anarlog.http.response.body`
-- `anarlog.http.body_preview`
+- `grail.payload.raw`
+- `grail.http.response.body`
+- `grail.http.body_preview`
 
 Do not put large raw payloads on high-volume spans by default.
 
@@ -336,7 +336,7 @@ Honeycomb service views come from OTEL resource attributes, especially:
 Because of that:
 
 - `apps/api` must stay one Honeycomb service: `api`
-- internal analysis should use `anarlog.subsystem`
+- internal analysis should use `grail.subsystem`
 
 ### High cardinality
 
@@ -344,11 +344,11 @@ Honeycomb handles high-cardinality fields well. IDs are allowed when they help d
 
 Good high-cardinality examples:
 
-- `anarlog.request.id`
+- `grail.request.id`
 - `enduser.id`
 - `enduser.pseudo.id`
 - `gen_ai.response.id`
-- `anarlog.stt.job.id`
+- `grail.stt.job.id`
 - provider session IDs
 
 Do not avoid useful IDs just because they are high cardinality.
@@ -403,11 +403,11 @@ Canonical Sentry tags include:
 - `error.type`
 - `gen_ai.provider.name`
 - `gen_ai.request.model`
-- `anarlog.gen_ai.request.streaming`
-- `anarlog.stt.provider.name`
-- `anarlog.stt.routing_strategy`
-- `anarlog.stt.model`
-- `anarlog.stt.language_codes`
+- `grail.gen_ai.request.streaming`
+- `grail.stt.provider.name`
+- `grail.stt.routing_strategy`
+- `grail.stt.model`
+- `grail.stt.language_codes`
 
 ### Context naming
 
@@ -417,9 +417,9 @@ Canonical context names include:
 
 - `gen_ai.request`
 - `gen_ai.response`
-- `anarlog.stt.request`
-- `anarlog.enduser.claims`
-- `anarlog.session`
+- `grail.stt.request`
+- `grail.enduser.claims`
+- `grail.session`
 
 ### Sentry user
 
@@ -493,7 +493,7 @@ Meaning:
 
 1. Decide whether the concept already has an OTEL semantic convention.
 2. If yes, use the OTEL field name.
-3. If no, add a `anarlog.*` field.
+3. If no, add a `grail.*` field.
 4. If the field will be recorded later on a span, declare it at span creation.
 5. If the code crosses a network boundary, extract or inject W3C trace context.
 6. If request correlation is needed, keep `x-request-id` separate from trace propagation.

@@ -36,13 +36,13 @@ import {
 import { claimReplicaIdentity } from "@/sync/identity";
 
 const keychainOptions: SecureStore.SecureStoreOptions = {
-  keychainService: "so.anarlog.mobile.cloudsync.device",
+  keychainService: "com.grail.mobile.cloudsync.device",
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
 };
 const legacyKeychainOptions: SecureStore.SecureStoreOptions = {
-  keychainService: "so.anarlog.mobile.cloudsync",
+  keychainService: "com.grail.mobile.cloudsync",
 };
-const deviceFingerprintKey = "anarlog.sync.device-fingerprint";
+const deviceFingerprintKey = "grail.sync.device-fingerprint";
 const accountIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const fingerprintPattern = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -50,14 +50,14 @@ function recoveryKeyStorageKey(accountUserId: string): string {
   if (!accountIdPattern.test(accountUserId)) {
     throw new Error("Unexpected account identity.");
   }
-  return `anarlog.sync.recovery.${accountUserId}`;
+  return `grail.sync.recovery.${accountUserId}`;
 }
 
 function enrollmentKeyStorageKey(accountUserId: string): string {
   if (!accountIdPattern.test(accountUserId)) {
     throw new Error("Unexpected account identity.");
   }
-  return `anarlog.sync.enrollment.${accountUserId}`;
+  return `grail.sync.enrollment.${accountUserId}`;
 }
 
 async function readSecret(key: string): Promise<string | null> {

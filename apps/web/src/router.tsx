@@ -41,7 +41,7 @@ export function getRouter() {
               ? "production"
               : "preview",
           release: env.VITE_APP_VERSION
-            ? `anarlog-web@${env.VITE_APP_VERSION}`
+            ? `grail-web@${env.VITE_APP_VERSION}`
             : undefined,
           sendDefaultPii: false,
           tracePropagationTargets: [],
@@ -59,8 +59,8 @@ export function getRouter() {
           initialScope: {
             tags: {
               "service.name": "web",
-              "service.namespace": "anarlog",
-              "anarlog.surface": "web",
+              "service.namespace": "grail",
+              "grail.surface": "web",
             },
           },
         });

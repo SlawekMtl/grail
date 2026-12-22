@@ -9,7 +9,7 @@ const keyId = "ABCDEFGHIJKLMNOPQRSTUV";
 test("claims the account identity with the inspected key id", async () => {
   let request;
   await claimReplicaIdentity({
-    apiUrl: "https://api.anarlog.test/base",
+    apiUrl: "https://api.grail.test/base",
     accessToken: "access-token",
     keyId,
     fetcher: async (input, init) => {
@@ -20,7 +20,7 @@ test("claims the account identity with the inspected key id", async () => {
 
   assert.equal(
     request.input.toString(),
-    "https://api.anarlog.test/sync/e2ee/identity",
+    "https://api.grail.test/sync/e2ee/identity",
   );
   assert.equal(request.init.method, "PUT");
   assert.equal(
@@ -33,7 +33,7 @@ test("claims the account identity with the inspected key id", async () => {
 test("does not replace an existing account identity", async () => {
   await assert.rejects(
     claimReplicaIdentity({
-      apiUrl: "https://api.anarlog.test",
+      apiUrl: "https://api.grail.test",
       accessToken: "access-token",
       keyId,
       fetcher: async () => new Response(null, { status: 409 }),
@@ -47,7 +47,7 @@ test("does not replace an existing account identity", async () => {
 test("rejects a response for another identity", async () => {
   await assert.rejects(
     claimReplicaIdentity({
-      apiUrl: "https://api.anarlog.test",
+      apiUrl: "https://api.grail.test",
       accessToken: "access-token",
       keyId,
       fetcher: async () => Response.json({ keyId: "B".repeat(22) }),

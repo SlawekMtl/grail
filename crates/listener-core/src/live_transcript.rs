@@ -1,4 +1,4 @@
-use anlg_transcript::{
+use grail_transcript::{
     FinalizedWord, IdentityAssignment, PartialWord, SegmentKey, SegmentWord, TranscriptDelta,
     TranscriptProcessor, segment_options_for_assignments,
 };

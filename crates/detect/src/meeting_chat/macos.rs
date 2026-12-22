@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anlg_overlay_kit::macos::{
+use grail_overlay_kit::macos::{
     input::{KeyModifier, can_post_key_events, post_key_chord_to_pid},
     main_thread::run_on_main_thread,
     pasteboard::PasteboardSnapshot,

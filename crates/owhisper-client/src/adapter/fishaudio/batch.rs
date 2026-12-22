@@ -24,7 +24,7 @@ impl BatchSttAdapter for FishAudioAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         FishAudioAdapter::is_supported_languages_batch(languages)
@@ -445,7 +445,7 @@ mod tests {
             .await;
         let params = ListenParams {
             model: Some("cloud".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             keywords: vec!["Grail".to_string(), "a, b".to_string()],
             num_speakers: Some(2),
             ..Default::default()
@@ -457,7 +457,7 @@ mod tests {
                 &format!("{}/v1", server.uri()),
                 "test-key",
                 &params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();
@@ -469,7 +469,7 @@ mod tests {
         assert!(body.contains("name=\"tag_audio_events\"\r\n\r\nfalse"));
         assert!(body.contains("name=\"language\"\r\n\r\nen"));
         assert!(body.contains("name=\"num_speakers\"\r\n\r\n2"));
-        assert!(body.contains("name=\"keyterms\"\r\n\r\nAnarlog"));
+        assert!(body.contains("name=\"keyterms\"\r\n\r\nGrail"));
         assert_eq!(body.matches("name=\"keyterms\"").count(), 1);
         assert!(!body.contains("name=\"model\""));
 
@@ -532,7 +532,7 @@ mod tests {
                 &format!("{}/v1", server.uri()),
                 "test-key",
                 &params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();

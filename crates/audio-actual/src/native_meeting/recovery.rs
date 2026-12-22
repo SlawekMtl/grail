@@ -3,8 +3,8 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
-use anlg_audio::CaptureFrame;
-use anlg_audio::meeting::CaptureInstant;
+use grail_audio::CaptureFrame;
+use grail_audio::meeting::CaptureInstant;
 
 use super::convert::Converter;
 use super::wire::{EventLine, Track};
@@ -263,7 +263,7 @@ mod tests {
 
     fn staging(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "anarlog-native-recovery-{}-{name}",
+            "grail-native-recovery-{}-{name}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);

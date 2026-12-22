@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
@@ -16,7 +16,7 @@ const LANGUAGES: &[&str] = &[
     "ar", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fil", "fr", "hi", "hu", "id", "it",
     "ja", "ko", "mk", "ms", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "vi", "yue", "zh",
 ];
-const FINALIZE_ID: &str = "anarlog_end_of_input";
+const FINALIZE_ID: &str = "grail_end_of_input";
 
 #[derive(Clone, Default)]
 pub struct NariAdapter {
@@ -72,7 +72,7 @@ fn ga_model(model: &str) -> &str {
 
 impl NariAdapter {
     pub fn language_support_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         let known_model = model.is_none_or(|model| {
@@ -108,7 +108,7 @@ impl RealtimeSttAdapter for NariAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()

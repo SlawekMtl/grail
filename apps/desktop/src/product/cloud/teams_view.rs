@@ -3737,7 +3737,7 @@ mod tests {
         }
         fn invitation_url(&self, invitation: &str, token: &str) -> Result<String> {
             Ok(format!(
-                "https://anarlog.invalid/team/invite/{invitation}/#token={token}"
+                "https://grail.invalid/team/invite/{invitation}/#token={token}"
             ))
         }
         fn devices(&self) -> BoxFuture<'static, Result<Value>> {
@@ -3828,8 +3828,8 @@ mod tests {
         cloud
             .take("verify_domain")
             .send(json!({"domain": "acme.co", "status": "unverified",
-                "txt_record_name": "_anarlog-challenge.acme.co",
-                "txt_record_value": "anarlog-domain-verification=token"}))
+                "txt_record_name": "_grail-challenge.acme.co",
+                "txt_record_value": "grail-domain-verification=token"}))
             .unwrap();
         cx.run_until_parked();
         assert_eq!(
@@ -3843,8 +3843,8 @@ mod tests {
         let verified = client::DomainClaim {
             domain: "acme.co".into(),
             verified: true,
-            record_name: "_anarlog-challenge.acme.co".into(),
-            record_value: "anarlog-domain-verification=old".into(),
+            record_name: "_grail-challenge.acme.co".into(),
+            record_value: "grail-domain-verification=old".into(),
         };
         let reclaimed = client::Domain {
             domain: "acme.co".into(),

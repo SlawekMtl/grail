@@ -10,7 +10,7 @@ import {
   type BillingInfo,
   deriveBillingInfo,
   type SupabaseJwtPayload,
-} from "@anlg/supabase";
+} from "@grail/supabase";
 
 import { getSupabaseBrowserClient } from "@/functions/supabase";
 import { useMountEffect } from "@/hooks/useMountEffect";

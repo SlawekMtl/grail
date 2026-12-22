@@ -6,7 +6,7 @@ use utoipa::ToSchema;
 use crate::state::AppState;
 use crate::trial::TrialOffer;
 
-use anlg_api_auth::AuthContext;
+use grail_api_auth::AuthContext;
 
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

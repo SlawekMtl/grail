@@ -7,7 +7,7 @@ function fakeSession(userId, accessToken) {
   return {
     access_token: accessToken,
     refresh_token: `refresh-${accessToken}`,
-    user: { id: userId, email: `${userId}@anarlog.test` },
+    user: { id: userId, email: `${userId}@grail.test` },
   };
 }
 

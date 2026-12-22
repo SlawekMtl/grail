@@ -1,4 +1,4 @@
-use anlg_api_auth::Claims;
+use grail_api_auth::Claims;
 use axum::{body::Body, body::to_bytes, http::Request, http::StatusCode};
 use serde_json::{Value, json};
 use tower::ServiceExt;

@@ -5,7 +5,7 @@ import {
   Clock,
   LockSimple,
   SignIn,
-} from "@anlg/ui/components/icons";
+} from "@grail/ui/components/icons";
 
 import {
   SharedNoteLoading,

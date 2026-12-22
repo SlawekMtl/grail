@@ -1,5 +1,5 @@
-use anlg_meeting_import::parse_vtt;
-use anlg_nango::OwnedNangoProxy;
+use grail_meeting_import::parse_vtt;
+use grail_nango::OwnedNangoProxy;
 use url::Url;
 
 pub mod fathom;
@@ -7,7 +7,7 @@ pub mod google_meet;
 pub mod teams;
 pub mod webex;
 
-pub use anlg_meeting_import::ImportFile;
+pub use grail_meeting_import::ImportFile;
 
 pub struct ImportResult {
     pub files: Vec<ImportFile>,
@@ -32,7 +32,7 @@ fn recording_windows() -> Vec<(chrono::NaiveDate, chrono::NaiveDate)> {
 async fn download_vtt(
     proxy: &OwnedNangoProxy,
     download_url: &str,
-) -> Vec<anlg_meeting_import::TranscriptSegment> {
+) -> Vec<grail_meeting_import::TranscriptSegment> {
     let Ok(url) = Url::parse(download_url) else {
         return Vec::new();
     };

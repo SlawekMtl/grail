@@ -4,28 +4,28 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-analytics = { workspace = true }
-anlg-api-auth = { workspace = true }
-anlg-api-calendar = { workspace = true }
-anlg-api-cloud = { workspace = true }
-anlg-api-crm = { workspace = true }
-anlg-api-env = { workspace = true }
-anlg-api-mail = { workspace = true }
-anlg-api-meeting-import = { workspace = true }
-anlg-api-messenger = { workspace = true }
-anlg-api-nango = { workspace = true }
-anlg-api-notion = { workspace = true }
-anlg-api-pyannote = { workspace = true }
-anlg-api-research = { workspace = true }
-anlg-api-subscription = { workspace = true }
-anlg-api-sync = { workspace = true }
-anlg-api-ticket = { workspace = true }
-anlg-api-zoom = { workspace = true }
-anlg-linear = { workspace = true }
-anlg-llm-proxy = { workspace = true }
-anlg-observability = { workspace = true }
-anlg-transcribe-proxy = { workspace = true }
-anlg-user-error = { workspace = true }
+grail-analytics = { workspace = true }
+grail-api-auth = { workspace = true }
+grail-api-calendar = { workspace = true }
+grail-api-cloud = { workspace = true }
+grail-api-crm = { workspace = true }
+grail-api-env = { workspace = true }
+grail-api-mail = { workspace = true }
+grail-api-meeting-import = { workspace = true }
+grail-api-messenger = { workspace = true }
+grail-api-nango = { workspace = true }
+grail-api-notion = { workspace = true }
+grail-api-pyannote = { workspace = true }
+grail-api-research = { workspace = true }
+grail-api-subscription = { workspace = true }
+grail-api-sync = { workspace = true }
+grail-api-ticket = { workspace = true }
+grail-api-zoom = { workspace = true }
+grail-linear = { workspace = true }
+grail-llm-proxy = { workspace = true }
+grail-observability = { workspace = true }
+grail-transcribe-proxy = { workspace = true }
+grail-user-error = { workspace = true }
 
 axum = { workspace = true, features = ["ws"] }
 opentelemetry = { workspace = true }
@@ -59,7 +59,7 @@ tower = { workspace = true }
 utoipa = { workspace = true }
 
 [dev-dependencies]
-anlg-api-error = { workspace = true }
+grail-api-error = { workspace = true }
 sentry = { workspace = true, features = ["test"] }
 tokio-tungstenite = { workspace = true }
 wiremock = { workspace = true }

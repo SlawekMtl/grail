@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallPlatform, CaptureEndReason, CaptureIdentity, CaptureInstant, ConfirmedCall,
     MeetingCaptureEvent, MicProcessing, TrackKind, TrackStatus,
 };
-use anlg_audio::{CaptureChannel, CaptureConfig};
+use grail_audio::{CaptureChannel, CaptureConfig};
 use futures_util::StreamExt;
 
 use super::wire::{Track, encode_event, encode_pcm};
@@ -40,7 +40,7 @@ impl Fake {
     fn new(mode: &str) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "anarlog-native-meeting-{}-{}",
+            "grail-native-meeting-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -177,7 +177,7 @@ fn ended(reason: &str, frames: &str) -> Vec<u8> {
     )
 }
 
-async fn next_event(events: &mut anlg_audio::meeting::MeetingEventStream) -> MeetingCaptureEvent {
+async fn next_event(events: &mut grail_audio::meeting::MeetingEventStream) -> MeetingCaptureEvent {
     tokio::time::timeout(Duration::from_secs(5), events.next())
         .await
         .expect("an event in time")

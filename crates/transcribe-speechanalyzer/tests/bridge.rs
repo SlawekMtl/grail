@@ -3,7 +3,7 @@ use transcribe_speechanalyzer as apple_speech;
 const LOCALE: &str = "en-US";
 
 fn sample_wav() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../aec/data/inputs/anarlog_mic.wav")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../aec/data/inputs/grail_mic.wav")
 }
 
 fn read_wav_samples(path: &std::path::Path) -> Vec<f32> {
@@ -93,10 +93,10 @@ fn unsupported_languages_never_resolve_to_a_locale() {
         return;
     }
 
-    let norwegian: anlg_language::Language = "nb".parse().unwrap();
+    let norwegian: grail_language::Language = "nb".parse().unwrap();
     assert_eq!(apple_speech::resolve_session_locale(&[norwegian]), None);
 
-    let hindi: anlg_language::Language = "hi".parse().unwrap();
+    let hindi: grail_language::Language = "hi".parse().unwrap();
     assert_eq!(apple_speech::resolve_session_locale(&[hindi]), None);
 
     let state = apple_speech::model_download_state("nb-NO").unwrap();

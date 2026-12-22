@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 
-import type { ProviderLiveTranscriptionLike } from "@anlg/mobile-bridge";
+import type { ProviderLiveTranscriptionLike } from "@grail/mobile-bridge";
 
 import { decodeJwtPayload, deriveBillingInfo } from "@/auth/billing";
 import { supabase } from "@/auth/client";
@@ -146,7 +146,7 @@ function liveUrl(
 ): string {
   const url = new URL(`${env.apiUrl}/stt/listen`);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  url.searchParams.set("provider", "anarlog");
+  url.searchParams.set("provider", "grail");
   url.searchParams.set("model", "cloud");
   url.searchParams.set("encoding", "linear16");
   url.searchParams.set("sample_rate", String(sampleRate));
@@ -162,7 +162,7 @@ export class SessionLiveTranscription {
     text: string;
   }) => void;
 
-  private provider = "anarlog";
+  private provider = "grail";
   private model = "cloud";
   private live: Live = { status: "connecting", stopping: false };
   private connectAbort = new AbortController();
@@ -257,7 +257,7 @@ export class SessionLiveTranscription {
       const subscription = supabase?.auth.onAuthStateChange(
         (_event, session) => {
           if ((session?.user.id ?? null) !== accountId) this.fallBack();
-          else if (this.provider === "anarlog" && session)
+          else if (this.provider === "grail" && session)
             this.updateBilling(session.access_token);
         },
       );
@@ -286,7 +286,7 @@ export class SessionLiveTranscription {
         }
         return;
       }
-      if (provider.provider !== "anarlog") {
+      if (provider.provider !== "grail") {
         if (
           Platform.OS === "web" ||
           !supportsLiveTranscription(provider.provider, provider.model)
@@ -310,7 +310,7 @@ export class SessionLiveTranscription {
           return;
         }
         const { startProviderLiveTranscription } =
-          await import("@anlg/mobile-bridge");
+          await import("@grail/mobile-bridge");
         if (this.connectAbort.signal.aborted) return;
         const native = await startProviderLiveTranscription(
           JSON.stringify({

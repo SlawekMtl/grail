@@ -9,13 +9,13 @@ const RETIRED_V1_MODEL: &str = "avalon-v1-en";
 pub struct AquaVoiceAdapter;
 
 impl AquaVoiceAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
     }
 
-    pub fn is_supported_languages_batch(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_batch(languages: &[grail_language::Language]) -> bool {
         Self::language_support_batch(languages).is_supported()
     }
 
@@ -35,7 +35,7 @@ impl AquaVoiceAdapter {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::*;
 

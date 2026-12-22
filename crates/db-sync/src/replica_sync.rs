@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_db_core::Db;
+use grail_db_core::Db;
 
 use super::e2ee_sync::{E2eeSyncHook, ReplicaSyncEvent, ReplicaSyncOutcome, ReplicaSyncTrigger};
 
@@ -209,7 +209,7 @@ pub(crate) fn spawn_replica_sync_with_test_intervals(
                         let retired = tokio::select! {
                             biased;
                             _ = &mut shutdown_rx => return,
-                            result = anlg_db_app::retire_legacy_cloudsync_tables(&db) => result,
+                            result = grail_db_app::retire_legacy_cloudsync_tables(&db) => result,
                         };
                         match retired {
                             Ok(retired) => {
@@ -307,9 +307,9 @@ mod tests {
 
     #[tokio::test]
     async fn replica_sync_stop_cancels_in_flight_sync_and_unblocks_pool_close() {
-        let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
-        anlg_db_app::prepare_schema(&db).await.unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let db = Arc::new(grail_db_core::Db::connect_memory_plain().await.unwrap());
+        grail_db_app::prepare_schema(&db).await.unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
         let hook = Arc::new(E2eeSyncHook::default());
         hook.set_personal_workspace("user-a", &recovery_key)
             .unwrap();
@@ -355,9 +355,9 @@ mod tests {
 
     #[tokio::test]
     async fn persistent_sync_failure_reports_once_and_backs_off_without_delaying_sync_now() {
-        let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
-        anlg_db_app::prepare_schema(&db).await.unwrap();
-        let recovery_key = anlg_e2ee::RecoveryKey::generate().unwrap();
+        let db = Arc::new(grail_db_core::Db::connect_memory_plain().await.unwrap());
+        grail_db_app::prepare_schema(&db).await.unwrap();
+        let recovery_key = grail_e2ee::RecoveryKey::generate().unwrap();
         let hook = Arc::new(E2eeSyncHook::default());
         hook.set_personal_workspace("user-a", &recovery_key)
             .unwrap();

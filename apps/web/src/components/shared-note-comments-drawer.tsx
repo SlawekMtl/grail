@@ -1,13 +1,13 @@
-import { Avatar } from "@anlg/ui/components/avatar";
-import { Chat } from "@anlg/ui/components/icons";
+import { Avatar } from "@grail/ui/components/avatar";
+import { Chat } from "@grail/ui/components/icons";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
   DialogTrigger,
-} from "@anlg/ui/components/ui/dialog";
-import { cn } from "@anlg/utils";
+} from "@grail/ui/components/ui/dialog";
+import { cn } from "@grail/utils";
 
 import { truncateSharedNoteCommentQuote } from "@/lib/shared-note-collaboration";
 import { formatSharedNoteRelativeTime } from "@/lib/shared-note-presentation";

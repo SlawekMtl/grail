@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use anlg_audio::{AudioProvider, CaptureConfig, CaptureStream, Error};
+use grail_audio::{AudioProvider, CaptureConfig, CaptureStream, Error};
 use listener_core::actors::{RootActor, RootArgs, RootMsg, SessionParams};
 use listener_core::{
     ListenerRuntime, SessionDataEvent, SessionErrorEvent, SessionLifecycleEvent,
@@ -17,11 +17,11 @@ struct Runtime {
     ended: Mutex<HashSet<String>>,
 }
 
-impl anlg_storage::StorageRuntime for Runtime {
-    fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+impl grail_storage::StorageRuntime for Runtime {
+    fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(self.vault.clone())
     }
-    fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
         Ok(self.vault.clone())
     }
 }

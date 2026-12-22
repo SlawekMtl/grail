@@ -32,7 +32,7 @@ With the web dev server on port 3000 and Chromium installed, run:
 uv run --with playwright python "$skill/preview.py" "$notes" "$job/out/heroes" "$job/preview"
 ```
 
-The browser serves staged bytes only for this release's static asset requests and checks the real page's decoded images and alt text at 1440 and 390 px. It does not prove publication. For an approved publication, the asset owner must use `publishObject` from `apps/web/scripts/r2-assets.mjs` for each `heroes/` file with path `changelog/desktop/<version>/<hashed-filename>` and the correct MIME type. This writes under `anarlog/` in `fastrepl-static-assets` and verifies `https://static.anarlog.so/` bytes and MIME. Never overwrite an existing key. Verify the public URLs before merging: changes under `packages/` on main trigger `web_ci` and `web_cd`. Social files are local handoffs only.
+The browser serves staged bytes only for this release's static asset requests and checks the real page's decoded images and alt text at 1440 and 390 px. It does not prove publication. For an approved publication, the asset owner must use `publishObject` from `apps/web/scripts/r2-assets.mjs` for each `heroes/` file with path `changelog/desktop/<version>/<hashed-filename>` and the correct MIME type. This writes under `grail/` in `fastrepl-static-assets` and verifies `https://static.anarlog.so/` bytes and MIME. Never overwrite an existing key. Verify the public URLs before merging: changes under `packages/` on main trigger `web_ci` and `web_cd`. Social files are local handoffs only.
 
 ### Notebook Arcs
 

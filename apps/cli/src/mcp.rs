@@ -10,13 +10,13 @@ use rmcp::{
 use serde::Serialize;
 
 use crate::Error;
-use anlg_agent_access as access;
+use grail_agent_access as access;
 
 const DEFAULT_INSTRUCTIONS: &str = "Local access to Grail meeting data. Start with list_meetings to resolve a meeting_id; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit (which can also propose a meeting's first summary) or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. Documentation: https://docs.anarlog.so";
 
 #[derive(Clone)]
-struct AnarlogMcpServer {
-    db: Arc<anlg_db_core::Db>,
+struct GrailMcpServer {
+    db: Arc<grail_db_core::Db>,
     scope: Option<Arc<str>>,
     tool_router: ToolRouter<Self>,
 }
@@ -44,8 +44,8 @@ enum ResourceRequest {
     },
 }
 
-impl AnarlogMcpServer {
-    fn new(db: Arc<anlg_db_core::Db>) -> Self {
+impl GrailMcpServer {
+    fn new(db: Arc<grail_db_core::Db>) -> Self {
         Self {
             db,
             scope: None,
@@ -53,7 +53,7 @@ impl AnarlogMcpServer {
         }
     }
 
-    fn scoped(db: Arc<anlg_db_core::Db>, meeting_id: &str) -> Self {
+    fn scoped(db: Arc<grail_db_core::Db>, meeting_id: &str) -> Self {
         let mut tool_router = ToolRouter::new();
         for mut route in Self::tool_router() {
             if !SCOPED_TOOLS.contains(&route.name()) {
@@ -86,7 +86,7 @@ impl AnarlogMcpServer {
 }
 
 #[tool_router]
-impl AnarlogMcpServer {
+impl GrailMcpServer {
     #[tool(
         title = "Import recording",
         description = "Create a meeting from a local audio file using the running Grail desktop app and its configured providers. May send audio to the configured transcription provider and use paid quota. file_path is on this computer, not a remote host. Returns durable job and meeting IDs. Reuse request_key on retries; poll get_recording_import until done or failed.",
@@ -420,7 +420,7 @@ struct ProposeMemoInput {
 }
 
 #[tool_handler(router = self.tool_router)]
-impl ServerHandler for AnarlogMcpServer {
+impl ServerHandler for GrailMcpServer {
     fn get_info(&self) -> ServerInfo {
         let instructions = match &self.scope {
             Some(scope) => format!(
@@ -435,7 +435,7 @@ impl ServerHandler for AnarlogMcpServer {
                 .build(),
         )
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
-        .with_server_info(Implementation::new("anarlog", crate::VERSION))
+        .with_server_info(Implementation::new("grail", crate::VERSION))
         .with_instructions(instructions)
     }
 
@@ -459,11 +459,11 @@ impl ServerHandler for AnarlogMcpServer {
                 meeting.title
             };
             return Ok(ListResourcesResult::with_all_items(vec![
-                Resource::new(format!("anarlog://meetings/{scope}"), name.clone())
+                Resource::new(format!("grail://meetings/{scope}"), name.clone())
                     .with_description("Grail meeting context")
                     .with_mime_type("text/markdown"),
                 Resource::new(
-                    format!("anarlog://meetings/{scope}/transcript"),
+                    format!("grail://meetings/{scope}/transcript"),
                     format!("{name} transcript"),
                 )
                 .with_description("A bounded page of meeting transcript text")
@@ -501,7 +501,7 @@ impl ServerHandler for AnarlogMcpServer {
                 } else {
                     meeting.title
                 };
-                Resource::new(format!("anarlog://meetings/{}", meeting.id), name)
+                Resource::new(format!("grail://meetings/{}", meeting.id), name)
                     .with_description("Grail meeting context")
                     .with_mime_type("text/markdown")
             })
@@ -521,16 +521,16 @@ impl ServerHandler for AnarlogMcpServer {
             return Ok(ListResourceTemplatesResult::with_all_items(vec![]));
         }
         Ok(ListResourceTemplatesResult::with_all_items(vec![
-            ResourceTemplate::new("anarlog://meetings/{meeting_id}", "Grail meeting")
+            ResourceTemplate::new("grail://meetings/{meeting_id}", "Grail meeting")
                 .with_description("Meeting metadata, note, summaries, people, and action items")
                 .with_mime_type("text/markdown"),
             ResourceTemplate::new(
-                "anarlog://meetings/{meeting_id}/transcript{?offset,limit}",
+                "grail://meetings/{meeting_id}/transcript{?offset,limit}",
                 "Grail meeting transcript",
             )
             .with_description("A bounded page of meeting transcript text")
             .with_mime_type("text/plain"),
-            ResourceTemplate::new("anarlog://series/{series_id}", "Grail meeting series")
+            ResourceTemplate::new("grail://series/{series_id}", "Grail meeting series")
                 .with_description("Recurring meeting history")
                 .with_mime_type("text/markdown"),
         ]))
@@ -608,7 +608,7 @@ impl ServerHandler for AnarlogMcpServer {
                         } else {
                             &meeting.started_at
                         };
-                        format!("- {date} — [{title}](anarlog://meetings/{})", meeting.id)
+                        format!("- {date} — [{title}](grail://meetings/{})", meeting.id)
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
@@ -620,7 +620,7 @@ impl ServerHandler for AnarlogMcpServer {
     }
 }
 
-pub async fn serve(db: Arc<anlg_db_core::Db>, meeting_id: Option<String>) -> crate::Result<()> {
+pub async fn serve(db: Arc<grail_db_core::Db>, meeting_id: Option<String>) -> crate::Result<()> {
     let server = match meeting_id {
         Some(meeting_id) => {
             access::get_meeting(
@@ -630,9 +630,9 @@ pub async fn serve(db: Arc<anlg_db_core::Db>, meeting_id: Option<String>) -> cra
                 },
             )
             .await?;
-            AnarlogMcpServer::scoped(db, &meeting_id)
+            GrailMcpServer::scoped(db, &meeting_id)
         }
-        None => AnarlogMcpServer::new(db),
+        None => GrailMcpServer::new(db),
     };
     let running = server
         .serve(rmcp::transport::stdio())
@@ -648,9 +648,9 @@ pub async fn serve(db: Arc<anlg_db_core::Db>, meeting_id: Option<String>) -> cra
 fn parse_resource_uri(uri: &str) -> std::result::Result<ResourceRequest, McpError> {
     let url = url::Url::parse(uri)
         .map_err(|_| McpError::invalid_params("invalid Grail resource URI", None))?;
-    if url.scheme() != "anarlog" {
+    if url.scheme() != "grail" {
         return Err(McpError::invalid_params(
-            "resource URI must use the anarlog scheme",
+            "resource URI must use the grail scheme",
             None,
         ));
     }
@@ -732,13 +732,13 @@ mod tests {
     #[test]
     fn parses_supported_resource_uris_and_bounds_transcript_limit() {
         assert_eq!(
-            parse_resource_uri("anarlog://meetings/meeting-1").unwrap(),
+            parse_resource_uri("grail://meetings/meeting-1").unwrap(),
             ResourceRequest::Meeting {
                 meeting_id: "meeting-1".to_string()
             }
         );
         assert_eq!(
-            parse_resource_uri("anarlog://meetings/meeting-1/transcript?offset=4&limit=900")
+            parse_resource_uri("grail://meetings/meeting-1/transcript?offset=4&limit=900")
                 .unwrap(),
             ResourceRequest::Transcript {
                 meeting_id: "meeting-1".to_string(),
@@ -751,8 +751,8 @@ mod tests {
 
     #[tokio::test]
     async fn list_tool_returns_structured_meeting_data() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO sessions (id, title, started_at, folder_path)
              VALUES
@@ -762,7 +762,7 @@ mod tests {
         .execute(db.pool())
         .await
         .unwrap();
-        let server = AnarlogMcpServer::new(Arc::new(db));
+        let server = GrailMcpServer::new(Arc::new(db));
 
         let result = server
             .list_meetings(Parameters(access::ListMeetingsInput {
@@ -814,8 +814,8 @@ mod tests {
 
     #[tokio::test]
     async fn client_server_handshake_lists_tools_and_resources() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO sessions (id, title, started_at) VALUES ('meeting-1', 'Planning', '2026-07-13')",
         )
@@ -823,7 +823,7 @@ mod tests {
         .await
         .unwrap();
         let (server_transport, client_transport) = tokio::io::duplex(64 * 1024);
-        let server = AnarlogMcpServer::new(Arc::new(db));
+        let server = GrailMcpServer::new(Arc::new(db));
         let info = server.get_info();
         let server_handle = tokio::spawn(async move { server.serve(server_transport).await });
 
@@ -865,7 +865,7 @@ mod tests {
             ]
         );
         let mcp_docs = include_str!("../../../docs/reference/mcp.mdx");
-        let mcp_skill = include_str!("../../../skills/anarlog/references/mcp.md");
+        let mcp_skill = include_str!("../../../skills/grail/references/mcp.md");
         for tool_name in &tool_names {
             assert!(
                 mcp_docs.contains(tool_name),
@@ -928,17 +928,17 @@ mod tests {
             [
                 (
                     "Grail meeting".to_string(),
-                    "anarlog://meetings/{meeting_id}".to_string(),
+                    "grail://meetings/{meeting_id}".to_string(),
                     None,
                 ),
                 (
                     "Grail meeting transcript".to_string(),
-                    "anarlog://meetings/{meeting_id}/transcript{?offset,limit}".to_string(),
+                    "grail://meetings/{meeting_id}/transcript{?offset,limit}".to_string(),
                     None,
                 ),
                 (
                     "Grail meeting series".to_string(),
-                    "anarlog://series/{series_id}".to_string(),
+                    "grail://series/{series_id}".to_string(),
                     None,
                 ),
             ]
@@ -949,7 +949,7 @@ mod tests {
         }
         assert_eq!(resources.len(), 1);
         assert_eq!(resources[0].name, "Planning");
-        assert_eq!(resources[0].uri, "anarlog://meetings/meeting-1");
+        assert_eq!(resources[0].uri, "grail://meetings/meeting-1");
         assert!(resources[0].annotations.is_none());
 
         client.cancel().await.unwrap();
@@ -959,10 +959,10 @@ mod tests {
 
     #[tokio::test]
     async fn current_client_discovers_and_lists_tools_without_initialize() {
-        let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = Arc::new(grail_db_core::Db::connect_memory_plain().await.unwrap());
+        grail_db_app::prepare_schema(&db).await.unwrap();
         let (server_transport, client_transport) = tokio::io::duplex(64 * 1024);
-        let server = AnarlogMcpServer::new(db);
+        let server = GrailMcpServer::new(db);
         let server_task =
             tokio::spawn(async move { server.serve(server_transport).await.unwrap() });
         let mut client = IntoTransport::<rmcp::RoleClient, _, _>::into_transport(client_transport);
@@ -1009,11 +1009,11 @@ mod tests {
     }
 
     async fn scoped_client() -> (
-        Arc<anlg_db_core::Db>,
+        Arc<grail_db_core::Db>,
         rmcp::service::RunningService<rmcp::RoleClient, ()>,
     ) {
-        let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = Arc::new(grail_db_core::Db::connect_memory_plain().await.unwrap());
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query(
             "INSERT INTO sessions (id, title, started_at) VALUES
              ('meeting-1', 'Planning', '2026-07-13'),
@@ -1026,7 +1026,7 @@ mod tests {
         .await
         .unwrap();
         let (server_transport, client_transport) = tokio::io::duplex(64 * 1024);
-        let server = AnarlogMcpServer::scoped(db.clone(), "meeting-1");
+        let server = GrailMcpServer::scoped(db.clone(), "meeting-1");
         tokio::spawn(async move {
             server
                 .serve(server_transport)
@@ -1081,8 +1081,8 @@ mod tests {
         assert_eq!(
             resources,
             [
-                "anarlog://meetings/meeting-1",
-                "anarlog://meetings/meeting-1/transcript",
+                "grail://meetings/meeting-1",
+                "grail://meetings/meeting-1/transcript",
             ]
         );
 
@@ -1096,7 +1096,7 @@ mod tests {
         assert_eq!(meeting.structured_content.unwrap()["title"], "Planning");
         let transcript = client
             .read_resource(ReadResourceRequestParams::new(
-                "anarlog://meetings/meeting-1/transcript",
+                "grail://meetings/meeting-1/transcript",
             ))
             .await
             .unwrap();
@@ -1128,9 +1128,9 @@ mod tests {
             );
         }
         for uri in [
-            "anarlog://meetings/meeting-2",
-            "anarlog://meetings/meeting-2/transcript",
-            "anarlog://series/series-1",
+            "grail://meetings/meeting-2",
+            "grail://meetings/meeting-2/transcript",
+            "grail://series/series-1",
         ] {
             assert!(
                 client
@@ -1229,7 +1229,7 @@ mod tests {
     fn current_client_meta() -> RequestMetaObject {
         RequestMetaObject::with_client_context(
             ProtocolVersion::V_2026_07_28,
-            Implementation::new("anarlog-test", "1.0.0"),
+            Implementation::new("grail-test", "1.0.0"),
             ClientCapabilities::default(),
         )
     }

@@ -2,9 +2,9 @@ const SAFE_IDENTIFIER_RE = /^[a-zA-Z0-9_.:/-]{1,128}$/;
 const SAFE_STACK_FUNCTION_RE = /^[a-zA-Z0-9_$.[\]<>-]{1,128}$/;
 const DEPLOYED_SOURCE_RE = /^\/var\/task\/[\w./@+[\]-]{1,256}\.m?js$/;
 const SAFE_TAGS = new Set([
-  "anarlog.error.stage",
-  "anarlog.operation",
-  "anarlog.surface",
+  "grail.error.stage",
+  "grail.operation",
+  "grail.surface",
   "error.code",
   "error.type",
   "http.response.status_code",

@@ -1,15 +1,15 @@
 use std::path::{Path, PathBuf};
 
-use anlg_desktop_identity::Channel;
-use anlg_hooks::{
+use grail_desktop_identity::Channel;
+use grail_hooks::{
     AfterListeningStoppedArgs, BeforeListeningStartedArgs, HookEvent, HookResult, HooksConfig,
 };
 
-const APP_STORE_IDENTIFIER: &str = "com.hyprnote.desktop";
-const DEV_IDENTIFIER: &str = "com.hyprnote.dev";
+const APP_STORE_IDENTIFIER: &str = "com.grail.desktop";
+const DEV_IDENTIFIER: &str = "com.grail.dev";
 
 pub fn is_app_store_build() -> bool {
-    let env_flag = option_env!("ANARLOG_APP_STORE")
+    let env_flag = option_env!("GRAIL_APP_STORE")
         .is_some_and(|value| !value.is_empty() && value != "0" && value != "false");
     let sandboxed =
         cfg!(target_os = "macos") && std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some();
@@ -36,7 +36,7 @@ fn app_identifier() -> String {
 }
 
 pub fn load_config(vault_base: &Path) -> Result<HooksConfig, String> {
-    let path = anlg_storage::vault::compute_settings_path(vault_base);
+    let path = grail_storage::vault::compute_settings_path(vault_base);
     let content = match std::fs::read_to_string(&path) {
         Ok(content) => content,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -54,7 +54,7 @@ pub fn load_config(vault_base: &Path) -> Result<HooksConfig, String> {
 
 async fn active_meeting_app() -> Option<String> {
     tokio::task::spawn_blocking(|| {
-        anlg_detect::list_mic_using_apps()
+        grail_detect::list_mic_using_apps()
             .ok()?
             .into_iter()
             .map(|app| app.id.trim().to_owned())
@@ -105,7 +105,7 @@ pub async fn before_listening_started(vault_base: &Path, resource_dir: &Path) {
             app_meeting: active_meeting_app().await,
         },
     };
-    let results = anlg_hooks::run_hooks_for_event(&config, event).await;
+    let results = grail_hooks::run_hooks_for_event(&config, event).await;
     log_results("beforeListeningStarted", &results);
 }
 
@@ -136,7 +136,7 @@ pub fn spawn_after_listening_stopped(vault_base: PathBuf, resource_dir: PathBuf)
                 app_meeting: None,
             },
         };
-        let results = anlg_hooks::run_hooks_for_event(&config, event).await;
+        let results = grail_hooks::run_hooks_for_event(&config, event).await;
         log_results("afterListeningStopped", &results);
     });
 }
@@ -147,9 +147,9 @@ mod tests {
 
     #[test]
     fn app_store_builds_disable_hooks() {
-        assert!(!enabled_for(true, Some("com.hyprnote.stable")));
-        assert!(!enabled_for(false, Some("com.hyprnote.desktop")));
-        assert!(enabled_for(false, Some("com.hyprnote.stable")));
+        assert!(!enabled_for(true, Some("com.grail.stable")));
+        assert!(!enabled_for(false, Some("com.grail.desktop")));
+        assert!(enabled_for(false, Some("com.grail.stable")));
         assert!(enabled_for(false, None));
     }
 
@@ -158,7 +158,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(load_config(dir.path()).unwrap().on.is_empty());
 
-        let settings = anlg_storage::vault::compute_settings_path(dir.path());
+        let settings = grail_storage::vault::compute_settings_path(dir.path());
         std::fs::write(&settings, r#"{"general":{"language":"en"}}"#).unwrap();
         assert!(load_config(dir.path()).unwrap().on.is_empty());
 
@@ -184,7 +184,7 @@ mod tests {
                 marker.display()
             ),
         );
-        let settings = anlg_storage::vault::compute_settings_path(dir.path());
+        let settings = grail_storage::vault::compute_settings_path(dir.path());
         std::fs::write(
             &settings,
             serde_json::json!({

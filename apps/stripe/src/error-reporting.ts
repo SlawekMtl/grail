@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/bun";
 import type { SeverityLevel } from "@sentry/bun";
 
-import { isUserError, isUserErrorEvent } from "@anlg/user-error";
+import { isUserError, isUserErrorEvent } from "@grail/user-error";
 
 type ErrorContextValue = null | boolean | number | string;
 
@@ -78,15 +78,15 @@ export function captureOperationalError(
 
   return Sentry.withScope((scope) => {
     scope.setLevel(level);
-    scope.setTag("anarlog.operation", operation);
-    scope.setTag("anarlog.surface", "billing");
+    scope.setTag("grail.operation", operation);
+    scope.setTag("grail.surface", "billing");
     for (const [key, value] of Object.entries(tags ?? {})) {
       if (value !== null) {
-        scope.setTag(`anarlog.${key}`, value);
+        scope.setTag(`grail.${key}`, value);
       }
     }
     if (context) {
-      scope.setContext("anarlog.operation", context);
+      scope.setContext("grail.operation", context);
     }
     return Sentry.captureException(exception);
   });
