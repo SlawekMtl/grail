@@ -1,9 +1,5 @@
 version: "3"
 dotenv: [".env"]
-includes:
-  web:
-    taskfile: ./apps/web
-
 tasks:
   stripe:
     cmds:

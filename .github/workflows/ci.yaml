@@ -30,18 +30,9 @@ jobs:
           scripts/dev.test.mjs
           scripts/pr-description.test.mjs
           scripts/release-version.test.mjs
-          scripts/notarize-dmg.test.mjs
           scripts/changelog-baseline.test.mjs
-          scripts/verify-release-candidate.test.mjs
-          scripts/desktop-release-provenance.test.mjs
-          scripts/desktop-release-train.test.mjs
-          scripts/desktop-release-watch.test.mjs
-          scripts/workflow-security.test.mjs
           scripts/security-dependencies.test.mjs
           scripts/publish-anarlog-skill.test.mjs
           scripts/repack-linux-appimage.test.mjs
-          scripts/update-apt-repository.test.mjs
-          scripts/verify-apt-repository.test.mjs
-          scripts/update-aur-pkgbuild.test.mjs
           apps/desktop/packaging/prepare-meeting-helpers.test.mjs
       - run: python3 -m unittest discover -s apps/desktop/packaging

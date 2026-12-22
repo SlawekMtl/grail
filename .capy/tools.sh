@@ -27,9 +27,6 @@ done
 rustup toolchain install
 (cd apps/desktop && rustup toolchain install)
 
-# 4. doxxer, which the release workflows install for the doxxer.*.toml configs.
-command -v doxxer >/dev/null 2>&1 ||
-  curl --proto '=https' --tlsv1.2 -LsSf https://github.com/karlis-vagalis/doxxer/releases/download/v0.7.0/doxxer-installer.sh | sh
 
 # 5. PowerShell, which GitHub's Ubuntu runners ship and ci.yaml's release-provenance tests spawn.
 POWERSHELL_VERSION=7.7.0
@@ -88,7 +85,7 @@ EOF
   chmod +x "$HOME/.local/bin/$cli"
 done
 
-for cli in node pnpm bun rustc dprint stripe task infisical doxxer pwsh; do
+for cli in node pnpm bun rustc dprint stripe task pwsh; do
   printf '%-16s %s\n' "$cli" "$("$cli" --version 2>/dev/null | head -n1)"
 done
 for cli in "${!service_cli_keys[@]}"; do
