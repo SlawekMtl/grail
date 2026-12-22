@@ -6,6 +6,7 @@ pub mod automation;
 pub mod browser;
 pub mod camera;
 pub mod capture;
+pub mod claude_code;
 pub mod config;
 pub mod context;
 pub mod correction;

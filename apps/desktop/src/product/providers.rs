@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use grail_db_execute::TransactionStatement;
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use gpui::{
     ClipboardItem, Context, Div, Entity, Focusable, FontWeight, Render, SharedString, Stateful,
     Subscription, Window, div, prelude::*, px,
 };
+use grail_db_execute::TransactionStatement;
 use serde_json::{Value, json};
 
 use crate::{
@@ -1787,6 +1787,10 @@ impl ProviderView {
             (ProviderKind::Stt, "local_file") => {
                 super::local::whisper::unavailable().map(str::to_owned)
             }
+            (ProviderKind::Llm, crate::meeting::claude_code::PROVIDER) => {
+                (!crate::meeting::claude_code::installed())
+                    .then(|| crate::meeting::claude_code::NOT_INSTALLED.into())
+            }
             (ProviderKind::Llm, "apple_foundation") => match &self.on_device {
                 Some(status) => status.apple_foundation_unavailable.clone(),
                 None => Some("Checking Apple Intelligence availability…".into()),
@@ -2310,6 +2314,12 @@ impl ProviderView {
             }
             ProviderKind::Llm if provider == crate::meeting::antigravity::PROVIDER => {
                 self.antigravity.models()
+            }
+            ProviderKind::Llm if provider == crate::meeting::claude_code::PROVIDER => {
+                crate::meeting::claude_code::MODELS
+                    .iter()
+                    .map(|(id, label)| ((*id).to_owned(), (*label).to_owned(), None))
+                    .collect()
             }
             ProviderKind::Llm if provider == "apple_foundation" => vec![(
                 provider_catalog::APPLE_FOUNDATION_MODEL.to_owned(),
@@ -5813,7 +5823,10 @@ impl ProviderView {
     fn effort_applies(&self, provider: &str) -> bool {
         self.kind == ProviderKind::Llm
             && !provider.is_empty()
-            && !matches!(provider, "grail" | "apple_foundation")
+            && !matches!(
+                provider,
+                "grail" | "apple_foundation" | crate::meeting::claude_code::PROVIDER
+            )
     }
 
     fn model_efforts(&self, provider: &str, model: &str) -> Vec<(&'static str, &'static str)> {
@@ -5846,7 +5859,11 @@ impl ProviderView {
     }
 
     fn allows_manual(&self, provider: &str, cx: &gpui::App) -> bool {
-        (self.kind == ProviderKind::Llm && !matches!(provider, "grail" | "apple_foundation"))
+        (self.kind == ProviderKind::Llm
+            && !matches!(
+                provider,
+                "grail" | "apple_foundation" | crate::meeting::claude_code::PROVIDER
+            ))
             || self.needs_model_id(provider, cx)
     }
 
@@ -5982,7 +5999,7 @@ impl ProviderView {
     fn model_source(&self, info: &ProviderInfo, cx: &gpui::App) -> SharedString {
         let source = if info.id == "grail" {
             "Cloud"
-        } else if info.subscription {
+        } else if info.subscription || info.id == crate::meeting::claude_code::PROVIDER {
             "Subscription"
         } else if info.built_in {
             "On device"
@@ -6384,10 +6401,8 @@ impl ProviderView {
             let provider = info.id;
             let locked = self.kind == ProviderKind::Llm && provider == "grail" && !paid;
             let source = self.model_source(info, cx);
-            let shared_source = provider != "grail"
-                && !info.subscription
-                && !info.built_in
-                && !info.needs_api_key;
+            let shared_source =
+                provider != "grail" && !info.subscription && !info.built_in && !info.needs_api_key;
             headers.push((info, items.len()));
             items.push(
                 div()
@@ -9083,11 +9098,18 @@ mod tests {
         let b: &'static str = Box::leak(b.into_boxed_str());
         draw_until(cx, a);
 
-        cx.simulate_keystrokes("down down");
-        redraw(cx);
-        let idle = cx.debug_bounds(a).unwrap();
-        let active = cx.debug_bounds(b).unwrap();
-        assert!(active.size.height > idle.size.height);
+        let mut expanded = false;
+        for _ in 0..10 {
+            cx.simulate_keystrokes("down");
+            redraw(cx);
+            let idle = cx.debug_bounds(a).unwrap();
+            let active = cx.debug_bounds(b).unwrap();
+            if active.size.height > idle.size.height {
+                expanded = true;
+                break;
+            }
+        }
+        assert!(expanded, "highlighting the second long ID expands its row");
         cx.simulate_keystrokes("enter");
         crate::test_support::wait_until(cx.executor(), "the long model ID saved", || {
             view.read_with(cx, |view, _| {

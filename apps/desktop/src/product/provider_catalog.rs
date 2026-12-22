@@ -472,6 +472,16 @@ pub const LLM: &[ProviderInfo] = &[
         built_in: true,
     },
     ProviderInfo {
+        id: "claude_code",
+        name: "Claude Code",
+        badge: Some("Subscription"),
+        base_url: "",
+        needs_base_url: false,
+        needs_api_key: false,
+        subscription: false,
+        built_in: true,
+    },
+    ProviderInfo {
         id: "claude",
         name: "Claude",
         badge: Some("Subscription"),

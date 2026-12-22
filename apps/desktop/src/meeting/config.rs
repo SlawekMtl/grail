@@ -1,12 +1,12 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
+use desktop_runtime::{Result, RuntimeHandle, ServiceError, SessionId};
+use futures::future::BoxFuture;
 use grail_listener_core::{
     TranscriptionMode,
     actors::{SessionParams, resolve_transcription_mode},
 };
 use grail_listener2_core::{BatchParams, BatchProvider};
-use desktop_runtime::{Result, RuntimeHandle, ServiceError, SessionId};
-use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
 use super::{
@@ -395,6 +395,7 @@ impl ProviderServices {
                         | "lmstudio"
                         | "custom"
                         | "apple_foundation"
+                        | super::claude_code::PROVIDER
                         | super::litellm::PROVIDER
                 ),
             };
@@ -585,12 +586,14 @@ impl ProviderServices {
                         continue;
                     };
                     let downloaded = tokio::task::spawn_blocking(move || {
-                        grail_transcribe_speechanalyzer::preferred_locales().is_ok_and(|preferred| {
-                            apple_speech_ready(&preferred, &languages, batch, |locale| {
-                                grail_transcribe_speechanalyzer::is_model_downloaded(locale)
-                                    .unwrap_or(false)
-                            })
-                        })
+                        grail_transcribe_speechanalyzer::preferred_locales().is_ok_and(
+                            |preferred| {
+                                apple_speech_ready(&preferred, &languages, batch, |locale| {
+                                    grail_transcribe_speechanalyzer::is_model_downloaded(locale)
+                                        .unwrap_or(false)
+                                })
+                            },
+                        )
                     })
                     .await
                     .unwrap_or(false);

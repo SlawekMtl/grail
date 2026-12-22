@@ -58,7 +58,7 @@ The user picked A.
 - Phase 0 adds the Claude Code provider and proves the pipeline before anything is deleted.
 - Live transcription reuses the existing local Whisper streaming endpoint instead of a new engine.
 - Pro checks on kept features (templates included) are removed, not left locked.
-- Claude Code runs with the CLI's default model, in an empty working directory, with no tools.
+- Claude Code runs in an empty working directory with no tools, MCP servers, settings sources, or saved session. The model is picked in Settings from the CLI aliases opus, sonnet, and haiku (the summary needs a model value to count as configured).
 
 ## Constraints
 
@@ -76,7 +76,7 @@ The user picked A.
 - It runs `claude -p` with the full prompt (system instructions and transcript) on stdin, in text output mode, and uses stdout as the summary. Stream stdout into the summary view if the existing streaming path accepts incremental text; otherwise show the finished text.
 - It finds `claude` on `PATH`. If `claude` is missing or exits non-zero, show its stderr as the summary error, using the existing error slot in `workspace/open_note/summary.rs`. Do not fall back to another provider.
 - Run it with an empty temporary working directory and no tools, so the CLI does not read the repository or the user's files. Use the CLI's own flags for this; check the CLI's `--help` for the current flag names.
-- Model choice: use the CLI's default model.
+- Model choice: the CLI aliases `opus`, `sonnet`, and `haiku`, passed as `--model`.
 
 ### Live Whisper transcription
 

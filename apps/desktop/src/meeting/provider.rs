@@ -4,13 +4,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use grail_http::GRAIL_USER_AGENT;
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use futures::{
     StreamExt,
     future::BoxFuture,
     stream::{self, BoxStream},
 };
+use grail_http::GRAIL_USER_AGENT;
 use serde_json::{Value, json};
 
 use super::{
@@ -123,6 +123,10 @@ impl ProviderServices {
                     return Ok(
                         Arc::new(super::foundation::FoundationModel) as Arc<dyn ProviderAdapter>
                     );
+                }
+                if settings.text("current_llm_provider") == super::claude_code::PROVIDER {
+                    let model = super::claude_code::resolve(settings.text("current_llm_model"))?;
+                    return Ok(Arc::new(model) as Arc<dyn ProviderAdapter>);
                 }
                 if settings.text("current_llm_provider") == super::antigravity::PROVIDER {
                     let model =

@@ -142,6 +142,7 @@ provider_logos!(
     "cerebras",
     "chatgpt",
     "claude",
+    "claude_code",
     "cloudflare_workers_ai",
     "cohere",
     "cursor",
