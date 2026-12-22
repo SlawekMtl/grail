@@ -54,7 +54,9 @@ The repository lives at `D:\Projects\grail` on Windows.
 
 - Node is the Windows install; run pnpm through corepack: `corepack pnpm <command>` (pnpm 11.1.1).
 - Rust uses `rust-toolchain.toml` at the root and `apps/desktop/rust-toolchain.toml` for the desktop app.
-- `libclang` is not installed, so crates that use bindgen (`grail-cli`, `listener2-core`, anything on `libsqlite3-sys`) do not build here until LLVM is installed and `LIBCLANG_PATH` is set. Report such checks as not run rather than passing.
+- LLVM is installed, and the user-level `LIBCLANG_PATH` is `C:\Program Files\LLVM\bin`, for crates that use bindgen (`grail-cli`, `listener2-core`, anything on `libsqlite3-sys`).
+- The C/C++ toolchain is VS 2022 Build Tools 17.14 (MSVC 14.44). The prebuilt ONNX Runtime that `ort-sys` links needs MSVC 14.44 or newer. VS 2019 Build Tools (MSVC 14.29) is also installed; do not build with it.
+- `cargo build --locked` in `apps/desktop` succeeds from a VS 2022 x64 developer environment (`vcvars64.bat`). A plain shell has not been verified; if bindgen reports `'stdint.h' file not found`, run from that environment.
 - The root `scripts/dev.test.mjs` and `scripts/security-dependencies.test.mjs` tests fail on this machine; they failed the same way before the fork.
 
 ## Commands
