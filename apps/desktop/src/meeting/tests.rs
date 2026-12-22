@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use desktop_runtime::{CancellationToken, Profile, RuntimeHandle, ServiceError, SessionId};
 use grail_listener_core::LiveTranscriptDelta;
 use grail_transcript::{FinalizedWord, WordState};
-use desktop_runtime::{CancellationToken, Profile, RuntimeHandle, ServiceError, SessionId};
 use serde_json::{Value, json};
 
 use super::ai::{AiServices, Message, Part, ProviderAdapter, ProviderEvent, Request, Role};
@@ -246,7 +246,7 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     let downloaded = services.capture(fixture.session.clone()).await.unwrap();
     assert!(matches!(
         downloaded.params.effective_transcription_mode(),
-        grail_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Live
     ));
     fixture
         .setting("current_stt_model", json!("local-file"))
@@ -258,7 +258,7 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     assert!(local.params.api_key.is_empty());
     assert!(matches!(
         local.params.effective_transcription_mode(),
-        grail_listener_core::TranscriptionMode::Batch
+        grail_listener_core::TranscriptionMode::Live
     ));
     fixture.close().await;
 }
@@ -3280,7 +3280,8 @@ async fn batch_capture_saves_its_recording_when_a_chunk_has_no_speech() {
                 let start = start.clone();
                 Box::pin(async move {
                     let mut config = start(session).await?;
-                    config.params.transcription_mode = grail_listener_core::TranscriptionMode::Batch;
+                    config.params.transcription_mode =
+                        grail_listener_core::TranscriptionMode::Batch;
                     Ok(config)
                 })
             }),

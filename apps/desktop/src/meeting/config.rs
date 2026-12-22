@@ -504,9 +504,7 @@ impl ProviderServices {
             languages,
             onboarding: false,
             transcription_mode: if setup.is_some()
-                || connection.provider == "local_file"
                 || connection.provider == super::litellm::PROVIDER
-                || connection.model == "local-file"
             {
                 TranscriptionMode::Batch
             } else {
@@ -563,9 +561,6 @@ impl ProviderServices {
                     continue;
                 }
                 if provider.id == "local_file" {
-                    if live_only {
-                        continue;
-                    }
                     if let Ok(grail_local_model::LocalModel::Whisper(whisper)) =
                         crate::product::local::models::ModelService::resolve(model)
                     {
@@ -614,13 +609,7 @@ impl ProviderServices {
                     if live_only
                         && preferences.languages().is_ok_and(|languages| {
                             resolve_transcription_mode(
-                                if connection.provider == "local_file"
-                                    || connection.model == "local-file"
-                                {
-                                    TranscriptionMode::Batch
-                                } else {
-                                    TranscriptionMode::Live
-                                },
+                                TranscriptionMode::Live,
                                 &connection.base_url,
                                 &connection.model,
                                 &languages,
