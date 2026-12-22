@@ -1,0 +1,404 @@
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild_cloudsync:
+        description: "Rebuild CloudSync vendor libraries from source"
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      rebuild_cloudsync:
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 9 * * *"
+  push:
+    branches:
+      - main
+    paths:
+      - .cargo/config.toml
+      - .github/actions/install_desktop_deps/**
+      - .github/workflows/desktop_ci.yaml
+      - Cargo.toml
+      - Cargo.lock
+      - apps/cli/**
+      - apps/desktop/**
+      - apps/desktop-gpui/**
+      - browser-meeting-extension/**
+      - crates/**
+      - packages/design-system/src/tokens.css
+      - packages/utils/**
+      - scripts/repack-linux-appimage.mjs
+      - scripts/repack-linux-appimage.test.mjs
+      - tools/camera-watermark/**
+      - tools/meeting-capture/**
+  pull_request:
+    paths:
+      - .cargo/config.toml
+      - .github/actions/install_desktop_deps/**
+      - .github/workflows/desktop_ci.yaml
+      - Cargo.toml
+      - Cargo.lock
+      - apps/cli/**
+      - apps/desktop/**
+      - apps/desktop-gpui/**
+      - browser-meeting-extension/**
+      - crates/**
+      - packages/design-system/src/tokens.css
+      - packages/utils/**
+      - rust-toolchain.toml
+      - scripts/repack-linux-appimage.mjs
+      - scripts/repack-linux-appimage.test.mjs
+      - tools/camera-watermark/**
+      - tools/meeting-capture/**
+
+permissions:
+  contents: read
+
+env:
+  ROOT_TEST_EXCLUDES: >-
+    notification-macos tcc notification-linux notification-windows am aec
+    whisper whisper-local whisper-local-model vad vad-masking onnx pyannote-local
+    bundle host frontmatter audio audio-device transcribe-whisper-local
+    device-monitor local-llm-core mobile-bridge db-core
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gpui_macos:
+    if: ${{ !startsWith(github.head_ref || '', 'blog/') }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - run: rustup show
+      - run: |
+          rustup default "$(rustup show active-toolchain | cut -d ' ' -f 1)"
+          rustup toolchain uninstall stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop
+          prefix-key: v0-gpui-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --check
+      - working-directory: .
+        run: python3 -m unittest discover -s apps/desktop/packaging
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest@0.9.152
+      - run: cargo nextest run --locked --workspace --no-fail-fast --profile ci
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpui-macos-junit
+          path: apps/desktop/target/nextest/ci/junit.xml
+          retention-days: 14
+      - working-directory: .
+        run: |
+          rustup show
+          cargo test --locked -p transcribe-core
+      - working-directory: .
+        run: cargo test --locked -p detect --lib --features mic,list,screen
+      - run: cargo clippy --locked --workspace --all-targets --no-deps -- -D warnings
+      - run: cargo check --locked
+      - working-directory: .
+        run: python3 .github/scripts/check_swift_bridge_modules.py --archives apps/desktop/target/debug
+
+  gpui_linux:
+    if: ${{ !startsWith(github.head_ref || '', 'blog/') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev cmake ninja-build pkg-config \
+            libasound2-dev libudev-dev libpulse-dev libpipewire-0.3-dev libssl-dev \
+            libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcb1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
+      - run: rustup show
+      - run: |
+          rustup default "$(rustup show active-toolchain | cut -d ' ' -f 1)"
+          rustup toolchain uninstall stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop
+          prefix-key: v0-gpui-linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --check
+      - working-directory: .
+        run: python3 -m unittest discover -s apps/desktop/packaging
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest@0.9.152
+      - run: cargo nextest run --locked --workspace --no-fail-fast --profile ci
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpui-linux-junit
+          path: apps/desktop/target/nextest/ci/junit.xml
+          retention-days: 14
+      - working-directory: .
+        run: |
+          rustup show
+          cargo test --locked -p transcribe-core
+      - run: cargo clippy --locked --workspace --all-targets --no-deps -- -D warnings
+      - run: cargo build --locked
+
+  gpui_windows:
+    if: ${{ !startsWith(github.head_ref || '', 'blog/') }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - run: rustup show
+      - run: |
+          rustup default "$(rustup show active-toolchain | cut -d ' ' -f 1)"
+          rustup toolchain uninstall stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop
+          prefix-key: v0-gpui-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --locked --workspace --all-targets --no-deps -- -D warnings
+
+  root_crates_changes:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.affected.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: affected
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          packages=$(git diff --name-only --no-renames HEAD^1 HEAD | python3 .github/scripts/affected_root_crates.py)
+          echo "packages=$packages" | tee -a "$GITHUB_OUTPUT"
+
+  root_crates:
+    needs: root_crates_changes
+    if: ${{ needs.root_crates_changes.outputs.packages != '' }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: $/.github/actions/install_desktop_deps
+        with:
+          target: macos
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: macos
+      - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - env:
+          PACKAGES: ${{ needs.root_crates_changes.outputs.packages }}
+        run: |
+          packages=()
+          for package in $PACKAGES; do packages+=(--package "$package"); done
+          cargo test --locked --no-fail-fast "${packages[@]}"
+
+  js_ci:
+    if: ${{ !startsWith(github.head_ref || '', 'blog/') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: $/.github/actions/pnpm_install
+      - run: pnpm -F @anlg/browser-meeting-extension typecheck
+      - run: pnpm -F @anlg/browser-meeting-extension test
+      - run: node --test apps/desktop/packaging/prepare-meeting-helpers.test.mjs
+
+  macos_ci:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' }}
+    runs-on: macos-26
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+      - uses: $/.github/actions/install_desktop_deps
+        with:
+          target: macos
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: macos
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        run: crates/cloudsync/scripts/rebuild-macos.sh
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudsync-macos-aarch64-${{ github.sha }}
+          path: crates/cloudsync/vendor/cloudsync/macos/aarch64/cloudsync.dylib
+          if-no-files-found: error
+          retention-days: 7
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudsync-macos-x86_64-${{ github.sha }}
+          path: crates/cloudsync/vendor/cloudsync/macos/x86_64/cloudsync.dylib
+          if-no-files-found: error
+          retention-days: 7
+      - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - run: cargo test --locked -p cloudsync
+      - run: "cargo test --locked -p db-core 'cloudsync::' -- --test-threads=1"
+      - run: cargo test --locked -p audio --lib
+      - run: |
+          excludes=()
+          for package in $ROOT_TEST_EXCLUDES; do excludes+=(--exclude "$package"); done
+          cargo test --locked --workspace "${excludes[@]}"
+
+  windows_ci:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: windows
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: UCRT64
+          install: git make mingw-w64-ucrt-x86_64-gcc
+          update: true
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        shell: "msys2 {0}"
+        run: crates/cloudsync/scripts/rebuild-windows.sh
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudsync-windows-x86_64-${{ github.sha }}
+          path: crates/cloudsync/vendor/cloudsync/windows/x86_64/cloudsync.dll
+          if-no-files-found: error
+          retention-days: 7
+      - run: cargo test --locked -p cloudsync
+      - run: "cargo test --locked -p db-core 'cloudsync::' -- --test-threads=1"
+      - run: cargo test --locked -p updater-core
+
+  linux_ci:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            rust_platform: linux-x86_64
+            cloudsync_arch: x86_64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            rust_platform: linux-aarch64
+            cloudsync_arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+      - uses: $/.github/actions/install_desktop_deps
+        with:
+          target: linux
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: ${{ matrix.rust_platform }}
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        run: crates/cloudsync/scripts/rebuild-linux.sh
+      - if: ${{ github.event_name == 'schedule' || inputs.rebuild_cloudsync == true }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudsync-linux-gnu-${{ matrix.cloudsync_arch }}-${{ github.sha }}
+          path: crates/cloudsync/vendor/cloudsync/linux/gnu/${{ matrix.cloudsync_arch }}/cloudsync.so
+          if-no-files-found: error
+          retention-days: 7
+      - run: cargo test --locked --target "$TARGET" -p cloudsync
+      - run: cargo test --locked --target "$TARGET" -p db-core 'cloudsync::' -- --test-threads=1
+
+  desktop_swift:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' }}
+    runs-on: macos-26
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+      - run: swift build --package-path tools/meeting-capture
+      - run: CI=1 swift test --package-path tools/meeting-capture
+      - run: swift test --package-path tools/camera-watermark
+      - run: swift test --package-path crates/dictation-ui-macos/swift-lib
+      - run: swift build --package-path apps/desktop/swift/local-llm-swift
+
+  ci:
+    if: always()
+    needs:
+      - gpui_macos
+      - gpui_linux
+      - gpui_windows
+      - root_crates_changes
+      - root_crates
+      - js_ci
+      - macos_ci
+      - windows_ci
+      - linux_ci
+      - desktop_swift
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

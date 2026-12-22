@@ -1,0 +1,132 @@
+---
+title: "Troubleshooting"
+description: "Fix the most common recording, transcription, summary, and calendar problems."
+---
+
+## Audio is missing
+
+Open **Settings → Privacy and data → System permissions** and confirm:
+
+- **Microphone** is allowed so Grail can hear you.
+- **System Audio** is allowed so Grail can hear the other people on the call.
+
+If a permission is denied, select the arrow button beside it to request access or open your operating system's settings, then restart Grail.
+
+On Linux, confirm that your desktop audio service can see the microphone and the output-monitor source. On Windows or Linux, include the app and operating-system versions if audio works in other apps but not in Grail.
+
+On desktop 1.4.30 or later, a recording warning identifies an unavailable microphone or system-audio source. Check the device connection and permissions, then use **Retry** to restart the failed source without stopping the recording. Grail keeps capturing the source that still works. Audio missed while a source was unavailable cannot be recovered by retrying.
+
+## The transcript is not live
+
+Open **Settings → Voice** and check the selected model. **Live** models transcribe during the meeting. **After recording** models wait until you stop.
+
+If transcription fails, confirm the provider is configured, the model supports your spoken languages, and a local provider is running.
+
+## No summary appears
+
+A summary needs an Intelligence model. Open **Settings → Intelligence**, then select Grail Cloud or configure another provider.
+
+For LM Studio and Ollama, confirm the local server is running. See [Transcription and AI](/ai-setup).
+
+## Calendar events are missing
+
+Open **Calendar** and confirm the account is connected and the calendar is enabled. Refresh the calendar list. Reconnect any account marked **Reconnect required**.
+
+For Apple Calendar, also check **Settings → Privacy and data → System permissions → Calendar**.
+
+## A recording disappeared
+
+Open **Settings → Privacy and data** and check **Keep recordings** under **On this device**. Grail can delete audio immediately or after a selected period while keeping the note and transcript.
+
+See [Data, privacy, and retention](/data-and-privacy#choose-how-long-audio-is-kept) for every retention option.
+
+## An imported file does nothing
+
+Audio imports accept WAV, MP3, OGG, MP4, M4A, FLAC, WebM, and AAC. Transcript imports accept SRT and VTT.
+
+For audio, confirm that a Transcription model is selected and that a local provider is running. See [Import audio or a transcript](/import-recordings).
+
+## Meeting-history import shows no apps
+
+Grail lists supported meeting assistants it detects on your computer. Open the source app, restart Grail, and return to **Settings → Integrations → Import notes**.
+
+If you already removed the source app, reinstall it long enough to complete the import or export the transcript as SRT or VTT and [import it into an empty note](/import-recordings#import-a-transcript).
+
+## Chat has no meeting context
+
+Open the meeting before opening Chat and wait for its transcript or summary to finish. The open meeting is added automatically when its content is available. If Chat still answers without it, start a new chat from that meeting and name the meeting in your request. If no Intelligence model is configured, open **Settings → Intelligence**.
+
+See [Chat with your meetings](/chat) for context guidance and example requests.
+
+## Sharing does not work
+
+Sharing requires Grail Pro, a signed-in account, an internet connection, and a generated summary. If a recipient cannot open the note, check their invitation and **General access** under **Share**.
+
+For an **Anyone with the link** share, copy the current link again. Replacing a link invalidates the earlier URL. See [Share meetings](/sharing).
+
+## An automation did not run
+
+Open **Automations**, select the automation, and check whether it is enabled and what its last run reports. Confirm that:
+
+- The destination channel, page, team, or folder is selected.
+- Slack, Notion, or Linear is still connected.
+- The meeting finished and produced the summary or action items the automation needs.
+- A local Markdown folder still exists and is writable.
+
+See [Automate meeting follow-up](/automations).
+
+## Cloud sync is blocked
+
+Open **Settings → Sync** and use the message shown there:
+
+- **Setup required:** Create a recovery key or enter the existing key.
+- **Sign in again** or **Identity mismatch:** Sign out and sign back in with the account that owns the synced notes.
+- **macOS Keychain error:** Click **Repair Keychain Access**, then resume sync.
+
+<Warning>
+  Do not move or delete local data while an identity problem is unresolved.
+</Warning>
+
+See [Cloud sync](/sync#fix-a-blocked-sync).
+
+## Your cloud session has expired
+
+In desktop 1.4.30 and later, use **Sign in again** in the session-expired message and complete browser sign-in with the same account. This reconnects cloud services while preserving your local account and notes. Revoked refresh credentials cannot recover through automatic retries.
+
+Temporary rate limits or connection failures retry after a delay. Keep your local data while reconnecting.
+
+## The app does not open after installation
+
+Confirm that you downloaded the build for your operating system and CPU. On Linux, make an AppImage executable before opening it:
+
+```bash
+chmod +x ./anarlog-*.AppImage
+```
+
+For Debian or Ubuntu, install the DEB with `sudo apt install ./anarlog-*.deb` so the package manager can resolve dependencies. See [Install the desktop app](/desktop-installation).
+
+## Linux opens a black window and plays music
+
+First launch opens the setup screen and plays quiet background music. A black window with the music playing means Grail could not draw its window.
+
+Grail draws with Vulkan, or with EGL and OpenGL when no Vulkan driver is installed. Install your GPU's Vulkan driver (on Debian or Ubuntu, `libvulkan1` and `mesa-vulkan-drivers` cover AMD and Intel GPUs), then open Grail again. If the window is still black, report it with your GPU, driver, and whether you use X11 or Wayland. See [Install the desktop app](/desktop-installation).
+
+Grail 1.4.x drew its window with WebKitGTK instead, most often failing on Wayland with NVIDIA. If you still run 1.4.x, launch it with:
+
+```bash
+WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 ./anarlog-*.AppImage
+```
+
+The same variables work for the installed `anarlog` command. Current releases don't need them.
+
+## Get more help
+
+Email [team@fastrepl.com](mailto:team@fastrepl.com), [join Discord](https://discord.gg/Vk882WS3gF), or [open a GitHub issue](https://github.com/fastrepl/anarlog/issues).
+
+Include your operating system, Grail version, the exact error, what you expected, and the shortest steps that reproduce the problem. For AI failures, include the selected provider and model.
+
+<Warning>
+  Never include API keys, recovery keys, meeting content, or private share links when reporting a problem.
+</Warning>
+
+For CLI and MCP errors, use the [error reference](/reference/errors).

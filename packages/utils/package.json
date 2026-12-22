@@ -1,0 +1,16 @@
+{
+  "name": "@anlg/utils",
+  "exports": {
+    ".": "./src/index.ts",
+    "./session": "./src/session.ts",
+    "./folders": "./src/folders.ts",
+    "./summary-eligibility": "./src/summary-eligibility.ts"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^2.6.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

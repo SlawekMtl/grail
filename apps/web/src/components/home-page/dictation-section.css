@@ -1,0 +1,151 @@
+#dictation .speech-flow-stage {
+  position: relative;
+  width: 100cqw;
+  height: clamp(340px, 30vw, 380px);
+  margin-top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  isolation: isolate;
+}
+
+#dictation .speech-flow-svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(1360px, 144cqw);
+  min-width: 980px;
+  overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+#dictation .speech-flow-svg path {
+  fill: none;
+}
+
+#dictation .speech-flow-ribbon {
+  stroke: var(--color-fg);
+  stroke-linecap: round;
+  stroke-width: 34;
+}
+
+#dictation .speech-flow-text {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  dominant-baseline: middle;
+  fill: currentColor;
+}
+
+#dictation .speech-flow-stream span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  line-height: 1;
+  opacity: 0;
+}
+
+#dictation .speech-flow-text--raw {
+  color: color-mix(in srgb, var(--color-fg) 42%, transparent);
+  font-size: 24px;
+  font-weight: 520;
+}
+
+#dictation .speech-flow-filler {
+  color: var(--color-red-600);
+  fill: currentColor;
+  font-weight: 720;
+}
+
+#dictation .speech-flow-text--polished {
+  color: var(--color-surface);
+  font-size: 23px;
+  font-weight: 520;
+}
+
+#dictation .speech-flow-control {
+  position: absolute;
+  top: 49%;
+  left: 50%;
+  width: max-content;
+  translate: -50% -50%;
+}
+
+#dictation .speech-flow-control__label {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+#dictation .speech-flow-bars {
+  display: flex;
+  height: 18px;
+  align-items: center;
+  gap: 3px;
+}
+
+#dictation .speech-flow-bars span {
+  display: block;
+  width: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: speech-flow-pulse 920ms ease-in-out infinite;
+}
+
+#dictation .speech-flow-bars[data-playing="false"] span {
+  animation-play-state: paused;
+}
+
+#dictation .speech-flow-bars span:nth-child(1),
+#dictation .speech-flow-bars span:nth-child(3) {
+  height: 10px;
+}
+
+#dictation .speech-flow-bars span:nth-child(2) {
+  height: 18px;
+  animation-delay: 120ms;
+}
+
+#dictation .speech-flow-bars span:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+@keyframes speech-flow-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.65);
+  }
+
+  50% {
+    transform: scaleY(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dictation .speech-flow-bars span {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #dictation .speech-flow-stage {
+    height: 300px;
+    margin-top: 18px;
+  }
+
+  #dictation .speech-flow-svg {
+    width: 154vw;
+    min-width: 760px;
+  }
+
+  #dictation .speech-flow-ribbon {
+    stroke-width: 52;
+  }
+
+  #dictation .speech-flow-text--raw {
+    font-size: 24px;
+  }
+
+  #dictation .speech-flow-text--polished {
+    font-size: 22px;
+  }
+}

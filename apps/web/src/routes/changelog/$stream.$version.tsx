@@ -1,0 +1,104 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+
+import { ChangelogContent } from "@anlg/changelog";
+import { ArrowLeft } from "@anlg/ui/components/icons";
+
+import { SiteShell } from "@/components/site-shell";
+import { formatChangelogDate, getChangelogEntry } from "@/lib/changelog";
+import { changelogStreamLabel, isChangelogStream } from "@/lib/changelog-path";
+import { getCanonicalUrl } from "@/lib/seo";
+
+export const Route = createFileRoute("/changelog/$stream/$version")({
+  component: Component,
+  loader: async ({ params }) => {
+    const entry = isChangelogStream(params.stream)
+      ? getChangelogEntry(params.stream, params.version)
+      : undefined;
+    if (!entry) {
+      throw notFound();
+    }
+    return { entry };
+  },
+  head: ({ loaderData }) => {
+    const entry = loaderData?.entry;
+    if (!entry) return {};
+
+    const url = getCanonicalUrl(`/changelog/${entry.stream}/${entry.version}`);
+    const description =
+      entry.summary ??
+      `Release notes for Grail ${changelogStreamLabel(entry.stream)} v${entry.version}.`;
+
+    return {
+      links: [{ rel: "canonical", href: url }],
+      meta: [
+        { name: "robots", content: "noindex, follow" },
+        {
+          title: `Grail ${changelogStreamLabel(entry.stream)} v${entry.version} Changelog`,
+        },
+        {
+          name: "description",
+          content: description,
+        },
+        {
+          property: "og:title",
+          content: `Grail ${changelogStreamLabel(entry.stream)} v${entry.version} Changelog`,
+        },
+        {
+          property: "og:description",
+          content: description,
+        },
+        { property: "og:url", content: url },
+      ],
+    };
+  },
+});
+
+function Component() {
+  const { entry } = Route.useLoaderData();
+
+  return (
+    <SiteShell className="text-fg" paper={false}>
+      <div className="mx-auto w-full max-w-[860px] px-5 py-8 md:px-8 md:py-12">
+        <Link
+          to="/changelog/"
+          search={{ stream: entry.stream }}
+          className="text-brand-dark hover:text-fg mt-16 inline-flex items-center gap-1 text-sm"
+        >
+          <ArrowLeft size={14} aria-hidden="true" />
+          Changelog
+        </Link>
+
+        <header className="max-w-[760px] pt-10 pb-12 md:pt-14 md:pb-16">
+          <div className="text-brand-dark flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium tracking-[0.14em] uppercase">
+              Release notes
+            </span>
+            {entry.date && (
+              <>
+                <span aria-hidden="true">·</span>
+                <time dateTime={entry.date}>
+                  {formatChangelogDate(entry.date)}
+                </time>
+              </>
+            )}
+          </div>
+          <h1 className="text-fg mt-5 text-3xl leading-[1.08] font-semibold tracking-[-0.025em] text-balance md:text-5xl">
+            Grail {changelogStreamLabel(entry.stream)} v{entry.version}
+          </h1>
+          {entry.summary && (
+            <p className="text-brand-dark mt-6 max-w-[720px] text-xl leading-8 md:text-2xl md:leading-9">
+              {entry.summary}
+            </p>
+          )}
+        </header>
+
+        <article className="border-border-subtle max-w-[760px] border-t pt-10 md:pt-12">
+          <ChangelogContent
+            content={entry.content}
+            className="changelog-prose"
+          />
+        </article>
+      </div>
+    </SiteShell>
+  );
+}

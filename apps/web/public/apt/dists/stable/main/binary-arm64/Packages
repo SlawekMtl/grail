@@ -1,0 +1,19 @@
+Package: anarlog
+Version: 2.0.20
+Architecture: arm64
+Installed-Size: 1159607
+Maintainer: Fastrepl
+Priority: optional
+Section: utils
+Depends: libayatana-appindicator3-1, libgtk-3-0, libpipewire-0.3-0, libpulse0, libasound2, libssl3, libstdc++6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libx11-xcb1, libxcb1, libfontconfig1, libfreetype6, ca-certificates, desktop-file-utils, xdg-utils
+Recommends: libvulkan1, mesa-vulkan-drivers | vulkan-icd
+Provides: char
+Conflicts: char
+Replaces: char
+Description: Grail
+ Grail desktop application.
+Filename: pool/desktop_v2.0.20/arm64/anarlog.deb
+Size: 236454056
+MD5sum: 592b73c3a32587ec1ef26e7c8e228108
+SHA1: 3df4c8c6408db512c016685777ff5ed41bea274d
+SHA256: d966d323f2ba0d667750f92d615ce1112f64842112c53c2bff1df5e367a38fa3

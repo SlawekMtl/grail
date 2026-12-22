@@ -1,0 +1,64 @@
+appId: so.anarlog.mobile.dev
+name: iOS free-tier gates
+tags:
+  - ios
+  - mock-backend
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: existing-account
+    timeout: 60000
+- tapOn:
+    id: existing-account
+- tapOn:
+    id: sign-in-email
+- extendedWaitUntil:
+    visible: Continue
+    timeout: 15000
+- tapOn: Continue
+- retry:
+    maxRetries: 1
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: start-listening
+          timeout: 30000
+- assertVisible:
+    id: note-list-empty
+- takeScreenshot: free-home
+- tapOn:
+    id: open-settings
+- assertVisible: Recording
+- assertVisible: Transcription & summaries
+- tapOn: Account
+- extendedWaitUntil:
+    visible: Free
+    timeout: 15000
+- assertVisible: Notes and recording are free\. Cloud sync and Grail models need Pro\. Your own API keys work on any plan\.
+- assertVisible: Manage account
+- assertNotVisible:
+    id: explore-pro
+- assertNotVisible: .*Trial.*
+- assertNotVisible: .*\$[0-9].*
+- takeScreenshot: free-account
+- tapOn: Back
+- tapOn: Sync & storage
+- assertVisible: Cloud sync needs Pro\.
+- assertNotVisible:
+    id: explore-pro
+- tapOn: Back
+- tapOn: Transcription & summaries
+- tapOn: Transcription provider
+- assertVisible: Needs Pro\. (Choose On device or set up|Set up) a provider below\.
+- takeScreenshot: free-transcription-provider
+- openLink: anarlog-dev://settings/pro
+- extendedWaitUntil:
+    visible: Open in “Grail Dev”\?
+    timeout: 10000
+- tapOn: Open
+- extendedWaitUntil:
+    visible: Notes and recording are free\..*
+    timeout: 30000
+- assertNotVisible: View plans

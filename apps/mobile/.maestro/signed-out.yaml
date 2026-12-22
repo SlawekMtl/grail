@@ -1,0 +1,27 @@
+appId: so.anarlog.mobile.dev
+name: Signed out
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: existing-account
+    timeout: 60000
+- assertVisible: Start on your computer
+- assertVisible:
+    id: send-desktop-link
+- assertVisible:
+    id: usage-data-switch
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertNotVisible:
+          id: create-account
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: create-account
+- takeScreenshot: signed-out

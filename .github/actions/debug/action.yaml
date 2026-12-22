@@ -1,0 +1,17 @@
+inputs:
+  enabled:
+    required: false
+    type: boolean
+    default: false
+  detached:
+    required: false
+    type: boolean
+    default: true
+
+runs:
+  using: "composite"
+  steps:
+    - uses: Warpbuilds/action-debugger@693037c3baa8b9600d4612fba7be0a482596d492 # v1.3
+      if: inputs.enabled
+      with:
+        detached: ${{ inputs.detached }}
