@@ -48,6 +48,8 @@ The project was renamed from Anarlog (and `@anlg`, `com.hyprnote`) to Grail (`@g
 - `ANLGSNP1`: a fixed 8-byte snapshot magic.
 - `com.hyprnote.Hyprnote` and the `hyprnote` aliases: the legacy Hyprnote app and its migration paths.
 
+Fixed-width byte magics must keep their length. The desktop i18n catalog magic `GRAL` is 4 bytes and must match in `apps/desktop/build.rs` and `apps/desktop/src/i18n.rs`; its value is free because the catalog is built into the same binary that reads it.
+
 ## Environment
 
 The repository lives at `D:\Projects\grail` on Windows.

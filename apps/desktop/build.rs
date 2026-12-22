@@ -392,7 +392,7 @@ fn bundle_i18n_catalogs() {
     assert!(catalogs.contains_key("en"), "en catalog");
 
     let mut raw = Vec::new();
-    raw.extend_from_slice(b"GRAIL");
+    raw.extend_from_slice(b"GRAL");
     raw.extend_from_slice(&1u32.to_le_bytes());
     raw.extend_from_slice(
         &u32::try_from(msgids.len())
