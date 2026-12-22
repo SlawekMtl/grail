@@ -1,2 +1,0 @@
--keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
--keep class com.grail.mobilebridge.AndroidTls { *; }
