@@ -2,17 +2,6 @@ pub use crate::chunked::SecretSlot;
 use crate::chunked::{self, ChunkedError};
 
 const SECURE_STORE_SUFFIX: &str = "secure-store";
-#[cfg(target_os = "macos")]
-const MACOS_KEYCHAIN_ACCESS_ERROR_PREFIX: &str = "macOS couldn't access your login Keychain.";
-#[cfg(target_os = "linux")]
-const LINUX_SECRET_SERVICE_ACCESS_ERROR: &str =
-    "Linux couldn't access Secret Service. Unlock your login keyring, then try again.";
-#[cfg(target_os = "linux")]
-const LINUX_SECRET_SERVICE_UNAVAILABLE_ERROR: &str =
-    "Linux Secret Service is unavailable. Start your desktop keyring service, then try again.";
-
-#[cfg(target_os = "macos")]
-const ERR_SEC_AUTH_FAILED: i32 = -25293;
 
 pub fn service(identifier: &str) -> String {
     let identifier = match identifier {
@@ -52,37 +41,7 @@ pub fn legacy_locations(identifier: &str, scope: &str, key: &str) -> Vec<(String
 }
 
 pub fn error_message(error: keyring::Error) -> String {
-    #[cfg(target_os = "macos")]
-    if keychain_error_code(&error) == Some(ERR_SEC_AUTH_FAILED) {
-        return format!(
-            "{MACOS_KEYCHAIN_ACCESS_ERROR_PREFIX} Use “Repair Keychain Access” below, then try again."
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    match error {
-        keyring::Error::NoStorageAccess(_) => {
-            return LINUX_SECRET_SERVICE_ACCESS_ERROR.to_string();
-        }
-        keyring::Error::PlatformFailure(_) => {
-            return LINUX_SECRET_SERVICE_UNAVAILABLE_ERROR.to_string();
-        }
-        _ => {}
-    }
-
     error.to_string()
-}
-
-#[cfg(target_os = "macos")]
-fn keychain_error_code(error: &keyring::Error) -> Option<i32> {
-    let source = match error {
-        keyring::Error::PlatformFailure(source) | keyring::Error::NoStorageAccess(source) => source,
-        _ => return None,
-    };
-
-    source
-        .downcast_ref::<security_framework::base::Error>()
-        .map(|error| error.code())
 }
 
 fn chunked_error(error: ChunkedError) -> String {
@@ -250,12 +209,10 @@ mod tests {
         for (identifier, expected) in [
             (
                 "com.grail.dev",
-                vec![
-                    (
-                        "com.grail.dev.secure-store".to_string(),
-                        "provider:deepgram".to_string(),
-                    ),
-                ],
+                vec![(
+                    "com.grail.dev.secure-store".to_string(),
+                    "provider:deepgram".to_string(),
+                )],
             ),
             ("com.example.app", vec![]),
         ] {
@@ -280,12 +237,10 @@ mod tests {
                 "com.grail.dev",
                 "com.grail.dev.secure-store",
                 "v2:ai-provider-api-keys:llm:openai",
-                &[
-                    (
-                        "com.grail.dev.secure-store",
-                        "ai-provider-api-keys:llm:openai",
-                    ),
-                ][..],
+                &[(
+                    "com.grail.dev.secure-store",
+                    "ai-provider-api-keys:llm:openai",
+                )][..],
             ),
             (
                 "com.grail.staging",

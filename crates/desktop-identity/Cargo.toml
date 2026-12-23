@@ -4,17 +4,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-grail-host = { workspace = true }
-grail-storage = { workspace = true }
 dirs = { workspace = true }
 gethostname = { workspace = true }
+grail-host = { workspace = true }
+grail-storage = { workspace = true }
 keyring = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-security-framework = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

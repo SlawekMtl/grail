@@ -1,14 +1,11 @@
 mod direct;
-mod engines;
 mod google_cloud;
 mod local;
-
-pub use engines::{AppleSpeechEngine, SoniqoEngine};
 
 pub(super) use direct::{CHANNEL_SPLIT_METADATA_KEY, run_direct_batch_for_adapter_kind};
 pub(super) use local::{
     ChannelCollapse, ResampledChannelFile, resample_audio_to_channel_files_until,
-    resample_audio_to_channel_files_with, run_apple_speech_batch, run_soniqo_batch,
+    resample_audio_to_channel_files_with,
 };
 
 #[cfg(test)]
@@ -22,14 +19,7 @@ use direct::{
     uploads_channels_separately,
 };
 #[cfg(test)]
-use local::{
-    FixedSoniqoFileChunkIterator, LOCAL_BATCH_CANCELLED, MAX_LOCAL_BATCH_CHANNELS,
-    SONIQO_DIARIZATION_MAX_SAMPLES, SONIQO_DIRECT_MIC_MIN_RMS, SONIQO_PARAKEET_MAX_CHUNK_SAMPLES,
-    SONIQO_PROGRESS_MAX, SONIQO_PROGRESS_PLANNED, SoniqoChunkStrategy, audio_rms,
-    collect_soniqo_channel_transcripts, ensure_soniqo_diarization_within_limit,
-    resample_audio_to_channel_files, soniqo_batch_progress, soniqo_chunk_strategy,
-    soniqo_diarization_plan_within_limit, soniqo_diarization_speaker_count, soniqo_language_hint,
-};
+use local::{LOCAL_BATCH_CANCELLED, MAX_LOCAL_BATCH_CHANNELS, resample_audio_to_channel_files};
 
 #[cfg(test)]
 mod tests;

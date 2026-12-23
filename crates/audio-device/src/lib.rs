@@ -1,12 +1,6 @@
 mod device;
 mod error;
 
-#[cfg(target_os = "macos")]
-pub mod macos;
-
-#[cfg(target_os = "linux")]
-pub mod linux;
-
 #[cfg(target_os = "windows")]
 pub mod windows;
 
@@ -14,16 +8,6 @@ pub use device::*;
 pub use error::*;
 
 pub fn backend() -> impl AudioDeviceBackend {
-    #[cfg(target_os = "macos")]
-    {
-        macos::MacOSBackend
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        linux::LinuxBackend
-    }
-
     #[cfg(target_os = "windows")]
     {
         windows::WindowsBackend
@@ -229,23 +213,6 @@ pub fn bluetooth_input_owns_system_defaults() -> bool {
     owned
 }
 
-#[cfg(target_os = "macos")]
-fn retain_bluetooth_system_defaults(
-    requested: AudioDevice,
-) -> std::sync::Arc<BluetoothDefaultOwnership> {
-    let owner = std::sync::Arc::new(BluetoothDefaultOwnership {
-        requested,
-        endpoint_ids: std::sync::Mutex::new(None),
-        active: std::sync::atomic::AtomicBool::new(true),
-    });
-    let mut owners = BLUETOOTH_DEFAULT_OWNERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    owners.retain(|owner| owner.strong_count() > 0);
-    owners.push(std::sync::Arc::downgrade(&owner));
-    owner
-}
-
 pub struct BluetoothInputActivation {
     pub name: Option<String>,
     previous_default: Option<DeviceId>,
@@ -299,75 +266,11 @@ pub fn default_input_device_name() -> Option<String> {
 }
 
 pub fn prepare_bluetooth_input_for_capture(name: &str) -> Option<BluetoothInputActivation> {
-    #[cfg(target_os = "macos")]
-    {
-        prepare_macos_bluetooth_input(name)
-    }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = name;
         None
     }
-}
-
-#[cfg(target_os = "macos")]
-fn prepare_macos_bluetooth_input(name: &str) -> Option<BluetoothInputActivation> {
-    use std::time::{Duration, Instant};
-
-    const HANDOFF_TIMEOUT: Duration = Duration::from_millis(1000);
-    const HANDOFF_POLL: Duration = Duration::from_millis(50);
-
-    let backend = backend();
-    let inputs = backend.list_input_devices().ok()?;
-    let requested = bluetooth_input_named(name, &inputs)?.clone();
-    let previous = backend.get_default_input_device().ok().flatten();
-    let previous_default = previous
-        .as_ref()
-        .filter(|device| device.id != requested.id)
-        .map(|device| device.id.clone());
-
-    if let Err(error) = backend.set_default_input_device(&requested.id) {
-        tracing::warn!(
-            error = %error,
-            device = %requested.name,
-            "bluetooth_input_set_default_failed"
-        );
-        return Some(BluetoothInputActivation {
-            name: Some(requested.name),
-            previous_default: None,
-            ownership: None,
-        });
-    }
-
-    let ownership = retain_bluetooth_system_defaults(requested.clone());
-
-    let started = Instant::now();
-    let mut default_after = previous.filter(|device| bluetooth_handoff_ready(&requested, device));
-    while started.elapsed() < HANDOFF_TIMEOUT {
-        match backend.get_default_input_device() {
-            Ok(Some(device)) if bluetooth_handoff_ready(&requested, &device) => {
-                default_after = Some(device);
-                break;
-            }
-            _ => std::thread::sleep(HANDOFF_POLL),
-        }
-    }
-
-    let listed_after = backend.list_input_devices().ok();
-    ownership.finish_handoff(default_after.as_ref(), listed_after.as_deref());
-    let name = resolved_capture_name(&requested, default_after.as_ref(), listed_after.as_deref());
-    tracing::info!(
-        requested = %requested.name,
-        opened = %name.as_deref().unwrap_or("default"),
-        restored_default = previous_default.is_some(),
-        "bluetooth_input_prepared"
-    );
-
-    Some(BluetoothInputActivation {
-        name,
-        previous_default,
-        ownership: Some(ownership),
-    })
 }
 
 pub trait AudioDeviceBackend {

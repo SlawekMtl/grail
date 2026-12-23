@@ -1109,7 +1109,7 @@ mod tests {
     #[tokio::test]
     async fn local_output_is_left_to_the_diarizer() {
         let params = params(
-            BatchProvider::Soniqo,
+            BatchProvider::WhisperLocal,
             "http://localhost:1234",
             "/nonexistent/recording.wav",
         );

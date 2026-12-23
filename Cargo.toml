@@ -60,8 +60,6 @@ grail-storage = { path = "crates/storage", package = "storage" }
 grail-template-app = { path = "crates/template-app", package = "template-app" }
 grail-tiptap = { path = "crates/tiptap", package = "tiptap" }
 grail-transcribe-core = { path = "crates/transcribe-core", package = "transcribe-core" }
-grail-transcribe-soniqo = { path = "crates/transcribe-soniqo", package = "transcribe-soniqo" }
-grail-transcribe-speechanalyzer = { path = "crates/transcribe-speechanalyzer", package = "transcribe-speechanalyzer" }
 grail-transcript = { path = "crates/transcript", package = "transcript" }
 grail-user-error = { path = "crates/user-error", package = "user-error" }
 grail-vad = { path = "crates/vad", package = "vad" }
@@ -146,7 +144,6 @@ tracing = "0.1"
 tracing-opentelemetry = "0.33"
 tracing-subscriber = "0.3"
 
-cidre = { version = "0.15", default-features = false, features = ["app", "async", "av", "ax", "blocks", "cm", "core_audio", "dispatch", "io_kit", "io_pm", "macos_15_0"] }
 cpal = "0.17"
 dasp = { version = "0.11.0", features = ["interpolate", "interpolate-linear"] }
 earshot = "0.1.0"
@@ -159,14 +156,10 @@ vorbis_rs = "0.5.5"
 
 deepgram = { version = "0.7", default-features = false }
 
-security-framework = "3.7"
-
 sha2 = "0.11"
 
 whatlang = "0.18.0"
 whichlang = "0.1"
-
-swift-rs = "1.0.9"
 
 wasapi = "0.23.0"
 windows = "0.62.2"

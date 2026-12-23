@@ -8,8 +8,6 @@ mod normalizer;
 mod segments;
 
 use normalizer::TranscriptNormalizer;
-#[cfg(test)]
-use normalizer::{SoniqoTranscriptNormalizer, drain_soniqo_prefix, normalize_tokens_for_overlap};
 use segments::RenderedSegmentState;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -127,7 +125,6 @@ impl LiveTranscriptEngine {
 
     pub fn process(&mut self, response: &StreamResponse) -> Option<LiveTranscriptUpdate> {
         let mut normalized = response.clone();
-        self.normalizer.normalize(&mut normalized);
         if let StreamResponse::TranscriptResponse { channel, .. } = &mut normalized {
             for speaker in channel
                 .alternatives

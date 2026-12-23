@@ -13,7 +13,6 @@ grail-listener-core = { workspace = true }
 grail-listener2-core = { workspace = true }
 grail-transcript = { workspace = true }
 
-dirs = { workspace = true }
 futures-util = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

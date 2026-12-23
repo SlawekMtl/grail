@@ -16,8 +16,6 @@ grail-language = { workspace = true }
 grail-mp3 = { workspace = true }
 grail-pyannote-local = { workspace = true }
 grail-transcribe-core = { workspace = true }
-grail-transcribe-soniqo = { workspace = true }
-grail-transcribe-speechanalyzer = { workspace = true }
 grail-user-error = { workspace = true }
 grail-voiceprint = { workspace = true }
 
@@ -42,9 +40,9 @@ tracing = { workspace = true }
 aspasia = "0.2.1"
 
 [dev-dependencies]
-grail-data = { workspace = true }
-grail-transcribe-core = { workspace = true, features = ["conformance"] }
 axum = { workspace = true }
 base64 = { workspace = true }
+grail-data = { workspace = true }
+grail-transcribe-core = { workspace = true, features = ["conformance"] }
 reqwest-middleware = { workspace = true }
 tokio = { workspace = true, features = ["net", "test-util", "time"] }

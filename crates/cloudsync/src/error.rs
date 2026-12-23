@@ -1,11 +1,3 @@
-const SUPPORTED_CLOUDSYNC_TARGETS: &str = concat!(
-    "macos/{aarch64,x86_64}, ",
-    "ios (via bundled CloudSync.xcframework), ",
-    "android/{arm64-v8a,armeabi-v7a,x86_64}, ",
-    "linux/{gnu,musl}/{aarch64,x86_64}, ",
-    "windows/x86_64"
-);
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ErrorKind {
     Transient,
@@ -46,10 +38,6 @@ pub enum Error {
         max_rows: u64,
         max_bytes: u64,
     },
-    #[error(
-        "the bundled cloudsync extension is not available for this target; supported targets: {SUPPORTED_CLOUDSYNC_TARGETS}"
-    )]
-    UnsupportedBundledCloudsync,
 }
 
 impl Error {

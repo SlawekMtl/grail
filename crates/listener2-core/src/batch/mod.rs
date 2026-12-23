@@ -19,8 +19,7 @@ use consolidate::consolidate_hosted_speakers;
 pub use diarize::KnownSpeaker;
 use diarize::apply_local_diarization;
 use progressive::run_progressive_batch_session;
-pub use simple::{AppleSpeechEngine, SoniqoEngine};
-use simple::{run_apple_speech_batch, run_direct_batch_for_adapter_kind, run_soniqo_batch};
+use simple::run_direct_batch_for_adapter_kind;
 pub use upload::remove_derived_recovery_audio;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, strum::Display, strum::EnumString)]
@@ -52,8 +51,6 @@ pub enum BatchProvider {
     #[serde(alias = "hyprnote")]
     Grail,
     Am,
-    Soniqo,
-    AppleSpeech,
     AquaVoice,
     Cartesia,
     Cohere,
@@ -116,9 +113,7 @@ impl BatchProvider {
             Self::Xai => Some(AdapterKind::Xai),
             Self::SmallestAI => Some(AdapterKind::SmallestAI),
             Self::WisprFlow => Some(AdapterKind::WisprFlow),
-            Self::Am | Self::WhisperLocal | Self::Soniqo | Self::AppleSpeech | Self::DashScope => {
-                None
-            }
+            Self::Am | Self::WhisperLocal | Self::DashScope => None,
         }
     }
 }
@@ -271,8 +266,6 @@ async fn run_batch_inner(
         BatchProvider::WhisperLocal => {
             run_progressive_batch_session(runtime, params, listen_params).await
         }
-        BatchProvider::Soniqo => run_soniqo_batch(runtime, params, listen_params).await,
-        BatchProvider::AppleSpeech => run_apple_speech_batch(runtime, params, listen_params).await,
         BatchProvider::DashScope => Err(crate::BatchFailure::BatchCapabilityUnsupported {
             provider: batch_provider_label(BatchProvider::DashScope),
         }

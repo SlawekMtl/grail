@@ -15,8 +15,6 @@ grail-host = { workspace = true }
 grail-language = { workspace = true }
 grail-storage = { workspace = true }
 grail-supervisor = { workspace = true }
-grail-transcribe-soniqo = { workspace = true }
-grail-transcribe-speechanalyzer = { workspace = true }
 grail-transcript = { workspace = true }
 grail-vad-masking = { workspace = true }
 

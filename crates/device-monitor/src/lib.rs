@@ -4,10 +4,6 @@ use std::time::Duration;
 
 mod debounce;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -126,16 +122,6 @@ impl DeviceSwitchMonitor {
         }
 
         let thread_handle = std::thread::spawn(move || {
-            #[cfg(target_os = "macos")]
-            {
-                macos::monitor_device_change(raw_tx, stop_rx);
-            }
-
-            #[cfg(target_os = "linux")]
-            {
-                linux::monitor_device_change(raw_tx, stop_rx);
-            }
-
             #[cfg(target_os = "windows")]
             {
                 windows::monitor_device_change(raw_tx, stop_rx);
@@ -163,16 +149,6 @@ impl DeviceUpdateMonitor {
         let (stop_tx, stop_rx) = mpsc::channel();
 
         let thread_handle = std::thread::spawn(move || {
-            #[cfg(target_os = "macos")]
-            {
-                macos::monitor_volume_mute(event_tx, stop_rx);
-            }
-
-            #[cfg(target_os = "linux")]
-            {
-                linux::monitor_volume_mute(event_tx, stop_rx);
-            }
-
             #[cfg(target_os = "windows")]
             {
                 windows::monitor_volume_mute(event_tx, stop_rx);
@@ -216,16 +192,6 @@ impl DeviceMonitor {
         }
 
         let thread_handle = std::thread::spawn(move || {
-            #[cfg(target_os = "macos")]
-            {
-                macos::monitor(raw_tx, stop_rx);
-            }
-
-            #[cfg(target_os = "linux")]
-            {
-                linux::monitor(raw_tx, stop_rx);
-            }
-
             #[cfg(target_os = "windows")]
             {
                 windows::monitor(raw_tx, stop_rx);

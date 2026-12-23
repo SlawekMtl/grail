@@ -31,7 +31,7 @@ pub struct KnownSpeaker {
 
 pub(super) fn is_local_batch(params: &BatchParams) -> bool {
     match params.provider {
-        BatchProvider::WhisperLocal | BatchProvider::Soniqo | BatchProvider::AppleSpeech => true,
+        BatchProvider::WhisperLocal => true,
         _ => is_loopback_url(&params.base_url),
     }
 }

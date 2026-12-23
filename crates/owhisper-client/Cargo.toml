@@ -5,7 +5,7 @@ edition = "2024"
 
 [features]
 default = []
-local = ["grail-audio-utils", "grail-transcribe-soniqo", "grail-transcribe-speechanalyzer", "hound"]
+local = ["grail-audio-utils", "hound"]
 
 [dependencies]
 grail-am = { workspace = true }
@@ -13,8 +13,6 @@ grail-audio-utils = { workspace = true, optional = true }
 grail-http = { workspace = true }
 grail-language = { workspace = true }
 grail-observability = { workspace = true }
-grail-transcribe-soniqo = { workspace = true, optional = true }
-grail-transcribe-speechanalyzer = { workspace = true, optional = true }
 grail-user-error = { workspace = true }
 grail-ws-client = { workspace = true }
 soniox = { workspace = true }

@@ -4,14 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-grail-am = { workspace = true }
-grail-file = { workspace = true }
 grail-model-downloader = { workspace = true }
-grail-transcribe-soniqo = { workspace = true }
-grail-transcribe-speechanalyzer = { workspace = true }
 grail-whisper-local-model = { workspace = true }
 
 serde = { workspace = true }
-
-[dev-dependencies]
-serde_json = { workspace = true }
