@@ -4,6 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError, SessionId};
+use futures::future::BoxFuture;
 use grail_listener_core::actors::recorder::{
     DELETE_ON_STOP, RecoveryAudioChunk, acknowledge_recovery_chunk,
     delete_transcribed_capture_audio_with, list_recovery_chunks_after,
@@ -13,8 +15,6 @@ use grail_listener2_core::{
     BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, CoverageCounts,
     remove_derived_recovery_audio, run_batch,
 };
-use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError, SessionId};
-use futures::future::BoxFuture;
 use serde_json::json;
 use tokio::sync::Mutex;
 
@@ -1209,9 +1209,17 @@ async fn recover_marker_row(
         .await
     }
     .await;
-    let retries_next_launch = match failed_kind
-        .filter(|kind: &BatchFailureKind| !crate::telemetry::is_retryable(kind.as_str()))
-    {
+    let retries_next_launch = match failed_kind.filter(|kind: &BatchFailureKind| {
+        !matches!(
+            kind,
+            BatchFailureKind::Cancelled
+                | BatchFailureKind::Timeout
+                | BatchFailureKind::Network
+                | BatchFailureKind::RateLimited
+                | BatchFailureKind::ProviderUnavailable
+                | BatchFailureKind::StreamInterrupted
+        )
+    }) {
         Some(kind) => !record_repair_failure(runtime, &session, &transcript, kind).await,
         None => true,
     };

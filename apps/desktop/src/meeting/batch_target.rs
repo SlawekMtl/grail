@@ -47,12 +47,8 @@ pub fn choose(selected: Selected, fallback: Option<Target>) -> Result<Target> {
     } else {
         fallback.map(|fallback| Target {
             replaced: Some(format!(
-                "{} is not available for batch transcription. Using {} instead.",
+                "{} is not available for batch transcription. Using on-device transcription instead.",
                 selected.label,
-                match fallback.provider {
-                    BatchProvider::Soniqo => "Soniqo batch transcription",
-                    _ => "on-device transcription",
-                }
             )),
             ..fallback
         })
@@ -72,13 +68,10 @@ pub fn choose(selected: Selected, fallback: Option<Target>) -> Result<Target> {
     })
 }
 
-const LOCAL_AVAILABLE: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-
 fn language_provider(provider: &str) -> &str {
     match provider {
         "local_file" => "grail",
         "custom" | "cloudflare_workers_ai" => "deepgram",
-        "apple_speech" => "apple-speech",
         provider => provider,
     }
 }
@@ -113,15 +106,12 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
     } else {
         model.clone()
     };
-    let unavailable_here = if provider == "local_file" || model == "local-file" {
-        crate::product::local::whisper::unavailable().is_some()
-    } else {
-        is_local(&provider) && !LOCAL_AVAILABLE
-    };
+    let unavailable_here = (provider == "local_file" || model == "local-file")
+        && crate::product::local::whisper::unavailable().is_some();
     let batch = batch_provider(&provider).ok();
     let mut setup = provider.is_empty().then_some(Setup::Provider);
     let target = match (&batch, unavailable_here) {
-        (Some(batch), false) => match services.connection(preferences, true).await {
+        (Some(batch), false) => match services.connection(preferences).await {
             Ok(connection) => Some(Target {
                 provider: batch.clone(),
                 model: connection.model,
@@ -143,9 +133,7 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
     )
     .unwrap_or(true);
     let supported = target.is_some() && languages_supported;
-    let fallback = if supported {
-        None
-    } else if setup == Some(Setup::Provider) || provider == "zoom_scribe" {
+    let fallback = if !supported && (setup == Some(Setup::Provider) || provider == "zoom_scribe") {
         services
             .ready_on_device(preferences, true)
             .await
@@ -159,13 +147,7 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
                 })
             })
     } else {
-        LOCAL_AVAILABLE.then(|| Target {
-            provider: BatchProvider::Soniqo,
-            model: "soniqo-parakeet-batch".into(),
-            base_url: "soniqo://local".into(),
-            api_key: String::new(),
-            replaced: None,
-        })
+        None
     };
     if setup == Some(Setup::Model)
         && is_local(&provider)
@@ -214,36 +196,39 @@ mod tests {
     #[test]
     fn the_selected_provider_is_used_only_when_it_supports_the_languages() {
         let deepgram = target(BatchProvider::Deepgram, "nova-3");
-        let soniqo = target(BatchProvider::Soniqo, "soniqo-parakeet-batch");
+        let whisper = target(BatchProvider::WhisperLocal, "QuantizedSmall");
         let model = |target: Result<Target>| target.unwrap().model;
         assert_eq!(
             model(choose(
                 selected(Some(deepgram.clone()), true),
-                Some(soniqo.clone())
+                Some(whisper.clone())
             )),
             "nova-3"
         );
         let replaced = choose(
             selected(Some(deepgram.clone()), false),
-            Some(soniqo.clone()),
+            Some(whisper.clone()),
         )
         .unwrap();
-        assert_eq!(replaced.model, "soniqo-parakeet-batch");
+        assert_eq!(replaced.model, "QuantizedSmall");
         assert_eq!(
             replaced.replaced.as_deref(),
             Some(
-                "nova-3 is not available for batch transcription. Using Soniqo batch transcription instead."
+                "nova-3 is not available for batch transcription. Using on-device transcription instead."
             )
         );
         assert_eq!(
-            model(choose(selected(None, false), Some(soniqo))),
-            "soniqo-parakeet-batch"
+            model(choose(selected(None, false), Some(whisper))),
+            "QuantizedSmall"
         );
         let error = choose(selected(Some(deepgram), false), None).unwrap_err();
         assert!(error.to_string().contains(
             "nova-3 is not available for batch transcription with the selected languages"
         ));
-        let mut local = selected(Some(target(BatchProvider::Soniqo, "soniqo-x")), false);
+        let mut local = selected(
+            Some(target(BatchProvider::WhisperLocal, "whisper-x")),
+            false,
+        );
         local.unavailable_here = true;
         assert!(
             choose(local, None)

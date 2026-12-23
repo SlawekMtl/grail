@@ -496,14 +496,6 @@ impl TemplatesView {
         self.run(
             reply,
             |this, id, cx| {
-                crate::telemetry::track(
-                    "template_created",
-                    &[
-                        ("entry_point", serde_json::json!("templates")),
-                        ("section_count", serde_json::json!(0)),
-                        ("target_count", serde_json::json!(0)),
-                    ],
-                );
                 this.select(Selection::Mine(id), cx);
             },
             cx,
@@ -513,26 +505,11 @@ impl TemplatesView {
     fn duplicate(&mut self, id: Arc<str>, cx: &mut Context<Self>) {
         self.menu = None;
         self.context = None;
-        let (section_count, target_count) = self
-            .library
-            .templates
-            .iter()
-            .find(|template| template.id == id)
-            .map(|template| (template.sections.len(), template.targets.len()))
-            .unwrap_or((0, 0));
         self.flush(cx).detach();
         let reply = templates::duplicate(&self.runtime, id);
         self.run(
             reply,
             move |this, id, cx| {
-                crate::telemetry::track(
-                    "template_created",
-                    &[
-                        ("entry_point", serde_json::json!("templates")),
-                        ("section_count", serde_json::json!(section_count)),
-                        ("target_count", serde_json::json!(target_count)),
-                    ],
-                );
                 this.select(Selection::Mine(id), cx);
             },
             cx,
@@ -548,10 +525,6 @@ impl TemplatesView {
         self.run(
             reply,
             |this, (), cx| {
-                crate::telemetry::track(
-                    "template_deleted",
-                    &[("entry_point", serde_json::json!("templates"))],
-                );
                 this.selected = None;
                 this.sync_form(cx);
             },
@@ -1704,7 +1677,6 @@ impl TemplatesView {
                                     .child("Auto"),
                             ),
                     )
-                    .children(crate::platform::windows::title_bar_space())
                     .child(
                         div()
                             .flex_shrink_0()

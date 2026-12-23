@@ -7,26 +7,13 @@
       "icons/stable/32x32.png",
       "icons/stable/128x128.png",
       "icons/stable/128x128@2x.png",
-      "icons/stable/icon.icns",
       "icons/stable/icon.ico"
-    ],
-    "linux": {
-      "deb": {
-        "provides": ["char"],
-        "conflicts": ["char"],
-        "replaces": ["char"]
-      }
-    },
-    "macOS": {
-      "files": {
-        "Resources/AppIcon.icns": "resources/stable/AppIcon.icns"
-      }
-    }
+    ]
   },
   "deepLink": {
-    "schemes": ["grail", "hyprnote"]
-  },
-  "updater": {
-    "active": false
+    "schemes": [
+      "grail",
+      "hyprnote"
+    ]
   }
 }

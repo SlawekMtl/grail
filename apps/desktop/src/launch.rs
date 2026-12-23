@@ -12,7 +12,6 @@ use crate::platform::deeplinks::SCHEMES;
 pub const COMPILED_CHANNEL: Option<&str> = option_env!("GRAIL_CHANNEL");
 
 const SANDBOX_DIRECTORY: &str = ".grail-gpui-sandbox";
-const CRASH_REPORTER_SERVER_ARG: &str = "--crash-reporter-server";
 const PRINT_PACKAGE_ARG: &str = "--print-package";
 #[used]
 static PRINT_PACKAGE_ARG_BYTES: &str = PRINT_PACKAGE_ARG;
@@ -22,7 +21,6 @@ pub const HELP: &str = "Grail native preview\nUsage: desktop-gpui [--profile DIR
 #[derive(Debug, PartialEq)]
 pub enum Launch {
     Help,
-    CrashReporter,
     Package,
     Run { mode: Mode, urls: Vec<String> },
 }
@@ -58,13 +56,6 @@ impl Storage {
         }
     }
 
-    pub fn pending_update(&self) -> PathBuf {
-        self.channel
-            .and_then(|channel| grail_desktop_identity::app_cache_dir(channel.identifier()))
-            .unwrap_or_else(|| self.root.clone())
-            .join("pending-update")
-    }
-
     pub fn shipping_store(&self) -> Option<Arc<StoreJson>> {
         self.channel
             .map(|_| Arc::new(StoreJson::at(self.root.join(STORE_FILENAME))))
@@ -82,14 +73,6 @@ pub fn parse(
     is_debug: bool,
     home: Option<PathBuf>,
 ) -> anyhow::Result<Launch> {
-    let args: Vec<OsString> = args.into_iter().collect();
-    if args.iter().any(|arg| {
-        arg.to_str()
-            .is_some_and(|arg| arg.starts_with(CRASH_REPORTER_SERVER_ARG))
-    }) {
-        return Ok(Launch::CrashReporter);
-    }
-
     let mut profile = None;
     let mut urls = Vec::new();
     let mut args = args.into_iter();
@@ -113,7 +96,7 @@ pub fn parse(
             "--onboarding" => {
                 args.next();
             }
-            text if text.starts_with("--onboarding=") || text.starts_with("--updater2-") => {}
+            text if text.starts_with("--onboarding=") => {}
             text if is_deep_link(text) => urls.push(text.to_owned()),
             text => tracing::warn!(argument = text, "ignoring an unknown launch argument"),
         }
@@ -228,7 +211,6 @@ mod tests {
                     "--onboarding",
                     "0",
                     "--onboarding=123",
-                    "--updater2-skip-startup-migration=1",
                     "-psn_0_12345",
                     "--unknown",
                     "grail://auth/callback?code=1",
@@ -261,19 +243,6 @@ mod tests {
             ])),
             args(&["--profile", "/tmp/p", "--background"])
         );
-    }
-
-    #[test]
-    fn a_crash_reporter_relaunch_exits() {
-        for argument in [
-            "--crash-reporter-server",
-            "--crash-reporter-server=/tmp/socket",
-        ] {
-            assert_eq!(
-                run(&["--help", argument], Some("stable"), true).unwrap(),
-                Launch::CrashReporter
-            );
-        }
     }
 
     #[test]

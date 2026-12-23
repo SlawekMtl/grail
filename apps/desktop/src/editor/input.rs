@@ -293,52 +293,9 @@ impl EditorPane {
             return;
         }
 
-        let mac_ctrl =
-            cfg!(target_os = "macos") && modifiers.control && !modifiers.platform && !modifiers.alt;
-        if mac_ctrl && matches!(raw_key, "a" | "e") {
-            let end = raw_key == "e";
-            if let Some(model) = &mut self.model {
-                let head = model.normalize_endpoint(model.selection.head, end);
-                if let Ok(resolved) = model.document.resolve(head) {
-                    let target = resolved.start
-                        + if end {
-                            resolved.node.children.units()
-                        } else {
-                            0
-                        };
-                    let anchor = if modifiers.shift {
-                        model.selection.anchor
-                    } else {
-                        target
-                    };
-                    model.select(Selection {
-                        anchor,
-                        head: target,
-                    });
-                    self.wrap_end = false;
-                    self.preferred_x = None;
-                }
-            }
-            self.reveal_caret();
-            cx.stop_propagation();
-            cx.notify();
-            return;
-        }
-
-        let document_boundary = (matches!(raw_key, "home" | "end")
-            && (modifiers.control || modifiers.platform))
-            || (cfg!(target_os = "macos")
-                && modifiers.platform
-                && matches!(raw_key, "up" | "down"));
-        let key = if cfg!(target_os = "macos") && modifiers.platform {
-            match raw_key {
-                "left" | "up" => "home",
-                "right" | "down" => "end",
-                k => k,
-            }
-        } else {
-            raw_key
-        };
+        let document_boundary =
+            matches!(raw_key, "home" | "end") && (modifiers.control || modifiers.platform);
+        let key = raw_key;
 
         let is_vertical = matches!(key, "up" | "down" | "pageup" | "pagedown")
             && !modifiers.alt
@@ -577,47 +534,6 @@ impl EditorPane {
                     });
                     self.wrap_end = wrap_end;
                 })
-            }
-            "h" if mac_ctrl => model.backspace_smart(false),
-            "d" if mac_ctrl => model.delete(true),
-            "d" if cfg!(target_os = "macos") && modifiers.alt && !modifiers.platform => {
-                model.delete_word(true)
-            }
-            "backspace" | "delete" if cfg!(target_os = "macos") && modifiers.platform => {
-                if !model.selection.is_empty() {
-                    model.replace(model.selection.range(), "")
-                } else {
-                    let forward = key == "delete";
-                    let head = model.normalize_endpoint(model.selection.head, forward);
-                    let target = self
-                        .layouts
-                        .values()
-                        .find_map(|layout| {
-                            layout.visual_line_boundary(head, self.wrap_end, forward)
-                        })
-                        .map(|(pos, _)| pos)
-                        .or_else(|| {
-                            model.document.resolve(head).ok().map(|res| {
-                                res.start
-                                    + if forward {
-                                        res.node.children.units()
-                                    } else {
-                                        0
-                                    }
-                            })
-                        })
-                        .unwrap_or(head);
-                    let range = head.min(target)..head.max(target);
-                    if range.is_empty() {
-                        if forward {
-                            model.delete(true)
-                        } else {
-                            model.backspace_smart(false)
-                        }
-                    } else {
-                        model.replace(range, "")
-                    }
-                }
             }
             "backspace" | "delete" if modifiers.alt || modifiers.control => {
                 model.delete_word(key == "delete")

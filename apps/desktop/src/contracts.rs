@@ -54,11 +54,6 @@ pub enum ProductRoute {
     Models,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ReadyUpdate(pub Option<Arc<str>>);
-
-impl gpui::Global for ReadyUpdate {}
-
 #[derive(Clone, Debug)]
 pub enum ProductEvent {
     NavigateWorkspace,

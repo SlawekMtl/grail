@@ -1,12 +1,9 @@
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::sync::Arc;
 
-use desktop_runtime::{CancellationToken, ServiceError};
-use gpui::{Context, EventEmitter, Global, ScrollHandle, Subscription, Task, Window};
+use desktop_runtime::CancellationToken;
+use gpui::{Context, EventEmitter, Global, ScrollHandle, Subscription, Window};
 
-use super::{
-    Access, Permission, PermissionAction, Step, bgm::Bgm, next, permission_action,
-    permissions_complete, steps,
-};
+use super::bgm::Bgm;
 use crate::{
     contracts::ProductEvent,
     product::services::{
@@ -15,18 +12,9 @@ use crate::{
 };
 
 mod sections;
-#[cfg(test)]
-mod tests;
-
-const SCROLL_DELAY: Duration = Duration::from_millis(70);
-const PERMISSION_POLL: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Default)]
 pub struct State {
-    pub microphone: Access,
-    pub system_audio: Access,
-    pub accessibility: Access,
-    pub pending: Option<Permission>,
     pub finishing: bool,
     pub finish_failed: bool,
     pub muted: bool,
@@ -34,7 +22,6 @@ pub struct State {
 
 #[derive(Clone, Default)]
 pub struct OnboardingPreview {
-    pub step: Option<Step>,
     pub state: State,
 }
 
@@ -42,13 +29,8 @@ impl Global for OnboardingPreview {}
 
 pub struct OnboardingView {
     services: Arc<dyn ProductServices>,
-    steps: &'static [Step],
-    current: Step,
-    permission_refresh: Option<Task<()>>,
-    permission_request: Option<Task<()>>,
     state: State,
     live: bool,
-    requested: HashSet<Permission>,
     bgm: Option<Bgm>,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
@@ -59,35 +41,20 @@ impl EventEmitter<ProductEvent> for OnboardingView {}
 impl OnboardingView {
     pub fn new(
         services: Arc<dyn ProductServices>,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let steps = steps(cfg!(target_os = "macos"));
         let live = !cx.has_global::<OnboardingPreview>();
         let mut this = Self {
             services,
-            steps,
-            current: steps[0],
-            permission_refresh: None,
-            permission_request: None,
             state: State::default(),
             live,
-            requested: HashSet::new(),
             bgm: None,
             scroll: ScrollHandle::new(),
             _subscriptions: Vec::new(),
         };
         if live {
-            Self::track_step_event("onboarding_step_viewed", this.current);
             this.bgm = Some(Bgm::play());
-            this._subscriptions
-                .push(cx.observe_window_activation(window, |this, window, cx| {
-                    if window.is_window_active() && this.current == Step::Permissions {
-                        this.refresh_permissions(cx);
-                    }
-                }));
-            this.refresh_permissions(cx);
-            this.after_change(cx);
         } else {
             this.preview(cx);
             this._subscriptions
@@ -97,119 +64,8 @@ impl OnboardingView {
     }
 
     fn preview(&mut self, cx: &mut Context<Self>) {
-        let preview = cx.global::<OnboardingPreview>().clone();
-        self.state = preview.state;
-        if let Some(step) = preview.step {
-            self.current = step;
-        }
+        self.state = cx.global::<OnboardingPreview>().state.clone();
         cx.notify();
-    }
-
-    fn request(&self) -> Request {
-        Request {
-            scope: Scope::default(),
-            generation: 0,
-            cancel: CancellationToken::new(),
-        }
-    }
-
-    fn perform(
-        &self,
-        surface: Surface,
-        action: Action,
-        target: Option<&str>,
-        fields: &[(&str, &str)],
-    ) -> futures::future::BoxFuture<'static, desktop_runtime::Result<Outcome>> {
-        self.services
-            .perform(surface, self.request(), mutation(action, target, fields))
-    }
-
-    fn step_id(step: Step) -> &'static str {
-        match step {
-            Step::Permissions => "permissions",
-            Step::Final => "final",
-        }
-    }
-
-    fn access_status(access: Access) -> &'static str {
-        match access {
-            Access::Authorized => "authorized",
-            Access::Denied => "denied",
-            Access::NeverRequested => "neverRequested",
-        }
-    }
-
-    fn track_step_event(event: &'static str, step: Step) {
-        crate::telemetry::track(
-            event,
-            &[
-                ("step", serde_json::json!(Self::step_id(step))),
-                ("platform", serde_json::json!(std::env::consts::OS)),
-            ],
-        );
-    }
-
-    fn step_next(&mut self, cx: &mut Context<Self>) {
-        if let Some(step) = next(self.steps, self.current) {
-            self.go_to(step, cx);
-        }
-    }
-
-    fn advance(&mut self, cx: &mut Context<Self>) {
-        if self.live {
-            Self::track_step_event("onboarding_step_completed", self.current);
-        }
-        self.step_next(cx);
-    }
-
-    fn go_to(&mut self, step: Step, cx: &mut Context<Self>) {
-        if self.current != step && self.current == Step::Permissions {
-            self.permission_refresh = None;
-            self.permission_request = None;
-            self.state.pending = None;
-        }
-        self.current = step;
-        if self.live {
-            Self::track_step_event("onboarding_step_viewed", step);
-        }
-        self.after_change(cx);
-        let index = self
-            .steps
-            .iter()
-            .position(|candidate| *candidate == step)
-            .unwrap_or(0);
-        let scroll = self.scroll.clone();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SCROLL_DELAY).await;
-            let _ = this.update(cx, |_, cx| {
-                scroll.scroll_to_top_of_item(index);
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-
-    fn after_change(&mut self, cx: &mut Context<Self>) {
-        if !self.live {
-            return;
-        }
-        if self.current == Step::Permissions
-            && permissions_complete(
-                self.state.microphone,
-                self.state.system_audio,
-                self.state.accessibility,
-            )
-        {
-            self.advance(cx);
-        }
-    }
-
-    fn skip(&mut self, cx: &mut Context<Self>) {
-        if self.live {
-            Self::track_step_event("onboarding_step_skipped", self.current);
-        }
-        self.step_next(cx);
     }
 
     fn set_muted(&mut self, cx: &mut Context<Self>) {
@@ -220,152 +76,6 @@ impl OnboardingView {
         cx.notify();
     }
 
-    fn fail(&mut self, error: ServiceError, cx: &mut Context<Self>) {
-        cx.emit(ProductEvent::Failed(error));
-        cx.notify();
-    }
-
-    fn refresh_permissions(&mut self, cx: &mut Context<Self>) {
-        if !self.live || !self.steps.contains(&Step::Permissions) {
-            return;
-        }
-        let load = self.services.load(Surface::Permissions, self.request());
-        self.permission_refresh = Some(cx.spawn(async move |this, cx| {
-            let result = load.await;
-            let poll = this.update(cx, |this, cx| match result {
-                Ok(panel) => {
-                    let mut changed = false;
-                    for row in panel.rows.iter() {
-                        let Some(permission) = [
-                            Permission::Microphone,
-                            Permission::SystemAudio,
-                            Permission::Accessibility,
-                        ]
-                        .into_iter()
-                        .find(|permission| permission.id() == &*row.id) else {
-                            continue;
-                        };
-                        let requested = this.requested.contains(&permission);
-                        let access = permission.access(&row.detail, requested);
-                        if this.state.pending == Some(permission) && access != Access::Authorized {
-                            continue;
-                        }
-                        let current = this.access_mut(permission);
-                        if *current == access {
-                            continue;
-                        }
-                        *current = access;
-                        changed = true;
-                        if requested {
-                            crate::telemetry::track(
-                                "permission_resolved",
-                                &[
-                                    ("permission", serde_json::json!(permission.id())),
-                                    ("status", serde_json::json!(Self::access_status(access))),
-                                    ("entry_point", serde_json::json!("onboarding")),
-                                ],
-                            );
-                        }
-                    }
-                    if changed {
-                        this.after_change(cx);
-                        cx.notify();
-                    }
-                    this.current == Step::Permissions
-                }
-                Err(ServiceError::Busy) if this.current == Step::Permissions => true,
-                Err(error) => {
-                    this.fail(error, cx);
-                    false
-                }
-            });
-            if poll.unwrap_or(false) {
-                cx.background_executor().timer(PERMISSION_POLL).await;
-                let _ = this.update(cx, |this, cx| this.refresh_permissions(cx));
-            }
-        }));
-    }
-
-    fn access_mut(&mut self, permission: Permission) -> &mut Access {
-        match permission {
-            Permission::Microphone => &mut self.state.microphone,
-            Permission::SystemAudio => &mut self.state.system_audio,
-            Permission::Accessibility => &mut self.state.accessibility,
-        }
-    }
-
-    fn act_on_permission(&mut self, permission: Permission, cx: &mut Context<Self>) {
-        let access = *self.access_mut(permission);
-        if !self.live
-            || self.current != Step::Permissions
-            || self.state.pending.is_some()
-            || access == Access::Authorized
-        {
-            return;
-        }
-        let action = match permission_action(access, self.steps.contains(&Step::Permissions)) {
-            PermissionAction::Request => Action::RequestPermission,
-            PermissionAction::OpenSettings => Action::OpenPermissionSettings,
-        };
-        let action_name = match action {
-            Action::RequestPermission => "request",
-            _ => "open_settings",
-        };
-        crate::telemetry::track(
-            "permission_requested",
-            &[
-                ("permission", serde_json::json!(permission.id())),
-                (
-                    "previous_status",
-                    serde_json::json!(Self::access_status(access)),
-                ),
-                ("entry_point", serde_json::json!("onboarding")),
-                ("action", serde_json::json!(action_name)),
-            ],
-        );
-        self.requested.insert(permission);
-        self.state.pending = Some(permission);
-        self.run_permission_action(permission, action, cx);
-        cx.notify();
-    }
-
-    fn run_permission_action(
-        &mut self,
-        permission: Permission,
-        action: Action,
-        cx: &mut Context<Self>,
-    ) {
-        let job = self.perform(
-            Surface::Permissions,
-            action.clone(),
-            Some(permission.id()),
-            &[],
-        );
-        self.permission_request = Some(cx.spawn(async move |this, cx| {
-            let result = job.await;
-            let _ = this.update(cx, |this, cx| {
-                if let Err(error) = result {
-                    if action == Action::RequestPermission {
-                        if !matches!(error, ServiceError::Failed(_)) {
-                            this.requested.remove(&permission);
-                        } else if permission == Permission::Accessibility {
-                            this.run_permission_action(
-                                permission,
-                                Action::OpenPermissionSettings,
-                                cx,
-                            );
-                            return;
-                        }
-                    }
-                    this.fail(error, cx);
-                }
-                this.state.pending = None;
-                this.refresh_permissions(cx);
-                cx.notify();
-            });
-        }));
-    }
-
     fn finish(&mut self, cx: &mut Context<Self>) {
         if !self.live || self.state.finishing {
             return;
@@ -373,15 +83,31 @@ impl OnboardingView {
         self.state.finishing = true;
         self.state.finish_failed = false;
         self.bgm = None;
-        let job = self.perform(Surface::Onboarding, Action::CompleteOnboarding, None, &[]);
+        let job = self.services.perform(
+            Surface::Onboarding,
+            Request {
+                scope: Scope::default(),
+                generation: 0,
+                cancel: CancellationToken::new(),
+            },
+            Mutation {
+                operation: Operation {
+                    id: format!("onboarding-{:?}", Action::CompleteOnboarding).into(),
+                    label: "".into(),
+                    action: Action::CompleteOnboarding,
+                    target_id: None,
+                    disabled_reason: None,
+                    confirmation: None,
+                },
+                fields: Default::default(),
+            },
+        );
         cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.state.finishing = false;
                 match result {
                     Ok(Outcome::OpenSession(session)) => {
-                        Self::track_step_event("onboarding_step_completed", Step::Final);
-                        crate::telemetry::track("onboarding_completed", &[]);
                         cx.emit(ProductEvent::OpenSession(session))
                     }
                     _ => this.state.finish_failed = true,
@@ -391,22 +117,5 @@ impl OnboardingView {
         })
         .detach();
         cx.notify();
-    }
-}
-
-fn mutation(action: Action, target: Option<&str>, fields: &[(&str, &str)]) -> Mutation {
-    Mutation {
-        operation: Operation {
-            id: format!("onboarding-{action:?}").into(),
-            label: "".into(),
-            action,
-            target_id: target.map(Into::into),
-            disabled_reason: None,
-            confirmation: None,
-        },
-        fields: fields
-            .iter()
-            .map(|(key, value)| (Arc::from(*key), Arc::from(*value)))
-            .collect(),
     }
 }

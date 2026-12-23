@@ -4,8 +4,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use grail_local_model::WhisperModel;
 use desktop_runtime::Result;
+use grail_local_model::WhisperModel;
 
 use super::failure;
 
@@ -20,10 +20,6 @@ pub const MODELS: [WhisperModel; 7] = [
 ];
 
 pub fn unavailable() -> Option<&'static str> {
-    if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        return Some("Requires Apple Silicon.");
-    }
-    #[cfg(target_arch = "x86_64")]
     if !(std::is_x86_feature_detected!("avx2")
         && std::is_x86_feature_detected!("fma")
         && std::is_x86_feature_detected!("f16c")
@@ -94,7 +90,6 @@ pub fn inspect(path: &Path) -> Result<ModelFile> {
 
 #[derive(Default)]
 pub struct Engine {
-    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
     servers: tokio::sync::Mutex<std::collections::HashMap<PathBuf, Server>>,
 }
 
@@ -109,12 +104,6 @@ impl Engine {
         self.serve(file.path).await
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    async fn serve(&self, _: PathBuf) -> Result<String> {
-        unreachable!("unavailable() refuses Intel Macs")
-    }
-
-    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
     async fn serve(&self, path: PathBuf) -> Result<String> {
         self.serve_loadable(path, |path| {
             grail_whisper_local::LoadedWhisper::builder()
@@ -126,7 +115,6 @@ impl Engine {
         .await
     }
 
-    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
     async fn serve_loadable(
         &self,
         path: PathBuf,
@@ -172,14 +160,12 @@ impl Engine {
     }
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
 struct Server {
     url: String,
     shutdown: Option<tokio::sync::oneshot::Sender<()>>,
     task: tokio::task::JoinHandle<()>,
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
 impl Drop for Server {
     fn drop(&mut self) {
         if let Some(shutdown) = self.shutdown.take() {
@@ -220,7 +206,6 @@ mod tests {
         assert!(error.contains("absolute"), "{error}");
     }
 
-    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
     #[tokio::test]
     async fn choosing_another_model_file_keeps_the_earlier_files_server() {
         let engine = Engine::default();

@@ -4,8 +4,8 @@ use std::{
     sync::Arc,
 };
 
-use grail_db_execute::TransactionStatement;
 use futures::TryStreamExt;
+use grail_db_execute::TransactionStatement;
 use icu_collator::{Collator, CollatorBorrowed, options::CollatorOptions};
 use icu_locale_core::Locale;
 use serde_json::json;
@@ -101,7 +101,7 @@ impl Services {
 }
 
 fn tag_locale(name: Option<&str>) -> Locale {
-    if matches!(name, Some("C" | "POSIX")) || (name.is_none() && cfg!(target_os = "linux")) {
+    if matches!(name, Some("C" | "POSIX")) {
         return icu_locale_core::locale!("en-US-posix");
     }
     name.and_then(|name| name.parse().ok())

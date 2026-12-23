@@ -1,12 +1,12 @@
-use std::{collections::VecDeque, sync::Arc, time::Duration};
+use std::{collections::VecDeque, sync::Arc};
 
 use desktop_runtime::{
     CancellationToken, Generation, Reply, RuntimeHandle, ServiceError, SessionId,
 };
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
-    ListAlignment, ListState, MouseButton, Pixels, Render, SharedString, Subscription, Task,
-    TextRun, Window, div, list, prelude::*, px, svg,
+    ListAlignment, ListState, MouseButton, Pixels, Render, SharedString, Subscription, TextRun,
+    Window, div, list, prelude::*, px, svg,
 };
 use grail_desktop_identity::store_json::StoreJson;
 use serde_json::json;
@@ -105,7 +105,6 @@ pub struct NotePicker {
     offset: Pixels,
     generation: Generation,
     cancel: CancellationToken,
-    search_task: Option<Task<()>>,
     _subscription: Subscription,
     _locale_subscription: Subscription,
 }
@@ -153,7 +152,6 @@ impl NotePicker {
             offset: px(0.),
             generation: Generation::default(),
             cancel: CancellationToken::new(),
-            search_task: None,
             _subscription: subscription,
             _locale_subscription: locale_subscription,
         };
@@ -316,45 +314,6 @@ impl NotePicker {
             self.list.splice(0..old, self.rows.len());
         } else {
             self.list.reset(self.rows.len());
-            let has_query = !self.input.read(cx).buffer.text.trim().is_empty();
-            if has_query {
-                self.search_task = Some(cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(300))
-                        .await;
-                    let _ = this.update(cx, |this, cx| {
-                        if this.input.read(cx).buffer.text.trim().is_empty() {
-                            return;
-                        }
-                        let mut result_count = 0usize;
-                        let mut entity_types = std::collections::BTreeSet::new();
-                        for row in &this.rows {
-                            match row {
-                                Row::Page(_) => {
-                                    result_count += 1;
-                                    entity_types.insert("page");
-                                }
-                                Row::Note { .. } => {
-                                    result_count += 1;
-                                    entity_types.insert("session");
-                                }
-                                Row::Heading { .. } | Row::Gap => {}
-                            }
-                        }
-                        let entity_types: Vec<&'static str> = entity_types.into_iter().collect();
-                        crate::telemetry::track(
-                            "search_performed",
-                            &[
-                                ("entry_point", json!("open_note_dialog")),
-                                ("result_count", json!(result_count)),
-                                ("entity_types", json!(entity_types)),
-                            ],
-                        );
-                    });
-                }));
-            } else {
-                self.search_task = None;
-            }
         }
         cx.notify();
     }
@@ -374,20 +333,6 @@ impl NotePicker {
         if let Some(row) = self.selected.and_then(|index| self.rows.get(index))
             && let Some((route, new_tab)) = row.destination()
         {
-            let result_type = match row {
-                Row::Page(_) => "page",
-                Row::Note { .. } => "session",
-                Row::Heading { .. } | Row::Gap => "unknown",
-            };
-            let had_query = !self.input.read(cx).buffer.text.trim().is_empty();
-            crate::telemetry::track(
-                "search_result_opened",
-                &[
-                    ("entry_point", json!("open_note_dialog")),
-                    ("result_type", json!(result_type)),
-                    ("had_query", json!(had_query)),
-                ],
-            );
             cx.emit(PickerEvent::Open(route, new_tab));
         }
     }
@@ -746,11 +691,9 @@ impl Render for NotePicker {
                     .left_0()
                     .right_0()
                     .h(top)
-                    .on_mouse_down(MouseButton::Left, |event, window, cx| {
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
                         cx.stop_propagation();
-                        if !crate::platform::windows::title_bar_double_click(event, window) {
-                            crate::platform::windows::start_window_move(window);
-                        }
+                        crate::platform::windows::start_window_move(window);
                     }),
             )
             .child(

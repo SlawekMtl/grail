@@ -11,14 +11,6 @@ mod i18n_native_overlay;
 const LOCALES_DIR: &str = "locales";
 
 fn main() {
-    #[cfg(target_os = "macos")]
-    swift_rs::SwiftLinker::new("14.2")
-        .with_package("local-llm-swift", "swift/local-llm-swift")
-        .link();
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        println!("cargo:rustc-link-arg-bins=-Wl,-exported_symbol,_main");
-        println!("cargo:rustc-link-arg-bins=-Wl,-exported_symbol,__mh_execute_header");
-    }
     let source = "../../packages/design-system/src/tokens.css";
     println!("cargo:rerun-if-changed={source}");
     let css = fs::read_to_string(source).expect("design system tokens");
@@ -81,7 +73,6 @@ fn main() {
         output,
     )
     .expect("generated palette");
-    bundle_changelog();
     bundle_i18n_catalogs();
     emit_git_sha();
 }
@@ -120,34 +111,6 @@ fn emit_git_sha() {
             println!("cargo:rerun-if-changed={path}");
         }
     }
-}
-
-fn bundle_changelog() {
-    let directory = "../../packages/changelog/content/desktop";
-    println!("cargo:rerun-if-changed={directory}");
-    let latest = fs::read_dir(directory)
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.ok()?.file_name().into_string().ok()?;
-            let version = name.strip_suffix(".md")?.to_owned();
-            let parts = version
-                .split('.')
-                .map(|part| part.parse::<u64>().ok())
-                .collect::<Option<Vec<_>>>()?;
-            (parts.len() == 3).then_some((parts, version))
-        })
-        .max();
-    let (version, content) = latest.map_or_else(Default::default, |(_, version)| {
-        let content = fs::read_to_string(format!("{directory}/{version}.md")).unwrap_or_default();
-        (version, content)
-    });
-    println!("cargo:rustc-env=GRAIL_CHANGELOG_VERSION={version}");
-    fs::write(
-        PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR")).join("changelog.md"),
-        content,
-    )
-    .expect("bundled changelog");
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

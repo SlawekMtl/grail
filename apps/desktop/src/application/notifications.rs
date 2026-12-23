@@ -1,8 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use desktop_runtime::ServiceError;
 use gpui::{Context, SharedString, Window};
@@ -12,15 +8,11 @@ use super::{ApplicationView, toasts};
 use crate::{
     contracts::ProductRoute,
     meeting::{capture::ALREADY_RECORDING, config::Setup},
-    platform::tray::UpdateMenu,
     product::settings::{self, Snapshot},
 };
 
 const DISMISSALS_KEY: &str = "gpui_toast_dismissals";
 const CAPTURE_SETUP_TOAST: &str = "capture-setup";
-const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
-const RESTART_COUNTDOWN: Duration = Duration::from_secs(3);
-const AUTOMATIC_RESTART_COUNTDOWN: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub(super) struct Notifications {
@@ -28,17 +20,13 @@ pub(super) struct Notifications {
     shown: Option<(Notice, String)>,
     session_dismissed: HashSet<String>,
     stored: Option<Stored>,
-    update_failed: bool,
     downloading: bool,
     downloads: Vec<(String, u8)>,
-    pub(super) restart_held: Option<Arc<str>>,
 }
 
 #[derive(Clone, Default, Debug, PartialEq)]
 struct Stored {
     dismissed: Vec<String>,
-    snoozed: HashMap<String, i64>,
-    shown_update: Option<String>,
 }
 
 impl Stored {
@@ -53,49 +41,16 @@ impl Stored {
                 .flatten()
                 .filter_map(|id| id.as_str().map(str::to_owned))
                 .collect(),
-            snoozed: value["snoozed"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .filter_map(|(id, until)| Some((id.clone(), until.as_i64()?)))
-                .collect(),
-            shown_update: value["shown_update"].as_str().map(str::to_owned),
         }
     }
 
     fn encode(&self) -> String {
         json!({
             "dismissed": self.dismissed,
-            "snoozed": self.snoozed,
-            "shown_update": self.shown_update,
         })
         .to_string()
     }
 
-    fn mark_update_shown(&mut self, version: &str) -> bool {
-        if self.update_hidden(version) {
-            return false;
-        }
-        self.shown_update = Some(version.to_owned());
-        true
-    }
-
-    fn update_hidden(&self, version: &str) -> bool {
-        self.shown_update
-            .as_deref()
-            .is_some_and(|shown| !newer(version, shown))
-    }
-}
-
-fn newer(version: &str, than: &str) -> bool {
-    use desktop_runtime::updater::Version;
-    match (Version::parse(version), Version::parse(than)) {
-        (Ok(version), Ok(than)) => version > than,
-        _ => version != than,
-    }
-}
-
-impl Stored {
     fn merge_shipping(&mut self, dismissed: Vec<String>) {
         for id in dismissed {
             if !self.dismissed.contains(&id) {
@@ -130,18 +85,13 @@ async fn shipping_dismissals(
 enum Lifecycle {
     Condition,
     Session,
-    Day,
     Permanent,
-    UntilNewer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
     Transcription,
     Intelligence,
-    Download,
-    Install,
-    AutomaticRestart,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -206,108 +156,12 @@ struct Inputs<'a> {
     stt: (&'a str, &'a str),
     llm: (&'a str, &'a str),
     section: Option<&'a str>,
-    live: bool,
     downloads: &'a [(String, u8)],
-    update: &'a UpdateMenu,
-    installing: bool,
-    automatic: bool,
-    restart: bool,
     locale: &'static str,
 }
 
 fn configured_stt(provider: &str, model: &str) -> bool {
     provider == "local_file" && (model == "local-file" || model.starts_with("whisper-"))
-}
-
-fn update_notice(
-    update: &UpdateMenu,
-    installing: bool,
-    restart: bool,
-    locale: &str,
-) -> Option<Notice> {
-    Some(match update {
-        UpdateMenu::CheckForUpdate => return None,
-        UpdateMenu::RestartToApply(version) => {
-            let (message, msg_locale) = crate::i18n::tf_resolved_for(
-                locale,
-                "Grail {0} is ready to install",
-                &[("0", version.as_ref())],
-            );
-            let act = if restart {
-                Act::AutomaticRestart
-            } else {
-                Act::Install
-            };
-            Notice {
-                action: (!installing)
-                    .then_some((crate::i18n::t_resolved_for(locale, "Restart"), act)),
-                sticky: true,
-                ..Notice::new(
-                    format!("desktop-update:{version}:ready"),
-                    message,
-                    msg_locale,
-                    Lifecycle::Session,
-                )
-            }
-        }
-        UpdateMenu::Downloading(version, percent) => {
-            let progress = percent
-                .map(|percent| format!(" ({percent}%)"))
-                .unwrap_or_default();
-            let (message, msg_locale) = crate::i18n::tf_resolved_for(
-                locale,
-                "Downloading Grail {0}{progress}",
-                &[("0", version.as_ref()), ("progress", &progress)],
-            );
-            Notice {
-                loading: true,
-                ..Notice::new(
-                    format!("desktop-update:{version}:downloading"),
-                    message,
-                    msg_locale,
-                    Lifecycle::Session,
-                )
-            }
-        }
-        UpdateMenu::Failed(version, message) => {
-            let (text, msg_locale) = if message.is_empty() {
-                let resolved = crate::i18n::t_resolved_for(locale, "The update download failed");
-                (resolved.text.to_owned(), resolved.locale)
-            } else {
-                (message.to_string(), crate::i18n::SOURCE_LOCALE)
-            };
-            Notice {
-                action: (!installing)
-                    .then_some((crate::i18n::t_resolved_for(locale, "Retry"), Act::Download)),
-                error: true,
-                ..Notice::new(
-                    format!("desktop-update:{version}:failed"),
-                    text,
-                    msg_locale,
-                    Lifecycle::Session,
-                )
-            }
-        }
-        UpdateMenu::Available(version) => {
-            let (message, msg_locale) = crate::i18n::tf_resolved_for(
-                locale,
-                "Grail {0} is available",
-                &[("0", version.as_ref())],
-            );
-            Notice {
-                action: Some((
-                    crate::i18n::t_resolved_for(locale, "Download"),
-                    Act::Download,
-                )),
-                ..Notice::new(
-                    format!("desktop-update:{version}:available"),
-                    message,
-                    msg_locale,
-                    Lifecycle::Day,
-                )
-            }
-        }
-    })
 }
 
 fn registry(inputs: &Inputs) -> Vec<Notice> {
@@ -346,17 +200,6 @@ fn registry(inputs: &Inputs) -> Vec<Notice> {
             ..Notice::new("downloading-model", message, msg_locale, Lifecycle::Session)
         });
     }
-    let update = update_notice(inputs.update, inputs.installing, inputs.restart, locale)
-        .filter(|_| !inputs.live);
-    notices.extend(match inputs.update {
-        _ if !inputs.automatic => update,
-        UpdateMenu::RestartToApply(version) => update.map(|notice| Notice {
-            dismissal: version.to_string(),
-            lifecycle: Lifecycle::UntilNewer,
-            ..notice
-        }),
-        _ => None,
-    });
     if !usable_stt && inputs.section != Some("transcription") {
         let message = crate::i18n::t_resolved_for(locale, "Transcription provider needed");
         notices.push(Notice {
@@ -390,33 +233,8 @@ fn registry(inputs: &Inputs) -> Vec<Notice> {
     notices
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or_default()
-}
-
 impl Notifications {
-    pub(super) fn restart_for_updates(&self) -> bool {
-        self.preferences
-            .as_ref()
-            .and_then(|preferences| preferences.get("restart_for_updates"))
-            .and_then(|setting| setting.value.as_bool())
-            .unwrap_or(false)
-    }
-
-    pub(super) fn automatic_updates(&self) -> Option<bool> {
-        let preferences = self.preferences.as_ref()?;
-        Some(
-            preferences
-                .get("automatic_updates")
-                .and_then(|setting| setting.value.as_bool())
-                .unwrap_or(true),
-        )
-    }
-
-    fn dismissed(&self, notice: &Notice, now: i64) -> bool {
+    fn dismissed(&self, notice: &Notice) -> bool {
         if self.session_dismissed.contains(&notice.dismissal) {
             return true;
         }
@@ -426,8 +244,6 @@ impl Notifications {
         match notice.lifecycle {
             Lifecycle::Condition | Lifecycle::Session => false,
             Lifecycle::Permanent => stored.dismissed.contains(&notice.dismissal),
-            Lifecycle::Day => stored.snoozed.get(&notice.dismissal) > Some(&now),
-            Lifecycle::UntilNewer => stored.update_hidden(&notice.dismissal),
         }
     }
 
@@ -435,10 +251,8 @@ impl Notifications {
         self.session_dismissed.insert(dismissal);
     }
 
-    fn current(&self, notices: Vec<Notice>, now: i64) -> Option<Notice> {
-        notices
-            .into_iter()
-            .find(|notice| !self.dismissed(notice, now))
+    fn current(&self, notices: Vec<Notice>) -> Option<Notice> {
+        notices.into_iter().find(|notice| !self.dismissed(notice))
     }
 
     pub(super) fn floating_bar_enabled(&self) -> bool {
@@ -518,17 +332,7 @@ impl ApplicationView {
                                         cx,
                                     );
                                 });
-                                crate::telemetry::apply_consent(&snapshot);
-                                crate::telemetry::sync_settings_properties(&snapshot);
-                                let was_automatic = this.notifications.automatic_updates();
                                 this.notifications.preferences = Some(snapshot);
-                                match this.notifications.automatic_updates() {
-                                    Some(false) => this.clear_pending_update(cx),
-                                    Some(true) if was_automatic == Some(false) => {
-                                        this.save_pending_update(cx)
-                                    }
-                                    _ => {}
-                                }
                                 this.sync_floating_bar(cx);
                             }
                             Err(error) => {
@@ -576,14 +380,6 @@ impl ApplicationView {
         }
         let section = product.map(|product| product.active_section());
         let downloads = self.notifications.downloads.clone();
-        let update = self.update_menu();
-        let failed = matches!(update, UpdateMenu::Failed(..));
-        if self.notifications.update_failed && !failed {
-            self.notifications
-                .session_dismissed
-                .retain(|id| !id.ends_with(":failed"));
-        }
-        self.notifications.update_failed = failed;
         if self.notifications.downloading && downloads.is_empty() {
             self.notifications
                 .session_dismissed
@@ -591,13 +387,8 @@ impl ApplicationView {
         }
         self.notifications.downloading = !downloads.is_empty();
         let locale = crate::i18n::current_locale(cx);
-        let restart = self.notifications.restart_for_updates()
-            && self.main_window_active
-            && !matches!(&update, UpdateMenu::RestartToApply(version) if self.notifications.restart_held.as_ref() == Some(version));
         let notices = if self.startup_error.is_some() {
-            update_notice(&update, self.update_installing(), restart, locale)
-                .into_iter()
-                .collect()
+            Vec::new()
         } else {
             registry(&Inputs {
                 stt: (
@@ -609,38 +400,20 @@ impl ApplicationView {
                     choice(&snapshot, "current_llm_model"),
                 ),
                 section,
-                live: self.meeting_live(),
                 downloads: &downloads,
-                update: &update,
-                installing: self.update_installing(),
-                automatic: self.notifications.automatic_updates() == Some(true),
-                restart,
                 locale,
             })
         };
-        self.notifications.current(notices, now_ms())
-    }
-
-    pub(super) fn hold_automatic_restart(&mut self) {
-        if let UpdateMenu::RestartToApply(version) = self.update_menu() {
-            self.notifications.restart_held = Some(version);
-        }
+        self.notifications.current(notices)
     }
 
     pub(super) fn sync_notice(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let mut notice = self.notice(cx);
-        if let Some((shown, presentation)) = &self.notifications.shown
+        let notice = self.notice(cx);
+        if let Some((shown, _)) = &self.notifications.shown
             && !toasts::is_showing(&shown.id, cx)
+            && shown.sticky
         {
-            if matches!(shown.action, Some((_, Act::AutomaticRestart))) {
-                if notice.as_ref().map(Notice::presentation).as_ref() == Some(presentation) {
-                    self.notifications.shown = None;
-                    self.hold_automatic_restart();
-                    notice = self.notice(cx);
-                }
-            } else if shown.sticky {
-                self.notifications.shown = None;
-            }
+            self.notifications.shown = None;
         }
         let presentation = notice.as_ref().map(Notice::presentation);
         if self.notifications.shown.as_ref().map(|(_, shown)| shown) == presentation.as_ref() {
@@ -710,33 +483,9 @@ impl ApplicationView {
         }
         if let Some((label, act)) = notice.action {
             let view = view.clone();
-            let locale = crate::i18n::current_locale(cx);
-            let restarting = move |seconds: u64| {
-                crate::i18n::tf_resolved_for(
-                    locale,
-                    "Restarting in {0}s",
-                    &[("0", &seconds.to_string())],
-                )
-            };
-            toast = if act == Act::AutomaticRestart {
-                let version = match self.update_menu() {
-                    UpdateMenu::RestartToApply(version) => Some(version),
-                    _ => None,
-                };
-                toast.automatic_countdown(AUTOMATIC_RESTART_COUNTDOWN, restarting, move |cx| {
-                    let _ = view.update(cx, |this, cx| {
-                        this.restart_for_ready_update(version.as_deref(), cx)
-                    });
-                })
-            } else if act == Act::Install {
-                toast.countdown_action(label, RESTART_COUNTDOWN, restarting, move |cx| {
-                    let _ = view.update(cx, |this, cx| this.apply_update(false, cx));
-                })
-            } else {
-                toast.localized_action(label, move |window, cx| {
-                    let _ = view.update(cx, |this, cx| this.notice_action(act, window, cx));
-                })
-            };
+            toast = toast.localized_action(label, move |window, cx| {
+                let _ = view.update(cx, |this, cx| this.notice_action(act, window, cx));
+            });
         }
         let dismissal = notice.dismissal.clone();
         let timed_out = view.clone();
@@ -804,18 +553,13 @@ impl ApplicationView {
         match act {
             Act::Transcription => self.open_product(ProductRoute::Transcription, window, cx),
             Act::Intelligence => self.open_product(ProductRoute::Intelligence, window, cx),
-            Act::Download => self.download_update(false, cx),
-            Act::Install | Act::AutomaticRestart => self.apply_update(false, cx),
         }
     }
 
     fn dismiss_notice(&mut self, notice: &Notice, cx: &mut Context<Self>) {
-        if notice.lifecycle == Lifecycle::UntilNewer {
-            return self.update_toast_shown(&notice.dismissal, cx);
-        }
         let stored = self.notifications.stored.get_or_insert_default();
         match notice.lifecycle {
-            Lifecycle::Condition | Lifecycle::UntilNewer => return,
+            Lifecycle::Condition => return,
             Lifecycle::Session => {
                 self.notifications
                     .session_dismissed
@@ -826,20 +570,8 @@ impl ApplicationView {
                 stored.dismissed.push(notice.dismissal.clone())
             }
             Lifecycle::Permanent => return,
-            Lifecycle::Day => {
-                stored
-                    .snoozed
-                    .insert(notice.dismissal.clone(), now_ms() + DAY_MS);
-            }
         }
         self.save_dismissals(notice.lifecycle == Lifecycle::Permanent, cx);
-    }
-
-    fn update_toast_shown(&mut self, version: &str, cx: &mut Context<Self>) {
-        let stored = self.notifications.stored.get_or_insert_default();
-        if stored.mark_update_shown(version) {
-            self.save_dismissals(false, cx);
-        }
     }
 
     fn save_dismissals(&mut self, permanent: bool, cx: &mut Context<Self>) {
@@ -904,12 +636,7 @@ mod tests {
             stt,
             llm,
             section: None,
-            live: false,
             downloads: &[],
-            update: &UpdateMenu::CheckForUpdate,
-            installing: false,
-            automatic: false,
-            restart: false,
             locale: crate::i18n::SOURCE_LOCALE,
         }
     }
@@ -940,287 +667,36 @@ mod tests {
         );
         assert_eq!(ids(&registry(&inputs(local, missing))), ["missing-llm"]);
         assert!(registry(&inputs(local, llm)).is_empty());
-        let update = UpdateMenu::Available("1.2.0".into());
         let downloads = [("Whisper Base".to_owned(), 40)];
         let busy = Inputs {
             downloads: &downloads,
-            update: &update,
             ..inputs(missing, llm)
         };
-        assert_eq!(
-            ids(&registry(&busy)),
-            [
-                "downloading-model",
-                "desktop-update:1.2.0:available",
-                "missing-stt"
-            ]
-        );
+        assert_eq!(ids(&registry(&busy)), ["downloading-model", "missing-stt"]);
         assert_eq!(registry(&busy)[0].message, "Downloading Whisper Base");
-        let live = Inputs {
-            live: true,
-            downloads: &[],
-            ..busy
-        };
-        assert_eq!(ids(&registry(&live)), ["missing-stt"]);
 
         let mut notifications = Notifications::default();
-        let now = now_ms();
-        let notices = registry(&Inputs {
-            downloads: &[],
-            ..busy
-        });
-        assert_eq!(
-            notifications
-                .current(notices.clone(), now)
-                .map(|notice| notice.id),
-            Some("missing-stt".into()),
-            "persistent notices wait for stored dismissals"
-        );
-        notifications.stored = Some(Stored {
-            snoozed: HashMap::from([("desktop-update:1.2.0:available".into(), now + DAY_MS)]),
-            ..Stored::default()
-        });
-        assert_eq!(
-            notifications
-                .current(notices.clone(), now)
-                .map(|notice| notice.id),
-            Some("missing-stt".into())
-        );
-        notifications.stored = Some(Stored::default());
-        assert_eq!(
-            notifications
-                .current(notices.clone(), now)
-                .map(|notice| notice.id),
-            Some("desktop-update:1.2.0:available".into())
-        );
-        for next in [Some("missing-stt"), None] {
-            let shown = notifications.current(notices.clone(), now).unwrap();
-            notifications.timed_out(shown.dismissal);
-            assert_eq!(
-                notifications
-                    .current(notices.clone(), now)
-                    .map(|notice| notice.id),
-                next.map(String::from)
-            );
-        }
-        assert_eq!(
-            Stored::decode(Some(
-                &json!({"dismissed": ["auth-promotion"], "snoozed": {"a": 5}})
-            )),
-            Stored {
-                dismissed: vec!["auth-promotion".into()],
-                snoozed: HashMap::from([("a".into(), 5)]),
-                ..Stored::default()
-            }
-        );
-    }
-
-    #[test]
-    fn automatic_updates_show_only_a_downloaded_update() {
-        let local = ("local_file", "whisper-small");
-        let llm = ("claude_code", "sonnet");
-        for update in [
-            UpdateMenu::Available("1.2.0".into()),
-            UpdateMenu::Downloading("1.2.0".into(), Some(40)),
-            UpdateMenu::Failed("1.2.0".into(), "offline".into()),
-        ] {
-            let manual = Inputs {
-                update: &update,
-                ..inputs(local, llm)
-            };
-            assert_eq!(registry(&manual).len(), 1, "{update:?}");
-            let automatic = Inputs {
-                automatic: true,
-                ..manual
-            };
-            assert!(registry(&automatic).is_empty(), "{update:?}");
-        }
-    }
-
-    #[test]
-    fn update_toast_follows_the_lifecycle_update_state() {
-        let notice = |update: UpdateMenu, installing| {
-            update_notice(&update, installing, false, crate::i18n::SOURCE_LOCALE)
-        };
-        assert_eq!(notice(UpdateMenu::CheckForUpdate, false), None);
-        let downloading = notice(UpdateMenu::Downloading("1.2.0".into(), Some(58)), false).unwrap();
-        assert_eq!(downloading.message, "Downloading Grail 1.2.0 (58%)");
-        assert!(downloading.loading && downloading.action.is_none());
-        let ready = notice(UpdateMenu::RestartToApply("1.2.0".into()), false).unwrap();
-        assert_eq!(
-            ready.action,
-            Some((crate::i18n::LocalizedText::english("Restart"), Act::Install))
-        );
-        let installing = notice(UpdateMenu::RestartToApply("1.2.0".into()), true).unwrap();
-        assert_eq!(installing.action, None);
-        let failed = notice(UpdateMenu::Failed("1.2.0".into(), "".into()), false).unwrap();
-        assert_eq!(
-            (failed.message.as_str(), failed.action, failed.error),
-            (
-                "The update download failed",
-                Some((crate::i18n::LocalizedText::english("Retry"), Act::Download)),
-                true
-            )
-        );
-    }
-
-    fn ready(version: &str) -> UpdateMenu {
-        UpdateMenu::RestartToApply(version.into())
-    }
-
-    fn automatic(update: &UpdateMenu) -> Inputs<'_> {
-        Inputs {
-            automatic: true,
-            update,
-            ..inputs(("local_file", "whisper-small"), ("claude_code", "sonnet"))
-        }
-    }
-
-    #[test]
-    fn automatic_updates_show_one_ready_toast_naming_the_latest_download() {
-        let older = ready("1.2.0");
-        let notices = registry(&automatic(&older));
-        assert_eq!(ids(&notices), ["desktop-update:1.2.0:ready"]);
-        assert_eq!(notices[0].message, "Grail 1.2.0 is ready to install");
-        assert_eq!(
-            notices[0].action,
-            Some((crate::i18n::LocalizedText::english("Restart"), Act::Install))
-        );
-        assert_eq!(notices[0].lifecycle, Lifecycle::UntilNewer);
-
-        let busy = automatic(&older);
         let notices = registry(&busy);
         assert_eq!(
-            notices
-                .iter()
-                .filter(|notice| notice.id.starts_with("desktop-update:"))
-                .count(),
-            1
-        );
-        let mut notifications = Notifications {
-            stored: Some(Stored::default()),
-            ..Notifications::default()
-        };
-        let now = now_ms();
-        assert_eq!(
-            notifications.current(notices, now).map(|notice| notice.id),
-            Some("desktop-update:1.2.0:ready".into())
-        );
-
-        let newer = ready("1.3.0");
-        assert_eq!(
-            ids(&registry(&automatic(&newer))),
-            ["desktop-update:1.3.0:ready"]
-        );
-        let mut stored = Stored::default();
-        assert!(stored.mark_update_shown("1.2.0"));
-        notifications.stored = Some(stored);
-        let current = |notifications: &Notifications, update| {
             notifications
-                .current(registry(&automatic(update)), now)
-                .map(|notice| notice.id)
-        };
-        assert_eq!(current(&notifications, &older), None);
-        assert_eq!(
-            current(&notifications, &newer),
-            Some("desktop-update:1.3.0:ready".into())
+                .current(notices.clone())
+                .map(|notice| notice.id),
+            Some("missing-stt".into()),
+            "session notices wait for stored dismissals"
         );
-    }
-
-    #[test]
-    fn a_shown_ready_toast_stays_hidden_for_its_version_after_a_relaunch() {
-        let mut stored = Stored {
-            dismissed: vec!["auth-promotion".into()],
-            ..Stored::default()
-        };
-        assert!(stored.mark_update_shown("1.2.0"), "Later or its timeout");
-        assert!(!stored.mark_update_shown("1.2.0"));
-        assert!(!stored.mark_update_shown("1.1.0"));
-
-        let saved: Value = serde_json::from_str(&stored.encode()).unwrap();
-        let relaunched = Notifications {
-            stored: Some(Stored::decode(Some(&saved))),
-            ..Notifications::default()
-        };
-        assert_eq!(relaunched.stored.as_ref(), Some(&stored));
-        let now = now_ms();
-        let current = |update: &UpdateMenu| {
-            relaunched
-                .current(registry(&automatic(update)), now)
-                .map(|notice| notice.id)
-        };
-        assert_eq!(current(&ready("1.2.0")), None);
-        assert_eq!(
-            current(&ready("1.1.0")),
-            None,
-            "an older version never brings it back"
-        );
-        assert_eq!(
-            current(&ready("1.3.0")),
-            Some("desktop-update:1.3.0:ready".into())
-        );
-        assert_eq!(
-            current(&ready("1.3.0-rc.1")),
-            Some("desktop-update:1.3.0-rc.1:ready".into())
-        );
-    }
-
-    #[test]
-    fn a_ready_update_stays_until_dismissed_and_counts_down_only_when_opted_in() {
-        for automatic in [false, true] {
-            let update = ready("1.2.0");
-            let manual = Inputs {
-                automatic,
-                update: &update,
-                ..inputs(("local_file", "whisper-small"), ("claude_code", "sonnet"))
-            };
-            let notices = registry(&manual);
-            assert_eq!(ids(&notices), ["desktop-update:1.2.0:ready"]);
-            assert!(notices[0].sticky, "automatic: {automatic}");
-            assert_eq!(notices[0].action.map(|(_, act)| act), Some(Act::Install));
-
-            let opted_in = Inputs {
-                restart: true,
-                ..manual
-            };
-            let notices = registry(&opted_in);
-            assert!(notices[0].sticky);
-            assert_eq!(
-                notices[0].action.map(|(_, act)| act),
-                Some(Act::AutomaticRestart)
-            );
-            assert!(
-                registry(&Inputs {
-                    live: true,
-                    ..opted_in
-                })
-                .is_empty()
-            );
-            assert_eq!(
-                registry(&Inputs {
-                    installing: true,
-                    ..opted_in
-                })[0]
-                    .action,
-                None
-            );
+        notifications.stored = Some(Stored::default());
+        for next in [Some("downloading-model"), Some("missing-stt"), None] {
+            let shown = notifications.current(notices.clone());
+            assert_eq!(shown.as_ref().map(|notice| notice.id.as_str()), next);
+            if let Some(shown) = shown {
+                notifications.timed_out(shown.dismissal);
+            }
         }
-    }
-
-    #[test]
-    fn the_ready_toast_waits_for_a_live_meeting_to_end() {
-        let update = ready("1.2.0");
-        let during = Inputs {
-            live: true,
-            ..automatic(&update)
-        };
-        assert!(registry(&during).is_empty());
         assert_eq!(
-            ids(&registry(&Inputs {
-                live: false,
-                ..during
-            })),
-            ["desktop-update:1.2.0:ready"]
+            Stored::decode(Some(&json!({"dismissed": ["auth-promotion"]}))),
+            Stored {
+                dismissed: vec!["auth-promotion".into()],
+            }
         );
     }
 }

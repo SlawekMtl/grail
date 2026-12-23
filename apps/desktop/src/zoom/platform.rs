@@ -28,26 +28,19 @@ use raw_window_handle::{
 
 use super::{Factor, MinSizes};
 
-#[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]
 type AppearanceCallback = Rc<RefCell<Box<dyn FnMut()>>>;
 
-#[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]
 struct TrackedWindow {
     callback: Weak<RefCell<Box<dyn FnMut()>>>,
-    #[cfg(target_os = "windows")]
     hwnd: windows::Win32::Foundation::HWND,
-    #[cfg(target_os = "linux")]
-    x_window: Option<u32>,
 }
 
 #[derive(Default)]
-#[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]
 struct AppearanceState {
     override_value: Cell<Option<WindowAppearance>>,
     windows: RefCell<Vec<TrackedWindow>>,
 }
 
-#[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]
 impl AppearanceState {
     fn effective(&self, native: WindowAppearance) -> WindowAppearance {
         self.override_value.get().unwrap_or(native)
@@ -60,18 +53,11 @@ impl AppearanceState {
     fn register(
         &self,
         callback: Weak<RefCell<Box<dyn FnMut()>>>,
-        #[cfg(target_os = "windows")] hwnd: windows::Win32::Foundation::HWND,
-        #[cfg(target_os = "linux")] x_window: Option<u32>,
+        hwnd: windows::Win32::Foundation::HWND,
     ) {
         let mut windows = self.windows.borrow_mut();
         windows.retain(|entry| entry.callback.strong_count() > 0);
-        windows.push(TrackedWindow {
-            callback,
-            #[cfg(target_os = "windows")]
-            hwnd,
-            #[cfg(target_os = "linux")]
-            x_window,
-        });
+        windows.push(TrackedWindow { callback, hwnd });
     }
 
     fn set_override(&self, appearance: Option<WindowAppearance>, native_default: WindowAppearance) {
@@ -82,25 +68,9 @@ impl AppearanceState {
         let callbacks = {
             let mut windows = self.windows.borrow_mut();
             windows.retain(|entry| entry.callback.strong_count() > 0);
-            #[cfg(target_os = "windows")]
-            {
-                let dark = is_dark(effective);
-                for entry in windows.iter() {
-                    crate::platform::windows::apply_dark_mode(entry.hwnd, dark);
-                }
-            }
-            #[cfg(target_os = "linux")]
-            {
-                let variant = appearance.map(
-                    |appearance| {
-                        if is_dark(appearance) { "dark" } else { "light" }
-                    },
-                );
-                for entry in windows.iter() {
-                    if let Some(x_window) = entry.x_window {
-                        crate::platform::windows::apply_x11_theme_variant(x_window, variant);
-                    }
-                }
+            let dark = is_dark(effective);
+            for entry in windows.iter() {
+                crate::platform::windows::apply_dark_mode(entry.hwnd, dark);
             }
             windows
                 .iter()
@@ -118,7 +88,6 @@ impl AppearanceState {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn is_dark(appearance: WindowAppearance) -> bool {
     matches!(
         appearance,
@@ -130,7 +99,6 @@ pub struct ZoomPlatform {
     native: Rc<dyn Platform>,
     factor: Factor,
     min_sizes: MinSizes,
-    #[cfg(not(target_os = "macos"))]
     appearance: Rc<AppearanceState>,
 }
 
@@ -140,7 +108,6 @@ impl ZoomPlatform {
             native,
             factor,
             min_sizes,
-            #[cfg(not(target_os = "macos"))]
             appearance: Rc::new(AppearanceState::default()),
         }
     }
@@ -149,20 +116,12 @@ impl ZoomPlatform {
 struct ZoomWindow {
     native: Box<dyn PlatformWindow>,
     factor: Factor,
-    content_size: Rc<Cell<Size<Pixels>>>,
     dialog_parent: Rc<crate::platform::os::DialogParentGuard>,
-    #[cfg(not(target_os = "macos"))]
     appearance: Rc<AppearanceState>,
-    #[cfg(not(target_os = "macos"))]
     appearance_callback: RefCell<Option<AppearanceCallback>>,
-    #[cfg(target_os = "windows")]
     hwnd: windows::Win32::Foundation::HWND,
-    #[cfg(target_os = "windows")]
     foreground: ForegroundExecutor,
-    #[cfg(target_os = "windows")]
     panel_show: Option<Task<()>>,
-    #[cfg(target_os = "linux")]
-    x_window: Option<u32>,
 }
 
 fn down(point: Point<Pixels>, factor: f32) -> Point<Pixels> {
@@ -245,47 +204,18 @@ pub(super) fn unzoom(event: PlatformInput, factor: f32) -> PlatformInput {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Engine {
-    Chromium,
-    WebKit,
-    WebKitGtk,
+fn wheel_lines_to_pixels(lines: f32) -> Pixels {
+    px(lines * 100. / 3.)
 }
 
-impl Engine {
-    const NATIVE: Self = if cfg!(target_os = "windows") {
-        Self::Chromium
-    } else if cfg!(target_os = "macos") {
-        Self::WebKit
-    } else {
-        Self::WebKitGtk
-    };
-
-    fn pixels(self, lines: f32, extent: Pixels) -> Pixels {
-        px(match self {
-            Self::Chromium => lines * 100. / 3.,
-            Self::WebKit => lines * 40.,
-            Self::WebKitGtk => {
-                let step = f64::from(f32::from(extent).trunc()).powf(2. / 3.).trunc();
-                lines * step as f32 / 3.
-            }
-        })
-    }
-}
-
-fn wheel_pixels(event: PlatformInput, engine: Engine, content_size: Size<Pixels>) -> PlatformInput {
+fn wheel_pixels(event: PlatformInput) -> PlatformInput {
     let PlatformInput::Scroll(mut event) = event else {
         return event;
     };
     if let ScrollDelta::Lines(lines) = event.delta {
-        let across = if event.modifiers.shift {
-            content_size.height
-        } else {
-            content_size.width
-        };
         event.delta = ScrollDelta::Pixels(point(
-            engine.pixels(lines.x, across),
-            engine.pixels(lines.y, content_size.height),
+            wheel_lines_to_pixels(lines.x),
+            wheel_lines_to_pixels(lines.y),
         ));
     }
     PlatformInput::Scroll(event)
@@ -317,7 +247,6 @@ impl Platform for ZoomPlatform {
             options.bounds.size = options.bounds.size.max(&minimum);
             self.min_sizes.borrow_mut().push((handle, base));
         }
-        #[cfg(target_os = "windows")]
         let panel = (options.kind == gpui::WindowKind::PopUp && !options.focus && options.show)
             .then(|| {
                 options.show = false;
@@ -331,9 +260,7 @@ impl Platform for ZoomPlatform {
         if native.is_active() {
             dialog_parent.focus();
         }
-        #[cfg(target_os = "windows")]
         let hwnd = native.get_raw_handle();
-        #[cfg(target_os = "windows")]
         let panel_show = if let Some((bounds, display)) = panel {
             crate::platform::windows::prepare_floating_panel(hwnd, bounds, display)?;
             Some(self.foreground_executor().spawn(async move {
@@ -342,39 +269,18 @@ impl Platform for ZoomPlatform {
         } else {
             None
         };
-        #[cfg(target_os = "windows")]
         if let Some(overridden) = self.appearance.override_value() {
             crate::platform::windows::apply_dark_mode(hwnd, is_dark(overridden));
         }
-        #[cfg(target_os = "linux")]
-        let x_window = match raw_handle {
-            Some(raw_window_handle::RawWindowHandle::Xcb(handle)) => Some(handle.window.get()),
-            _ => None,
-        };
-        #[cfg(target_os = "linux")]
-        if let (Some(x_window), Some(overridden)) = (x_window, self.appearance.override_value()) {
-            crate::platform::windows::apply_x11_theme_variant(
-                x_window,
-                Some(if is_dark(overridden) { "dark" } else { "light" }),
-            );
-        }
         Ok(Box::new(ZoomWindow {
-            content_size: Rc::new(Cell::new(native.content_size())),
             native,
             factor: self.factor.clone(),
             dialog_parent,
-            #[cfg(not(target_os = "macos"))]
             appearance: self.appearance.clone(),
-            #[cfg(not(target_os = "macos"))]
             appearance_callback: RefCell::new(None),
-            #[cfg(target_os = "windows")]
             hwnd,
-            #[cfg(target_os = "windows")]
             foreground: self.native.foreground_executor(),
-            #[cfg(target_os = "windows")]
             panel_show,
-            #[cfg(target_os = "linux")]
-            x_window,
         }))
     }
 
@@ -465,26 +371,12 @@ impl Platform for ZoomPlatform {
     }
 
     fn window_appearance(&self) -> WindowAppearance {
-        #[cfg(target_os = "macos")]
-        {
-            self.native.window_appearance()
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            self.appearance.effective(self.native.window_appearance())
-        }
+        self.appearance.effective(self.native.window_appearance())
     }
 
     fn set_window_appearance(&self, appearance: Option<WindowAppearance>) {
-        #[cfg(target_os = "macos")]
-        {
-            self.native.set_window_appearance(appearance);
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            self.appearance
-                .set_override(appearance, self.native.window_appearance());
-        }
+        self.appearance
+            .set_override(appearance, self.native.window_appearance());
     }
 
     fn button_layout(&self) -> Option<WindowButtonLayout> {
@@ -507,56 +399,7 @@ impl Platform for ZoomPlatform {
         &self,
         options: PathPromptOptions,
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
-        #[cfg(target_os = "linux")]
-        {
-            let fallback_directories = options.directories;
-            let fallback_multiple = options.multiple;
-            let fallback_prompt = options.prompt.as_ref().map(|p| p.to_string());
-            let native = self.native.prompt_for_paths(options);
-            let (tx, rx) = oneshot::channel();
-            self.native
-                .foreground_executor()
-                .spawn(async move {
-                    let result = match native.await {
-                        Ok(Ok(paths)) => Ok(paths),
-                        Ok(Err(error)) if is_linux_portal_missing(&error) => {
-                            let mut dialog = crate::platform::os::file_dialog();
-                            if let Some(title) = fallback_prompt {
-                                dialog = dialog.set_title(title);
-                            }
-                            let selected = crate::platform::os::dialog(|| async move {
-                                match (fallback_directories, fallback_multiple) {
-                                    (true, true) => dialog.pick_folders().await.map(|list| {
-                                        list.into_iter().map(|f| f.path().to_path_buf()).collect()
-                                    }),
-                                    (true, false) => dialog
-                                        .pick_folder()
-                                        .await
-                                        .map(|f| vec![f.path().to_path_buf()]),
-                                    (false, true) => dialog.pick_files().await.map(|list| {
-                                        list.into_iter().map(|f| f.path().to_path_buf()).collect()
-                                    }),
-                                    (false, false) => dialog
-                                        .pick_file()
-                                        .await
-                                        .map(|f| vec![f.path().to_path_buf()]),
-                                }
-                            })
-                            .await;
-                            Ok(selected)
-                        }
-                        Ok(Err(error)) => Err(error),
-                        Err(_) => Ok(None),
-                    };
-                    let _ = tx.send(result);
-                })
-                .detach();
-            rx
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            self.native.prompt_for_paths(options)
-        }
+        self.native.prompt_for_paths(options)
     }
 
     fn prompt_for_new_path(
@@ -566,40 +409,7 @@ impl Platform for ZoomPlatform {
     ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
         let resolved = crate::platform::os::resolve_dialog_directory(directory);
         let target_dir = resolved.as_deref().unwrap_or(directory);
-        let native = self.native.prompt_for_new_path(target_dir, suggested_name);
-        #[cfg(target_os = "linux")]
-        {
-            let fallback_dir = resolved;
-            let fallback_name = suggested_name.map(str::to_owned);
-            let (tx, rx) = oneshot::channel();
-            self.native
-                .foreground_executor()
-                .spawn(async move {
-                    let result = match native.await {
-                        Ok(Ok(path)) => Ok(path),
-                        Ok(Err(error)) if is_linux_portal_missing(&error) => {
-                            let mut dialog = crate::platform::os::file_dialog();
-                            if let Some(dir) = fallback_dir {
-                                dialog = dialog.set_directory(dir);
-                            }
-                            if let Some(name) = fallback_name {
-                                dialog = dialog.set_file_name(name);
-                            }
-                            let selected = crate::platform::os::dialog(|| dialog.save_file()).await;
-                            Ok(selected.map(|file| file.path().to_path_buf()))
-                        }
-                        Ok(Err(error)) => Err(error),
-                        Err(_) => Ok(None),
-                    };
-                    let _ = tx.send(result);
-                })
-                .detach();
-            rx
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            native
-        }
+        self.native.prompt_for_new_path(target_dir, suggested_name)
     }
 
     fn can_select_mixed_files_and_dirs(&self) -> bool {
@@ -607,9 +417,6 @@ impl Platform for ZoomPlatform {
     }
 
     fn reveal_path(&self, path: &Path) {
-        #[cfg(target_os = "linux")]
-        crate::platform::os::reveal_path(path);
-        #[cfg(not(target_os = "linux"))]
         self.native.reveal_path(path)
     }
 
@@ -764,39 +571,8 @@ impl Platform for ZoomPlatform {
         self.native.read_from_clipboard_async()
     }
 
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn read_from_primary(&self) -> Option<ClipboardItem> {
-        self.native.read_from_primary()
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn write_to_primary(&self, item: ClipboardItem) {
-        self.native.write_to_primary(item)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn read_from_find_pasteboard(&self) -> Option<ClipboardItem> {
-        self.native.read_from_find_pasteboard()
-    }
-
-    #[cfg(target_os = "macos")]
-    fn write_to_find_pasteboard(&self, item: ClipboardItem) {
-        self.native.write_to_find_pasteboard(item)
-    }
-
     fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
         self.native.write_credentials(url, username, password)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn write_credentials_if_not_exists(
-        &self,
-        url: &str,
-        username: &str,
-        password: &[u8],
-    ) -> Task<Result<bool>> {
-        self.native
-            .write_credentials_if_not_exists(url, username, password)
     }
 
     fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
@@ -846,7 +622,6 @@ impl PlatformWindow for ZoomWindow {
     }
 
     fn resize(&mut self, size: Size<Pixels>) {
-        #[cfg(target_os = "windows")]
         if self.panel_show.is_some() {
             let scale = self.scale_factor();
             let target = size.to_device_pixels(scale);
@@ -874,18 +649,15 @@ impl PlatformWindow for ZoomWindow {
 
     fn on_input(&self, mut callback: Box<dyn FnMut(PlatformInput) -> DispatchEventResult>) {
         let factor = self.factor.clone();
-        let content_size = self.content_size.clone();
         self.native.on_input(Box::new(move |event| {
-            let event = wheel_pixels(event, Engine::NATIVE, content_size.get());
+            let event = wheel_pixels(event);
             callback(unzoom(event, factor.get()))
         }))
     }
 
     fn on_resize(&self, mut callback: Box<dyn FnMut(Size<Pixels>, f32)>) {
         let factor = self.factor.clone();
-        let content_size = self.content_size.clone();
         self.native.on_resize(Box::new(move |size, scale| {
-            content_size.set(size);
             let factor = factor.get();
             callback(size.map(|length| length / factor), scale * factor)
         }))
@@ -950,14 +722,7 @@ impl PlatformWindow for ZoomWindow {
     }
 
     fn appearance(&self) -> WindowAppearance {
-        #[cfg(target_os = "macos")]
-        {
-            self.native.appearance()
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            self.appearance.effective(self.native.appearance())
-        }
+        self.appearance.effective(self.native.appearance())
     }
 
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
@@ -995,7 +760,6 @@ impl PlatformWindow for ZoomWindow {
     }
 
     fn activate(&self) {
-        #[cfg(target_os = "windows")]
         if self.panel_show.is_some() {
             let hwnd = self.hwnd;
             self.foreground
@@ -1103,53 +867,33 @@ impl PlatformWindow for ZoomWindow {
     }
 
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
-        #[cfg(target_os = "macos")]
-        {
-            self.native.on_appearance_changed(callback);
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let shared: AppearanceCallback = Rc::new(RefCell::new(callback));
-            let weak = Rc::downgrade(&shared);
-            *self.appearance_callback.borrow_mut() = Some(shared);
-            self.appearance.register(
-                weak.clone(),
-                #[cfg(target_os = "windows")]
-                self.hwnd,
-                #[cfg(target_os = "linux")]
-                self.x_window,
-            );
-            let appearance = self.appearance.clone();
-            #[cfg(target_os = "windows")]
-            let (hwnd, foreground) = (self.hwnd, self.foreground.clone());
-            self.native.on_appearance_changed(Box::new(move || {
-                if appearance.override_value().is_some() {
-                    #[cfg(target_os = "windows")]
-                    {
-                        let appearance = appearance.clone();
-                        let weak = weak.clone();
-                        foreground
-                            .spawn(async move {
-                                if weak.upgrade().is_some()
-                                    && let Some(current) = appearance.override_value()
-                                {
-                                    crate::platform::windows::apply_dark_mode(
-                                        hwnd,
-                                        is_dark(current),
-                                    );
-                                }
-                            })
-                            .detach();
-                    }
-                    return;
-                }
-                if let Some(callback) = weak.upgrade()
-                    && let Ok(mut callback) = callback.try_borrow_mut()
-                {
-                    callback();
-                }
-            }));
-        }
+        let shared: AppearanceCallback = Rc::new(RefCell::new(callback));
+        let weak = Rc::downgrade(&shared);
+        *self.appearance_callback.borrow_mut() = Some(shared);
+        self.appearance.register(weak.clone(), self.hwnd);
+        let appearance = self.appearance.clone();
+        let (hwnd, foreground) = (self.hwnd, self.foreground.clone());
+        self.native.on_appearance_changed(Box::new(move || {
+            if appearance.override_value().is_some() {
+                let appearance = appearance.clone();
+                let weak = weak.clone();
+                foreground
+                    .spawn(async move {
+                        if weak.upgrade().is_some()
+                            && let Some(current) = appearance.override_value()
+                        {
+                            crate::platform::windows::apply_dark_mode(hwnd, is_dark(current));
+                        }
+                    })
+                    .detach();
+                return;
+            }
+            if let Some(callback) = weak.upgrade()
+                && let Ok(mut callback) = callback.try_borrow_mut()
+            {
+                callback();
+            }
+        }));
     }
 
     fn on_button_layout_changed(&self, callback: Box<dyn FnMut()>) {
@@ -1198,16 +942,6 @@ impl PlatformWindow for ZoomWindow {
 
     fn is_simple_fullscreen(&self) -> bool {
         self.native.is_simple_fullscreen()
-    }
-
-    #[cfg(target_os = "macos")]
-    fn set_traffic_light_position(&self, position: Point<Pixels>) {
-        self.native.set_traffic_light_position(position)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn set_native_titlebar_visibility(&self, visible: bool) {
-        self.native.set_native_titlebar_visibility(visible)
     }
 
     fn show_character_palette(&self) {
@@ -1263,7 +997,6 @@ impl PlatformWindow for ZoomWindow {
         self.native.restore_native_window_state(state)
     }
 
-    #[cfg(target_os = "windows")]
     fn get_raw_handle(&self) -> windows::Win32::Foundation::HWND {
         self.native.get_raw_handle()
     }
@@ -1349,18 +1082,9 @@ impl PlatformWindow for ZoomWindow {
     }
 }
 
-#[cfg(target_os = "linux")]
-fn is_linux_portal_missing(error: &anyhow::Error) -> bool {
-    let text = format!("{error:#}").to_lowercase();
-    text.contains("xdg-desktop-portal")
-        || text.contains("filechooser")
-        || text.contains("portal")
-        || text.contains("serviceunknown")
-}
-
 #[cfg(test)]
 mod tests {
-    use gpui::{MouseButton, MouseDownEvent, ScrollEvent, TouchPhase, size};
+    use gpui::{MouseButton, MouseDownEvent, ScrollEvent, TouchPhase};
 
     use super::*;
 
@@ -1409,19 +1133,11 @@ mod tests {
 
     #[test]
     fn a_wheel_notch_scrolls_as_far_as_shippings_web_view() {
-        let scroll = |engine, delta, shift| {
-            let PlatformInput::Scroll(event) = wheel_pixels(
-                PlatformInput::Scroll(ScrollEvent {
-                    delta,
-                    modifiers: Modifiers {
-                        shift,
-                        ..Modifiers::default()
-                    },
-                    ..Default::default()
-                }),
-                engine,
-                size(px(910.), px(800.)),
-            ) else {
+        let scroll = |delta| {
+            let PlatformInput::Scroll(event) = wheel_pixels(PlatformInput::Scroll(ScrollEvent {
+                delta,
+                ..Default::default()
+            })) else {
                 panic!("still a scroll");
             };
             let ScrollDelta::Pixels(pixels) = event.delta else {
@@ -1430,35 +1146,10 @@ mod tests {
             pixels
         };
         let lines = |x, y| ScrollDelta::Lines(point(x, y));
-        assert_eq!(
-            scroll(Engine::Chromium, lines(0., -3.), false),
-            point(px(0.), px(-100.))
-        );
-        assert_eq!(
-            scroll(Engine::Chromium, lines(0., 6.), false),
-            point(px(0.), px(200.))
-        );
-        assert_eq!(
-            scroll(Engine::WebKit, lines(0., -1.), false),
-            point(px(0.), px(-40.))
-        );
-        assert_eq!(
-            scroll(Engine::WebKitGtk, lines(0., -3.), false),
-            point(px(0.), px(-86.))
-        );
-        assert_eq!(
-            scroll(Engine::WebKitGtk, lines(3., 0.), true),
-            point(px(86.), px(0.))
-        );
-        assert_eq!(
-            scroll(Engine::WebKitGtk, lines(-3., 0.), false),
-            point(px(-93.), px(0.))
-        );
+        assert_eq!(scroll(lines(0., -3.)), point(px(0.), px(-100.)));
+        assert_eq!(scroll(lines(0., 6.)), point(px(0.), px(200.)));
         let trackpad = ScrollDelta::Pixels(point(px(0.), px(-7.5)));
-        assert_eq!(
-            scroll(Engine::WebKit, trackpad, false),
-            point(px(0.), px(-7.5))
-        );
+        assert_eq!(scroll(trackpad), point(px(0.), px(-7.5)));
     }
 
     #[test]
@@ -1477,10 +1168,7 @@ mod tests {
         };
         state.register(
             Rc::downgrade(&callback),
-            #[cfg(target_os = "windows")]
             windows::Win32::Foundation::HWND::default(),
-            #[cfg(target_os = "linux")]
-            None,
         );
 
         assert_eq!(state.override_value(), None);

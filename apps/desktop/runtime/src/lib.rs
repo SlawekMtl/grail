@@ -9,7 +9,6 @@ mod search;
 mod shutdown;
 mod startup;
 mod types;
-pub mod updater;
 mod watch;
 
 use std::{
@@ -21,9 +20,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use futures::{FutureExt, future::BoxFuture};
 use grail_db_core::Db;
 use grail_db_execute::DbExecutor;
-use futures::{FutureExt, future::BoxFuture};
 use serde_json::Value;
 use tokio::sync::{Semaphore, mpsc, oneshot, watch as state};
 pub use tokio_util::sync::CancellationToken;

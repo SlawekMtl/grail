@@ -393,12 +393,10 @@ pub fn text_runs(
 
 #[cfg(test)]
 #[allow(dead_code)]
-#[path = "../../tests/a11y/platform.rs"]
 pub(crate) mod test_platform;
 
 #[cfg(test)]
 #[allow(dead_code)]
-#[path = "../../tests/a11y/tree.rs"]
 pub(crate) mod test_tree;
 
 #[cfg(test)]

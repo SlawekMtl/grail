@@ -13,8 +13,6 @@ use super::model::{MAX_TEXT, failure};
 
 mod condense;
 
-const WELCOME_TRACKING_ID: &str = "grail-onboarding-demo-v1";
-
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Part {
@@ -283,49 +281,13 @@ impl AiServices {
         if cancellation.is_cancelled() {
             return Err(ServiceError::Cancelled);
         }
-        let session = base.session_id.clone();
         let saved = self
             .runtime
             .save_document(SaveDocument { base, body })?
             .receive()
             .await?;
-        if crate::telemetry::telemetry_enabled()
-            && let Some(event) = meeting_note_completion_event(&self.runtime, session).await
-        {
-            crate::telemetry::track(event, &[]);
-        }
         Ok((saved, provider))
     }
-}
-
-pub(super) async fn meeting_note_completion_event(
-    runtime: &RuntimeHandle,
-    session: SessionId,
-) -> Option<&'static str> {
-    let welcome = async {
-        runtime
-            .read(CancellationToken::new(), move |services| async move {
-                let rows = services
-                    .executor
-                    .execute(
-                        "SELECT CASE WHEN json_valid(event_json) THEN json_extract(event_json, '$.tracking_id') END = ? AS welcome FROM sessions WHERE id = ?".into(),
-                        vec![json!(WELCOME_TRACKING_ID), json!(session)],
-                    )
-                    .await
-                    .map_err(failure)?;
-                Ok(rows.first().map(|row| row["welcome"] == json!(1)))
-            })?
-            .receive()
-            .await
-    }
-    .await
-    .ok()
-    .flatten()?;
-    Some(if welcome {
-        "welcome_meeting_note_completed"
-    } else {
-        "meeting_note_completed"
-    })
 }
 
 pub(super) fn summary_document(markdown: &str) -> Result<Value> {
@@ -416,64 +378,6 @@ pub async fn generate_with(
         Some((_, name, input)) if name == "json" => Ok(input.to_string()),
         Some(_) => Err(failure("Provider returned an unexpected tool call.")),
         None => Ok(output.text),
-    }
-}
-
-pub fn record_enhancement_result<T>(
-    is_auto: bool,
-    provider: &str,
-    model: &str,
-    used_template: bool,
-    latency: std::time::Duration,
-    result: &Result<T>,
-) {
-    let latency_ms = json!(latency.as_millis() as u64);
-    match result {
-        Ok(_) => {
-            crate::telemetry::track(
-                "note_enhanced",
-                &[
-                    ("is_auto", json!(is_auto)),
-                    ("llm_provider", json!(provider)),
-                    ("llm_model", json!(model)),
-                    ("used_template", json!(used_template)),
-                    ("summary_latency_ms", latency_ms),
-                ],
-            );
-            if used_template {
-                crate::telemetry::track(
-                    "template_applied",
-                    &[(
-                        "entry_point",
-                        json!(if is_auto { "auto_enhance" } else { "enhance" }),
-                    )],
-                );
-            }
-        }
-        Err(ServiceError::Cancelled | ServiceError::Busy) => {}
-        Err(error) => {
-            let [failure_stage, error_code, retryable, attempt] =
-                crate::telemetry::failure_properties(error, "generation");
-            crate::telemetry::track(
-                "enhancement_failed",
-                &[
-                    ("is_auto", json!(is_auto)),
-                    ("llm_provider", json!(provider)),
-                    ("summary_latency_ms", latency_ms),
-                    failure_stage,
-                    error_code,
-                    retryable,
-                    attempt,
-                ],
-            );
-            crate::telemetry::capture_operational_error(
-                "note_enhancement",
-                Some("generation"),
-                &error.to_string(),
-                Some(provider),
-                None,
-            );
-        }
     }
 }
 

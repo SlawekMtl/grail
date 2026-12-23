@@ -172,8 +172,7 @@ fn fit_min_size(window: &mut Window, base: Size<Pixels>, factor: f32, cx: &App) 
         .display(cx)
         .map(|display| display.visible_bounds().size);
     let minimum = min_size(base, factor, area);
-    let native_scale = (window.scale_factor() / factor).max(1.0);
-    if let Err(error) = crate::platform::windows::set_min_size(window, minimum, native_scale) {
+    if let Err(error) = crate::platform::windows::set_min_size(window, minimum) {
         tracing::debug!(%error, "window minimum size is unchanged");
     }
     let needed = minimum.map(|length| length / factor);
@@ -191,23 +190,9 @@ pub fn window_size(content: Size<Pixels>, cx: &App) -> Size<Pixels> {
     content.map(|length| length * factor)
 }
 
-const WINDOW_CONTROLS_GUTTER: f32 = 84.;
+pub const WINDOW_CONTROLS_GUTTER: Pixels = px(8.);
 
-pub fn window_controls_gutter(cx: &App) -> Pixels {
-    if cfg!(target_os = "macos") {
-        px(WINDOW_CONTROLS_GUTTER / factor(cx))
-    } else {
-        px(8.)
-    }
-}
-
-pub fn sidebar_min_width(cx: &App) -> Pixels {
-    if cfg!(target_os = "macos") {
-        (window_controls_gutter(cx) + px(200. - WINDOW_CONTROLS_GUTTER)).max(px(200.))
-    } else {
-        px(200.)
-    }
-}
+pub const SIDEBAR_MIN_WIDTH: Pixels = px(200.);
 
 pub fn window_controls_top(cx: &App) -> Pixels {
     px((23. / factor(cx) - 14.).max(0.))

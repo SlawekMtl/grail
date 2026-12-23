@@ -17,7 +17,6 @@ use super::services::{
 use crate::platform::permissions::{NativePermissions, Permission, Status};
 
 pub const PERMISSION_ALLOWED: &str = "Allowed";
-pub const PERMISSION_NOT_REQUIRED: &str = "Not required";
 
 pub fn failure(error: impl std::fmt::Display) -> ServiceError {
     ServiceError::Failed(error.to_string().into())
@@ -107,12 +106,10 @@ impl LocalServices {
                     .map_err(failure)?;
                 permissions_ready = states
                     .iter()
-                    .filter(|(id, _, _)| id != "screen_recording")
-                    .all(|(_, _, status)| matches!(status, Status::Granted | Status::NotRequired));
+                    .all(|(_, _, status)| matches!(status, Status::Granted));
                 for (id, title, status) in states {
                     let detail = match status {
                         Status::Granted => PERMISSION_ALLOWED.into(),
-                        Status::NotRequired => PERMISSION_NOT_REQUIRED.into(),
                         Status::Denied(error) => error,
                     };
                     rows.push(row(&id, title, &detail));
@@ -151,32 +148,8 @@ impl LocalServices {
                 let stt_model = prefs.text("current_stt_model");
                 for model in models::ModelService::registry() {
                     let state = self.models.state(model.clone()).await?;
-                    if state.unavailable == Some(models::NOT_IN_BUILD) && !state.installed {
-                        continue;
-                    }
                     let id = model.cli_name();
-                    let in_process = matches!(
-                        &model,
-                        grail_local_model::LocalModel::Soniqo(_)
-                            | grail_local_model::LocalModel::AppleSpeech(_)
-                            | grail_local_model::LocalModel::Whisper(_)
-                    );
-                    let selected = match &model {
-                        grail_local_model::LocalModel::Soniqo(_) => {
-                            matches!(stt_provider.as_str(), "soniqo" | "grail" | "hyprnote")
-                                && stt_model == id
-                        }
-                        grail_local_model::LocalModel::AppleSpeech(_) => {
-                            matches!(
-                                stt_provider.as_str(),
-                                "apple_speech" | "apple-speech" | "grail" | "hyprnote"
-                            ) && stt_model == id
-                        }
-                        grail_local_model::LocalModel::Whisper(_) => {
-                            stt_provider == "local_file" && stt_model == id
-                        }
-                        _ => false,
-                    };
+                    let selected = stt_provider == "local_file" && stt_model == id;
                     let progress = match &state.progress {
                         Some(grail_model_downloader::DownloadStatus::Downloading(percent)) => {
                             format!(" · Downloading {percent}%")
@@ -199,12 +172,10 @@ impl LocalServices {
                             } else {
                                 "Not downloaded"
                             },
-                            if in_process && state.in_use {
+                            if state.in_use {
                                 " · In use"
-                            } else if in_process && state.installed && selected {
+                            } else if state.installed && selected {
                                 " · Active"
-                            } else if state.running {
-                                " · Running"
                             } else {
                                 ""
                             },
@@ -212,15 +183,9 @@ impl LocalServices {
                         ),
                     ));
                     let mut available = Vec::new();
-                    if state.running {
-                        available.push(("stop", "Stop", Action::StopModel));
-                    } else if state.installed {
-                        if !in_process || !selected {
-                            available.push((
-                                if in_process { "use" } else { "start" },
-                                if in_process { "Use" } else { "Start" },
-                                Action::StartModel,
-                            ));
+                    if state.installed {
+                        if !selected {
+                            available.push(("use", "Use", Action::StartModel));
                         }
                         available.push(("delete", "Delete", Action::DeleteModel));
                     } else {
@@ -300,7 +265,7 @@ impl LocalServices {
                 let settings = mutation.operation.action == Action::OpenPermissionSettings;
                 tokio::task::spawn_blocking(move || {
                     if settings {
-                        return native.open_settings(permission);
+                        return native.open_settings();
                     }
                     match native.request(permission) {
                         Status::Denied(error) => Err(failure(error)),
@@ -319,14 +284,9 @@ impl LocalServices {
                     Action::CancelDownload => self.models.cancel(model).await?,
                     Action::DeleteModel => self.models.delete(model).await?,
                     Action::StartModel => {
-                        self.models.stop().await?;
-                        let endpoint = self.models.start(model.clone(), request.cancel).await?;
-                        if let Err(error) = self.host.use_model(model.clone(), endpoint).await {
-                            self.models.stop().await?;
-                            return Err(error);
-                        }
+                        let endpoint = self.models.start(model.clone()).await?;
+                        self.host.use_model(model, endpoint).await?;
                     }
-                    Action::StopModel => self.models.stop().await?,
                     _ => return Err(ServiceError::Conflict),
                 }
             }
@@ -404,9 +364,6 @@ fn permission(id: &str) -> Result<Permission> {
     match id {
         "microphone" => Ok(Permission::Microphone),
         "system_audio" => Ok(Permission::SystemAudio),
-        #[cfg(target_os = "macos")]
-        "screen_recording" => Ok(Permission::ScreenRecording),
-        "accessibility" => Ok(Permission::Accessibility),
         _ => Err(ServiceError::Conflict),
     }
 }
@@ -415,13 +372,6 @@ fn permission_rows(permissions: &NativePermissions) -> Vec<(String, &'static str
     [
         ("microphone", "Microphone", Permission::Microphone),
         ("system_audio", "System audio", Permission::SystemAudio),
-        #[cfg(target_os = "macos")]
-        (
-            "screen_recording",
-            "Screen recording (optional)",
-            Permission::ScreenRecording,
-        ),
-        ("accessibility", "Accessibility", Permission::Accessibility),
     ]
     .into_iter()
     .map(|(id, title, permission)| (id.into(), title, permissions.check(permission)))

@@ -57,14 +57,6 @@ pub const PAGES: &[Page] = &[
             "Tags",
             "App icon",
             "About",
-            #[cfg(target_os = "linux")]
-            "Documentation",
-            #[cfg(target_os = "linux")]
-            "Report a Bug",
-            #[cfg(target_os = "linux")]
-            "Suggest a Feature",
-            #[cfg(target_os = "linux")]
-            "Quit Grail",
         ],
     ),
     page_entry(
@@ -179,8 +171,6 @@ pub const PAGES: &[Page] = &[
             "System permissions",
             "Microphone",
             "System audio",
-            #[cfg(target_os = "macos")]
-            "Screen recording (optional)",
             "Accessibility",
         ],
     ),

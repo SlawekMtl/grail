@@ -23,11 +23,7 @@ impl WorkspaceView {
         cx: &Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let colors = theme(window);
-        let modifier = if cfg!(target_os = "macos") {
-            "⌘"
-        } else {
-            "Ctrl"
-        };
+        let modifier = "Ctrl";
         let (outer, inset, outer_hover) = if crate::ui::theme::is_dark(window) {
             (0.35, 0.08, 0.5)
         } else {
@@ -159,11 +155,11 @@ impl WorkspaceView {
         )
     }
 
-    fn home_title_inset(&self, window: &Window, cx: &Context<Self>) -> Pixels {
+    fn home_title_inset(&self, window: &Window) -> Pixels {
         let surface = window.viewport_size().width;
         let column = ((surface - px(HOME_COLUMN_WIDTH)) / 2.).max(px(0.)) + px(8.);
         let controls =
-            crate::zoom::window_controls_gutter(cx) + px(super::sidebar::CHROME_BUTTON_SIZE + 8.);
+            crate::zoom::WINDOW_CONTROLS_GUTTER + px(super::sidebar::CHROME_BUTTON_SIZE + 8.);
         (controls - column).max(px(0.))
     }
 
@@ -270,7 +266,7 @@ impl Render for WorkspaceView {
             ),
             _ => None,
         };
-        let sidebar_width = f32::from(crate::zoom::sidebar_min_width(cx));
+        let sidebar_width = f32::from(crate::zoom::SIDEBAR_MIN_WIDTH);
         let sidebar = if !column {
             None
         } else if let Some(nav) = resource_nav {
@@ -302,7 +298,7 @@ impl Render for WorkspaceView {
             let title_row = home_in_title_bar.then(|| {
                 (
                     crate::zoom::title_bar_height(cx),
-                    self.home_title_inset(window, cx),
+                    self.home_title_inset(window),
                 )
             });
             self.library
@@ -313,7 +309,7 @@ impl Render for WorkspaceView {
                 div()
                     .absolute()
                     .top_0()
-                    .left(crate::zoom::window_controls_gutter(cx))
+                    .left(crate::zoom::WINDOW_CONTROLS_GUTTER)
                     .h(crate::zoom::title_bar_height(cx))
                     .flex()
                     .items_center()

@@ -1,30 +1,17 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    process::Stdio,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
-use desktop_runtime::{CancellationToken, Result, ServiceError};
-use futures::future::BoxFuture;
+use desktop_runtime::Result;
 use grail_local_model::LocalModel;
 use grail_model_downloader::{DownloadStatus, ModelDownloadManager, ModelDownloaderRuntime};
-use tokio::process::Child;
 
 use super::failure;
 
-pub struct EngineResources {
-    pub argmax: PathBuf,
-    pub argmax_api_key: String,
-}
-
-pub const UNAVAILABLE_ON_PLATFORM: &str = "Unavailable on this platform";
-pub const NOT_IN_BUILD: &str = "Not available in this build";
 pub(crate) const MODEL_NOT_DOWNLOADED: &str =
     "Download the model with Add model before starting it";
-pub(crate) const NEEDS_APPLE_SILICON: &str =
-    "This model requires Apple Silicon; choose a cloud transcription provider on this platform";
 
 struct DownloadRuntime {
     directory: PathBuf,
@@ -45,34 +32,21 @@ impl ModelDownloaderRuntime<LocalModel> for DownloadRuntime {
 pub struct ModelService {
     downloader: ModelDownloadManager<LocalModel>,
     runtime: Arc<DownloadRuntime>,
-    resources: EngineResources,
-    running: tokio::sync::Mutex<Option<RunningModel>>,
     whisper: super::whisper::Engine,
     capture_active: Arc<dyn Fn() -> bool + Send + Sync>,
-    meeting_languages: MeetingLanguages,
-}
-
-type MeetingLanguages =
-    Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<grail_language::Language>>> + Send + Sync>;
-
-struct RunningModel {
-    model: LocalModel,
-    url: String,
-    child: Child,
 }
 
 #[derive(Clone, Debug)]
 pub struct ModelState {
     pub model: LocalModel,
     pub installed: bool,
-    pub running: bool,
     pub in_use: bool,
     pub progress: Option<DownloadStatus>,
     pub unavailable: Option<&'static str>,
 }
 
 impl ModelService {
-    pub fn new(directory: PathBuf, resources: EngineResources) -> Self {
+    pub fn new(directory: PathBuf) -> Self {
         let runtime = Arc::new(DownloadRuntime {
             directory,
             progress: Mutex::new(HashMap::new()),
@@ -80,11 +54,8 @@ impl ModelService {
         Self {
             downloader: ModelDownloadManager::new(runtime.clone()),
             runtime,
-            resources,
-            running: tokio::sync::Mutex::new(None),
             whisper: super::whisper::Engine::default(),
             capture_active: Arc::new(|| false),
-            meeting_languages: Arc::new(|| Box::pin(async { Ok(Vec::new()) })),
         }
     }
 
@@ -96,37 +67,12 @@ impl ModelService {
         self
     }
 
-    pub fn with_meeting_languages(mut self, meeting_languages: MeetingLanguages) -> Self {
-        self.meeting_languages = meeting_languages;
-        self
-    }
-
-    async fn with_apple_speech_locale<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&str) -> grail_transcribe_speechanalyzer::Result<T> + Send + 'static,
-    ) -> Result<grail_transcribe_speechanalyzer::Result<T>> {
-        let languages = (self.meeting_languages)().await?;
-        tokio::task::spawn_blocking(move || {
-            let preferred = grail_transcribe_speechanalyzer::preferred_locales()?;
-            work(&apple_speech_locale(&preferred, &languages)?)
-        })
-        .await
-        .map_err(failure)
-    }
-
-    pub fn is_in_process_busy(&self, model: &LocalModel) -> bool {
-        matches!(
-            model,
-            LocalModel::Soniqo(_) | LocalModel::AppleSpeech(_) | LocalModel::Whisper(_)
-        ) && (self.capture_active)()
+    pub fn is_in_process_busy(&self) -> bool {
+        (self.capture_active)()
     }
 
     pub fn registry() -> Vec<LocalModel> {
-        grail_local_stt_core::SUPPORTED_MODELS
-            .iter()
-            .cloned()
-            .chain(super::whisper::MODELS.map(LocalModel::Whisper))
-            .collect()
+        super::whisper::MODELS.map(LocalModel::Whisper).to_vec()
     }
 
     pub fn active_downloads(&self) -> Vec<(String, u8)> {
@@ -157,99 +103,35 @@ impl ModelService {
             .ok_or_else(|| failure("Unknown or unsupported model"))
     }
 
-    pub fn unavailable(&self, model: &LocalModel) -> Option<&'static str> {
-        if let LocalModel::Whisper(_) = model {
-            return super::whisper::unavailable();
-        }
-        if !model.is_available_on_current_platform() {
-            return Some(UNAVAILABLE_ON_PLATFORM);
-        }
-        let engine = match model {
-            LocalModel::Am(_) => &self.resources.argmax,
-            _ => return None,
-        };
-        (!engine.is_file()).then_some(NOT_IN_BUILD)
+    pub fn unavailable(&self) -> Option<&'static str> {
+        super::whisper::unavailable()
     }
 
-    fn ensure_available(&self, model: &LocalModel) -> Result<()> {
-        if let (LocalModel::Whisper(_), Some(reason)) = (model, self.unavailable(model)) {
-            return Err(failure(format!(
-                "On-device Whisper can't run on this computer: {reason} Choose a cloud transcription provider instead"
-            )));
-        }
-        match self.unavailable(model) {
-            Some(UNAVAILABLE_ON_PLATFORM) => Err(failure(NEEDS_APPLE_SILICON)),
-            Some(_) => Err(failure(format!(
-                "{} is not available in this build of Grail; choose another model or provider",
-                model.display_name()
+    fn ensure_available(&self) -> Result<()> {
+        match self.unavailable() {
+            Some(reason) => Err(failure(format!(
+                "On-device Whisper can't run on this computer: {reason}"
             ))),
             None => Ok(()),
         }
     }
 
     pub async fn state(&self, model: LocalModel) -> Result<ModelState> {
-        let unavailable = self.unavailable(&model);
-        if unavailable == Some(UNAVAILABLE_ON_PLATFORM) {
-            return Ok(ModelState {
-                model,
-                installed: false,
-                running: false,
-                in_use: false,
-                progress: None,
-                unavailable,
-            });
-        }
-        let mut native_progress = None;
-        let installed = match model.clone() {
-            LocalModel::Soniqo(native) if model.is_available_on_current_platform() => {
-                let state = tokio::task::spawn_blocking(move || {
-                    grail_transcribe_soniqo::model_download_state(native)
-                })
-                .await
-                .map_err(failure)?
-                .map_err(failure)?;
-                native_progress =
-                    download_status(&state.status, state.progress_percent, state.error);
-                state.status == "ready"
-            }
-            LocalModel::AppleSpeech(_) if model.is_available_on_current_platform() => match self
-                .with_apple_speech_locale(grail_transcribe_speechanalyzer::model_download_state)
-                .await?
-            {
-                Ok(state) => {
-                    native_progress =
-                        download_status(&state.status, state.progress_percent, state.error);
-                    state.status == "ready"
-                }
-                Err(error @ grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage) => {
-                    native_progress = Some(DownloadStatus::Failed(error.to_string()));
-                    false
-                }
-                Err(error) => return Err(failure(error)),
-            },
-            _ => self
-                .downloader
-                .is_downloaded(&model)
-                .await
-                .map_err(failure)?,
-        };
-        let mut running = self.running.lock().await;
-        let running = &mut *running;
-        if let Some(current) = running.as_mut()
-            && current.child.try_wait().map_err(failure)?.is_some()
-        {
-            *running = None;
-        }
+        let unavailable = self.unavailable();
+        let installed = self
+            .downloader
+            .is_downloaded(&model)
+            .await
+            .map_err(failure)?;
         Ok(ModelState {
-            running: running.as_ref().is_some_and(|r| r.model == model),
-            in_use: self.is_in_process_busy(&model),
-            progress: native_progress.or(self
+            in_use: self.is_in_process_busy(),
+            progress: self
                 .runtime
                 .progress
                 .lock()
                 .map_err(|_| failure("Model state lock poisoned"))?
                 .get(&model)
-                .cloned()),
+                .cloned(),
             model,
             installed,
             unavailable,
@@ -257,238 +139,46 @@ impl ModelService {
     }
 
     pub async fn download(&self, model: LocalModel) -> Result<()> {
-        self.ensure_available(&model)?;
-        match model {
-            LocalModel::Soniqo(native) => tokio::task::spawn_blocking(move || {
-                grail_transcribe_soniqo::start_model_download(native)
-            })
-            .await
-            .map_err(failure)?
-            .map_err(failure),
-            LocalModel::AppleSpeech(_) => self
-                .with_apple_speech_locale(grail_transcribe_speechanalyzer::start_model_download)
-                .await?
-                .map_err(failure),
-            _ => self.downloader.download(&model).await.map_err(failure),
-        }
+        self.ensure_available()?;
+        self.downloader.download(&model).await.map_err(failure)
     }
 
     pub async fn cancel(&self, model: LocalModel) -> Result<()> {
-        if self.is_in_process_busy(&model) {
+        if self.is_in_process_busy() {
             return Err(failure(
                 "Finish the active recording before changing or resetting this model",
             ));
         }
-        match model {
-            LocalModel::Soniqo(native) => {
-                tokio::task::spawn_blocking(move || grail_transcribe_soniqo::reset_model(native))
-                    .await
-                    .map_err(failure)?
-                    .map_err(failure)
-            }
-            LocalModel::AppleSpeech(_) => self
-                .with_apple_speech_locale(grail_transcribe_speechanalyzer::release_locale)
-                .await?
-                .map_err(failure),
-            _ => self
-                .downloader
-                .cancel_download(&model)
-                .await
-                .map(|_| ())
-                .map_err(failure),
-        }
+        self.downloader
+            .cancel_download(&model)
+            .await
+            .map(|_| ())
+            .map_err(failure)
     }
 
     pub async fn delete(&self, model: LocalModel) -> Result<()> {
-        if self.is_in_process_busy(&model) {
+        if self.is_in_process_busy() {
             return Err(failure(
                 "Finish the active recording before deleting this model",
             ));
         }
-        if self
-            .running
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|r| r.model == model)
-        {
-            return Err(failure("Stop this model before deleting it"));
-        }
         self.cancel(model.clone()).await?;
-        match model {
-            LocalModel::Soniqo(native) => {
-                tokio::task::spawn_blocking(move || grail_transcribe_soniqo::delete_model(native))
-                    .await
-                    .map_err(failure)?
-                    .map_err(failure)
-            }
-            LocalModel::AppleSpeech(_) => Ok(()),
-            _ => self.downloader.delete(&model).await.map_err(failure),
-        }
+        self.downloader.delete(&model).await.map_err(failure)
     }
 
-    pub async fn batch(&self, model: LocalModel, cancel: CancellationToken) -> Result<String> {
-        match &model {
-            LocalModel::Soniqo(_) => {
-                self.ensure_available(&model)?;
-                if !self.state(model).await?.installed {
-                    return Err(failure(MODEL_NOT_DOWNLOADED));
-                }
-                Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into())
-            }
-            LocalModel::AppleSpeech(_) => {
-                self.ensure_available(&model)?;
-                if !self.state(model).await?.installed {
-                    return Err(failure(MODEL_NOT_DOWNLOADED));
-                }
-                Ok(grail_transcribe_speechanalyzer::LOCAL_BASE_URL.into())
-            }
-            _ => self.start(model, cancel).await,
-        }
-    }
-
-    pub async fn start(&self, model: LocalModel, cancel: CancellationToken) -> Result<String> {
-        self.ensure_available(&model)?;
+    pub async fn start(&self, model: LocalModel) -> Result<String> {
+        self.ensure_available()?;
         if !self.state(model.clone()).await?.installed {
             return Err(failure(MODEL_NOT_DOWNLOADED));
         }
-        let mut running = self.running.lock().await;
-        let running = &mut *running;
-        match &model {
-            LocalModel::Soniqo(_) => {
-                stop_running(running).await?;
-                return Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into());
-            }
-            LocalModel::AppleSpeech(_) => {
-                stop_running(running).await?;
-                return Ok(grail_transcribe_speechanalyzer::LOCAL_BASE_URL.into());
-            }
-            LocalModel::Whisper(_) => {
-                stop_running(running).await?;
-                return self
-                    .whisper
-                    .start(&model.install_path(&self.runtime.directory))
-                    .await;
-            }
-            _ => {}
-        }
-        if let Some(current) = running.as_ref() {
-            if current.model == model {
-                return Ok(current.url.clone());
-            }
-            return Err(failure("Stop the active model before starting another"));
-        }
-        let (url, child) = match &model {
-            LocalModel::Soniqo(_) | LocalModel::AppleSpeech(_) | LocalModel::Whisper(_) => {
-                unreachable!("in-process engines return before child startup")
-            }
-            LocalModel::GgufLlm(_) => {
-                unreachable!("the model registry lists no language models")
-            }
-            LocalModel::Am(am) => {
-                if self.resources.argmax_api_key.is_empty() {
-                    return Err(failure("Argmax engine credential is missing"));
-                }
-                let port = free_port()?;
-                let mut child = crate::platform::process::async_command(&self.resources.argmax)
-                    .args(["--port", &port.to_string()])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .kill_on_drop(true)
-                    .spawn()
-                    .map_err(failure)?;
-                let url = format!("http://127.0.0.1:{port}/v1");
-                let client = grail_am::Client::with_client(
-                    reqwest::Client::builder()
-                        .no_proxy()
-                        .build()
-                        .map_err(failure)?,
-                    &url,
-                );
-                let mut ready = false;
-                for _ in 0..40 {
-                    if cancel.is_cancelled() {
-                        return Err(ServiceError::Cancelled);
-                    }
-                    if child.try_wait().map_err(failure)?.is_some() {
-                        return Err(failure("Argmax engine exited during startup"));
-                    }
-                    if let Ok(response) = client
-                        .init(
-                            grail_am::InitRequest::new(self.resources.argmax_api_key.clone())
-                                .with_model(am.clone(), self.runtime.directory.join("stt")),
-                        )
-                        .await
-                        && response.is_success()
-                    {
-                        ready = true;
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                }
-                if !ready {
-                    return Err(failure("Argmax engine did not become ready"));
-                }
-                (url, child)
-            }
-        };
-        if cancel.is_cancelled() {
-            return Err(ServiceError::Cancelled);
-        }
-        *running = Some(RunningModel {
-            model,
-            url: url.clone(),
-            child,
-        });
-        Ok(url)
+        self.whisper
+            .start(&model.install_path(&self.runtime.directory))
+            .await
     }
 
     pub async fn start_file(&self, path: &std::path::Path) -> Result<String> {
         self.whisper.start(path).await
     }
-
-    pub async fn stop(&self) -> Result<()> {
-        stop_running(&mut *self.running.lock().await).await
-    }
-}
-
-pub(crate) fn apple_speech_locale(
-    preferred: &[String],
-    meeting_languages: &[grail_language::Language],
-) -> grail_transcribe_speechanalyzer::Result<String> {
-    grail_transcribe_speechanalyzer::session_locale(preferred, meeting_languages)
-        .ok_or(grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
-}
-
-async fn stop_running(running: &mut Option<RunningModel>) -> Result<()> {
-    if let Some(current) = running.as_mut()
-        && current.child.try_wait().map_err(failure)?.is_none()
-    {
-        current.child.kill().await.map_err(failure)?;
-        current.child.wait().await.map_err(failure)?;
-    }
-    *running = None;
-    Ok(())
-}
-
-fn download_status(
-    status: &str,
-    percent: Option<u8>,
-    error: Option<String>,
-) -> Option<DownloadStatus> {
-    match status {
-        "ready" => Some(DownloadStatus::Completed),
-        "downloading" => Some(DownloadStatus::Downloading(percent.unwrap_or(0))),
-        _ => error.map(DownloadStatus::Failed),
-    }
-}
-
-fn free_port() -> Result<u16> {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|socket| socket.local_addr())
-        .map(|address| address.port())
-        .map_err(failure)
 }
 
 #[cfg(test)]
@@ -496,112 +186,23 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn models_whose_engine_is_not_in_the_build_are_unavailable() {
-        let directory = tempfile::tempdir().unwrap();
-        let engines = tempfile::tempdir().unwrap();
-        let service = ModelService::new(
-            directory.path().to_owned(),
-            EngineResources {
-                argmax: engines.path().join("argmax"),
-                argmax_api_key: "key".into(),
-            },
-        );
-        let am = LocalModel::Am(grail_local_model::AmModel::ParakeetV2);
-        for model in [am] {
-            if !model.is_available_on_current_platform() {
-                assert_eq!(
-                    service.state(model).await.unwrap().unavailable,
-                    Some(UNAVAILABLE_ON_PLATFORM)
-                );
-                continue;
-            }
-            assert_eq!(
-                service.state(model.clone()).await.unwrap().unavailable,
-                Some(NOT_IN_BUILD)
-            );
-            let download = service.download(model.clone()).await.unwrap_err();
-            let start = service
-                .start(model.clone(), CancellationToken::new())
-                .await
-                .unwrap_err();
-            for error in [download, start] {
-                assert!(
-                    error.to_string().contains("not available in this build"),
-                    "{error}"
-                );
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn soniqo_batch_start_checks_availability_without_opening_live_session() {
-        let directory = tempfile::tempdir().unwrap();
-        let engines = tempfile::tempdir().unwrap();
-        let service = ModelService::new(
-            directory.path().to_owned(),
-            EngineResources {
-                argmax: engines.path().join("argmax"),
-                argmax_api_key: String::new(),
-            },
-        );
-        let batch = LocalModel::Soniqo(grail_local_model::SoniqoModel::ParakeetBatch);
-        match service.start(batch.clone(), CancellationToken::new()).await {
-            Ok(url) => assert_eq!(url, grail_transcribe_soniqo::LOCAL_BASE_URL),
-            Err(error) => {
-                let message = error.to_string();
-                assert!(
-                    !message.contains("realtime transcription"),
-                    "batch start should not require realtime capability: {message}"
-                );
-                if batch.is_available_on_current_platform() {
-                    assert!(
-                        message.contains("Download"),
-                        "unexpected error on supported platform: {message}"
-                    );
-                } else {
-                    assert!(
-                        message.contains("Apple Silicon"),
-                        "unexpected error on unsupported platform: {message}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn in_process_model_delete_and_cancel_reject_while_capture_is_active() {
+    async fn model_delete_and_cancel_reject_while_capture_is_active() {
         use std::sync::atomic::{AtomicBool, Ordering};
 
         let directory = tempfile::tempdir().unwrap();
-        let engines = tempfile::tempdir().unwrap();
         let capturing = Arc::new(AtomicBool::new(true));
         let capture_flag = capturing.clone();
-        let service = ModelService::new(
-            directory.path().to_owned(),
-            EngineResources {
-                argmax: engines.path().join("argmax"),
-                argmax_api_key: String::new(),
-            },
-        )
-        .with_capture_active(Arc::new(move || capture_flag.load(Ordering::SeqCst)));
+        let service = ModelService::new(directory.path().to_owned())
+            .with_capture_active(Arc::new(move || capture_flag.load(Ordering::SeqCst)));
 
-        let soniqo = LocalModel::Soniqo(grail_local_model::SoniqoModel::ParakeetStreaming);
-        let apple_speech = LocalModel::AppleSpeech(grail_local_model::AppleSpeechModel::Default);
-        for model in [soniqo.clone(), apple_speech.clone()] {
-            let delete_err = service.delete(model.clone()).await.unwrap_err().to_string();
-            assert!(delete_err.contains("recording"), "{delete_err}");
-            let cancel_err = service.cancel(model.clone()).await.unwrap_err().to_string();
-            assert!(cancel_err.contains("recording"), "{cancel_err}");
-            if model.is_available_on_current_platform() {
-                assert!(service.state(model.clone()).await.unwrap().in_use);
-            }
-        }
+        let model = LocalModel::Whisper(super::super::whisper::MODELS[0].clone());
+        let delete_err = service.delete(model.clone()).await.unwrap_err().to_string();
+        assert!(delete_err.contains("recording"), "{delete_err}");
+        let cancel_err = service.cancel(model.clone()).await.unwrap_err().to_string();
+        assert!(cancel_err.contains("recording"), "{cancel_err}");
+        assert!(service.state(model.clone()).await.unwrap().in_use);
 
         capturing.store(false, Ordering::SeqCst);
-        for model in [soniqo, apple_speech] {
-            if model.is_available_on_current_platform() {
-                assert!(!service.state(model).await.unwrap().in_use);
-            }
-        }
+        assert!(!service.state(model).await.unwrap().in_use);
     }
 }

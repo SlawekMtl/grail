@@ -2684,6 +2684,7 @@ impl EditorPane {
                 && NoteHolds::held(cx, &self.init.session_id))
     }
 
+    #[cfg(test)]
     pub(crate) fn is_loaded(&self) -> bool {
         match self.backend {
             EditorBackend::LocalJournal => self.model.is_some() && self.journal.is_some(),

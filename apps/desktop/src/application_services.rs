@@ -12,10 +12,7 @@ use crate::{
     launch::Storage,
     meeting::{MeetingServices, config::ProviderServices},
     platform::permissions::NativePermissions,
-    product::local::{
-        HostEffects, LocalServices, failure,
-        models::{EngineResources, ModelService},
-    },
+    product::local::{HostEffects, LocalServices, failure, models::ModelService},
 };
 
 pub enum HostCommand {
@@ -103,16 +100,10 @@ impl HostEffects for Effects {
         let runtime = self.runtime.clone();
         Box::pin(async move {
             idle?;
-            let (kind, provider) = match &model {
-                grail_local_model::LocalModel::Soniqo(_) => ("stt", "soniqo"),
-                grail_local_model::LocalModel::AppleSpeech(_) => ("stt", "apple_speech"),
-                grail_local_model::LocalModel::Whisper(_) => ("stt", "local_file"),
-                _ => ("stt", "grail"),
-            };
             runtime.submit(move |services| async move {
                 let statements = [
-                    (format!("current_{kind}_provider"), provider.to_owned()),
-                    (format!("current_{kind}_model"), model.cli_name().to_owned()),
+                    ("current_stt_provider", "local_file".to_owned()),
+                    ("current_stt_model", model.cli_name().to_owned()),
                 ].into_iter().map(|(key, value)| grail_db_execute::TransactionStatement {
                     sql: "INSERT INTO app_settings (id,value_json,updated_at) VALUES (?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at".into(),
                     params: vec![json!(key), json!(json!(value).to_string())], expected_rows_affected: Some(1),
@@ -137,35 +128,12 @@ impl NativeServices {
     ) -> Result<Self> {
         let shipping_store = storage.shipping_store();
         let profile = storage.root;
-        let resources = crate::platform::package::Resources::current();
-        let executable = |name| {
-            resources
-                .as_ref()
-                .map(|resources| resources.executable(name))
-                .unwrap_or_default()
-        };
         let capture_effects = Arc::downgrade(&effects);
-        let languages_runtime = runtime.clone();
         let models = Arc::new(
-            ModelService::new(
-                profile.join("models"),
-                EngineResources {
-                    argmax: executable("argmax"),
-                    argmax_api_key: std::env::var("ARGMAX_API_KEY").unwrap_or_default(),
-                },
-            )
-            .with_capture_active(Arc::new(move || {
+            ModelService::new(profile.join("models")).with_capture_active(Arc::new(move || {
                 capture_effects
                     .upgrade()
                     .is_some_and(|effects| effects.is_capturing())
-            }))
-            .with_meeting_languages(Arc::new(move || {
-                let runtime = languages_runtime.clone();
-                Box::pin(async move {
-                    crate::meeting::config::preferences(&runtime)
-                        .await?
-                        .languages()
-                })
             })),
         );
         let model_runtime = runtime.clone();
@@ -179,17 +147,11 @@ impl NativeServices {
                 let runtime = model_runtime.clone();
                 Box::pin(async move {
                     runtime
-                        .service(move |services| async move {
+                        .service(move |_| async move {
                             if let Some(path) = request.file {
                                 return models.start_file(&path).await;
                             }
-                            let model = ModelService::resolve(&request.model)?;
-                            let cancel = services.shutdown_requested.clone();
-                            if request.batch {
-                                models.batch(model, cancel).await
-                            } else {
-                                models.start(model, cancel).await
-                            }
+                            models.start(ModelService::resolve(&request.model)?).await
                         })?
                         .receive()
                         .await
@@ -218,14 +180,6 @@ impl NativeServices {
                 })
             }),
         };
-        let stop_models = models.clone();
-        runtime
-            .register_shutdown(
-                desktop_runtime::ShutdownPhase::StopServices,
-                Box::new(move || Box::pin(async move { stop_models.stop().await })),
-            )?
-            .receive()
-            .await?;
         let local = Arc::new(LocalServices {
             runtime,
             host: effects,
@@ -246,9 +200,6 @@ async fn on_device_status(
     let mut installed_stt_models = std::collections::BTreeSet::new();
     let mut stt_downloads = std::collections::BTreeMap::new();
     for model in ModelService::registry() {
-        if !matches!(model, grail_local_model::LocalModel::Whisper(_)) {
-            continue;
-        }
         let Ok(state) = models.state(model.clone()).await else {
             continue;
         };

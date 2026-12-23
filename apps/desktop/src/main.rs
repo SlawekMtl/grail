@@ -1,4 +1,4 @@
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
 
@@ -19,7 +19,6 @@ use tracing_subscriber::prelude::*;
 
 fn main() -> anyhow::Result<()> {
     desktop_gpui::startup_timing::mark("main");
-    desktop_gpui::telemetry::mark_process_start();
     let (mode, urls) = match launch::parse(
         std::env::args_os().skip(1),
         launch::COMPILED_CHANNEL,
@@ -33,7 +32,6 @@ fn main() -> anyhow::Result<()> {
             println!("{}", launch::HELP);
             return Ok(());
         }
-        Launch::CrashReporter => return Ok(()),
         Launch::Package => {
             desktop_gpui::platform::windows::attach_parent_console();
             println!("{}", package::report());
@@ -42,7 +40,7 @@ fn main() -> anyhow::Result<()> {
         Launch::Run { mode, urls } => (mode, urls),
     };
     desktop_gpui::platform::windows::remember_launch(
-        package::launch_executable().ok(),
+        std::env::current_exe().ok(),
         launch::relaunch_args(std::env::args_os().skip(1)),
     );
     let (storage, database, login_profile) = match mode {
@@ -75,43 +73,12 @@ fn main() -> anyhow::Result<()> {
             (storage, locations.database(), root)
         }
     };
-    #[cfg(target_os = "macos")]
-    let Some(_instance) =
-        desktop_gpui::platform::macos_instance::claim(&storage.database_dir, package::channel())
-            .inspect_err(|error| {
-                rfd::MessageDialog::new()
-                    .set_level(rfd::MessageLevel::Error)
-                    .set_title("Grail can't open your notes yet")
-                    .set_description(error.to_string())
-                    .show();
-            })?
-    else {
-        if !urls.is_empty() {
-            anyhow::bail!("Grail is already running; open the link through macOS instead");
-        }
-        return Ok(());
-    };
-    if storage.channel.is_some() {
-        let (telemetry, crash) = desktop_gpui::telemetry::load_startup_consent(&database);
-        desktop_gpui::telemetry::set_telemetry_enabled(telemetry);
-        desktop_gpui::telemetry::set_crash_reporting_enabled(crash);
-    }
-    let sentry_guard = desktop_gpui::telemetry::init_sentry(storage.channel);
     let fmt_filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
-    let sentry_filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,ort=warn,tantivy=error"));
     tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::fmt::layer()
-                .with_writer(desktop_gpui::telemetry::redacting_stderr())
-                .with_filter(fmt_filter),
-        )
-        .with(desktop_gpui::telemetry::sentry_tracing_layer().with_filter(sentry_filter))
+        .with(tracing_subscriber::fmt::layer().with_filter(fmt_filter))
         .init();
-    desktop_gpui::telemetry::init_analytics(storage.channel, storage.shipping_store());
     let events = NativeEvents::default();
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let Some(instance) = desktop_gpui::platform::single_instance::claim(&storage.root, &urls, {
         let events = events.clone();
         move |urls| events.relaunched(urls)
@@ -119,28 +86,6 @@ fn main() -> anyhow::Result<()> {
     else {
         return Ok(());
     };
-    #[cfg(target_os = "windows")]
-    {
-        desktop_gpui::platform::updater::hold_executable_lock();
-        desktop_gpui::platform::updater::cleanup_stale_installers();
-    }
-    let managed_settings = database.with_file_name("managed_settings.json");
-    #[cfg(not(target_os = "macos"))]
-    if urls.is_empty()
-        && let Some(restart) = desktop_gpui::platform::updater::install_pending(
-            &storage.pending_update(),
-            storage.channel.is_some(),
-            &managed_settings,
-        )
-    {
-        desktop_gpui::platform::windows::request_restart(restart);
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        drop(instance);
-        #[cfg(target_os = "windows")]
-        desktop_gpui::platform::updater::release_executable_lock();
-        desktop_gpui::platform::windows::run_requested_restart()?;
-        return Ok(());
-    }
     events.open_urls(urls);
     let startup = match storage.channel {
         Some(channel) => Startup {
@@ -167,30 +112,7 @@ fn main() -> anyhow::Result<()> {
     let zoom = desktop_gpui::zoom::Zoom::load_or(storage.root.join("zoom.json"), shipping_zoom);
     let application = zoom.application().with_assets(Assets);
     events.install(&application);
-    if let Some(channel) = storage.channel {
-        desktop_gpui::platform::deeplinks::register_handler(channel);
-    }
     application.run(move |cx| {
-        #[cfg(target_os = "macos")]
-        if !events.has_links()
-            && let Some(restart) = desktop_gpui::platform::updater::install_pending(
-                &storage.pending_update(),
-                storage.channel.is_some(),
-                &managed_settings,
-            )
-        {
-            desktop_gpui::platform::windows::request_restart(restart);
-            if let Err(error) = futures::executor::block_on(runtime.shutdown()) {
-                tracing::warn!(%error, "the library did not close before the update relaunch");
-            }
-            if let Err(error) = desktop_gpui::platform::windows::run_requested_restart() {
-                tracing::error!(%error, "the app could not relaunch");
-            }
-            desktop_gpui::telemetry::close_sentry(std::time::Duration::from_secs(2));
-            cx.quit();
-            return;
-        }
-        desktop_gpui::telemetry::start_hang_detection(cx);
         let ids = AppIds::current();
         cx.set_app_identity(ids.app_user_model_id, ids.name);
         cx.set_global(zoom);
@@ -262,9 +184,9 @@ fn main() -> anyhow::Result<()> {
                             tick.await;
                         }
                         let done = cx.update(|cx| {
-                            let Ok((tray, update, phase)) = main.update(cx, |view, _, cx| {
+                            let Ok((tray, phase)) = main.update(cx, |view, _, cx| {
                                 view.native_tick(cx);
-                                (view.tray_model(cx), view.update_menu(), view.dock_phase())
+                                (view.tray_model(cx), view.dock_phase())
                             }) else {
                                 return true;
                             };
@@ -278,16 +200,7 @@ fn main() -> anyhow::Result<()> {
                                         .ok()
                                 })
                                 .unwrap_or(false);
-                            handles.set_update_menu(update.clone());
-                            events.sync_menus(
-                                &mut handles,
-                                MenuState {
-                                    update: (update.label_for(locale).into(), update.enabled()),
-                                    fullscreen,
-                                    locale,
-                                },
-                                cx,
-                            );
+                            events.sync_menus(&mut handles, MenuState { fullscreen, locale }, cx);
                             events.poll(&mut handles, &tray, main, cx);
                             false
                         });
@@ -300,19 +213,12 @@ fn main() -> anyhow::Result<()> {
             }
             Err(error) => {
                 tracing::error!(%error, "native window could not open");
-                std::thread::spawn(|| {
-                    desktop_gpui::telemetry::close_sentry(std::time::Duration::from_secs(2))
-                });
                 cx.quit();
             }
         }
         cx.activate(true);
     });
-    std::mem::forget(sentry_guard);
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     drop(instance);
-    #[cfg(target_os = "windows")]
-    desktop_gpui::platform::updater::release_executable_lock();
     desktop_gpui::platform::windows::run_requested_restart()?;
     Ok(())
 }

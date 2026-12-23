@@ -1,39 +1,17 @@
-use std::{
-    path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::Duration,
-};
+use std::sync::Arc;
 
 use chrono::Utc;
-use desktop_runtime::{
-    CancellationToken, ServiceError, SessionId,
-    updater::{InstallConditions, NativeUpdater, ResolvedRelease, VerifiedUpdate},
-};
-use gpui::{App, AsyncApp, ClipboardItem, Context, Task, WeakEntity, Window};
-use serde_json::{Value, json};
-
-#[cfg(target_os = "macos")]
-mod quit;
-#[cfg(target_os = "macos")]
-pub use quit::{QuitKeys, QuitSignal};
+use desktop_runtime::{ServiceError, SessionId};
+use gpui::{App, ClipboardItem, Context, Task, Window};
+use serde_json::json;
 
 use super::ApplicationView;
 use crate::{
-    contracts::{ProductRoute, ReadyUpdate},
+    contracts::ProductRoute,
     meeting::capture::Phase,
-    platform::{
-        tray::{TrayAction, TrayModel, TrayState, UpdateMenu},
-        updater::{NativeInstaller, pending},
-        windows::Restart,
-    },
+    platform::tray::{TrayAction, TrayModel, TrayState},
 };
 
-const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
-const INSTALL_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
-const FEED_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const UNTITLED: [&str; 4] = [
     "untitled",
     "untitled event",
@@ -67,19 +45,6 @@ async fn alert(title: &str, message: &str, buttons: Option<(&str, &str)>) -> boo
     }
 }
 
-fn notify(title: &'static str, message: String, cx: &mut App) {
-    cx.foreground_executor()
-        .spawn(async move {
-            alert(title, &message, None).await;
-        })
-        .detach();
-}
-
-fn updater(cx: &App) -> desktop_runtime::Result<Arc<NativeUpdater>> {
-    let channel_run = crate::shipping_store::ShippingStore::get(cx).is_some();
-    NativeUpdater::new(crate::platform::updater::config(channel_run)?).map(Arc::new)
-}
-
 #[cfg(debug_assertions)]
 fn mark_quit_requested() {
     if std::env::var_os("GRAIL_QUIT_TIMING").is_some() {
@@ -90,110 +55,12 @@ fn mark_quit_requested() {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Source {
-    Tray,
-    Toast,
-}
-
-async fn automatic_updates(this: &WeakEntity<ApplicationView>, cx: &mut AsyncApp) -> Option<bool> {
-    for _ in 0..30 {
-        let automatic = this
-            .read_with(cx, |this, _| this.notifications.automatic_updates())
-            .ok()?;
-        if automatic.is_some() {
-            return automatic;
-        }
-        cx.background_executor().timer(Duration::from_secs(1)).await;
-    }
-    Some(false)
-}
-
-async fn within_feed_limit<T>(
-    check: impl Future<Output = desktop_runtime::Result<T>>,
-    timeout: impl Future<Output = ()>,
-    cancel: CancellationToken,
-) -> desktop_runtime::Result<T> {
-    futures::pin_mut!(check, timeout);
-    match futures::future::select(check, timeout).await {
-        futures::future::Either::Left((result, _)) => result,
-        futures::future::Either::Right(_) => {
-            cancel.cancel();
-            Err(ServiceError::Failed(
-                "The update feed didn't answer in time.".into(),
-            ))
-        }
-    }
-}
-
-async fn update_pass(
-    this: &WeakEntity<ApplicationView>,
-    updater: &Arc<NativeUpdater>,
-    cx: &mut AsyncApp,
-) -> Option<()> {
-    let _ = automatic_updates(this, cx).await?;
-    let check = this
-        .update(cx, |this, cx| {
-            let busy = matches!(this.lifecycle.update, UpdateMenu::Downloading(..));
-            (!busy && !this.lifecycle.checking && !this.lifecycle.installing && !this.closing)
-                .then(|| this.check_feed(updater.clone(), cx))
-        })
-        .ok()?;
-    if let Some(check) = check {
-        match check.await {
-            Ok(Some(_)) => {}
-            Ok(None) => return Some(()),
-            Err(error) => {
-                tracing::warn!(%error, "update check failed");
-                return Some(());
-            }
-        }
-    }
-    let download = this
-        .update(cx, |this, cx| {
-            (this.notifications.automatic_updates() == Some(true) && !this.meeting_live())
-                .then(|| this.start_download(false, cx))
-                .flatten()
-        })
-        .ok()?;
-    if let Some(download) = download {
-        download.await;
-    }
-    Some(())
-}
-
+#[derive(Default)]
 pub(super) struct Lifecycle {
     recording_title: Option<(SessionId, Option<Arc<str>>)>,
     title_task: Option<Task<()>>,
-    update_task: Option<Task<()>>,
-    update: UpdateMenu,
-    checking: bool,
-    installing: bool,
-    release: Option<(Arc<NativeUpdater>, ResolvedRelease)>,
-    ready: Option<VerifiedUpdate>,
-    pending_dir: PathBuf,
-    pending_task: Option<futures::future::Shared<Task<()>>>,
     quit_confirm: Option<Task<()>>,
     pub(super) quit_hidden: bool,
-}
-
-impl Lifecycle {
-    pub(super) fn new(pending_dir: PathBuf) -> Self {
-        Self {
-            recording_title: None,
-            title_task: None,
-            update_task: None,
-            update: UpdateMenu::default(),
-            checking: false,
-            installing: false,
-            release: None,
-            ready: None,
-            pending_dir,
-            pending_task: None,
-            quit_confirm: None,
-            quit_hidden: false,
-        }
-    }
 }
 
 impl ApplicationView {
@@ -208,37 +75,12 @@ impl ApplicationView {
         Some((update.phase, update.session, update.degraded.is_some()))
     }
 
-    pub fn update_menu(&self) -> UpdateMenu {
-        self.lifecycle.update.clone()
-    }
-
-    pub(super) fn update_installing(&self) -> bool {
-        self.lifecycle.installing
-    }
-
-    #[cfg(any(test, debug_assertions))]
-    pub fn show_ready_update(&mut self, version: &str, cx: &mut Context<Self>) {
-        self.lifecycle.update = UpdateMenu::RestartToApply(version.into());
-        cx.notify();
-    }
-
-    pub(super) fn publish_ready_update(&mut self, cx: &mut Context<Self>) {
-        let ready = match &self.lifecycle.update {
-            UpdateMenu::RestartToApply(version) if !self.lifecycle.installing => {
-                Some(version.clone())
-            }
-            _ => None,
-        };
-        if cx.try_global::<ReadyUpdate>().map(|published| &published.0) != Some(&ready) {
-            cx.set_global(ReadyUpdate(ready));
-        }
-    }
-
     pub(super) fn recording_in_progress(&self) -> bool {
         self.capture_phase()
             .is_some_and(|(phase, ..)| matches!(phase, Phase::Loading | Phase::Listening))
     }
 
+    #[cfg(test)]
     pub(super) fn meeting_live(&self) -> bool {
         self.capture_phase().is_some_and(|(phase, ..)| {
             matches!(phase, Phase::Loading | Phase::Listening | Phase::Finalizing)
@@ -264,7 +106,6 @@ impl ApplicationView {
             &TrayState {
                 recording,
                 degraded: recording && degraded,
-                update: self.lifecycle.update.clone(),
                 recording_title,
             },
             now_ms,
@@ -295,7 +136,6 @@ impl ApplicationView {
     }
 
     pub(super) fn show_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        crate::telemetry::track("show_main_window", &[]);
         if let Err(error) = crate::platform::windows::show_main(window, cx) {
             tracing::warn!(%error, "Could not show the main window");
         }
@@ -309,7 +149,7 @@ impl ApplicationView {
             return;
         }
         if !crate::platform::os::message_dialogs_available() {
-            self.request_quit_inner(false, cx);
+            self.request_quit_inner(cx);
             return;
         }
         let title = crate::i18n::t("A recording is in progress", cx);
@@ -321,7 +161,7 @@ impl ApplicationView {
             let _ = this.update(cx, |this, cx| {
                 this.lifecycle.quit_confirm = None;
                 if confirmed {
-                    this.request_quit_inner(false, cx);
+                    this.request_quit_inner(cx);
                 }
                 this.answer_stopped_quit();
             });
@@ -400,7 +240,6 @@ impl ApplicationView {
                 self.show_main(window, cx);
                 self.open_product(ProductRoute::Settings, window, cx);
             }
-            TrayAction::CheckUpdate => self.check_for_updates(cx),
             TrayAction::Hide => {
                 self.main_window_hidden(cx);
                 match crate::platform::windows::hide_main(window, cx) {
@@ -480,700 +319,16 @@ impl ApplicationView {
             let _ = watch.unsubscribe().await;
         }));
     }
-
-    fn check_feed(
-        &mut self,
-        updater: Arc<NativeUpdater>,
-        cx: &mut Context<Self>,
-    ) -> Task<desktop_runtime::Result<Option<Arc<str>>>> {
-        self.lifecycle.checking = true;
-        let cancel = CancellationToken::new();
-        let reply = updater.check(&self.runtime, cancel.clone());
-        let timeout = cx.background_executor().timer(FEED_CHECK_TIMEOUT);
-        cx.spawn(async move |this, cx| {
-            let result = within_feed_limit(async { reply?.receive().await }, timeout, cancel).await;
-            this.update(cx, |this, cx| {
-                this.lifecycle.checking = false;
-                let release = result?;
-                let found = release.as_ref().map(release_version);
-                let replace = !this.lifecycle.installing
-                    && replaces_on_check(&this.lifecycle.update, found.as_ref());
-                if replace {
-                    if this.lifecycle.ready.take().is_some() {
-                        this.clear_pending_update(cx);
-                    }
-                    this.lifecycle.update = found
-                        .clone()
-                        .map_or(UpdateMenu::CheckForUpdate, UpdateMenu::Available);
-                    this.lifecycle.release = release.map(|release| (updater, release));
-                    cx.notify();
-                }
-                Ok(found)
-            })
-            .map_err(|_| ServiceError::Closed)?
-        })
-    }
-
-    pub(super) fn watch_updates(&mut self, cx: &mut Context<Self>) {
-        if self.lifecycle.update_task.is_some() {
-            return;
-        }
-        let updater = match updater(cx) {
-            Ok(updater) => updater,
-            Err(error) => {
-                tracing::info!(%error, "updates are off");
-                return;
-            }
-        };
-        self.lifecycle.update_task = Some(cx.spawn(async move |this, cx| {
-            while update_pass(&this, &updater, cx).await.is_some() {
-                cx.background_executor().timer(UPDATE_CHECK_INTERVAL).await;
-            }
-        }));
-    }
-
-    pub(super) fn check_for_updates(&mut self, cx: &mut Context<Self>) {
-        match self.lifecycle.update {
-            UpdateMenu::Downloading(..) => return,
-            UpdateMenu::RestartToApply(_) => return self.apply_update(true, cx),
-            _ if self.lifecycle.checking || self.closing => return,
-            _ => {}
-        }
-        let updater = match updater(cx) {
-            Ok(updater) => updater,
-            Err(error) => {
-                return notify(
-                    "Update Check Failed",
-                    format!("Failed to check for updates: {error}"),
-                    cx,
-                );
-            }
-        };
-        let check = self.check_feed(updater, cx);
-        let check_title = crate::i18n::t("Check for Updates", cx);
-        let download = crate::i18n::t("Download", cx);
-        cx.spawn(async move |this, cx| {
-            let version = match check.await {
-                Ok(Some(version)) => version,
-                Ok(None) => {
-                    alert(
-                        check_title,
-                        "There are currently no updates available.",
-                        None,
-                    )
-                    .await;
-                    return;
-                }
-                Err(error) => {
-                    alert(
-                        "Update Check Failed",
-                        &format!("Failed to check for updates: {error}"),
-                        None,
-                    )
-                    .await;
-                    return;
-                }
-            };
-            let accepted = alert(
-                "Update Available",
-                &format!("Update v{version} is available!"),
-                Some((download, "Later")),
-            )
-            .await;
-            if accepted {
-                let _ = this.update(cx, |this, cx| this.download_update(true, cx));
-            }
-        })
-        .detach();
-    }
-
-    pub(super) fn download_update(&mut self, from_tray: bool, cx: &mut Context<Self>) {
-        if let Some(download) = self.start_download(from_tray, cx) {
-            download.detach();
-        }
-    }
-
-    fn start_download(&mut self, from_tray: bool, cx: &mut Context<Self>) -> Option<Task<bool>> {
-        let busy = matches!(
-            self.lifecycle.update,
-            UpdateMenu::Downloading(..) | UpdateMenu::RestartToApply(_)
-        );
-        if busy || self.lifecycle.installing || self.closing {
-            return None;
-        }
-        let (updater, release) = self.lifecycle.release.clone()?;
-        let version = release_version(&release);
-        let progress = Arc::new((AtomicU64::new(0), AtomicU64::new(0)));
-        let reply = {
-            let progress = progress.clone();
-            updater.download_with_progress(
-                &self.runtime,
-                release,
-                CancellationToken::new(),
-                move |chunk, total| {
-                    progress.0.fetch_add(chunk as u64, Ordering::Relaxed);
-                    progress.1.store(total.unwrap_or(0), Ordering::Relaxed);
-                },
-            )
-        };
-        self.lifecycle.update = UpdateMenu::Downloading(version.clone(), None);
-        cx.notify();
-        Some(cx.spawn(async move |this, cx| {
-            let download = async { reply?.receive().await };
-            futures::pin_mut!(download);
-            let result = loop {
-                let tick = cx.background_executor().timer(Duration::from_millis(250));
-                futures::pin_mut!(tick);
-                match futures::future::select(download.as_mut(), tick).await {
-                    futures::future::Either::Left((result, _)) => break result,
-                    futures::future::Either::Right(_) => {
-                        let percent = download_percent(
-                            progress.0.load(Ordering::Relaxed),
-                            progress.1.load(Ordering::Relaxed),
-                        );
-                        let alive = this.update(cx, |this, cx| {
-                            if let UpdateMenu::Downloading(_, shown) = &mut this.lifecycle.update
-                                && *shown != percent
-                            {
-                                *shown = percent;
-                                cx.notify();
-                            }
-                        });
-                        if alive.is_err() {
-                            return false;
-                        }
-                    }
-                }
-            };
-            let failed = this.update(cx, |this, cx| {
-                cx.notify();
-                match result {
-                    Ok(update) => {
-                        this.lifecycle.ready = Some(update);
-                        this.lifecycle.update = UpdateMenu::RestartToApply(version);
-                        this.save_pending_update(cx);
-                        None
-                    }
-                    Err(error) => {
-                        crate::telemetry::track(
-                            "update_failed",
-                            &crate::telemetry::failure_properties(&error, "download"),
-                        );
-                        let message = if from_tray {
-                            "Failed to download update.".into()
-                        } else {
-                            error.to_string().into()
-                        };
-                        this.lifecycle.update = UpdateMenu::Failed(version, message);
-                        Some(error)
-                    }
-                }
-            });
-            if from_tray && let Ok(Some(error)) = &failed {
-                alert(
-                    "Update Failed",
-                    &format!("Failed to download update: {error}"),
-                    None,
-                )
-                .await;
-            }
-            matches!(failed, Ok(None))
-        }))
-    }
-
-    pub(super) fn restart_for_ready_update(
-        &mut self,
-        version: Option<&str>,
-        cx: &mut Context<Self>,
-    ) {
-        let ready = matches!(
-            &self.lifecycle.update,
-            UpdateMenu::RestartToApply(current) if Some(current.as_ref()) == version
-        );
-        if ready
-            && !self.lifecycle.installing
-            && !self.closing
-            && !self.writers_paused
-            && self.main_window_active
-            && !self.meeting_live()
-            && self.notifications.restart_for_updates()
-        {
-            self.hold_automatic_restart();
-            self.apply_update(false, cx);
-        }
-        cx.notify();
-    }
-
-    pub(super) fn apply_update(&mut self, from_tray: bool, cx: &mut Context<Self>) {
-        let source = if from_tray {
-            Source::Tray
-        } else {
-            Source::Toast
-        };
-        if let Some(install) = self.install_update(source, cx) {
-            install.detach();
-        }
-    }
-
-    fn install_update(&mut self, source: Source, cx: &mut Context<Self>) -> Option<Task<bool>> {
-        if self.lifecycle.installing || self.closing || self.drained || self.shutdown_begun() {
-            return None;
-        }
-        let installer = NativeUpdater::permit_install(InstallConditions {
-            meeting_active: self.meeting_live(),
-            ..Default::default()
-        })
-        .and_then(|()| NativeInstaller::current());
-        let installer = match installer {
-            Ok(installer) => installer,
-            Err(error) => {
-                let message = format!("Failed to install update: {error}");
-                match source {
-                    Source::Tray => notify("Update Failed", message, cx),
-                    Source::Toast => super::toasts::error(message, cx),
-                }
-                return None;
-            }
-        };
-        if self
-            .product
-            .as_ref()
-            .is_some_and(|view| !view.update(cx, |view, cx| view.can_close(cx)))
-        {
-            return None;
-        }
-        let Some(update) = self.lifecycle.ready.take() else {
-            self.lifecycle.update = UpdateMenu::CheckForUpdate;
-            return None;
-        };
-        let Some((updater, _)) = self.lifecycle.release.clone() else {
-            self.lifecycle.update = UpdateMenu::CheckForUpdate;
-            return None;
-        };
-        let version = release_version(&update.release);
-        self.lifecycle.installing = true;
-        cx.notify();
-        let runtime = self.runtime.clone();
-        let updater_for_check = updater.clone();
-        let runtime_for_check = runtime.clone();
-        let executor = cx.background_executor().clone();
-        Some(cx.spawn(async move |this, cx| {
-            let expected = update.release.version.clone();
-            let outcome = install_if_still_offered(
-                &expected,
-                update,
-                cx,
-                || {
-                    let updater = updater_for_check.clone();
-                    let runtime = runtime_for_check.clone();
-                    let timeout = executor.timer(INSTALL_CHECK_TIMEOUT);
-                    async move {
-                        let check = async {
-                            updater
-                                .check(&runtime, CancellationToken::new())?
-                                .receive()
-                                .await
-                                .map(|offered| offered.map(|offered| offered.version))
-                        };
-                        futures::pin_mut!(check, timeout);
-                        match futures::future::select(check, timeout).await {
-                            futures::future::Either::Left((offered, _)) => offered,
-                            futures::future::Either::Right(_) => Err(ServiceError::Failed(
-                                "The update feed didn't answer in time.".into(),
-                            )),
-                        }
-                    }
-                },
-                |cx| {
-                    this.update(cx, |this, cx| {
-                        this.can_install_now(cx).then(|| this.pause_writers(cx))
-                    })
-                    .map_err(|_| ServiceError::Closed)
-                },
-                |cx| {
-                    this.update(cx, |this, cx| this.can_install_now(cx))
-                        .map_err(|_| ServiceError::Closed)
-                },
-                |update| async move {
-                    runtime
-                        .service(move |_| async move { installer.install(update).await })?
-                        .receive()
-                        .await
-                },
-            )
-            .await;
-            let outcome = this.update(cx, |this, cx| {
-                this.lifecycle.installing = false;
-                cx.notify();
-                match outcome {
-                    Ok(InstallOutcome::Installed(restart)) => {
-                        crate::platform::windows::request_restart(restart);
-                        this.request_quit_after_update(cx);
-                        (true, None)
-                    }
-                    Ok(InstallOutcome::Deferred(update)) => {
-                        if this.writers_paused {
-                            this.resume_writers(cx);
-                        }
-                        this.lifecycle.ready = Some(update);
-                        (false, None)
-                    }
-                    Ok(InstallOutcome::Withdrawn) => {
-                        if this.writers_paused {
-                            this.resume_writers(cx);
-                        }
-                        this.lifecycle.update = UpdateMenu::CheckForUpdate;
-                        this.lifecycle.release = None;
-                        this.clear_pending_update(cx);
-                        (
-                            false,
-                            Some(ServiceError::Unsupported(
-                                "This update is no longer available.".into(),
-                            )),
-                        )
-                    }
-                    Err(error) => {
-                        crate::telemetry::track(
-                            "update_failed",
-                            &crate::telemetry::failure_properties(&error, "install"),
-                        );
-                        this.lifecycle.update =
-                            UpdateMenu::Failed(version, error.to_string().into());
-                        if this.writers_paused {
-                            this.resume_writers(cx);
-                        }
-                        (false, Some(error))
-                    }
-                }
-            });
-            if source == Source::Tray
-                && let Ok((_, Some(error))) = &outcome
-            {
-                alert(
-                    "Update Failed",
-                    &format!("Failed to install update: {error}"),
-                    None,
-                )
-                .await;
-            }
-            if source == Source::Toast
-                && let Ok((_, Some(error))) = &outcome
-            {
-                let message = format!("Failed to install update: {error}");
-                let _ = this.update(cx, |this, cx| {
-                    if this.notifications.automatic_updates() == Some(true) {
-                        super::toasts::error(message, cx);
-                    }
-                });
-            }
-            matches!(outcome, Ok((true, _)))
-        }))
-    }
-
-    fn can_install_now(&mut self, cx: &mut Context<Self>) -> bool {
-        !(self.closing
-            || self.drained
-            || self.shutdown_begun()
-            || self.meeting_live()
-            || self
-                .product
-                .as_ref()
-                .is_some_and(|view| !view.update(cx, |view, cx| view.can_close(cx))))
-    }
-
-    pub(super) fn save_pending_update(&mut self, cx: &mut Context<Self>) {
-        if self.closing || self.drained {
-            return;
-        }
-        let Some(update) = self.lifecycle.ready.clone() else {
-            return;
-        };
-        if self.notifications.automatic_updates() != Some(true)
-            || !crate::platform::updater::installs_automatically()
-        {
-            return;
-        }
-        let dir = self.lifecycle.pending_dir.clone();
-        self.pending_update_task(cx, move || {
-            let version = release_version(&update.release);
-            if let Err(error) = pending::save(&dir, &version, update.bytes()) {
-                tracing::warn!(%error, "the downloaded update was not kept for the next launch");
-            }
-        });
-    }
-
-    pub(super) fn clear_pending_update(&mut self, cx: &mut Context<Self>) {
-        let dir = self.lifecycle.pending_dir.clone();
-        self.pending_update_task(cx, move || pending::clear(&dir));
-    }
-
-    pub(super) fn settle_pending_update(&mut self, cx: &mut Context<Self>) -> Task<()> {
-        let previous = self.lifecycle.pending_task.clone();
-        let dir = self.lifecycle.pending_dir.clone();
-        let runtime = self.runtime.clone();
-        let executor = cx.background_executor().clone();
-        cx.background_executor().spawn(async move {
-            if let Some(previous) = previous {
-                previous.await;
-            }
-            if pending::find(&dir).is_none() {
-                return;
-            }
-            let timeout = executor.timer(Duration::from_secs(2));
-            let read = std::pin::pin!(crate::meeting::config::preferences(&runtime));
-            if let futures::future::Either::Left((Ok(settings), _)) =
-                futures::future::select(read, std::pin::pin!(timeout)).await
-                && settings.value("automatic_updates") == &Value::Bool(false)
-            {
-                pending::clear(&dir);
-            }
-        })
-    }
-
-    fn pending_update_task(&mut self, cx: &mut Context<Self>, run: impl FnOnce() + Send + 'static) {
-        let previous = self.lifecycle.pending_task.take();
-        let task = cx.background_executor().spawn(async move {
-            if let Some(previous) = previous {
-                previous.await;
-            }
-            run();
-        });
-        self.lifecycle.pending_task = Some(futures::FutureExt::shared(task));
-    }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum InstallOutcome<U> {
-    Installed(Restart),
-    Withdrawn,
-    Deferred(U),
-}
-
-async fn install_if_still_offered<
-    C,
-    V,
-    U,
-    FCheck,
-    FCheckFut,
-    FPause,
-    FPauseFut,
-    FCanInstall,
-    FInstall,
-    FInstallFut,
->(
-    expected: &V,
-    update: U,
-    cx: &mut C,
-    mut check: FCheck,
-    pause: FPause,
-    mut can_install: FCanInstall,
-    install: FInstall,
-) -> desktop_runtime::Result<InstallOutcome<U>>
-where
-    V: PartialEq,
-    FCheck: FnMut() -> FCheckFut,
-    FCheckFut: std::future::Future<Output = desktop_runtime::Result<Option<V>>>,
-    FPause: FnOnce(&mut C) -> desktop_runtime::Result<Option<FPauseFut>>,
-    FPauseFut: std::future::Future<Output = desktop_runtime::Result<()>>,
-    FCanInstall: FnMut(&mut C) -> desktop_runtime::Result<bool>,
-    FInstall: FnOnce(U) -> FInstallFut,
-    FInstallFut: std::future::Future<Output = desktop_runtime::Result<Restart>>,
-{
-    let offered = check().await?;
-    if offered.is_none_or(|offered| &offered != expected) {
-        return Ok(InstallOutcome::Withdrawn);
-    }
-    let Some(pause) = pause(cx)? else {
-        return Ok(InstallOutcome::Deferred(update));
-    };
-    match pause.await {
-        Err(ServiceError::Busy) => return Ok(InstallOutcome::Deferred(update)),
-        paused => paused?,
-    }
-    let offered = check().await?;
-    if offered.is_none_or(|offered| &offered != expected) {
-        return Ok(InstallOutcome::Withdrawn);
-    }
-    if !can_install(cx)? {
-        return Ok(InstallOutcome::Deferred(update));
-    }
-    install(update).await.map(InstallOutcome::Installed)
-}
-
-fn replaces_on_check(current: &UpdateMenu, found: Option<&Arc<str>>) -> bool {
-    match current {
-        UpdateMenu::CheckForUpdate | UpdateMenu::Available(_) => true,
-        UpdateMenu::Failed(version, _) => found.is_some_and(|found| found != version),
-        UpdateMenu::RestartToApply(version) => found != Some(version),
-        UpdateMenu::Downloading(..) => false,
-    }
-}
-
-fn release_version(release: &ResolvedRelease) -> Arc<str> {
-    release.version.to_string().into()
-}
-
-fn download_percent(downloaded: u64, total: u64) -> Option<u8> {
-    (total > 0).then(|| ((downloaded as f64 / total as f64).clamp(0., 1.) * 100.).round() as u8)
-}
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use desktop_runtime::CancellationToken;
     use gpui::{AppContext as _, Focusable as _};
 
     use super::*;
-
-    #[test]
-    fn a_ready_update_the_feed_no_longer_offers_is_dropped() {
-        let (ready, newer) = (Arc::<str>::from("1.5.0"), Arc::<str>::from("1.5.1"));
-        let restart = UpdateMenu::RestartToApply(ready.clone());
-        assert!(replaces_on_check(&restart, None));
-        assert!(!replaces_on_check(&restart, Some(&ready)));
-        assert!(replaces_on_check(&restart, Some(&newer)));
-        let failed = UpdateMenu::Failed(ready.clone(), "offline".into());
-        assert!(!replaces_on_check(&failed, Some(&ready)));
-        assert!(replaces_on_check(&failed, Some(&newer)));
-        assert!(!replaces_on_check(
-            &UpdateMenu::Downloading(ready.clone(), None),
-            None
-        ));
-    }
-
-    #[test]
-    fn install_recheck_skips_withdrawn_or_replaced_release_before_pausing_writers() {
-        use std::sync::atomic::{AtomicBool, AtomicUsize};
-
-        use futures::executor::block_on;
-
-        for offered in [None, Some("1.4.9")] {
-            let paused = AtomicBool::new(false);
-            let installed = AtomicBool::new(false);
-            let mut state = ();
-            let result = block_on(install_if_still_offered(
-                &"1.5.0",
-                "bytes",
-                &mut state,
-                || async move { Ok(offered) },
-                |_| {
-                    paused.store(true, Ordering::SeqCst);
-                    Ok(Some(async { Ok(()) }))
-                },
-                |_| Ok(true),
-                |_| {
-                    installed.store(true, Ordering::SeqCst);
-                    async { Ok(Restart::App) }
-                },
-            ))
-            .unwrap();
-            assert_eq!(result, InstallOutcome::Withdrawn);
-            assert!(!paused.load(Ordering::SeqCst));
-            assert!(!installed.load(Ordering::SeqCst));
-        }
-
-        let checks = AtomicUsize::new(0);
-        let installed = AtomicBool::new(false);
-        let mut state = ();
-        let deferred = block_on(install_if_still_offered(
-            &"1.5.0",
-            "bytes",
-            &mut state,
-            || {
-                checks.fetch_add(1, Ordering::SeqCst);
-                async { Ok(Some("1.5.0")) }
-            },
-            |_| Ok(None::<std::future::Ready<desktop_runtime::Result<()>>>),
-            |_| Ok(true),
-            |_| {
-                installed.store(true, Ordering::SeqCst);
-                async { Ok(Restart::App) }
-            },
-        ))
-        .unwrap();
-        assert_eq!(deferred, InstallOutcome::Deferred("bytes"));
-        assert_eq!(checks.load(Ordering::SeqCst), 1);
-        assert!(!installed.load(Ordering::SeqCst));
-
-        let checks = AtomicUsize::new(0);
-        let paused = AtomicBool::new(false);
-        let installed = AtomicBool::new(false);
-        let mut state = ();
-        let withdrawn_after_pause = block_on(install_if_still_offered(
-            &"1.5.0",
-            "bytes",
-            &mut state,
-            || {
-                let first = checks.fetch_add(1, Ordering::SeqCst) == 0;
-                async move { Ok(first.then_some("1.5.0")) }
-            },
-            |_| {
-                paused.store(true, Ordering::SeqCst);
-                Ok(Some(async { Ok(()) }))
-            },
-            |_| Ok(true),
-            |_| {
-                installed.store(true, Ordering::SeqCst);
-                async { Ok(Restart::App) }
-            },
-        ))
-        .unwrap();
-        assert_eq!(withdrawn_after_pause, InstallOutcome::Withdrawn);
-        assert_eq!(checks.load(Ordering::SeqCst), 2);
-        assert!(paused.load(Ordering::SeqCst));
-        assert!(!installed.load(Ordering::SeqCst));
-
-        let checks = AtomicUsize::new(0);
-        let paused = AtomicBool::new(false);
-        let installed = AtomicBool::new(false);
-        let mut state = ();
-        let deferred_after_recheck = block_on(install_if_still_offered(
-            &"1.5.0",
-            "bytes",
-            &mut state,
-            || {
-                checks.fetch_add(1, Ordering::SeqCst);
-                async { Ok(Some("1.5.0")) }
-            },
-            |_| {
-                paused.store(true, Ordering::SeqCst);
-                Ok(Some(async { Ok(()) }))
-            },
-            |_| Ok(false),
-            |_| {
-                installed.store(true, Ordering::SeqCst);
-                async { Ok(Restart::App) }
-            },
-        ))
-        .unwrap();
-        assert_eq!(deferred_after_recheck, InstallOutcome::Deferred("bytes"));
-        assert_eq!(checks.load(Ordering::SeqCst), 2);
-        assert!(paused.load(Ordering::SeqCst));
-        assert!(!installed.load(Ordering::SeqCst));
-
-        let checks = AtomicUsize::new(0);
-        let paused = AtomicBool::new(false);
-        let mut state = ();
-        let result = block_on(install_if_still_offered(
-            &"1.5.0",
-            "bytes",
-            &mut state,
-            || {
-                checks.fetch_add(1, Ordering::SeqCst);
-                async { Ok(Some("1.5.0")) }
-            },
-            |_| {
-                paused.store(true, Ordering::SeqCst);
-                Ok(Some(async { Ok(()) }))
-            },
-            |_| Ok(true),
-            |payload| async move {
-                assert_eq!(payload, "bytes");
-                Ok(Restart::App)
-            },
-        ))
-        .unwrap();
-        assert_eq!(result, InstallOutcome::Installed(Restart::App));
-        assert_eq!(checks.load(Ordering::SeqCst), 2);
-        assert!(paused.load(Ordering::SeqCst));
-    }
 
     fn wait_until(
         cx: &mut gpui::TestAppContext,
@@ -1263,29 +418,6 @@ mod tests {
         })
     }
 
-    fn flush_editor(
-        editor: &gpui::Entity<crate::editor::EditorPane>,
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let flush = cx.update(|cx| editor.update(cx, |editor, _| editor.flush()));
-        let (tx, mut rx) = futures::channel::oneshot::channel();
-        cx.spawn(async move |_| {
-            let _ = tx.send(flush.await);
-        })
-        .detach();
-        wait_until(cx, |_| {
-            rx.try_recv()
-                .ok()
-                .flatten()
-                .transpose()
-                .unwrap()
-                .transpose()
-                .unwrap()
-                .is_some()
-        });
-        wait_until(cx, |cx| !cx.read(|cx| editor.read(cx).is_dirty()));
-    }
-
     static QUIT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     struct DetachedNoteFixture {
@@ -1300,67 +432,6 @@ mod tests {
         detached_window: gpui::AnyWindowHandle,
         detached_memo: gpui::Entity<crate::editor::EditorPane>,
         detached_summary: gpui::Entity<crate::editor::EditorPane>,
-    }
-
-    fn verify_editable_and_flush(
-        app: &DetachedNoteFixture,
-        marker: &str,
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let _ = cx.update(|cx| {
-            let _ = cx.update_window(app.main_window, |_, window, cx| {
-                cx.focus_handle().focus(window, cx)
-            });
-            cx.update_window(app.detached_window, |_, window, cx| {
-                cx.focus_handle().focus(window, cx)
-            })
-        });
-        cx.run_until_parked();
-        let memo_tag = format!(" {marker}-memo");
-        let detached_tag = format!(" {marker}-detached");
-        let summary_tag = format!(" {marker}-summary");
-        assert!(try_edit(app.main_window, &app.main_memo, &memo_tag, cx));
-        flush_editor(&app.main_memo, cx);
-        wait_until(cx, |cx| {
-            cx.read(|cx| {
-                app.detached_memo
-                    .read(cx)
-                    .init
-                    .document
-                    .body
-                    .contains(memo_tag.trim())
-            })
-        });
-        assert!(try_edit(
-            app.detached_window,
-            &app.detached_memo,
-            &detached_tag,
-            cx
-        ));
-        flush_editor(&app.detached_memo, cx);
-        wait_until(cx, |cx| {
-            cx.read(|cx| {
-                app.main_memo
-                    .read(cx)
-                    .init
-                    .document
-                    .body
-                    .contains(detached_tag.trim())
-            })
-        });
-        assert!(try_edit(
-            app.main_window,
-            &app.main_summary,
-            &summary_tag,
-            cx
-        ));
-        flush_editor(&app.main_summary, cx);
-        wait_until(cx, |cx| {
-            cx.read(|cx| {
-                let note = app.app_entity.read(cx).workspace.read(cx).note().read(cx);
-                !note.has_unsaved_title(cx) && !note.has_unsaved_summary(cx)
-            })
-        });
     }
 
     fn open_app_with_detached_note(cx: &mut gpui::TestAppContext) -> DetachedNoteFixture {
@@ -1562,810 +633,6 @@ mod tests {
         panic!("detached note setup timed out: {state}");
     }
 
-    #[gpui::test]
-    fn deferred_update_during_quit_keeps_detached_note_window_locked(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use std::sync::{
-            Mutex,
-            atomic::{AtomicBool, AtomicUsize, Ordering},
-        };
-
-        use futures::channel::oneshot;
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-            let (flush_started_tx, mut flush_started_rx) = oneshot::channel::<()>();
-            let (release_flush, held_flush) = oneshot::channel::<()>();
-            let flush_started_tx = Arc::new(Mutex::new(Some(flush_started_tx)));
-            futures::executor::block_on(
-                fixture
-                    .runtime
-                    .register_flush(Box::new(move || {
-                        let started = flush_started_tx.clone();
-                        let held = held_flush;
-                        Box::pin(async move {
-                            let tx = started.lock().unwrap().take();
-                            if let Some(tx) = tx {
-                                let _ = tx.send(());
-                            }
-                            let _ = held.await;
-                            Ok(())
-                        })
-                    }))
-                    .unwrap()
-                    .receive(),
-            )
-            .unwrap();
-
-            assert!(try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                " pending-summary",
-                cx
-            ));
-            assert!(cx.read(|cx| {
-                fixture
-                    .app_entity
-                    .read(cx)
-                    .workspace
-                    .read(cx)
-                    .note()
-                    .read(cx)
-                    .has_unsaved_summary(cx)
-            }));
-
-            let (check2_started_tx, mut check2_started_rx) = oneshot::channel::<()>();
-            let (check2_release_tx, check2_release_rx) = oneshot::channel::<()>();
-            let check2_started_tx = Arc::new(Mutex::new(Some(check2_started_tx)));
-            let check2_release_rx = Arc::new(Mutex::new(Some(check2_release_rx)));
-            let checks = Arc::new(AtomicUsize::new(0));
-            let install_done = Arc::new(AtomicBool::new(false));
-            let install_done_flag = install_done.clone();
-            let app_for_task = fixture.app_entity.downgrade();
-
-            let _install_task = cx.spawn(async move |mut cx| {
-                let outcome = install_if_still_offered(
-                    &"1.5.0",
-                    "bytes",
-                    &mut cx,
-                    || {
-                        let attempt = checks.fetch_add(1, Ordering::SeqCst);
-                        let started = check2_started_tx.clone();
-                        let release = check2_release_rx.clone();
-                        async move {
-                            if attempt == 0 {
-                                Ok(Some("1.5.0"))
-                            } else {
-                                let tx = started.lock().unwrap().take();
-                                if let Some(tx) = tx {
-                                    let _ = tx.send(());
-                                }
-                                let rx = release.lock().unwrap().take();
-                                if let Some(rx) = rx {
-                                    let _ = rx.await;
-                                }
-                                Ok(Some("1.5.0"))
-                            }
-                        }
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| {
-                                this.can_install_now(cx).then(|| this.pause_writers(cx))
-                            })
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| this.can_install_now(cx))
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |_| async { panic!("update install must defer while quit drains") },
-                )
-                .await
-                .unwrap();
-                assert_eq!(outcome, InstallOutcome::Deferred("bytes"));
-                app_for_task
-                    .update(&mut cx, |this, cx| {
-                        if this.writers_paused {
-                            this.resume_writers(cx);
-                        }
-                    })
-                    .unwrap();
-                install_done_flag.store(true, Ordering::SeqCst);
-            });
-
-            wait_until(cx, |_| {
-                check2_started_rx.try_recv().ok().flatten().is_some()
-            });
-            cx.read(|cx| {
-                let note = fixture
-                    .app_entity
-                    .read(cx)
-                    .workspace
-                    .read(cx)
-                    .note()
-                    .read(cx);
-                assert!(!fixture.main_summary.read(cx).is_dirty());
-                assert!(!note.has_unsaved_summary(cx));
-                assert!(!note.has_unsaved_title(cx));
-                assert!(
-                    fixture
-                        .main_summary
-                        .read(cx)
-                        .init
-                        .document
-                        .body
-                        .contains("pending-summary")
-                );
-            });
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_memo,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.detached_window,
-                &fixture.detached_memo,
-                " dropped",
-                cx
-            ));
-
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    app.request_quit(cx);
-                    assert!(app.closing);
-                });
-            });
-            wait_until(cx, |_| flush_started_rx.try_recv().ok().flatten().is_some());
-
-            check2_release_tx.send(()).unwrap();
-            wait_until(cx, |_| install_done.load(Ordering::SeqCst));
-
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_memo,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.detached_window,
-                &fixture.detached_memo,
-                " dropped",
-                cx
-            ));
-
-            release_flush.send(()).unwrap();
-            wait_until(cx, |cx| cx.read(|cx| fixture.app_entity.read(cx).drained));
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
-        }
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-
-            let pause = cx.update(|cx| {
-                fixture
-                    .app_entity
-                    .update(cx, |app, cx| app.pause_writers(cx))
-            });
-            let (pause_tx, mut pause_rx) = oneshot::channel();
-            cx.spawn(async move |_| {
-                let _ = pause_tx.send(pause.await);
-            })
-            .detach();
-            wait_until(cx, |_| {
-                pause_rx
-                    .try_recv()
-                    .ok()
-                    .flatten()
-                    .transpose()
-                    .unwrap()
-                    .is_some()
-            });
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    app.workspace.update(cx, |ws, cx| {
-                        ws.set_recording(fixture.session_id.clone(), true, cx)
-                    });
-                    app.request_quit(cx);
-                    assert!(app.closing);
-                    app.resume_writers(cx);
-                });
-            });
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_memo,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.detached_window,
-                &fixture.detached_memo,
-                " dropped",
-                cx
-            ));
-
-            wait_until(cx, |cx| cx.read(|cx| !fixture.app_entity.read(cx).closing));
-            cx.read(|cx| assert!(!fixture.app_entity.read(cx).shutdown_begun()));
-            verify_editable_and_flush(&fixture, "recovered", cx);
-
-            let pause = cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    app.workspace.update(cx, |ws, cx| {
-                        ws.set_recording(fixture.session_id.clone(), false, cx)
-                    });
-                    app.pause_writers(cx)
-                })
-            });
-            let (pause_tx, mut pause_rx) = oneshot::channel();
-            cx.spawn(async move |_| {
-                let _ = pause_tx.send(pause.await);
-            })
-            .detach();
-            wait_until(cx, |_| {
-                pause_rx
-                    .try_recv()
-                    .ok()
-                    .flatten()
-                    .transpose()
-                    .unwrap()
-                    .is_some()
-            });
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    app.workspace.update(cx, |ws, cx| {
-                        ws.set_recording(fixture.session_id.clone(), true, cx)
-                    });
-                    app.request_quit(cx);
-                    assert!(app.closing);
-                });
-            });
-            wait_until(cx, |cx| cx.read(|cx| !fixture.app_entity.read(cx).closing));
-            cx.read(|cx| assert!(!fixture.app_entity.read(cx).shutdown_begun()));
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_memo,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                " dropped",
-                cx
-            ));
-            assert!(!try_edit(
-                fixture.detached_window,
-                &fixture.detached_memo,
-                " dropped",
-                cx
-            ));
-
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    app.resume_writers(cx);
-                });
-            });
-            verify_editable_and_flush(&fixture, "resumed", cx);
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    app.workspace.update(cx, |ws, cx| {
-                        ws.set_recording(fixture.session_id.clone(), false, cx)
-                    });
-                });
-            });
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
-        }
-    }
-
-    #[gpui::test]
-    fn pause_writers_waits_for_summary_rename_before_installing(cx: &mut gpui::TestAppContext) {
-        use std::sync::{
-            Mutex,
-            atomic::{AtomicBool, AtomicUsize, Ordering},
-        };
-
-        use futures::channel::oneshot;
-
-        use crate::{contracts::EditorEvent, platform::windows::Restart};
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-            assert!(try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                "Renamed ",
-                cx
-            ));
-
-            let (rename_gate_started_tx, mut rename_gate_started_rx) = oneshot::channel::<()>();
-            let (rename_gate_release_tx, rename_gate_release_rx) = oneshot::channel::<()>();
-            let rename_gate_started_tx = Arc::new(Mutex::new(Some(rename_gate_started_tx)));
-            let rename_gate_release_rx = Arc::new(Mutex::new(Some(rename_gate_release_rx)));
-            let runtime_for_gate = fixture.runtime.clone();
-            let _gate_sub = fixture.app_entity.update(cx, |_, cx| {
-                cx.subscribe(
-                    &fixture.main_summary,
-                    move |_, _, event: &EditorEvent, _| {
-                        if matches!(event, EditorEvent::Dirty { dirty: false, .. })
-                            && let Some(release) = rename_gate_release_rx.lock().unwrap().take()
-                        {
-                            let started = rename_gate_started_tx.clone();
-                            let _ = runtime_for_gate.submit(move |_| async move {
-                                if let Some(tx) = started.lock().unwrap().take() {
-                                    let _ = tx.send(());
-                                }
-                                let _ = release.await;
-                                Ok(())
-                            });
-                        }
-                    },
-                )
-            });
-
-            let checks = Arc::new(AtomicUsize::new(0));
-            let installed = Arc::new(AtomicBool::new(false));
-            let checks_for_task = checks.clone();
-            let installed_for_task = installed.clone();
-            let app_for_task = fixture.app_entity.downgrade();
-            let runtime_for_check = fixture.runtime.clone();
-            let session_id = fixture.session_id.clone();
-
-            let _install_task = cx.spawn(async move |mut cx| {
-                let outcome = install_if_still_offered(
-                    &"1.5.0",
-                    "bytes",
-                    &mut cx,
-                    || {
-                        checks_for_task.fetch_add(1, Ordering::SeqCst);
-                        async { Ok(Some("1.5.0")) }
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| {
-                                this.can_install_now(cx).then(|| this.pause_writers(cx))
-                            })
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| this.can_install_now(cx))
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |_| {
-                        let installed = installed_for_task.clone();
-                        async move {
-                            installed.store(true, Ordering::SeqCst);
-                            Ok(Restart::App)
-                        }
-                    },
-                )
-                .await
-                .unwrap();
-                assert_eq!(outcome, InstallOutcome::Installed(Restart::App));
-                let saved = runtime_for_check
-                    .open_session(session_id, CancellationToken::new())
-                    .unwrap()
-                    .receive()
-                    .await
-                    .unwrap();
-                assert!(
-                    saved.summary.title.contains("Renamed "),
-                    "{}",
-                    saved.summary.title
-                );
-                app_for_task
-                    .update(&mut cx, |this, cx| this.request_quit(cx))
-                    .unwrap();
-            });
-
-            wait_until(cx, |_| {
-                rename_gate_started_rx.try_recv().ok().flatten().is_some()
-            });
-            for _ in 0..20 {
-                cx.executor().advance_clock(Duration::from_millis(5));
-                cx.run_until_parked();
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            cx.read(|cx| {
-                let note = fixture
-                    .app_entity
-                    .read(cx)
-                    .workspace
-                    .read(cx)
-                    .note()
-                    .read(cx);
-                assert!(note.is_renaming());
-                assert_eq!(checks.load(Ordering::SeqCst), 1);
-                assert!(!installed.load(Ordering::SeqCst));
-            });
-
-            rename_gate_release_tx.send(()).unwrap();
-            wait_until(cx, |cx| cx.read(|cx| fixture.app_entity.read(cx).drained));
-            assert_eq!(checks.load(Ordering::SeqCst), 2);
-            assert!(installed.load(Ordering::SeqCst));
-            drop(_gate_sub);
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
-        }
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-            assert!(try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                "Conflict ",
-                cx
-            ));
-
-            let injected = Arc::new(AtomicBool::new(false));
-            let runtime_for_conflict = fixture.runtime.clone();
-            let conflict_sid = fixture.session_id.0.clone();
-            let _conflict_sub = fixture.app_entity.update(cx, |_, cx| {
-                cx.subscribe(
-                    &fixture.main_summary,
-                    move |_, _, event: &EditorEvent, _| {
-                        if matches!(event, EditorEvent::Dirty { dirty: false, .. })
-                            && !injected.swap(true, Ordering::SeqCst)
-                        {
-                            let sid = conflict_sid.clone();
-                            let _ = runtime_for_conflict.submit(move |services| async move {
-                                services
-                                    .executor
-                                    .execute(
-                                        "UPDATE sessions SET title = 'External title', updated_at = '2099-01-01T00:00:00.000Z' WHERE id = ?".into(),
-                                        vec![serde_json::json!(sid)],
-                                    )
-                                    .await
-                                    .map(|_| ())
-                                    .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                            });
-                        }
-                    },
-                )
-            });
-
-            let done = Arc::new(AtomicBool::new(false));
-            let done_flag = done.clone();
-            let app_for_task = fixture.app_entity.downgrade();
-            let _install_task = cx.spawn(async move |mut cx| {
-                let outcome = install_if_still_offered(
-                    &"1.5.0",
-                    "bytes",
-                    &mut cx,
-                    || async { Ok(Some("1.5.0")) },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| {
-                                this.can_install_now(cx).then(|| this.pause_writers(cx))
-                            })
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| this.can_install_now(cx))
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |_| async { panic!("update install must abort on rename failure") },
-                )
-                .await;
-                assert!(outcome.is_err());
-                app_for_task
-                    .update(&mut cx, |this, cx| {
-                        if this.writers_paused {
-                            this.resume_writers(cx);
-                        }
-                    })
-                    .unwrap();
-                done_flag.store(true, Ordering::SeqCst);
-            });
-
-            wait_until(cx, |_| done.load(Ordering::SeqCst));
-            assert!(try_edit(
-                fixture.main_window,
-                &fixture.main_memo,
-                " resumed-memo",
-                cx
-            ));
-            assert!(try_edit(
-                fixture.main_window,
-                &fixture.main_summary,
-                " resumed-summary",
-                cx
-            ));
-            assert!(try_edit(
-                fixture.detached_window,
-                &fixture.detached_memo,
-                " resumed-detached",
-                cx
-            ));
-            drop(_conflict_sub);
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
-        }
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-            let (main_note, detached_note) = cx.read(|cx| {
-                let app = fixture.app_entity.read(cx);
-                (
-                    app.workspace.read(cx).note().clone(),
-                    app.note_windows[&fixture.session_id]
-                        .read(cx)
-                        .unwrap()
-                        .note(),
-                )
-            });
-            assert!(try_edit(
-                fixture.detached_window,
-                &fixture.detached_summary,
-                "Detached ",
-                cx
-            ));
-            cx.read(|cx| {
-                assert!(detached_note.read(cx).has_unsaved_summary(cx));
-                assert!(!main_note.read(cx).has_unsaved_summary(cx));
-            });
-
-            let (rename_gate_started_tx, mut rename_gate_started_rx) = oneshot::channel::<()>();
-            let (rename_gate_release_tx, rename_gate_release_rx) = oneshot::channel::<()>();
-            let rename_gate_started_tx = Arc::new(Mutex::new(Some(rename_gate_started_tx)));
-            let rename_gate_release_rx = Arc::new(Mutex::new(Some(rename_gate_release_rx)));
-            let runtime_for_gate = fixture.runtime.clone();
-            let _gate_sub = fixture.app_entity.update(cx, |_, cx| {
-                cx.subscribe(
-                    &fixture.detached_summary,
-                    move |_, _, event: &EditorEvent, _| {
-                        if matches!(event, EditorEvent::Dirty { dirty: false, .. })
-                            && let Some(release) = rename_gate_release_rx.lock().unwrap().take()
-                        {
-                            let started = rename_gate_started_tx.clone();
-                            let _ = runtime_for_gate.submit(move |_| async move {
-                                if let Some(tx) = started.lock().unwrap().take() {
-                                    let _ = tx.send(());
-                                }
-                                let _ = release.await;
-                                Ok(())
-                            });
-                        }
-                    },
-                )
-            });
-
-            let checks = Arc::new(AtomicUsize::new(0));
-            let installed = Arc::new(AtomicBool::new(false));
-            let checks_for_task = checks.clone();
-            let installed_for_task = installed.clone();
-            let app_for_task = fixture.app_entity.downgrade();
-            let runtime_for_check = fixture.runtime.clone();
-            let session_id = fixture.session_id.clone();
-
-            let _install_task = cx.spawn(async move |mut cx| {
-                let outcome = install_if_still_offered(
-                    &"1.5.0",
-                    "bytes",
-                    &mut cx,
-                    || {
-                        checks_for_task.fetch_add(1, Ordering::SeqCst);
-                        async { Ok(Some("1.5.0")) }
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| {
-                                this.can_install_now(cx).then(|| this.pause_writers(cx))
-                            })
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| this.can_install_now(cx))
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |_| {
-                        let installed = installed_for_task.clone();
-                        async move {
-                            installed.store(true, Ordering::SeqCst);
-                            Ok(Restart::App)
-                        }
-                    },
-                )
-                .await
-                .unwrap();
-                assert_eq!(outcome, InstallOutcome::Installed(Restart::App));
-                let saved = runtime_for_check
-                    .open_session(session_id, CancellationToken::new())
-                    .unwrap()
-                    .receive()
-                    .await
-                    .unwrap();
-                assert!(
-                    saved.summary.title.contains("Detached "),
-                    "{}",
-                    saved.summary.title
-                );
-                app_for_task
-                    .update(&mut cx, |this, cx| this.request_quit(cx))
-                    .unwrap();
-            });
-
-            wait_until(cx, |_| {
-                rename_gate_started_rx.try_recv().ok().flatten().is_some()
-            });
-            for _ in 0..20 {
-                cx.executor().advance_clock(Duration::from_millis(5));
-                cx.run_until_parked();
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            cx.read(|cx| {
-                assert!(detached_note.read(cx).is_renaming());
-                assert_eq!(checks.load(Ordering::SeqCst), 1);
-                assert!(!installed.load(Ordering::SeqCst));
-            });
-
-            rename_gate_release_tx.send(()).unwrap();
-            wait_until(cx, |cx| cx.read(|cx| fixture.app_entity.read(cx).drained));
-            assert_eq!(checks.load(Ordering::SeqCst), 2);
-            assert!(installed.load(Ordering::SeqCst));
-            drop(_gate_sub);
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
-        }
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-            let detached_note = cx.read(|cx| {
-                fixture.app_entity.read(cx).note_windows[&fixture.session_id]
-                    .read(cx)
-                    .unwrap()
-                    .note()
-            });
-
-            let rev2_injected = Arc::new(AtomicBool::new(false));
-            let rev2_injected_cb = rev2_injected.clone();
-            let runtime_for_conflict = fixture.runtime.clone();
-            let summary_for_sub = fixture.detached_summary.clone();
-            let _rev2_sub = cx.update(|cx| {
-                cx.update_window(fixture.detached_window, |_, window, cx| {
-                    fixture.app_entity.update(cx, |_, cx| {
-                        cx.subscribe_in(
-                            &summary_for_sub,
-                            window,
-                            move |_, editor, event: &EditorEvent, window, cx| {
-                                if matches!(event, EditorEvent::Saved(_))
-                                    && !rev2_injected_cb.swap(true, Ordering::SeqCst)
-                                {
-                                    runtime_for_conflict
-                                        .submit(|services| async move {
-                                            services
-                                                .executor
-                                                .execute(
-                                                    "UPDATE session_documents SET updated_at = '2099-01-01T00:00:00.000Z' WHERE id = 'quit-summary'".into(),
-                                                    vec![],
-                                                )
-                                                .await
-                                                .map(|_| ())
-                                                .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                                        })
-                                        .unwrap();
-                                    let dirty = editor.update(cx, |editor, cx| {
-                                        gpui::EntityInputHandler::replace_text_in_range(
-                                            editor,
-                                            None,
-                                            "Rev2 ",
-                                            window,
-                                            cx,
-                                        );
-                                        editor.is_dirty()
-                                    });
-                                    assert!(dirty);
-                                }
-                            },
-                        )
-                    })
-                })
-                .unwrap()
-            });
-
-            assert!(try_edit(
-                fixture.detached_window,
-                &fixture.detached_summary,
-                "Rev1 ",
-                cx
-            ));
-            let flush = cx.update(|cx| {
-                fixture
-                    .app_entity
-                    .update(cx, |app, cx| app.flush_drafts(cx))
-            });
-            assert!(!rev2_injected.load(Ordering::SeqCst));
-
-            let dirty_on_flush_return = Arc::new(AtomicBool::new(false));
-            let dirty_on_flush_return_task = dirty_on_flush_return.clone();
-            let summary_for_flush = fixture.detached_summary.clone();
-            let (flush_tx, mut flush_rx) = oneshot::channel();
-            cx.spawn(async move |cx| {
-                let result = flush.await;
-                dirty_on_flush_return_task.store(
-                    cx.update(|cx| summary_for_flush.read(cx).is_dirty()),
-                    Ordering::SeqCst,
-                );
-                let _ = flush_tx.send(result);
-            })
-            .detach();
-
-            let mut flushed = None;
-            wait_until(cx, |_| {
-                flushed = flush_rx.try_recv().ok().flatten();
-                flushed.is_some()
-            });
-            assert!(matches!(flushed, Some(Ok(()))), "{flushed:?}");
-            assert!(dirty_on_flush_return.load(Ordering::SeqCst));
-
-            wait_until(cx, |cx| {
-                rev2_injected.load(Ordering::SeqCst)
-                    && !cx.read(|cx| detached_note.read(cx).has_unsaved_title(cx))
-            });
-            cx.read(|cx| {
-                assert!(
-                    fixture
-                        .detached_summary
-                        .read(cx)
-                        .init
-                        .document
-                        .body
-                        .contains("Rev1 ")
-                );
-                assert!(fixture.detached_summary.read(cx).is_dirty());
-            });
-            drop(_rev2_sub);
-
-            let pause = cx.update(|cx| {
-                fixture
-                    .app_entity
-                    .update(cx, |app, cx| app.pause_writers(cx))
-            });
-            let (pause_tx, mut pause_rx) = oneshot::channel();
-            cx.spawn(async move |_| {
-                let _ = pause_tx.send(pause.await);
-            })
-            .detach();
-            let mut paused = None;
-            wait_until(cx, |_| {
-                paused = pause_rx.try_recv().ok().flatten();
-                paused.is_some()
-            });
-            assert!(
-                matches!(paused, Some(Err(ServiceError::Conflict))),
-                "{paused:?}"
-            );
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    if app.writers_paused {
-                        app.resume_writers(cx);
-                    }
-                });
-            });
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
-        }
-    }
-
     struct GatedCapture {
         capture: crate::meeting::capture::CaptureService,
         resolver_started_rx: futures::channel::oneshot::Receiver<()>,
@@ -2423,549 +690,6 @@ mod tests {
             resolver_started_rx: started_rx,
             resolver_release_tx: Some(release_tx),
         }
-    }
-
-    #[cfg(target_os = "macos")]
-    #[gpui::test]
-    fn retried_quit_after_failed_drain_runs_pending_macos_restart(cx: &mut gpui::TestAppContext) {
-        use std::os::unix::fs::PermissionsExt;
-
-        struct ClearRestart(PathBuf);
-        impl Drop for ClearRestart {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_file(&self.0);
-                let _ = crate::platform::windows::run_requested_restart();
-            }
-        }
-
-        let dir = tempfile::tempdir().unwrap();
-        let script = dir.path().join("relaunch.sh");
-        let marker = dir.path().join("restarted");
-        std::fs::write(&script, "#!/bin/sh\n: > \"$(dirname \"$0\")/restarted\"\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let _clear = ClearRestart(script.clone());
-
-        let fixture = open_app_with_detached_note(cx);
-        futures::executor::block_on(
-            fixture
-                .runtime
-                .register_flush(Box::new(|| {
-                    Box::pin(async { Err(ServiceError::Failed("simulated drain failure".into())) })
-                }))
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-
-        crate::platform::windows::request_restart(Restart::Installer(script));
-        cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, cx| app.request_quit(cx));
-        });
-        wait_until(cx, |cx| {
-            cx.read(|cx| {
-                let app = fixture.app_entity.read(cx);
-                app.drained && !app.closing
-            })
-        });
-        assert!(!marker.exists());
-
-        cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, cx| app.request_quit(cx));
-        });
-        wait_until(cx, |_| marker.exists());
-        let _ = futures::executor::block_on(fixture.runtime.shutdown());
-    }
-
-    #[gpui::test]
-    fn a_settings_restart_installs_the_ready_update(cx: &mut gpui::TestAppContext) {
-        let _quit_guard = QUIT_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        crate::platform::os::go_headless();
-        cx.executor().allow_parking();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let profile = tempfile::tempdir().unwrap();
-        let (runtime, ready) = crate::runtime_bridge::start(desktop_runtime::Profile {
-            database: profile.path().join("library.sqlite"),
-        })
-        .unwrap();
-        let mut state = runtime.state();
-        while matches!(
-            *state.borrow_and_update(),
-            desktop_runtime::RuntimeState::Starting
-        ) {
-            futures::executor::block_on(state.changed()).unwrap();
-        }
-        futures::executor::block_on(
-            runtime
-                .submit(|services| async move {
-                    sqlx::query("INSERT INTO app_settings (id, value_json) VALUES (?, 'false')")
-                        .bind(crate::product::onboarding::NEEDED_KEY)
-                        .execute(services.db.pool())
-                        .await
-                        .map(|_| ())
-                        .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let root = profile.path().to_path_buf();
-        let window = cx.add_window(|window, cx| {
-            ApplicationView::new(
-                runtime.clone(),
-                ready,
-                crate::launch::Storage {
-                    channel: None,
-                    root: root.clone(),
-                    database_dir: root.clone(),
-                    pointer: Some(root.join("storage.json")),
-                },
-                window,
-                cx,
-            )
-        });
-        let app = window.update(cx, |_, _, cx| cx.entity()).unwrap();
-
-        cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.9.9", cx)));
-        cx.run_until_parked();
-        cx.read(|cx| {
-            assert_eq!(
-                cx.try_global::<ReadyUpdate>(),
-                Some(&ReadyUpdate(Some("9.9.9".into())))
-            )
-        });
-        window
-            .update(cx, |app, window, cx| {
-                app.open_product(ProductRoute::Settings, window, cx)
-            })
-            .unwrap();
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(5));
-            cx.read(|cx| app.read(cx).product.is_some())
-        });
-        cx.update(|cx| {
-            let product = app.read(cx).product.clone().unwrap();
-            product.update(cx, |_, cx| cx.emit(crate::product::RestartToUpdate));
-        });
-        let failed = format!(
-            "Failed to install update: {}",
-            NativeInstaller::current().unwrap_err()
-        );
-        wait_until(cx, |cx| {
-            cx.read(|cx| crate::application::toasts::is_showing(&failed, cx))
-        });
-
-        let main_window: gpui::AnyWindowHandle = window.into();
-        let _ =
-            cx.update(|cx| cx.update_window(main_window, |_, window, _| window.remove_window()));
-        let _ = futures::executor::block_on(runtime.shutdown());
-    }
-
-    #[test]
-    fn a_silent_update_feed_is_dropped_at_its_limit_so_the_next_check_reaches_it() {
-        let profile = tempfile::tempdir().unwrap();
-        let (runtime, _ready) = crate::runtime_bridge::start(desktop_runtime::Profile {
-            database: profile.path().join("library.sqlite"),
-        })
-        .unwrap();
-        let mut state = runtime.state();
-        while matches!(
-            *state.borrow_and_update(),
-            desktop_runtime::RuntimeState::Starting
-        ) {
-            futures::executor::block_on(state.changed()).unwrap();
-        }
-
-        let silent_feed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint = url::Url::parse(&format!(
-            "https://{}/update",
-            silent_feed.local_addr().unwrap()
-        ))
-        .unwrap();
-        let updater = NativeUpdater::new(desktop_runtime::updater::UpdateConfig::new(
-            vec![endpoint],
-            "1.0.0".parse().unwrap(),
-            "linux-x86_64",
-            "test-key",
-        ))
-        .unwrap();
-        let (accepted_tx, accepted) = std::sync::mpsc::channel::<()>();
-        let (closed_tx, closed) = std::sync::mpsc::channel::<()>();
-        std::thread::spawn(move || {
-            while let Ok((mut connection, _)) = silent_feed.accept() {
-                let _ = accepted_tx.send(());
-                let mut buffer = [0; 4096];
-                while matches!(std::io::Read::read(&mut connection, &mut buffer), Ok(read) if read > 0)
-                {
-                }
-                let _ = closed_tx.send(());
-            }
-        });
-
-        for attempt in 1..=2 {
-            let cancel = CancellationToken::new();
-            let reply = updater.check(&runtime, cancel.clone());
-            accepted
-                .recv_timeout(Duration::from_secs(10))
-                .unwrap_or_else(|_| panic!("check {attempt} never reached the feed"));
-            let (expire, expired) = futures::channel::oneshot::channel::<()>();
-            expire.send(()).unwrap();
-            let result = futures::executor::block_on(within_feed_limit(
-                async { reply?.receive().await },
-                async {
-                    let _ = expired.await;
-                },
-                cancel,
-            ));
-            assert!(
-                matches!(&result, Err(ServiceError::Failed(message)) if message.contains("didn't answer in time")),
-                "check {attempt} ended with {result:?}"
-            );
-            closed
-                .recv_timeout(Duration::from_secs(10))
-                .unwrap_or_else(|_| panic!("check {attempt} kept its request open"));
-        }
-
-        let _ = futures::executor::block_on(runtime.shutdown());
-    }
-
-    fn open_update_app(
-        settings: &'static [(&'static str, &'static str)],
-        cx: &mut gpui::TestAppContext,
-    ) -> (
-        tempfile::TempDir,
-        desktop_runtime::RuntimeHandle,
-        gpui::WindowHandle<ApplicationView>,
-        gpui::Entity<ApplicationView>,
-    ) {
-        crate::platform::os::go_headless();
-        cx.executor().allow_parking();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let profile = tempfile::tempdir().unwrap();
-        let (runtime, ready) = crate::runtime_bridge::start(desktop_runtime::Profile {
-            database: profile.path().join("library.sqlite"),
-        })
-        .unwrap();
-        let mut state = runtime.state();
-        while matches!(
-            *state.borrow_and_update(),
-            desktop_runtime::RuntimeState::Starting
-        ) {
-            futures::executor::block_on(state.changed()).unwrap();
-        }
-        futures::executor::block_on(
-            runtime
-                .submit(move |services| async move {
-                    for (id, value) in [
-                        (crate::product::onboarding::NEEDED_KEY, "false"),
-                        ("current_stt_provider", "\"\""),
-                    ]
-                    .iter()
-                    .chain(settings)
-                    {
-                        sqlx::query("INSERT INTO app_settings (id, value_json) VALUES (?, ?)")
-                            .bind(id)
-                            .bind(value)
-                            .execute(services.db.pool())
-                            .await
-                            .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-                    }
-                    Ok(())
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let root = profile.path().to_path_buf();
-        let window = cx.add_window(|window, cx| {
-            ApplicationView::new(
-                runtime.clone(),
-                ready,
-                crate::launch::Storage {
-                    channel: None,
-                    root: root.clone(),
-                    database_dir: root.clone(),
-                    pointer: Some(root.join("storage.json")),
-                },
-                window,
-                cx,
-            )
-        });
-        let app = window.update(cx, |_, _, cx| cx.entity()).unwrap();
-        gpui::VisualTestContext::from_window(window.into(), cx)
-            .update(|window, _| window.activate_window());
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(5));
-            cx.read(|cx| crate::application::toasts::is_showing("missing-stt", cx))
-        });
-        (profile, runtime, window, app)
-    }
-
-    #[gpui::test]
-    fn the_ready_update_toast_stays_until_later_and_then_waits_for_a_newer_version(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use crate::application::toasts::is_showing;
-
-        let _quit_guard = QUIT_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let (_profile, runtime, window, app) = open_update_app(&[], cx);
-        assert_eq!(
-            cx.read(|cx| app.read(cx).notifications.automatic_updates()),
-            Some(true)
-        );
-        assert!(cx.read(|cx| !app.read(cx).notifications.restart_for_updates()));
-
-        cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.9.9", cx)));
-        wait_until(cx, |cx| {
-            cx.read(|cx| is_showing("desktop-update:9.9.9:ready", cx))
-        });
-        assert!(
-            cx.read(|cx| !is_showing("missing-stt", cx)),
-            "one at a time"
-        );
-
-        for _ in 0..120 {
-            cx.executor().advance_clock(Duration::from_millis(500));
-            cx.run_until_parked();
-        }
-        assert!(
-            cx.read(|cx| is_showing("desktop-update:9.9.9:ready", cx)),
-            "without the restart opt-in the ready toast stays until it is dismissed"
-        );
-        let installing = cx.read(|cx| app.read(cx).update_installing());
-        assert!(!installing, "nothing restarts on its own");
-
-        {
-            let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
-            visual.run_until_parked();
-            let later = visual.debug_bounds("toast-dismiss").unwrap();
-            visual.simulate_click(later.center(), Default::default());
-        }
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(100));
-            cx.read(|cx| {
-                !is_showing("desktop-update:9.9.9:ready", cx) && is_showing("missing-stt", cx)
-            })
-        });
-        wait_until(cx, |_| {
-            futures::executor::block_on(crate::product::local::data::setting_value(
-                &runtime,
-                "gpui_toast_dismissals".into(),
-            ))
-            .ok()
-            .flatten()
-            .is_some_and(|saved| saved["shown_update"] == "9.9.9")
-        });
-
-        cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.9.9", cx)));
-        cx.run_until_parked();
-        assert!(cx.read(|cx| !is_showing("desktop-update:9.9.9:ready", cx)));
-
-        cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.10.0", cx)));
-        wait_until(cx, |cx| {
-            cx.read(|cx| {
-                is_showing("desktop-update:9.10.0:ready", cx) && !is_showing("missing-stt", cx)
-            })
-        });
-
-        let main_window: gpui::AnyWindowHandle = window.into();
-        let restart = |cx: &mut gpui::TestAppContext| {
-            cx.update(|cx| {
-                cx.update_window(main_window, |_, window, cx| {
-                    crate::application::toasts::trigger_action(
-                        "desktop-update:9.10.0:ready",
-                        window,
-                        cx,
-                    )
-                })
-                .unwrap()
-            })
-        };
-        let failed = format!(
-            "Failed to install update: {}",
-            NativeInstaller::current().unwrap_err()
-        );
-        assert!(restart(cx));
-
-        let approve = cx.update(crate::application::lock::lock_for_test);
-        for _ in 0..60 {
-            cx.executor().advance_clock(Duration::from_millis(100));
-            cx.run_until_parked();
-            assert!(cx.read(|cx| !is_showing("desktop-update:9.10.0:ready", cx)));
-            assert!(cx.read(|cx| !is_showing(&failed, cx)));
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        approve.store(true, std::sync::atomic::Ordering::SeqCst);
-        cx.update(|cx| crate::application::lock::unlock_app(cx).detach());
-        wait_until(cx, |cx| {
-            cx.read(|cx| is_showing("desktop-update:9.10.0:ready", cx))
-        });
-
-        assert!(restart(cx));
-        cx.run_until_parked();
-        assert!(cx.read(|cx| !is_showing(&failed, cx)));
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(100));
-            cx.read(|cx| is_showing(&failed, cx))
-        });
-        wait_until(cx, |cx| {
-            cx.read(|cx| is_showing("desktop-update:9.10.0:ready", cx))
-        });
-        let shown = futures::executor::block_on(crate::product::local::data::setting_value(
-            &runtime,
-            "gpui_toast_dismissals".into(),
-        ))
-        .unwrap()
-        .unwrap();
-        assert_eq!(
-            shown["shown_update"], "9.9.9",
-            "a restart that could not install is not a dismissal"
-        );
-        assert!(restart(cx), "the ready toast offers Restart again");
-
-        let _ =
-            cx.update(|cx| cx.update_window(main_window, |_, window, _| window.remove_window()));
-        let _ = futures::executor::block_on(runtime.shutdown());
-    }
-
-    #[gpui::test]
-    fn a_restart_that_cannot_install_brings_back_the_ready_toast_without_automatic_downloads(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use crate::application::toasts::{is_showing, trigger_action};
-
-        let _quit_guard = QUIT_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let (_profile, runtime, window, app) =
-            open_update_app(&[("automatic_updates", "false")], cx);
-        let ready = "desktop-update:9.9.9:ready";
-        let failed = format!(
-            "Failed to install update: {}",
-            NativeInstaller::current().unwrap_err()
-        );
-        let main_window: gpui::AnyWindowHandle = window.into();
-        let restart = |cx: &mut gpui::TestAppContext| {
-            cx.update(|cx| {
-                cx.update_window(main_window, |_, window, cx| {
-                    trigger_action(ready, window, cx)
-                })
-                .unwrap()
-            })
-        };
-
-        cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.9.9", cx)));
-        wait_until(cx, |cx| cx.read(|cx| is_showing(ready, cx)));
-        assert!(restart(cx));
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(100));
-            cx.read(|cx| is_showing(&failed, cx))
-        });
-        wait_until(cx, |cx| cx.read(|cx| is_showing(ready, cx)));
-        assert!(restart(cx), "the ready toast offers Restart again");
-
-        let _ =
-            cx.update(|cx| cx.update_window(main_window, |_, window, _| window.remove_window()));
-        let _ = futures::executor::block_on(runtime.shutdown());
-    }
-
-    #[gpui::test]
-    fn the_restart_opt_in_counts_down_restarts_once_and_starts_over_after_a_pause(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use crate::application::toasts::{dismiss, is_showing};
-
-        let _quit_guard = QUIT_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let (_profile, runtime, window, app) =
-            open_update_app(&[("restart_for_updates", "true")], cx);
-        assert!(cx.read(|cx| app.read(cx).notifications.restart_for_updates()));
-        let ready = "desktop-update:9.9.9:ready";
-        let failed = format!(
-            "Failed to install update: {}",
-            NativeInstaller::current().unwrap_err()
-        );
-        let counting = |cx: &mut gpui::TestAppContext| {
-            let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
-            visual.run_until_parked();
-            visual.debug_bounds("record-countdown").is_some()
-        };
-        let wait = |seconds: u64, cx: &mut gpui::TestAppContext| {
-            for _ in 0..seconds * 2 {
-                cx.executor().advance_clock(Duration::from_millis(500));
-                cx.run_until_parked();
-            }
-        };
-
-        cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.9.9", cx)));
-        wait_until(cx, |cx| cx.read(|cx| is_showing(ready, cx)));
-        assert!(counting(cx), "the opt-in shows a countdown");
-        wait(20, cx);
-        assert!(cx.read(|cx| !is_showing(&failed, cx)));
-
-        let approve = cx.update(crate::application::lock::lock_for_test);
-        wait_until(cx, |cx| cx.read(|cx| !is_showing(ready, cx)));
-        wait(40, cx);
-        assert!(
-            cx.read(|cx| !is_showing(&failed, cx)),
-            "a paused countdown never restarts"
-        );
-        approve.store(true, std::sync::atomic::Ordering::SeqCst);
-        cx.update(|cx| crate::application::lock::unlock_app(cx).detach());
-        wait_until(cx, |cx| cx.read(|cx| is_showing(ready, cx)));
-        assert!(counting(cx));
-        wait(20, cx);
-        assert!(
-            cx.read(|cx| !is_showing(&failed, cx)),
-            "the countdown starts over from 30 seconds"
-        );
-
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(500));
-            cx.read(|cx| is_showing(&failed, cx))
-        });
-        wait_until(cx, |cx| cx.read(|cx| is_showing(ready, cx)));
-        assert!(
-            !counting(cx),
-            "a blocked restart falls back to the Restart button"
-        );
-        cx.update(|cx| dismiss(&failed, cx));
-        wait(60, cx);
-        assert!(
-            cx.read(|cx| !is_showing(&failed, cx)),
-            "no second automatic attempt for the same version"
-        );
-        assert!(cx.read(|cx| is_showing(ready, cx)));
-
-        cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.10.0", cx)));
-        wait_until(cx, |cx| {
-            cx.read(|cx| is_showing("desktop-update:9.10.0:ready", cx))
-        });
-        assert!(counting(cx), "a newer version counts down again");
-        {
-            let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
-            let later = visual.debug_bounds("cancel-countdown").unwrap();
-            visual.simulate_click(later.center(), Default::default());
-        }
-        wait(60, cx);
-        assert!(cx.read(|cx| !is_showing("desktop-update:9.10.0:ready", cx)));
-        assert!(
-            cx.read(|cx| !is_showing(&failed, cx)),
-            "Later cancels the countdown"
-        );
-
-        let main_window: gpui::AnyWindowHandle = window.into();
-        let _ =
-            cx.update(|cx| cx.update_window(main_window, |_, window, _| window.remove_window()));
-        let _ = futures::executor::block_on(runtime.shutdown());
     }
 
     #[gpui::test]
@@ -3236,10 +960,8 @@ mod tests {
                 })
                 .unwrap();
             assert!(retry_focused, "keyboard users land on Retry");
-            wait_until(cx, |cx| {
-                cx.executor().advance_clock(Duration::from_millis(5));
-                cx.read(|cx| app.read(cx).notifications.automatic_updates().is_some())
-            });
+            cx.executor().advance_clock(Duration::from_millis(50));
+            cx.run_until_parked();
             retry_shown(main_window, cx);
             assert!(
                 !cx.read(|cx| crate::application::toasts::is_showing("missing-stt", cx)),
@@ -4029,7 +1751,6 @@ mod tests {
         let session = fixture.session_id.clone();
         let started = CaptureEvent::Started {
             session: session.clone(),
-            provider: "deepgram".into(),
             setup: Some(Setup::Provider),
             substituted: None,
         };
@@ -4068,7 +1789,6 @@ mod tests {
         let session = fixture.session_id.clone();
         let started = CaptureEvent::Started {
             session: session.clone(),
-            provider: "deepgram".into(),
             setup: Some(Setup::Provider),
             substituted: None,
         };
@@ -4111,7 +1831,6 @@ mod tests {
         let saved = [
             CaptureEvent::Started {
                 session: session.clone(),
-                provider: "deepgram".into(),
                 setup: Some(Setup::Provider),
                 substituted: None,
             },
@@ -4424,11 +2143,7 @@ mod tests {
         };
         let main_focus = cx.read(|cx| fixture.main_summary.focus_handle(cx));
         let detached_focus = cx.read(|cx| fixture.detached_summary.focus_handle(cx));
-        let quit_key = if cfg!(target_os = "macos") {
-            "cmd-q"
-        } else {
-            "ctrl-q"
-        };
+        let quit_key = "ctrl-q";
 
         assert!(!try_edit(
             fixture.main_window,
@@ -4545,11 +2260,7 @@ mod tests {
             quit_detached.propagate,
             "quit shortcut must propagate on focused detached note window while closing"
         );
-        let alt_quit_key = if cfg!(target_os = "macos") {
-            "cmd-shift-q"
-        } else {
-            "alt-f4"
-        };
+        let alt_quit_key = "alt-f4";
         let alt_quit_main = dispatch_key(
             fixture.main_window,
             main_focus,
@@ -4580,27 +2291,10 @@ mod tests {
             DetachedQuitShortcutKeyDown,
         }
 
-        #[cfg(target_os = "macos")]
-        struct ClearRestart {
-            _dir: tempfile::TempDir,
-            script: PathBuf,
-        }
-        #[cfg(target_os = "macos")]
-        impl Drop for ClearRestart {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_file(&self.script);
-                let _ = crate::platform::windows::run_requested_restart();
-            }
-        }
-
         let native_events = crate::native_events::NativeEvents::default();
         cx.update(|cx| native_events.install_menu_actions(cx));
 
-        let quit_key = if cfg!(target_os = "macos") {
-            "cmd-q"
-        } else {
-            "ctrl-q"
-        };
+        let quit_key = "ctrl-q";
 
         for hatch in [
             EscapeHatch::SecondQuit,
@@ -4608,22 +2302,6 @@ mod tests {
             EscapeHatch::MainQuitShortcutKeyDown,
             EscapeHatch::DetachedQuitShortcutKeyDown,
         ] {
-            #[cfg(target_os = "macos")]
-            let (script, marker, _clear) = {
-                use std::os::unix::fs::PermissionsExt;
-                let dir = tempfile::tempdir().unwrap();
-                let script = dir.path().join("relaunch.sh");
-                let marker = dir.path().join("restarted");
-                std::fs::write(&script, "#!/bin/sh\n: > \"$(dirname \"$0\")/restarted\"\n")
-                    .unwrap();
-                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-                let clear = ClearRestart {
-                    _dir: dir,
-                    script: script.clone(),
-                };
-                (script, marker, clear)
-            };
-
             let fixture = open_app_with_detached_note(cx);
             let (flush_started_tx, mut flush_started_rx) = oneshot::channel::<()>();
             let (release_flush, held_flush) = oneshot::channel::<()>();
@@ -4646,9 +2324,6 @@ mod tests {
             )
             .unwrap();
 
-            #[cfg(target_os = "macos")]
-            crate::platform::windows::request_restart(Restart::Installer(script));
-
             cx.update(|cx| {
                 fixture
                     .app_entity
@@ -4666,8 +2341,6 @@ mod tests {
                 let app = fixture.app_entity.read(cx);
                 assert!(app.closing && !app.drain_timed_out && !app.drained);
             });
-            #[cfg(target_os = "macos")]
-            assert!(!marker.exists());
 
             cx.executor().advance_clock(Duration::from_secs(13));
             wait_until(cx, |cx| {
@@ -4761,8 +2434,6 @@ mod tests {
                                 "held quit shortcut repeat must not force-quit after drain deadline"
                             );
                         });
-                        #[cfg(target_os = "macos")]
-                        assert!(!marker.exists());
                     }
                     let fresh = dispatch_quit(target_window, None, false, cx);
                     assert!(
@@ -4782,102 +2453,10 @@ mod tests {
                     app.drained && !app.closing && !app.drain_timed_out
                 })
             });
-            #[cfg(target_os = "macos")]
-            wait_until(cx, |_| marker.exists());
 
             let _ = release_flush.send(());
             let _ = futures::executor::block_on(fixture.runtime.shutdown());
         }
-    }
-
-    #[gpui::test]
-    fn update_triggered_quit_abort_before_shutdown_resumes_writers(cx: &mut gpui::TestAppContext) {
-        use futures::channel::oneshot;
-
-        let fixture = open_app_with_detached_note(cx);
-
-        let pause = cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, cx| app.pause_writers(cx))
-        });
-        let (pause_tx, mut pause_rx) = oneshot::channel();
-        cx.spawn(async move |_| {
-            let _ = pause_tx.send(pause.await);
-        })
-        .detach();
-        wait_until(cx, |_| {
-            pause_rx
-                .try_recv()
-                .ok()
-                .flatten()
-                .transpose()
-                .unwrap()
-                .is_some()
-        });
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, cx| {
-                assert!(app.writers_paused);
-                app.workspace.update(cx, |ws, cx| {
-                    ws.set_recording(fixture.session_id.clone(), true, cx)
-                });
-                app.request_quit_after_update(cx);
-                assert!(app.closing);
-            });
-        });
-        wait_until(cx, |cx| cx.read(|cx| !fixture.app_entity.read(cx).closing));
-        cx.read(|cx| {
-            let app = fixture.app_entity.read(cx);
-            assert!(!app.shutdown_begun());
-            assert!(
-                !app.writers_paused,
-                "update-triggered quit abort before shutdown must resume writers"
-            );
-        });
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, cx| {
-                app.workspace.update(cx, |ws, cx| {
-                    ws.set_recording(fixture.session_id.clone(), false, cx)
-                });
-            });
-        });
-        verify_editable_and_flush(&fixture, "update-async-abort", cx);
-
-        let pause = cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, cx| app.pause_writers(cx))
-        });
-        let (pause_tx, mut pause_rx) = oneshot::channel();
-        cx.spawn(async move |_| {
-            let _ = pause_tx.send(pause.await);
-        })
-        .detach();
-        wait_until(cx, |_| {
-            pause_rx
-                .try_recv()
-                .ok()
-                .flatten()
-                .transpose()
-                .unwrap()
-                .is_some()
-        });
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, cx| {
-                assert!(app.writers_paused);
-                app.pins_saving = true;
-                app.request_quit_after_update(cx);
-                app.pins_saving = false;
-                assert!(!app.closing);
-                assert!(
-                    !app.writers_paused,
-                    "synchronous update-triggered quit bail must resume writers"
-                );
-            });
-        });
-        verify_editable_and_flush(&fixture, "update-sync-abort", cx);
-
-        let _ = futures::executor::block_on(fixture.runtime.shutdown());
     }
 
     #[gpui::test]
@@ -4887,12 +2466,6 @@ mod tests {
         use futures::channel::oneshot;
 
         let fixture = open_app_with_detached_note(cx);
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, cx| {
-                app.force_window_chrome = true;
-                cx.notify();
-            });
-        });
         cx.simulate_window_decorations_change(
             fixture.main_window,
             gpui::Decorations::Client {
@@ -5041,36 +2614,28 @@ mod tests {
             is_fullscreen(fixture.main_window, cx),
             "F11 must toggle fullscreen after clicking the title-bar drag area"
         );
-        if crate::application::chrome::DRAWS_MENUS {
-            assert!(
-                !dispatch_key(fixture.main_window, "alt-f", false, cx).propagate,
-                "Alt+F must reach chrome_key after clicking the title-bar drag area"
-            );
-            assert!(
-                has_file_menu(fixture.main_window, cx),
-                "Alt+F must visibly open the File menu"
-            );
-            assert!(!dispatch_key(fixture.main_window, "escape", false, cx).propagate);
-            assert!(
-                !has_file_menu(fixture.main_window, cx),
-                "Escape must dismiss the File menu"
-            );
-            cx.update(|cx| {
-                cx.update_window(fixture.main_window, |_, window, _| {
-                    assert!(
-                        main_summary_focus.is_focused(window),
-                        "closing the File menu must keep editor focus"
-                    );
-                })
-                .unwrap();
-            });
-        } else {
-            dispatch_key(fixture.main_window, "alt-f", false, cx);
-            assert!(
-                !has_file_menu(fixture.main_window, cx),
-                "Linux has no File menu for Alt+F to open"
-            );
-        }
+        assert!(
+            !dispatch_key(fixture.main_window, "alt-f", false, cx).propagate,
+            "Alt+F must reach chrome_key after clicking the title-bar drag area"
+        );
+        assert!(
+            has_file_menu(fixture.main_window, cx),
+            "Alt+F must visibly open the File menu"
+        );
+        assert!(!dispatch_key(fixture.main_window, "escape", false, cx).propagate);
+        assert!(
+            !has_file_menu(fixture.main_window, cx),
+            "Escape must dismiss the File menu"
+        );
+        cx.update(|cx| {
+            cx.update_window(fixture.main_window, |_, window, _| {
+                assert!(
+                    main_summary_focus.is_focused(window),
+                    "closing the File menu must keep editor focus"
+                );
+            })
+            .unwrap();
+        });
 
         pause_and_wait(cx);
         draw_window(fixture.main_window, cx);
@@ -5099,26 +2664,16 @@ mod tests {
                 .app_entity
                 .update(cx, |app, cx| app.resume_writers(cx));
         });
-        if crate::application::chrome::DRAWS_MENUS {
-            assert!(
-                !dispatch_key(fixture.main_window, "alt-f", false, cx).propagate,
-                "Alt+F must work immediately after resuming writers"
-            );
-            assert!(
-                has_file_menu(fixture.main_window, cx),
-                "File menu must visibly open immediately after resuming writers"
-            );
-            assert!(!dispatch_key(fixture.main_window, "escape", false, cx).propagate);
-            assert!(!has_file_menu(fixture.main_window, cx));
-        } else {
-            assert!(
-                !dispatch_key(fixture.main_window, "f11", false, cx).propagate,
-                "F11 must work immediately after resuming writers"
-            );
-            assert!(!is_fullscreen(fixture.main_window, cx));
-            assert!(!dispatch_key(fixture.main_window, "f11", false, cx).propagate);
-            assert!(is_fullscreen(fixture.main_window, cx));
-        }
+        assert!(
+            !dispatch_key(fixture.main_window, "alt-f", false, cx).propagate,
+            "Alt+F must work immediately after resuming writers"
+        );
+        assert!(
+            has_file_menu(fixture.main_window, cx),
+            "File menu must visibly open immediately after resuming writers"
+        );
+        assert!(!dispatch_key(fixture.main_window, "escape", false, cx).propagate);
+        assert!(!has_file_menu(fixture.main_window, cx));
         draw_window(fixture.detached_window, cx);
         cx.update(|cx| {
             cx.update_window(fixture.main_window, |_, window, _| {
@@ -5458,55 +3013,6 @@ mod tests {
             stored_title(&fixture.runtime, &fixture.session_id),
             "Main draft"
         );
-        let _ = cx.update(|cx| {
-            let _ = cx.update_window(fixture.detached_window, |_, win, _| win.remove_window());
-            cx.update_window(fixture.main_window, |_, window, _| window.remove_window())
-        });
-        let _ = futures::executor::block_on(fixture.runtime.shutdown());
-    }
-
-    #[gpui::test]
-    fn an_update_install_waits_for_an_unsaved_title_and_keeps_the_draft(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let fixture = open_app_with_detached_note(cx);
-        let detached = detached_note(&fixture, cx);
-        cx.update(|cx| {
-            detached.update(cx, |note, cx| {
-                note.edit_title_draft("Detached draft".into(), cx)
-            })
-        });
-        let app = fixture.app_entity.downgrade();
-        let outcome = Arc::new(std::sync::Mutex::new(None));
-        let result = outcome.clone();
-        cx.spawn(async move |mut cx| {
-            let outcome = install_if_still_offered(
-                &"1.5.0",
-                "bytes",
-                &mut cx,
-                || async { Ok(Some("1.5.0")) },
-                |cx| {
-                    app.update(cx, |this, cx| {
-                        this.can_install_now(cx).then(|| this.pause_writers(cx))
-                    })
-                    .map_err(|_| ServiceError::Closed)
-                },
-                |cx| {
-                    app.update(cx, |this, cx| this.can_install_now(cx))
-                        .map_err(|_| ServiceError::Closed)
-                },
-                |_| async { panic!("an unsaved title must defer the install") },
-            )
-            .await;
-            *result.lock().unwrap() = Some(outcome);
-        })
-        .detach();
-        wait_until(cx, |_| outcome.lock().unwrap().is_some());
-        assert_eq!(
-            outcome.lock().unwrap().take().unwrap().unwrap(),
-            InstallOutcome::Deferred("bytes")
-        );
-        assert!(cx.read(|cx| detached.read(cx).has_unsaved_title(cx)));
         let _ = cx.update(|cx| {
             let _ = cx.update_window(fixture.detached_window, |_, win, _| win.remove_window());
             cx.update_window(fixture.main_window, |_, window, _| window.remove_window())
@@ -6372,191 +3878,6 @@ mod tests {
         assert!(drained && saved && stored.contains("saved at quit"));
     }
 
-    #[cfg(target_os = "macos")]
-    #[gpui::test]
-    fn the_quit_apple_event_gets_the_quit_outcome(cx: &mut gpui::TestAppContext) {
-        use crate::native_events::{
-            NativeEvent, NativeEvents, answer_quit_events, quit_event_tests,
-        };
-
-        let fixture = open_app_with_detached_note(cx);
-        let _handler = quit_event_tests::QUIT_EVENT_HANDLER
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let events = NativeEvents::default();
-        quit_event_tests::install(&events);
-        let (window, app) = (fixture.main_window, fixture.app_entity.clone());
-        cx.update(|cx| {
-            events.route_quits(cx, move |cx| {
-                let _ = cx.update_window(window, |_, window, cx| {
-                    app.update(cx, |app, cx| {
-                        app.native_event(NativeEvent::Quit, window, cx)
-                    })
-                });
-            })
-        });
-        let dispatch = || objc2::rc::autoreleasepool(|_| quit_event_tests::dispatch_quit());
-
-        cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, _| app.pins_saving = true)
-        });
-        let stopped = dispatch();
-        cx.run_until_parked();
-        assert_eq!(quit_event_tests::error_number(&stopped), Some(-128));
-        cx.read(|cx| {
-            let app = fixture.app_entity.read(cx);
-            assert!(!app.closing && !app.drained, "a pin save stops the quit");
-        });
-
-        cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, _| app.pins_saving = false)
-        });
-        let quitting = dispatch();
-        wait_until(cx, |cx| cx.read(|cx| fixture.app_entity.read(cx).drained));
-        answer_quit_events(false);
-        assert_eq!(quit_event_tests::error_number(&quitting), None);
-        let _ = cx.update(|cx| {
-            cx.update_window(fixture.main_window, |_, window, _| window.remove_window())
-        });
-    }
-
-    #[gpui::test]
-    fn quit_waits_for_a_download_still_being_kept_for_the_next_launch(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let fixture = open_app_with_detached_note(cx);
-        let dir = cx.read(|cx| fixture.app_entity.read(cx).lifecycle.pending_dir.clone());
-        let (release_tx, release_rx) = futures::channel::oneshot::channel::<()>();
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, cx| {
-                let dir = dir.clone();
-                let save = cx.background_executor().spawn(async move {
-                    let _ = release_rx.await;
-                    pending::save(&dir, "9.9.9", b"package").unwrap();
-                });
-                app.lifecycle.pending_task = Some(futures::FutureExt::shared(save));
-                app.request_quit(cx);
-            });
-        });
-        for _ in 0..100 {
-            cx.run_until_parked();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(
-            !cx.read(|cx| fixture.app_entity.read(cx).drained),
-            "quit must not exit while the download is still being saved"
-        );
-
-        release_tx.send(()).unwrap();
-        wait_until(cx, |cx| {
-            cx.read(|cx| {
-                let app = fixture.app_entity.read(cx);
-                app.drained || !app.closing
-            })
-        });
-        assert!(cx.read(|cx| fixture.app_entity.read(cx).drained));
-        assert_eq!(
-            pending::find(&dir).map(|(version, _)| version).as_deref(),
-            Some("9.9.9")
-        );
-        let _ = cx.update(|cx| {
-            cx.update_window(fixture.main_window, |_, window, _| window.remove_window())
-        });
-    }
-
-    #[gpui::test]
-    fn a_retried_quit_still_waits_for_a_download_save_that_outlived_the_first(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let fixture = open_app_with_detached_note(cx);
-        let dir = cx.read(|cx| fixture.app_entity.read(cx).lifecycle.pending_dir.clone());
-        let (release_tx, release_rx) = futures::channel::oneshot::channel::<()>();
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, cx| {
-                let dir = dir.clone();
-                let save = cx.background_executor().spawn(async move {
-                    let _ = release_rx.await;
-                    pending::save(&dir, "9.9.9", b"package").unwrap();
-                });
-                app.lifecycle.pending_task = Some(futures::FutureExt::shared(save));
-                app.request_quit(cx);
-            });
-        });
-        cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_secs(11));
-        cx.run_until_parked();
-        assert!(
-            !cx.read(|cx| fixture.app_entity.read(cx).closing),
-            "a save past the drain cap refuses the first quit"
-        );
-
-        cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, cx| app.request_quit(cx))
-        });
-        for _ in 0..100 {
-            cx.run_until_parked();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(
-            !cx.read(|cx| fixture.app_entity.read(cx).drained),
-            "the retry must still wait for the save"
-        );
-        release_tx.send(()).unwrap();
-        wait_until(cx, |cx| cx.read(|cx| fixture.app_entity.read(cx).drained));
-        assert_eq!(
-            pending::find(&dir).map(|(version, _)| version).as_deref(),
-            Some("9.9.9")
-        );
-        let _ = cx.update(|cx| {
-            cx.update_window(fixture.main_window, |_, window, _| window.remove_window())
-        });
-    }
-
-    #[gpui::test]
-    fn quit_drops_a_kept_download_once_automatic_updates_are_stored_off(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let fixture = open_app_with_detached_note(cx);
-        let dir = cx.read(|cx| fixture.app_entity.read(cx).lifecycle.pending_dir.clone());
-        pending::save(&dir, "9.9.9", b"package").unwrap();
-        futures::executor::block_on(
-            fixture
-                .runtime
-                .submit(|services| async move {
-                    sqlx::query(
-                        "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('automatic_updates', 'false')",
-                    )
-                    .execute(services.db.pool())
-                    .await
-                    .map(|_| ())
-                    .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        cx.update(|cx| {
-            fixture
-                .app_entity
-                .update(cx, |app, cx| app.request_quit(cx))
-        });
-        wait_until(cx, |cx| cx.read(|cx| fixture.app_entity.read(cx).drained));
-        assert!(
-            pending::find(&dir).is_none(),
-            "a download kept with automatic updates off must not install at the next launch"
-        );
-        let _ = cx.update(|cx| {
-            cx.update_window(fixture.main_window, |_, window, _| window.remove_window())
-        });
-    }
-
-    #[cfg(target_os = "windows")]
     #[test]
     #[ignore = "opens a real dialog, so it needs a Windows desktop session (FAS-478)"]
     fn windows_quit_confirm_buttons_say_stop_and_quit_and_keep_recording() {
@@ -6660,7 +3981,7 @@ mod tests {
         cx.update(|cx| {
             fixture
                 .app_entity
-                .update(cx, |app, cx| app.request_quit_inner(false, cx));
+                .update(cx, |app, cx| app.request_quit_inner(cx));
         });
         if let Some(release) = gated.resolver_release_tx.take() {
             let _ = release.send(());
@@ -6743,7 +4064,7 @@ mod tests {
         cx.update(|cx| {
             fixture
                 .app_entity
-                .update(cx, |app, cx| app.request_quit_inner(false, cx));
+                .update(cx, |app, cx| app.request_quit_inner(cx));
         });
         wait_until(cx, |cx| {
             cx.executor().advance_clock(Duration::from_millis(10));
@@ -6901,7 +4222,7 @@ mod tests {
         cx.update(|cx| {
             fixture
                 .app_entity
-                .update(cx, |app, cx| app.request_quit_inner(false, cx));
+                .update(cx, |app, cx| app.request_quit_inner(cx));
         });
         wait_until(cx, |cx| {
             cx.executor().advance_clock(Duration::from_secs(1));
@@ -6952,7 +4273,7 @@ mod tests {
         cx.update(|cx| {
             fixture
                 .app_entity
-                .update(cx, |app, cx| app.request_quit_inner(false, cx));
+                .update(cx, |app, cx| app.request_quit_inner(cx));
         });
         wait_until(cx, |cx| {
             cx.executor().advance_clock(Duration::from_secs(1));
@@ -7134,7 +4455,7 @@ mod tests {
 
         use crate::{
             native_events::NativeEvent,
-            platform::shortcuts::{ReplaceOutcome, Shortcut},
+            platform::shortcuts::Shortcut,
             recording_shortcut::{
                 RecordingPort, RecordingShortcut, RecordingShortcutStatus, ShortcutBackend,
                 ShortcutHub,
@@ -7155,22 +4476,14 @@ mod tests {
         }
 
         impl ShortcutBackend for SpyBackend {
-            fn replace_with_outcome(
-                &mut self,
-                bindings: &[Shortcut],
-                _force: bool,
-            ) -> desktop_runtime::Result<ReplaceOutcome> {
+            fn replace(&mut self, bindings: &[Shortcut]) -> desktop_runtime::Result<()> {
                 self.calls.lock().unwrap().push(
                     bindings
                         .iter()
                         .map(|b| (b.id.to_string(), b.accelerator.to_string()))
                         .collect(),
                 );
-                Ok(ReplaceOutcome::Applied { confirmed: None })
-            }
-
-            fn uses_portal(&self) -> bool {
-                false
+                Ok(())
             }
         }
 
@@ -7240,12 +4553,11 @@ mod tests {
 
         let recording_status = cx.read(|cx| RecordingShortcutStatus::global(cx).unwrap());
         let backend = SpyBackend::default();
-        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone(), None)));
+        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone())));
         let spy_controller = cx.new(|cx| {
             RecordingShortcut::new(
                 runtime.clone(),
                 Box::new(RecordingPort::new(hub)),
-                None,
                 recording_status.clone(),
                 cx,
             )

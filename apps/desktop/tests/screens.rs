@@ -35,9 +35,6 @@ fn main() {
     })
     .unwrap();
     finish_onboarding(&runtime);
-    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("updates") {
-        last_seen_version(&runtime, "2.0.11");
-    }
 
     let text_system = gpui_platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
@@ -123,10 +120,6 @@ fn main() {
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("toasts") {
         toasts(&mut cx, window, &out);
-        return;
-    }
-    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("updates") {
-        updates(&mut cx, window, &out);
         return;
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("note-title") {
@@ -265,39 +258,6 @@ fn navigation(
         .unwrap();
         settle(cx);
     };
-    #[cfg(all(target_os = "linux", debug_assertions))]
-    {
-        use desktop_gpui::application::DesktopDecorations;
-        use gpui::{Decorations, WindowButtonLayout};
-        open(cx, window, Route::Home);
-        let client = Decorations::Client {
-            tiling: Default::default(),
-        };
-        for (name, decorations, layout) in [
-            ("title-bar-gnome", client, "appmenu:close"),
-            ("title-bar-left", client, "close,minimize,maximize:"),
-            ("title-bar-server", Decorations::Server, "appmenu:close"),
-        ] {
-            cx.update(|cx| {
-                cx.set_global(DesktopDecorations(
-                    decorations,
-                    WindowButtonLayout::parse(layout).unwrap(),
-                ));
-                cx.refresh_windows();
-            });
-            capture(cx, window, out, name);
-        }
-        cx.update(|cx| {
-            cx.set_global(DesktopDecorations(
-                client,
-                WindowButtonLayout::parse("appmenu:close").unwrap(),
-            ))
-        });
-        pointer(cx, window, WINDOW.0 - 20., 20.);
-        capture(cx, window, out, "title-bar-gnome-hover");
-        pointer(cx, window, 600., 30.);
-        cx.update(|cx| cx.remove_global::<DesktopDecorations>());
-    }
     for (name, route) in [
         ("nav-home", Route::Home),
         ("nav-note", Route::Session(SessionId("s-sync".into()))),
@@ -337,13 +297,7 @@ fn drawer(
     window: WindowHandle<ApplicationView>,
     out: &std::path::Path,
 ) {
-    let toggle = if cfg!(target_os = "macos") {
-        (90., 23.)
-    } else if cfg!(target_os = "windows") {
-        (22., 63.)
-    } else {
-        (22., 23.)
-    };
+    let toggle = (22., 63.);
     let resize = |cx: &mut HeadlessAppContext, width: f32| {
         cx.update_window(window.into(), |_, window, cx| {
             window.resize(size(px(width), px(WINDOW.1)));
@@ -646,7 +600,7 @@ fn settings_pages(
     window: WindowHandle<ApplicationView>,
     out: &std::path::Path,
 ) {
-    let chrome = if cfg!(target_os = "windows") { 40. } else { 0. };
+    let chrome = 40.;
     for page in [
         "profile",
         "plan",
@@ -1705,82 +1659,15 @@ fn finish_onboarding(runtime: &RuntimeHandle) {
     futures::executor::block_on(reply.receive()).unwrap();
 }
 
-fn last_seen_version(runtime: &RuntimeHandle, version: &'static str) {
-    let reply = runtime
-        .submit(move |services| async move {
-            sqlx::query(
-                "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('gpui_last_seen_version', ?)",
-            )
-            .bind(serde_json::json!(version).to_string())
-            .execute(services.db.pool())
-            .await
-            .map(|_| ())
-            .map_err(|error| ServiceError::Failed(error.to_string().into()))
-        })
-        .unwrap();
-    futures::executor::block_on(reply.receive()).unwrap();
-}
-
-fn updates(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    pointer(cx, window, 600., 30.);
-    capture(cx, window, out, "update-notice");
-    cx.update(|cx| {
-        window
-            .update(cx, |root, _, cx| root.show_ready_update("2.0.13", cx))
-            .unwrap()
-    });
-    pointer(cx, window, 600., 30.);
-    capture(cx, window, out, "update-ready-toast");
-    click(cx, window, 612., 560.);
-    capture(cx, window, out, "update-restarting");
-    click(cx, window, 612., 560.);
-    pointer(cx, window, 600., 30.);
-    capture(cx, window, out, "update-restart-cancelled");
-    open(cx, window, Route::Settings("app".into()));
-    pointer(cx, window, 600., 30.);
-    capture(cx, window, out, "settings-update-ready");
-}
-
 fn capture_onboarding(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<ApplicationView>,
     out: &std::path::Path,
 ) {
-    use desktop_gpui::product::onboarding::{Access, OnboardingPreview, State, Step};
-    let granted = State {
-        microphone: Access::Authorized,
-        system_audio: Access::Authorized,
-        accessibility: Access::Authorized,
-        ..State::default()
-    };
-    let preview = |cx: &mut HeadlessAppContext, step, state: State| {
-        cx.update(|cx| {
-            cx.set_global(OnboardingPreview {
-                step: Some(step),
-                state,
-            })
-        });
-        pointer(cx, window, 905., 595.);
-    };
-    preview(cx, Step::Permissions, State::default());
+    use desktop_gpui::product::onboarding::OnboardingPreview;
+    cx.update(|cx| cx.set_global(OnboardingPreview::default()));
     open(cx, window, Route::Onboarding);
     pointer(cx, window, 905., 595.);
-    capture(cx, window, out, "onboarding-permissions");
-    preview(
-        cx,
-        Step::Permissions,
-        State {
-            microphone: Access::Authorized,
-            system_audio: Access::Denied,
-            ..State::default()
-        },
-    );
-    capture(cx, window, out, "onboarding-permissions-partial");
-    preview(cx, Step::Final, granted);
     capture(cx, window, out, "onboarding-final");
     cx.update(|cx| cx.remove_global::<OnboardingPreview>());
 }

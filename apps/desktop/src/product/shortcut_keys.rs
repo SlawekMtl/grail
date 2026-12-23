@@ -83,46 +83,14 @@ pub fn labels(shortcut: &str) -> Vec<String> {
     if shortcut.trim().is_empty() {
         return Vec::new();
     }
-    let mac = cfg!(target_os = "macos");
     shortcut
         .split('+')
         .map(|key| {
             match key {
-                "Control" => {
-                    if mac {
-                        "⌃"
-                    } else {
-                        "Ctrl"
-                    }
-                }
-                "Alt" => {
-                    if mac {
-                        "⌥"
-                    } else {
-                        "Alt"
-                    }
-                }
-                "Shift" => {
-                    if mac {
-                        "⇧"
-                    } else {
-                        "Shift"
-                    }
-                }
-                "Super" | "Meta" => {
-                    if mac {
-                        "⌘"
-                    } else {
-                        "Super"
-                    }
-                }
-                "CommandOrControl" => {
-                    if mac {
-                        "⌘"
-                    } else {
-                        "Ctrl"
-                    }
-                }
+                "Control" | "CommandOrControl" => "Ctrl",
+                "Alt" => "Alt",
+                "Shift" => "Shift",
+                "Super" | "Meta" => "Super",
                 "Fn" => crate::i18n::t_static(crate::i18n::active_locale(), "Fn / Globe"),
                 "RightCommand" => {
                     crate::i18n::t_static(crate::i18n::active_locale(), "Right Command")
@@ -142,65 +110,6 @@ pub fn labels(shortcut: &str) -> Vec<String> {
             .to_owned()
         })
         .collect()
-}
-
-pub fn portal_labels(trigger: &str) -> Vec<String> {
-    let trimmed = trigger.trim();
-    if trimmed.is_empty() {
-        return Vec::new();
-    }
-    let format_token = |token: &str| match token.trim() {
-        "CTRL" | "Ctrl" | "Control" | "Primary" => "Ctrl".to_owned(),
-        "ALT" | "Alt" => "Alt".to_owned(),
-        "SHIFT" | "Shift" => "Shift".to_owned(),
-        "LOGO" | "Super" | "SUPER" | "Meta" | "META" => "Super".to_owned(),
-        "space" => "Space".to_owned(),
-        other => other.to_owned(),
-    };
-    if trimmed.starts_with('<') {
-        let mut parts = Vec::new();
-        let mut rest = trimmed;
-        while let Some(after_open) = rest.strip_prefix('<') {
-            let Some((modifier, tail)) = after_open.split_once('>') else {
-                break;
-            };
-            if !modifier.is_empty() {
-                parts.push(format_token(modifier));
-            }
-            rest = tail;
-        }
-        if !rest.trim().is_empty() {
-            parts.push(format_token(rest));
-        }
-        if !parts.is_empty() {
-            return parts;
-        }
-    }
-    if trimmed == "+" {
-        return vec!["+".to_owned()];
-    }
-    let mut parts = Vec::new();
-    let mut rest = trimmed;
-    while let Some((head, tail)) = rest.split_once('+') {
-        let token = head.trim();
-        if !token.is_empty() {
-            parts.push(format_token(token));
-        }
-        rest = tail.trim_start();
-        if rest == "+" {
-            parts.push("+".to_owned());
-            return parts;
-        }
-    }
-    let last = rest.trim();
-    if !last.is_empty() {
-        parts.push(format_token(last));
-    }
-    if parts.is_empty() {
-        vec![trimmed.to_owned()]
-    } else {
-        parts
-    }
 }
 
 #[cfg(test)]
@@ -234,27 +143,7 @@ mod tests {
         assert!(labels("").is_empty());
         assert_eq!(
             labels("CommandOrControl+Shift+KeyR"),
-            if cfg!(target_os = "macos") {
-                vec!["⌘", "⇧", "R"]
-            } else {
-                vec!["Ctrl", "Shift", "R"]
-            }
-        );
-        assert_eq!(portal_labels("Meta+Shift+D"), vec!["Super", "Shift", "D"]);
-        assert_eq!(
-            portal_labels("<Control><Alt>space"),
-            vec!["Ctrl", "Alt", "Space"]
-        );
-    }
-
-    #[test]
-    fn portal_labels_preserve_literal_plus_key() {
-        assert_eq!(portal_labels("Ctrl++"), vec!["Ctrl", "+"]);
-        assert_eq!(portal_labels("Ctrl + +"), vec!["Ctrl", "+"]);
-        assert_eq!(portal_labels("+"), vec!["+"]);
-        assert_eq!(
-            portal_labels("Ctrl+Alt+Space"),
-            vec!["Ctrl", "Alt", "Space"]
+            vec!["Ctrl", "Shift", "R"]
         );
     }
 }

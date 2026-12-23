@@ -1,13 +1,13 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use grail_listener_core::LiveTranscriptSegment;
-use grail_transcript::{ChannelProfile, SegmentKey, SpeakerLabeler};
 use desktop_runtime::SessionId;
 use gpui::{
     Context, DispatchPhase, Entity, EventEmitter, FontWeight, Hsla, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Render, ScrollEvent, SharedString, Size, Subscription, Window,
     canvas, div, point, prelude::*, px, rgb, size, svg,
 };
+use grail_listener_core::LiveTranscriptSegment;
+use grail_transcript::{ChannelProfile, SegmentKey, SpeakerLabeler};
 
 use super::live::{CaptureMode, LiveMeeting, LiveState, NoteSpeakers};
 use super::widgets::dancing_bars;
@@ -827,11 +827,6 @@ impl Render for FloatingBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let active_locale = crate::i18n::current_locale(cx);
         let Some(live) = self.live.read(cx).current().cloned() else {
-            crate::platform::windows::sync_floating_glass_backdrop(
-                window,
-                None,
-                crate::zoom::factor(cx),
-            );
             return crate::i18n::locale_scope(
                 "floating-bar-locale-root",
                 active_locale,
@@ -968,20 +963,6 @@ impl Render for FloatingBar {
         } else {
             px(COMPACT_HEIGHT / 2.)
         };
-        let native_glass = crate::platform::windows::sync_floating_glass_backdrop(
-            window,
-            Some(crate::platform::windows::FloatingGlassBackdrop {
-                x: INSET,
-                y: INSET,
-                width: f32::from(width),
-                height: f32::from(bar_height),
-                corner_radius: f32::from(bar_radius),
-                dark,
-                tinted: false,
-                interactive: !expanded,
-            }),
-            crate::zoom::factor(cx),
-        );
         let meeting_label = crate::i18n::t_resolved("Meeting", cx);
         crate::i18n::locale_scope(
             "floating-bar-locale-root",
@@ -1006,26 +987,24 @@ impl Render for FloatingBar {
                         .h(bar_height)
                         .overflow_hidden()
                         .rounded(bar_radius)
-                        .when(!native_glass, |bar| {
-                            bar.bg(if handle {
-                                palette.envelope
-                            } else {
-                                palette.surface
-                            })
-                            .border(px(0.5))
-                            .border_color(palette.outer)
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top(px(1.))
-                                    .left(px(1.))
-                                    .right(px(1.))
-                                    .bottom(px(1.))
-                                    .rounded(bar_radius - px(1.))
-                                    .border(px(0.5))
-                                    .border_color(palette.inner),
-                            )
+                        .bg(if handle {
+                            palette.envelope
+                        } else {
+                            palette.surface
                         })
+                        .border(px(0.5))
+                        .border_color(palette.outer)
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(1.))
+                                .left(px(1.))
+                                .right(px(1.))
+                                .bottom(px(1.))
+                                .rounded(bar_radius - px(1.))
+                                .border(px(0.5))
+                                .border_color(palette.inner),
+                        )
                         .when(handle, |bar| bar.child(hover_handle(palette.dots)))
                         .child(
                             div()

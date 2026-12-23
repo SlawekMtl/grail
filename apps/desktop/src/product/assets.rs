@@ -92,31 +92,6 @@ const IMAGES: &[(&str, &[u8])] = &[
     ),
 ];
 
-macro_rules! app_icons {
-    ($($name:literal),* $(,)?) => {
-        const APP_ICONS: &[(&str, &[u8])] = &[$((
-            concat!("product/app-icons/", $name, ".png"),
-            include_bytes!(concat!("../../assets/product/app-icons/", $name, ".png")),
-        )),*];
-    };
-}
-
-app_icons!(
-    "anagram-dark",
-    "anagram-light",
-    "dev-dark",
-    "dev-light",
-    "journal",
-    "notepad",
-    "stable-dark",
-    "stable-light",
-    "staging-dark",
-    "staging-light",
-    "stone",
-    "typewriter-key",
-    "walnut",
-);
-
 macro_rules! provider_logos {
     ($($name:literal),* $(,)?) => {
         /// Provider logos.
@@ -153,7 +128,6 @@ pub fn load(path: &str) -> Option<&'static [u8]> {
     ICONS
         .iter()
         .chain(IMAGES)
-        .chain(APP_ICONS)
         .chain(PROVIDER_LOGOS)
         .find(|(name, _)| *name == path)
         .map(|(_, bytes)| *bytes)
@@ -169,7 +143,6 @@ pub fn paths() -> impl Iterator<Item = &'static str> {
     ICONS
         .iter()
         .chain(IMAGES)
-        .chain(APP_ICONS)
         .chain(PROVIDER_LOGOS)
         .map(|(name, _)| *name)
         .chain(BRAND_IMAGES.iter().map(|(_, name, _)| *name))

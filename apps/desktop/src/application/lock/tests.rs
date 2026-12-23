@@ -404,11 +404,7 @@ fn workspace_shortcuts_work_after_unlocking_app_over_a_locked_note(cx: &mut Test
     });
     cx.run_until_parked();
 
-    let sidebar_shortcut = if cfg!(target_os = "macos") {
-        "cmd-\\"
-    } else {
-        "ctrl-\\"
-    };
+    let sidebar_shortcut = "ctrl-\\";
     let dispatch_shortcut = |cx: &mut TestAppContext| -> gpui::DispatchEventResult {
         let keystroke = gpui::Keystroke::parse(sidebar_shortcut).unwrap();
         cx.update(|cx| {

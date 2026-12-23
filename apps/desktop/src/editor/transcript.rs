@@ -2067,7 +2067,6 @@ impl TranscriptView {
             .flat_map(|row| row.words.iter().filter_map(|word| word.id.clone()))
             .filter(|id| self.word_transcripts.get(id) == Some(&transcript))
             .collect();
-        let word_count = word_ids.len();
         let reply = TranscriptStore(self.runtime.clone()).merge(
             transcript,
             first.key.speaker_human_id.clone(),
@@ -2076,9 +2075,6 @@ impl TranscriptView {
         );
         cx.spawn(async move |this, cx| {
             let result = async { reply?.receive().await }.await;
-            if result.is_ok() {
-                speakers::track_assignment("merge", word_count, false);
-            }
             let _ = this.update(cx, |this, cx| {
                 match result {
                     Ok(()) => this.clear_selection(),
@@ -4916,11 +4912,7 @@ mod tests {
         });
 
         let mut secondary = gpui::Modifiers::none();
-        if cfg!(target_os = "macos") {
-            secondary.platform = true;
-        } else {
-            secondary.control = true;
-        }
+        secondary.control = true;
         cx.simulate_mouse_down(there_rect.center(), MouseButton::Left, secondary);
         cx.simulate_mouse_up(there_rect.center(), MouseButton::Left, secondary);
         cx.simulate_mouse_down(

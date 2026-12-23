@@ -21,8 +21,6 @@ use gpui::{
 
 #[derive(Default)]
 pub struct WindowState {
-    #[cfg(target_os = "macos")]
-    pub title_bar_double_clicks: usize,
     pub tree: Option<accesskit::TreeUpdate>,
     pub callbacks: Option<A11yCallbacks>,
     pub decorations: Decorations,
@@ -129,13 +127,7 @@ impl PlatformKeyboardLayout for Layout {
 impl Platform for A11yPlatform {
     fn platform_info(&self) -> gpui::PlatformInfo {
         gpui::PlatformInfo {
-            os: if cfg!(target_os = "macos") {
-                gpui::OperatingSystem::Mac
-            } else if cfg!(target_os = "windows") {
-                gpui::OperatingSystem::Windows
-            } else {
-                gpui::OperatingSystem::Linux
-            },
+            os: gpui::OperatingSystem::Windows,
             target: gpui::PlatformTarget::Native,
         }
     }
@@ -302,22 +294,6 @@ impl Platform for A11yPlatform {
         *self.clipboard.borrow_mut() = Some(item);
     }
 
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn read_from_primary(&self) -> Option<ClipboardItem> {
-        None
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn write_to_primary(&self, _: ClipboardItem) {}
-
-    #[cfg(target_os = "macos")]
-    fn read_from_find_pasteboard(&self) -> Option<ClipboardItem> {
-        None
-    }
-
-    #[cfg(target_os = "macos")]
-    fn write_to_find_pasteboard(&self, _: ClipboardItem) {}
-
     fn write_credentials(&self, _: &str, _: &str, _: &[u8]) -> Task<anyhow::Result<()>> {
         Task::ready(Err(anyhow::anyhow!("no credentials in tests")))
     }
@@ -458,11 +434,6 @@ impl PlatformWindow for Window {
         state.maximized = !state.maximized;
     }
 
-    #[cfg(target_os = "macos")]
-    fn titlebar_double_click(&self, _: bool, _: bool) {
-        self.state.borrow_mut().title_bar_double_clicks += 1;
-    }
-
     fn toggle_fullscreen(&self) {}
 
     fn is_fullscreen(&self) -> bool {
@@ -510,7 +481,6 @@ impl PlatformWindow for Window {
         false
     }
 
-    #[cfg(target_os = "windows")]
     fn get_raw_handle(&self) -> windows::Win32::Foundation::HWND {
         unimplemented!()
     }

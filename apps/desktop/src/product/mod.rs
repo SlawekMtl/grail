@@ -9,7 +9,6 @@ mod pages;
 mod preferences_view;
 mod shortcut_keys;
 pub(crate) use pages::binding_label;
-pub(crate) use preferences_view::GENERAL_SETTINGS_KEYS;
 mod profile;
 pub(crate) mod provider_catalog;
 pub(crate) mod providers;
@@ -46,8 +45,6 @@ pub struct OpenWorkspaceSection(pub &'static str);
 
 pub struct OpenSettingsPage(pub &'static str);
 
-pub struct RestartToUpdate;
-
 pub struct ProductPane {
     pub context: LaneContext,
     pub route: ProductRoute,
@@ -74,7 +71,6 @@ pub struct ProductPane {
     service_subscription: Option<Subscription>,
     settings_subscription: Option<Subscription>,
     open_page_subscription: Option<Subscription>,
-    restart_subscription: Option<Subscription>,
     scope_subscription: Option<Subscription>,
     _locale_subscription: Subscription,
 }
@@ -185,7 +181,6 @@ impl ProductPane {
             service_subscription: None,
             settings_subscription: None,
             open_page_subscription: None,
-            restart_subscription: None,
             scope_subscription: None,
             _locale_subscription: locale_subscription,
         };
@@ -354,10 +349,6 @@ impl ProductPane {
                         this.select_page(navigation::page(id), cx)
                     },
                 ));
-                self.restart_subscription =
-                    Some(cx.subscribe(&view, |_, _, _: &RestartToUpdate, cx| {
-                        cx.emit(RestartToUpdate)
-                    }));
                 let root = cx.new(|cx| {
                     crate::i18n::LocalizedRoot::with_id("settings-locale-root", view.clone(), cx)
                 });
@@ -544,7 +535,6 @@ impl ProductPane {
 impl EventEmitter<ProductEvent> for ProductPane {}
 impl EventEmitter<Scope> for ProductPane {}
 impl EventEmitter<OpenWorkspaceSection> for ProductPane {}
-impl EventEmitter<RestartToUpdate> for ProductPane {}
 
 const SIDEBAR_WIDTH: Pixels = px(224.);
 const CONTENT_TOP: Pixels = px(18.);
@@ -619,7 +609,7 @@ impl ProductPane {
             .h(inset + px(31.))
             .flex_shrink_0()
             .pt(inset)
-            .pl(crate::zoom::window_controls_gutter(cx) - px(8.))
+            .pl(crate::zoom::WINDOW_CONTROLS_GUTTER - px(8.))
             .flex()
             .items_start()
             .child(
@@ -1407,11 +1397,7 @@ mod tests {
         assert!(shown(cx, "shortcut-keys:Code block"));
         assert!(!shown(cx, "shortcut-keys:Bold"));
 
-        let search = if cfg!(target_os = "macos") {
-            "⌘k"
-        } else {
-            "ctrl+k"
-        };
+        let search = "ctrl+k";
         pane.update(cx, |pane, cx| pane.clear_shortcut_search(cx));
         cx.simulate_input(search);
         draw(cx);

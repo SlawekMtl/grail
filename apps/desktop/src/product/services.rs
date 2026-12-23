@@ -57,7 +57,6 @@ pub enum Action {
     DeleteModel,
     RetryDownload,
     StartModel,
-    StopModel,
     InspectCustomModel,
     MoveStorage,
     CompleteOnboarding,

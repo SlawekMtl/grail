@@ -147,16 +147,6 @@ pub fn system_timezone() -> String {
         .unwrap_or_default()
 }
 
-pub fn locale_region(locale: &str) -> Option<&str> {
-    locale
-        .split(['.', '@'])
-        .next()
-        .unwrap_or_default()
-        .split(['_', '-'])
-        .skip(1)
-        .find(|part| part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_alphabetic()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

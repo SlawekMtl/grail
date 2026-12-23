@@ -33,12 +33,8 @@ pub const MODELS: &[(&str, &str)] = &[("opus", "Opus"), ("sonnet", "Sonnet"), ("
 pub const NOT_INSTALLED: &str =
     "Claude Code isn't installed. Install it and sign in, then try again.";
 
-#[cfg(windows)]
 const PROGRAM: &str = "claude.exe";
-#[cfg(not(windows))]
-const PROGRAM: &str = "claude";
 
-#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Settings passed with `--settings`: deny every built-in tool, including the
@@ -244,7 +240,6 @@ impl Run<'_> {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        #[cfg(windows)]
         command.creation_flags(CREATE_NO_WINDOW);
         let mut child = command.spawn().map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
@@ -431,7 +426,6 @@ mod tests {
         assert_eq!(find_program(None), None);
     }
 
-    #[cfg(windows)]
     fn fake(script: &str) -> (tempfile::TempDir, ClaudeCodeModel) {
         let directory = tempfile::tempdir().unwrap();
         let program = directory.path().join("fake-claude.cmd");
@@ -445,12 +439,10 @@ mod tests {
         )
     }
 
-    #[cfg(windows)]
     async fn collect(model: &ClaudeCodeModel, request: Request) -> Vec<Result<ProviderEvent>> {
         model.stream(request).await.unwrap().collect().await
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn streams_text_from_the_cli() {
         let (_dir, model) = fake(concat!(
@@ -463,7 +455,6 @@ mod tests {
         assert!(matches!(events.as_slice(), [Ok(ProviderEvent::Text(text))] if text == "Hello"));
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn non_zero_exit_reports_stderr() {
         let (_dir, model) = fake("@echo off\r\necho Please run claude login 1>&2\r\nexit /b 1\r\n");
@@ -474,7 +465,6 @@ mod tests {
         assert!(error.to_string().contains("Please run claude login"));
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn large_prompt_does_not_deadlock() {
         let (_dir, model) = fake(concat!(
@@ -492,7 +482,6 @@ mod tests {
         assert!(matches!(events.as_slice(), [Ok(ProviderEvent::Text(text))] if text == "done"));
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn cancellation_kills_the_child() {
         let (_dir, model) = fake("@echo off\r\nping -n 60 127.0.0.1 >nul\r\n");

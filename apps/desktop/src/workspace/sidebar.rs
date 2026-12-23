@@ -254,11 +254,11 @@ impl WorkspaceView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
-        if !self.has_toolbar() || (!with_control && !cfg!(target_os = "macos")) {
+        if !self.has_toolbar() || !with_control {
             return None;
         }
         let gutter = if with_control {
-            crate::zoom::window_controls_gutter(cx)
+            crate::zoom::WINDOW_CONTROLS_GUTTER
         } else {
             px(0.)
         };
@@ -305,7 +305,7 @@ impl WorkspaceView {
             return None;
         }
         let colors = theme(window);
-        let width = crate::zoom::sidebar_min_width(cx);
+        let width = crate::zoom::SIDEBAR_MIN_WIDTH;
         let shadow = if crate::ui::theme::is_dark(window) {
             0.5
         } else {
@@ -377,7 +377,7 @@ impl WorkspaceView {
             .top_0()
             .left_0()
             .h(title_bar_height(cx))
-            .pl(crate::zoom::window_controls_gutter(cx))
+            .pl(crate::zoom::WINDOW_CONTROLS_GUTTER)
             .flex()
             .items_center()
             .child(self.drawer_toggle(window, cx).occlude());
@@ -509,7 +509,7 @@ pub(super) struct TitleBarLeading(pub(super) WeakEntity<WorkspaceView>);
 
 impl Render for TitleBarLeading {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let gutter = crate::zoom::window_controls_gutter(cx);
+        let gutter = crate::zoom::WINDOW_CONTROLS_GUTTER;
         let control = self
             .0
             .update(cx, |workspace, cx| {

@@ -367,22 +367,16 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
     let started = loop {
         if let CaptureEvent::Started {
             session,
-            provider,
             setup,
             substituted,
         } = events.next().await.expect("the capture reports its start")
         {
-            break (session, provider, setup, substituted);
+            break (session, setup, substituted);
         }
     };
     assert_eq!(
         started,
-        (
-            fixture.session.clone(),
-            "local_file".into(),
-            None,
-            Some(Setup::Provider)
-        )
+        (fixture.session.clone(), None, Some(Setup::Provider))
     );
     capture.stop().unwrap().await.unwrap().unwrap();
     while !matches!(
@@ -390,34 +384,6 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
         CaptureEvent::Ended { .. }
     ) {}
     drop(capture);
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn a_saved_summary_completes_the_meeting_note_or_the_welcome_demo() {
-    let fixture = Fixture::new().await;
-    assert_eq!(
-        super::ai::meeting_note_completion_event(&fixture.runtime, fixture.session.clone()).await,
-        Some("meeting_note_completed")
-    );
-    fixture
-        .sql(
-            "UPDATE sessions SET event_json = ? WHERE id = ?",
-            vec![
-                json!(json!({ "tracking_id": "grail-onboarding-demo-v1" }).to_string()),
-                json!(fixture.session),
-            ],
-        )
-        .await;
-    assert_eq!(
-        super::ai::meeting_note_completion_event(&fixture.runtime, fixture.session.clone()).await,
-        Some("welcome_meeting_note_completed")
-    );
-    assert_eq!(
-        super::ai::meeting_note_completion_event(&fixture.runtime, SessionId("missing".into()))
-            .await,
-        None
-    );
     fixture.close().await;
 }
 
@@ -1239,92 +1205,6 @@ async fn startup_recovery_keeps_retained_archive_when_primary_retry_was_dont_sav
     reports[0].result.as_ref().unwrap();
     assert!(audio.exists());
     assert!(!stop.exists());
-    fixture.close().await;
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn startup_recovery_preserves_nested_retained_archive_past_unreadable_sibling() {
-    use std::os::unix::fs::PermissionsExt;
-
-    struct RestorePermissions(Option<PathBuf>);
-    impl Drop for RestorePermissions {
-        fn drop(&mut self) {
-            if let Some(path) = self.0.take() {
-                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755));
-            }
-        }
-    }
-
-    let fixture = Fixture::new().await;
-    let sessions = fixture.directory.join("sessions");
-    let blocked = sessions.join("aaa-unreadable");
-    let nested = sessions.join("zzz-folder");
-    let retained_dir = nested.join(fixture.session.0.as_ref());
-    let disposable_id = uuid::Uuid::new_v4().to_string();
-    let disposable_dir = nested.join(&disposable_id);
-    std::fs::create_dir_all(&blocked).unwrap();
-    std::fs::create_dir_all(&retained_dir).unwrap();
-    std::fs::create_dir_all(&disposable_dir).unwrap();
-    let retained_audio = retained_dir.join("audio.mp3");
-    let retained_stop = retained_dir.join(".delete-audio-on-stop");
-    std::fs::write(&retained_audio, b"retained nested archive").unwrap();
-    std::fs::write(&retained_stop, b"").unwrap();
-    let disposable_audio = disposable_dir.join("audio.mp3");
-    let disposable_stop = disposable_dir.join(".delete-audio-on-stop");
-    std::fs::write(&disposable_audio, b"disposable archive").unwrap();
-    std::fs::write(&disposable_stop, b"").unwrap();
-
-    let inherited: Arc<str> = uuid::Uuid::new_v4().to_string().into();
-    let key = format!("capture_lifecycle_pending:{}", fixture.session.0);
-    fixture
-        .setting(
-            &key,
-            json!({
-                "version": 1,
-                "sessionId": fixture.session,
-                "transcriptId": fixture.transcript,
-                "retainAudio": false,
-                "startedAt": 20_000,
-                "inheritedCaptures": [{
-                    "transcriptId": inherited,
-                    "startedAt": 10_000,
-                    "createdAt": "2026-11-26T00:00:00Z",
-                    "ownerUserId": "",
-                    "memo": "",
-                    "retainAudio": true,
-                    "provider": "deepgram",
-                    "model": "nova-3",
-                }],
-            }),
-        )
-        .await;
-
-    std::fs::set_permissions(&blocked, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let _restore = RestorePermissions(Some(blocked.clone()));
-
-    let resolver: super::recovery::RecoveryResolver =
-        Arc::new(|_, _| Box::pin(async { Err(super::model::failure("unused")) }));
-    let outcome = super::recovery::recover_startup(
-        &fixture.runtime,
-        fixture.directory.clone(),
-        Activities::default(),
-        resolver,
-    )
-    .await;
-    if std::fs::read_dir(&blocked).is_err() {
-        assert!(outcome.is_err());
-    } else {
-        outcome.unwrap();
-    }
-    assert_eq!(
-        std::fs::read(&retained_audio).unwrap(),
-        b"retained nested archive"
-    );
-    assert!(!retained_stop.exists());
-    assert!(!disposable_audio.exists());
-    assert!(!disposable_stop.exists());
-    drop(_restore);
     fixture.close().await;
 }
 
@@ -3718,28 +3598,6 @@ async fn dictation_keeps_an_undownloaded_on_device_model_off_pro_cloud() {
     fixture.close().await;
 }
 
-#[tokio::test]
-async fn apple_speech_readiness_targets_the_meeting_language_not_the_primary_locale() {
-    let fixture = Fixture::new().await;
-    fixture.setting("ai_language", json!("en")).await;
-    let preferences = super::config::preferences(&fixture.runtime).await.unwrap();
-    let german_primary = ["de-DE".to_owned(), "en-US".to_owned()];
-    assert_eq!(
-        crate::product::local::models::apple_speech_locale(
-            &german_primary,
-            &preferences.languages().unwrap(),
-        )
-        .unwrap(),
-        "en-US"
-    );
-    let korean: grail_language::Language = "ko".parse().unwrap();
-    assert!(matches!(
-        crate::product::local::models::apple_speech_locale(&german_primary, &[korean]),
-        Err(grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
-    ));
-    fixture.close().await;
-}
-
 fn silent_chunk(path: &std::path::Path) {
     let spec = hound::WavSpec {
         channels: 2,
@@ -5558,63 +5416,6 @@ async fn retention_cleanup_skips_writes_for_no_audio_and_already_absent_sessions
     fixture.close().await;
 }
 
-#[cfg(unix)]
-#[tokio::test]
-async fn recovery_skips_symlinked_audio_without_blocking_transcript_recovery() {
-    let fixture = Fixture::new().await;
-    let outside = fixture.directory.join("outside-secret.wav");
-    std::fs::write(&outside, b"secret-bytes").unwrap();
-    let directory =
-        super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
-    std::fs::create_dir_all(&directory).unwrap();
-    std::os::unix::fs::symlink(&outside, directory.join("audio.wav")).unwrap();
-
-    let key = format!("capture_lifecycle_pending:{}", fixture.session.0);
-    fixture
-        .setting(
-            &key,
-            json!({
-                "version": 1,
-                "sessionId": fixture.session,
-                "transcriptId": fixture.transcript,
-                "retainAudio": true,
-                "startedAt": 1000
-            }),
-        )
-        .await;
-
-    let resolver: super::recovery::RecoveryResolver =
-        Arc::new(|_, _| Box::pin(async { Err(super::model::failure("Nothing to transcribe.")) }));
-    let recovered = super::recovery::recover_startup(
-        &fixture.runtime,
-        fixture.directory.clone(),
-        Activities::default(),
-        resolver,
-    )
-    .await
-    .unwrap()
-    .remove(0);
-    assert!(
-        recovered.result.is_ok(),
-        "transcript recovery must succeed even when recovered audio path is a symlink"
-    );
-    let markers = fixture
-        .sql("SELECT id FROM app_settings WHERE id = ?", vec![json!(key)])
-        .await;
-    assert!(markers.is_empty());
-    let cataloged = fixture
-        .sql(
-            "SELECT id FROM session_attachments WHERE session_id = ? AND source_type = 'session_audio'",
-            vec![json!(fixture.session)],
-        )
-        .await;
-    assert!(
-        cataloged.is_empty(),
-        "symlinked recovered audio must never be cataloged"
-    );
-    fixture.close().await;
-}
-
 #[tokio::test]
 async fn startup_recovery_settles_processing_audio_catalog_when_audio_file_is_missing() {
     let fixture = Fixture::new().await;
@@ -5688,108 +5489,6 @@ async fn startup_recovery_settles_processing_audio_catalog_when_audio_file_is_mi
         after[0]["status"], "complete",
         "existing processing audio catalog row must settle to complete when transcript recovery succeeds without the audio file"
     );
-    fixture.close().await;
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn retention_cleanup_skips_unreadable_recording_and_cleans_remaining_sessions() {
-    use std::os::unix::fs::PermissionsExt;
-
-    struct RestorePermissions(Option<PathBuf>);
-    impl Drop for RestorePermissions {
-        fn drop(&mut self) {
-            if let Some(path) = self.0.take() {
-                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644));
-            }
-        }
-    }
-
-    let fixture = Fixture::new().await;
-    let other = fixture
-        .runtime
-        .create_note("Second expired note".into())
-        .unwrap()
-        .receive()
-        .await
-        .unwrap()
-        .summary
-        .id;
-    let (first, second) = if fixture.session.0 < other.0 {
-        (fixture.session.clone(), other)
-    } else {
-        (other, fixture.session.clone())
-    };
-
-    let first_dir = super::retention::session_directory(&fixture.directory, &first).unwrap();
-    let second_dir = super::retention::session_directory(&fixture.directory, &second).unwrap();
-    std::fs::create_dir_all(&first_dir).unwrap();
-    std::fs::create_dir_all(&second_dir).unwrap();
-    let first_audio = first_dir.join("audio.wav");
-    let second_audio = second_dir.join("audio.wav");
-    std::fs::write(&first_audio, b"RIFF-unreadable-first").unwrap();
-    std::fs::write(&second_audio, b"RIFF-cleanable-second").unwrap();
-
-    for (dir, session) in [(&first_dir, &first), (&second_dir, &second)] {
-        super::upload::catalog_session_audio(&fixture.runtime, dir.clone(), session.clone())
-            .await
-            .unwrap();
-        super::upload::mark_session_audio_transcription_complete(&fixture.runtime, session.clone())
-            .await
-            .unwrap();
-    }
-
-    std::fs::set_permissions(&first_audio, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let mut restore_guard = RestorePermissions(Some(first_audio.clone()));
-    assert!(
-        std::fs::File::open(&first_audio).is_err(),
-        "test requires unreadable permissions to block hashing the first candidate"
-    );
-
-    let first_sweep = super::retention::cleanup(
-        &fixture.runtime,
-        fixture.directory.clone(),
-        Activities::default(),
-        Retention::Days(1),
-        i64::MAX,
-    )
-    .await
-    .unwrap();
-    assert_eq!(first_sweep, vec![second.clone()]);
-    assert!(
-        !second_audio.exists(),
-        "subsequent expired session must still be cleaned up in the same sweep"
-    );
-    assert!(
-        first_audio.exists(),
-        "unreadable recording must not be unlinked"
-    );
-    let first_state = fixture
-        .sql(
-            "SELECT availability, absent_sha256, pending_unlink
-             FROM attachment_local_state
-             WHERE session_id = ?",
-            vec![json!(first)],
-        )
-        .await;
-    assert_eq!(first_state.len(), 1);
-    assert_eq!(first_state[0]["availability"], "present");
-    assert_eq!(first_state[0]["absent_sha256"], "");
-    assert_eq!(first_state[0]["pending_unlink"], 0);
-
-    std::fs::set_permissions(&first_audio, std::fs::Permissions::from_mode(0o644)).unwrap();
-    restore_guard.0 = None;
-    let second_sweep = super::retention::cleanup(
-        &fixture.runtime,
-        fixture.directory.clone(),
-        Activities::default(),
-        Retention::Days(1),
-        i64::MAX,
-    )
-    .await
-    .unwrap();
-    assert_eq!(second_sweep, vec![first.clone()]);
-    assert!(!first_audio.exists());
     fixture.close().await;
 }
 
@@ -7550,19 +7249,6 @@ async fn native_capture_uses_fixture_audio_and_keeps_unresolved_batch_marker() {
     );
     drop(capture);
     fixture.close().await;
-}
-
-#[cfg(unix)]
-#[test]
-fn retention_refuses_symlinked_session_directories() {
-    let vault = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    let sessions = vault.path().join("sessions");
-    std::fs::create_dir(&sessions).unwrap();
-    std::os::unix::fs::symlink(outside.path(), sessions.join("meeting")).unwrap();
-    assert!(
-        super::retention::session_directory(vault.path(), &SessionId("meeting".into())).is_err()
-    );
 }
 
 #[test]

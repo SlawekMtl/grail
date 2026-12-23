@@ -1231,7 +1231,6 @@ impl SummaryJobs {
             .try_global::<AiViewServices>()
             .cloned()
             .ok_or_else(|| failure("Summary generation is not ready yet."))?;
-        let is_auto = matches!(trigger, SummaryTrigger::Auto { .. });
         let brief = matches!(trigger, SummaryTrigger::Brief);
         let if_empty = brief || matches!(trigger, SummaryTrigger::Auto { if_empty: true });
         let if_unwritten = matches!(
@@ -1274,32 +1273,10 @@ impl SummaryJobs {
             if cancellation.is_cancelled() {
                 return Err(desktop_runtime::ServiceError::Cancelled);
             }
-            let used_template = context.user.template.is_some();
-            let prefs = crate::meeting::config::preferences(&runtime).await.ok();
-            let provider = prefs
-                .as_ref()
-                .map(|p| p.text("current_llm_provider"))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "unknown".to_owned());
-            let model = prefs
-                .as_ref()
-                .map(|p| p.text("current_llm_model"))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "unknown".to_owned());
             let language = context.system.language.clone();
-            let started = std::time::Instant::now();
-            let result = ai
+            let (saved, llm) = ai
                 .summarize_with_provider(base, context, cancellation.clone(), observer)
-                .await;
-            crate::meeting::ai::record_enhancement_result(
-                is_auto,
-                &provider,
-                &model,
-                used_template,
-                started.elapsed(),
-                &result,
-            );
-            let (saved, llm) = result?;
+                .await?;
             let named_title = super::auto_title::name_untitled(
                 &runtime,
                 llm.as_ref(),
@@ -1310,7 +1287,14 @@ impl SummaryJobs {
             )
             .await
             .unwrap_or_else(|error| {
-                super::auto_title::record_failure(is_auto, &provider, &error);
+                if !matches!(
+                    error,
+                    desktop_runtime::ServiceError::Cancelled
+                        | desktop_runtime::ServiceError::Busy
+                        | desktop_runtime::ServiceError::Conflict
+                ) {
+                    tracing::warn!(%error, "the summary's title could not be generated");
+                }
                 None
             });
             let title = match runtime.read(CancellationToken::new(), move |services| async move {

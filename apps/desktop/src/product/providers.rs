@@ -550,7 +550,6 @@ impl ProviderView {
                 local(crate::meeting::config::LocalRequest {
                     model: LOCAL_FILE.into(),
                     file: Some(file.path.clone()),
-                    batch: true,
                 })
                 .await?;
                 save(runtime, snapshot.local_file(&file.path.to_string_lossy())).await

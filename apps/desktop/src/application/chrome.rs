@@ -1,9 +1,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Decorations, FocusHandle, KeyDownEvent, Keystroke,
-    MouseButton, Pixels, Subscription, Window, WindowButton, WindowButtonLayout, anchored, canvas,
-    deferred, div, point, prelude::*, px, svg,
+    AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, Keystroke, MouseButton, Pixels,
+    Subscription, Window, WindowButton, anchored, canvas, deferred, div, point, prelude::*, px,
+    svg,
 };
 
 use super::ApplicationView;
@@ -14,8 +14,6 @@ use crate::{
     },
     workspace::navigation::Route,
 };
-
-pub(super) const DRAWS_MENUS: bool = !cfg!(target_os = "linux");
 
 #[derive(Default)]
 pub(super) struct Chrome {
@@ -234,9 +232,6 @@ impl ApplicationView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.has_window_chrome() {
-            return false;
-        }
         let key = &event.keystroke;
         if key.key == "f11" {
             window.toggle_fullscreen();
@@ -246,8 +241,7 @@ impl ApplicationView {
             self.close_main(window, cx);
             return true;
         }
-        if DRAWS_MENUS
-            && key.modifiers.alt
+        if key.modifiers.alt
             && let Some(index) = ["f", "e", "v", "h"]
                 .iter()
                 .position(|letter| *letter == key.key)
@@ -294,7 +288,7 @@ impl ApplicationView {
     pub(super) fn title_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let colors = theme(window);
         let menu_bar = self.chrome.menu_bar.clone();
-        let menus = DRAWS_MENUS.then(|| {
+        let menus = Some(
             div()
                 .relative()
                 .ml_2()
@@ -339,8 +333,8 @@ impl ApplicationView {
                         }))
                         .child(label.text)
                 }))
-                .into_any_element()
-        });
+                .into_any_element(),
+        );
         window_strip(menus, Self::close_main, window, cx)
     }
 
@@ -454,7 +448,7 @@ pub(crate) fn window_strip<T: 'static>(
     window: &Window,
     cx: &mut Context<T>,
 ) -> Option<gpui::Div> {
-    let [start, end] = window_buttons(window, cx)?;
+    let [start, end] = window_buttons();
     let colors = theme(window);
     let drag = div()
         .id("window-drag")
@@ -471,15 +465,7 @@ pub(crate) fn window_strip<T: 'static>(
                 #[cfg(test)]
                 let _ = window;
             }
-        })
-        .when(
-            cfg!(target_os = "linux") && window.window_controls().window_menu,
-            |area| {
-                area.on_mouse_down(MouseButton::Right, |event, window, _| {
-                    window.show_window_menu(event.position)
-                })
-            },
-        );
+        });
     Some(
         div()
             .h(px(STRIP_HEIGHT))
@@ -559,40 +545,15 @@ fn window_button_group<T: 'static>(
         }))
 }
 
-fn window_buttons(window: &Window, cx: &App) -> Option<[Vec<WindowButton>; 2]> {
-    let min_max_close = [
-        WindowButton::Minimize,
-        WindowButton::Maximize,
-        WindowButton::Close,
-    ];
-    if !cfg!(target_os = "linux") {
-        return Some([Vec::new(), min_max_close.to_vec()]);
-    }
-    let (decorations, layout) = (window.window_decorations(), cx.button_layout());
-    #[cfg(debug_assertions)]
-    let (decorations, layout) = cx
-        .try_global::<super::DesktopDecorations>()
-        .map_or((decorations, layout), |desktop| {
-            (desktop.0, Some(desktop.1))
-        });
-    if matches!(decorations, Decorations::Server) {
-        return None;
-    }
-    let layout = layout.unwrap_or(WindowButtonLayout {
-        left: [None; 3],
-        right: min_max_close.map(Some),
-    });
-    let controls = window.window_controls();
-    Some([layout.left, layout.right].map(|side| {
-        side.into_iter()
-            .flatten()
-            .filter(|button| match button {
-                WindowButton::Minimize => controls.minimize,
-                WindowButton::Maximize => controls.maximize,
-                WindowButton::Close => true,
-            })
-            .collect()
-    }))
+fn window_buttons() -> [Vec<WindowButton>; 2] {
+    [
+        Vec::new(),
+        vec![
+            WindowButton::Minimize,
+            WindowButton::Maximize,
+            WindowButton::Close,
+        ],
+    ]
 }
 
 #[cfg(test)]
@@ -654,12 +615,6 @@ mod tests {
             cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
                 .unwrap()
         };
-        window
-            .update(cx, |app, _, cx| {
-                app.force_window_chrome = true;
-                cx.notify();
-            })
-            .unwrap();
         crate::test_support::wait_until(cx.executor(), "a rendered workspace", || {
             draw(cx);
             window

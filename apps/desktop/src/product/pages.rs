@@ -1,5 +1,5 @@
 use gpui::{
-    AnyElement, Context, Div, Focusable, Hsla, KeyDownEvent, SharedString, Window, deferred, div,
+    AnyElement, Context, Div, Focusable, KeyDownEvent, SharedString, Window, deferred, div,
     prelude::*, px,
 };
 use serde_json::json;
@@ -69,7 +69,6 @@ fn tildify_path_in(path: &str, home: Option<&std::path::Path>) -> String {
 impl PreferencesView {
     pub(super) fn general(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
-        let macos = cfg!(target_os = "macos");
         let main = self.text("ai_language");
         let main_base = locale::base_code(&main);
         let main_value = locale::LANGUAGES
@@ -98,7 +97,7 @@ impl PreferencesView {
             "dark" => "dark",
             _ => "system",
         };
-        let mut system = vec![
+        let system = vec![
             self.grouped_switch_row(
                 "autostart",
                 i18n::t_resolved("Start Grail at login", cx),
@@ -108,59 +107,14 @@ impl PreferencesView {
                 cx,
             ),
             self.grouped_switch_row(
-                "automatic_updates",
-                i18n::t_resolved("Download updates automatically", cx),
-                crate::platform::updater::installs_automatically().then(|| {
-                    i18n::t(
-                        "Downloaded updates install the next time you open Grail.",
-                        cx,
-                    )
-                }),
-                true,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "restart_for_updates",
-                i18n::t_resolved("Restart automatically to install updates", cx),
-                Some(i18n::t(
-                    "When an update is ready, Grail restarts after a 30-second countdown you can cancel. It waits for meetings to end.",
-                    cx,
-                )),
+                "show_tray_icon",
+                i18n::t_resolved("Show in system tray", cx),
+                None,
                 true,
                 &colors,
                 cx,
             ),
         ];
-        system.extend(
-            self.ready_update(&colors, cx)
-                .map(|row| (row.into_any_element(), None)),
-        );
-        if macos {
-            system.push(self.grouped_switch_row(
-                "show_app_in_dock",
-                i18n::t_resolved("Show in Dock", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ));
-        }
-        system.push(self.grouped_switch_row(
-            "show_tray_icon",
-            i18n::t_resolved(
-                if macos {
-                    "Show in menu bar"
-                } else {
-                    "Show in system tray"
-                },
-                cx,
-            ),
-            None,
-            true,
-            &colors,
-            cx,
-        ));
         let region = vec![
             (
                 setting_row(
@@ -258,7 +212,7 @@ impl PreferencesView {
             ),
             &colors,
         );
-        let mut about = vec![(
+        let about = vec![(
             controls::setting_row(
                 format!("Grail {}", crate::platform::package::VERSION),
                 None,
@@ -269,11 +223,7 @@ impl PreferencesView {
             .into_any_element(),
             None,
         )];
-        if cfg!(target_os = "linux") {
-            about.extend(self.menu_items(&colors, cx));
-        }
         page(32.)
-            .children(self.lock_banner(&["automatic_updates"], &colors, cx))
             .child(controls::settings_group(
                 "general-settings",
                 system,
@@ -326,9 +276,6 @@ impl PreferencesView {
                                     ],
                                     &colors,
                                 ))
-                                .when(macos, |view| {
-                                    view.child(self.app_icons(&colors, window, cx))
-                                })
                         }),
                     )),
             )
@@ -338,55 +285,6 @@ impl PreferencesView {
                     .child(controls::settings_group("about-settings", about, &colors)),
             )
             .into_any_element()
-    }
-
-    fn menu_items(
-        &self,
-        colors: &Theme,
-        cx: &Context<Self>,
-    ) -> Vec<(AnyElement, Option<controls::Handler>)> {
-        let open = i18n::t_resolved("Open", cx);
-        let quit = i18n::t_resolved("Quit", cx);
-        [
-            ("Documentation", "https://docs.anarlog.so"),
-            ("Report a Bug", "https://anarlog.so/discord"),
-            ("Suggest a Feature", "https://anarlog.so/discord"),
-        ]
-        .map(|(label, url)| {
-            setting_row(
-                i18n::t_resolved(label, cx),
-                None,
-                false,
-                controls::text_button(
-                    SharedString::from(format!("settings-help:{label}")),
-                    open.text,
-                    true,
-                    colors,
-                    Some(Box::new(move |_, _, cx| cx.open_url(url))),
-                )
-                .a11y_language(open.locale),
-                colors,
-            )
-        })
-        .into_iter()
-        .chain([setting_row(
-            i18n::t_resolved("Quit Grail", cx),
-            None,
-            false,
-            controls::outline_button(
-                "settings-quit",
-                quit.text,
-                true,
-                colors,
-                Some(Box::new(|_, window, cx| {
-                    window.dispatch_action(Box::new(crate::native_events::Quit), cx)
-                })),
-            )
-            .a11y_language(quit.locale),
-            colors,
-        )])
-        .map(|row| (row.into_any_element(), None))
-        .collect()
     }
 
     fn spoken_languages(&self, colors: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -736,44 +634,6 @@ impl PreferencesView {
         rows
     }
 
-    fn ready_update(&self, colors: &Theme, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
-        let version = cx
-            .try_global::<crate::contracts::ReadyUpdate>()?
-            .0
-            .clone()?;
-        let (title, title_locale) = i18n::tf_resolved(
-            "Grail {0} is ready to install",
-            &[("0", version.as_ref())],
-            cx,
-        );
-        let detail = (self.flag("automatic_updates")
-            && crate::platform::updater::installs_automatically())
-        .then(|| i18n::t_shared("It installs the next time you open Grail.", cx));
-        let restart = i18n::t_resolved("Restart to Apply Update", cx);
-        Some(
-            controls::setting_row(
-                title,
-                detail,
-                false,
-                i18n::locale_scope(
-                    "locale:restart-to-update",
-                    restart.locale,
-                    controls::outline_button(
-                        "restart-to-update",
-                        restart.text,
-                        true,
-                        colors,
-                        Some(Box::new(
-                            cx.listener(|_, _, _, cx| cx.emit(super::RestartToUpdate)),
-                        )),
-                    ),
-                ),
-                colors,
-            )
-            .a11y_language(title_locale),
-        )
-    }
-
     fn export_location(&self, colors: &Theme, cx: &mut Context<Self>) -> Div {
         let stored = self.text("export_directory");
         let path = if stored.is_empty() {
@@ -903,135 +763,6 @@ impl PreferencesView {
         .detach();
     }
 
-    fn app_icons(&self, _colors: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
-        const OPTIONS: [(&str, &str); 10] = [
-            ("default", "Default"),
-            ("stable", "Production"),
-            ("anagram", "Anagram"),
-            ("dev", "Blueprint"),
-            ("staging", "Sketch"),
-            ("journal", "Field Journal"),
-            ("notepad", "Notepad"),
-            ("stone", "Stone"),
-            ("typewriter-key", "Typewriter Key"),
-            ("walnut", "Walnut"),
-        ];
-        let stored = self.text("app_icon");
-        let default = crate::platform::system_settings::DEFAULT_ICON;
-        fn resolve(value: &'static str) -> &'static str {
-            if value == "default" {
-                crate::platform::system_settings::DEFAULT_ICON
-            } else {
-                value
-            }
-        }
-        let current = OPTIONS
-            .iter()
-            .find(|(value, _)| *value == stored)
-            .map_or(default, |(value, _)| resolve(value));
-        let dark = matches!(
-            window.appearance(),
-            gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
-        );
-        let sky = |light: u32, dark_color: u32, alpha: f32| {
-            Hsla::from(gpui::rgb(if dark { dark_color } else { light })).opacity(alpha)
-        };
-        let writable = self.writable("app_icon");
-        div()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .child(section_title(i18n::t_resolved("App icon", cx)))
-            .child(
-                div().flex().flex_wrap().gap_3().children(
-                    OPTIONS
-                        .into_iter()
-                        .filter(|(value, _)| *value == "default" || *value != default)
-                        .map(|(value, _)| {
-                            let name = resolve(value);
-                            let selected = name == current;
-                            let preview =
-                                if matches!(name, "stable" | "anagram" | "dev" | "staging") {
-                                    format!(
-                                        "product/app-icons/{name}-{}.png",
-                                        if dark { "dark" } else { "light" }
-                                    )
-                                } else {
-                                    format!("product/app-icons/{name}.png")
-                                };
-                            div()
-                                .id(SharedString::from(format!("app-icon-{value}")))
-                                .a11y_radio(name.to_owned(), selected)
-                                .a11y_language(i18n::SOURCE_LOCALE)
-                                .group(SharedString::from(format!("app-icon-{value}")))
-                                .relative()
-                                .p(px(2.))
-                                .pb(px(10.))
-                                .cursor_pointer()
-                                .when(selected, |view| {
-                                    view.child(
-                                        div()
-                                            .absolute()
-                                            .bottom(px(2.))
-                                            .left(px(11.))
-                                            .w(px(56.))
-                                            .h(px(16.))
-                                            .rounded(radius::FULL)
-                                            .shadow(vec![gpui::BoxShadow {
-                                                color: sky(0x38bdf8, 0x7dd3fc, 0.6),
-                                                offset: gpui::point(px(0.), px(0.)),
-                                                blur_radius: px(12.),
-                                                spread_radius: px(0.),
-                                                inset: false,
-                                            }]),
-                                    )
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .bottom(px(6.))
-                                            .left(px(23.))
-                                            .w(px(32.))
-                                            .h(px(6.))
-                                            .rounded(radius::FULL)
-                                            .shadow(vec![gpui::BoxShadow {
-                                                color: sky(0x7dd3fc, 0xbae6fd, 0.9),
-                                                offset: gpui::point(px(0.), px(0.)),
-                                                blur_radius: px(3.),
-                                                spread_radius: px(0.),
-                                                inset: false,
-                                            }]),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .relative()
-                                        .size(px(64.))
-                                        .when(selected, |view| view.top(px(-6.)))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(radius::XL)
-                                        .overflow_hidden()
-                                        .child(
-                                            gpui::img(SharedString::from(preview))
-                                                .flex_shrink_0()
-                                                .size(px(74.24))
-                                                .group_hover(
-                                                    SharedString::from(format!("app-icon-{value}")),
-                                                    |style| style.size(px(77.44)),
-                                                ),
-                                        ),
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if writable {
-                                        this.set("app_icon", json!(value), cx);
-                                    }
-                                }))
-                        }),
-                ),
-            )
-    }
-
     pub(super) fn meetings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
         let section = |title, group| div().child(section_title(title).mb_4()).child(group);
@@ -1074,17 +805,8 @@ impl PreferencesView {
             .into_any_element()
     }
 
-    fn recording_keys(&self, cx: &gpui::App) -> Vec<String> {
-        let stored = self.text("recording_shortcut");
-        if stored.trim().is_empty() {
-            return Vec::new();
-        }
-        let assigned = crate::recording_shortcut::RecordingShortcutStatus::global(cx)
-            .and_then(|status| status.read(cx).assigned_shortcut.clone());
-        match assigned.as_deref() {
-            Some(assigned) if !assigned.is_empty() => super::shortcut_keys::portal_labels(assigned),
-            _ => super::shortcut_keys::labels(&stored),
-        }
+    fn recording_keys(&self) -> Vec<String> {
+        super::shortcut_keys::labels(&self.text("recording_shortcut"))
     }
 
     fn recording_shortcut_row(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -1096,7 +818,7 @@ impl PreferencesView {
         let status_error = status
             .as_ref()
             .and_then(|status| status.read(cx).error.clone());
-        let keys = self.recording_keys(cx);
+        let keys = self.recording_keys();
         let shortcut_label = i18n::t_resolved("Recording shortcut", cx);
         let press_shortcut = i18n::t_resolved("Press shortcut…", cx);
         let none_label = i18n::t_resolved("None", cx);
@@ -1219,25 +941,6 @@ impl PreferencesView {
         let retention = self.text("audio_retention");
         let retention_keys = ["audio_retention", "save_recordings"];
         let section = |title, group| div().child(section_title(title).mb_4()).child(group);
-        let shared = [
-            self.switch_row(
-                "telemetry_consent",
-                i18n::t_resolved("Share usage data", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ),
-            self.switch_row(
-                "crash_reporting_consent",
-                i18n::t_resolved("Share error reports", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ),
-        ]
-        .map(|row| (row, None));
         let keep_recordings = locked_setting_row(
             i18n::t_resolved("Keep recordings", cx),
             None,
@@ -1309,20 +1012,7 @@ impl PreferencesView {
                 .into_any_element()])
             .map(|row| (row, None));
         page(32.)
-            .children(self.lock_banner(
-                &[
-                    "telemetry_consent",
-                    "crash_reporting_consent",
-                    "audio_retention",
-                    "save_recordings",
-                ],
-                &colors,
-                cx,
-            ))
-            .child(section(
-                i18n::t_resolved("Shared with Grail", cx),
-                controls::settings_group("shared-with-grail-settings", shared, &colors),
-            ))
+            .children(self.lock_banner(&["audio_retention", "save_recordings"], &colors, cx))
             .child(section(
                 i18n::t_resolved("On this device", cx),
                 controls::settings_group("on-this-device-settings", device, &colors),
@@ -1390,7 +1080,7 @@ impl PreferencesView {
         let query = self.shortcut_query.trim().to_lowercase();
         let capture = self.shortcut_capture;
         let recording = capture == Some(ShortcutCapture::Recording)
-            || shortcut_matches(&query, "Recording shortcut", &self.recording_keys(cx), cx);
+            || shortcut_matches(&query, "Recording shortcut", &self.recording_keys(), cx);
         let mut global = Vec::new();
         if recording {
             global.push((self.recording_shortcut_row(window, cx), None));
@@ -1826,23 +1516,14 @@ const FIXED_SHORTCUTS: [(&str, &[FixedShortcut]); 3] = [
 ];
 
 fn fixed_keys(modifiers: u8, key: &str) -> Vec<String> {
-    let mac = cfg!(target_os = "macos");
-    let order = if mac {
-        [ALT, SHIFT, SECONDARY]
-    } else {
-        [SECONDARY, ALT, SHIFT]
-    };
-    order
+    [SECONDARY, ALT, SHIFT]
         .into_iter()
         .filter(|modifier| modifiers & modifier != 0)
         .map(|modifier| {
-            match (modifier, mac) {
-                (SECONDARY, true) => "⌘",
-                (SECONDARY, false) => "Ctrl",
-                (ALT, true) => "⌥",
-                (ALT, false) => "Alt",
-                (_, true) => "⇧",
-                (_, false) => "Shift",
+            match modifier {
+                SECONDARY => "Ctrl",
+                ALT => "Alt",
+                _ => "Shift",
             }
             .to_owned()
         })
@@ -1855,13 +1536,8 @@ pub(crate) fn binding_label(binding: &gpui::KeyBinding) -> Option<String> {
         return None;
     };
     let modifiers = keystroke.modifiers();
-    let mac = cfg!(target_os = "macos");
-    let (secondary, other) = if mac {
-        (modifiers.platform, modifiers.control)
-    } else {
-        (modifiers.control, modifiers.platform)
-    };
-    if other || modifiers.function {
+    let secondary = modifiers.control;
+    if modifiers.platform || modifiers.function {
         return None;
     }
     let mask = [
@@ -1892,16 +1568,7 @@ fn shortcut_matches(query: &str, label: &'static str, keys: &[String], cx: &gpui
 }
 
 fn shortcut_label(keys: &[String]) -> String {
-    let modifiers = keys
-        .split_last()
-        .map_or(&[][..], |(_, modifiers)| modifiers);
-    if !cfg!(target_os = "macos") {
-        keys.join("+")
-    } else if modifiers.iter().all(|key| key.chars().count() == 1) {
-        keys.concat()
-    } else {
-        keys.join(" + ")
-    }
+    keys.join("+")
 }
 
 fn keycap(label: String, colors: &Theme) -> Div {

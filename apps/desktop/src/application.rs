@@ -66,12 +66,6 @@ pub struct HeldStartup(
 #[cfg(any(test, debug_assertions))]
 impl gpui::Global for HeldStartup {}
 
-#[cfg(debug_assertions)]
-pub struct DesktopDecorations(pub gpui::Decorations, pub gpui::WindowButtonLayout);
-
-#[cfg(debug_assertions)]
-impl gpui::Global for DesktopDecorations {}
-
 struct PendingProduct {
     route: ProductRoute,
     workspace_route: Route,
@@ -85,8 +79,6 @@ pub struct ApplicationView {
     restore_focus: Option<gpui::FocusHandle>,
     pre_gate_focus: Option<gpui::FocusHandle>,
     gate_active: bool,
-    #[cfg(test)]
-    force_window_chrome: bool,
     notifications: notifications::Notifications,
     preferences_task: Option<gpui::Task<()>>,
     chrome: chrome::Chrome,
@@ -233,10 +225,7 @@ impl ApplicationView {
         subscriptions.push(lock::install(&runtime, window, cx));
         startup::install(&runtime, cx);
         subscriptions.push(cx.observe_global::<startup::StartupGate>(|_, cx| cx.notify()));
-        subscriptions.push(cx.observe_self(|this, cx| this.publish_ready_update(cx)));
         subscriptions.push(cx.observe_window_appearance(window, |_, _, cx| cx.notify()));
-        #[cfg(target_os = "linux")]
-        subscriptions.push(cx.observe_button_layout_changed(window, |_, _, cx| cx.notify()));
         let recording_shortcut =
             crate::recording_shortcut::RecordingShortcut::install(runtime.clone(), cx);
         crate::product::settings::apply_stored_preferences(&runtime, cx);
@@ -275,9 +264,7 @@ impl ApplicationView {
         })
         .detach();
         let startup_runtime = runtime.clone();
-        let telemetry_store = shipping_store.clone();
         let editor_vault = storage.vault();
-        let pending_update = storage.pending_update();
         let (effects, mut commands) = Effects::channel(runtime.clone());
         #[cfg(test)]
         let host_effects = effects.clone();
@@ -314,9 +301,7 @@ impl ApplicationView {
                         let _ = reply.send(result);
                     }
                     HostCommand::Relaunch(reply) => {
-                        crate::platform::windows::request_restart(
-                            crate::platform::windows::Restart::App,
-                        );
+                        crate::platform::windows::request_restart();
                         let _ = reply.send(Ok(()));
                         cx.background_executor()
                             .timer(Duration::from_millis(100))
@@ -362,29 +347,8 @@ impl ApplicationView {
                     tracing::warn!(%error, "the shipping app's onboarding state was not read");
                 }
             }
-            if let Ok(reply) = crate::product::settings::watch(&startup_runtime)
-                && let Ok(watch) = reply.receive().await
-            {
-                let snapshot =
-                    crate::product::settings::decode(&watch.snapshots.borrow().rows).ok();
-                let _ = watch.unsubscribe().await;
-                if let Some(snapshot) = snapshot {
-                    crate::telemetry::apply_consent(&snapshot);
-                    crate::telemetry::sync_settings_properties(&snapshot);
-                }
-            }
             let native =
                 NativeServices::new(startup_runtime.clone(), storage, effects.clone()).await;
-            crate::telemetry::restore_identity_finished();
-            crate::telemetry::track(
-                "app_started",
-                &[(
-                    "app_start_ms",
-                    serde_json::json!(crate::telemetry::app_start_ms()),
-                )],
-            );
-            crate::telemetry::track("app_opened", &[]);
-            crate::telemetry::track_first_open_if_needed(telemetry_store.as_ref());
             let native = native?;
             let storage = Arc::new(ProfileStorage {
                 root: profile,
@@ -486,7 +450,6 @@ impl ApplicationView {
                         });
                     }
                     this.watch_preferences(cx);
-                    this.watch_updates(cx);
                     this.open_onboarding_if_needed(cx);
                     if let Some(error) = recovery_error {
                         this.status(
@@ -504,7 +467,6 @@ impl ApplicationView {
             });
         })
         .detach();
-        #[cfg(not(target_os = "macos"))]
         cx.set_global(QuitDrainClosing(false));
         let app_weak = cx.weak_entity();
         subscriptions.push(cx.intercept_keystrokes(move |event, window, cx| {
@@ -530,8 +492,6 @@ impl ApplicationView {
             restore_focus: None,
             pre_gate_focus: None,
             gate_active: false,
-            #[cfg(test)]
-            force_window_chrome: false,
             notifications: notifications::Notifications::default(),
             preferences_task: None,
             runtime,
@@ -555,7 +515,7 @@ impl ApplicationView {
             #[cfg(test)]
             host_effects,
             background_cancel: desktop_runtime::CancellationToken::new(),
-            lifecycle: lifecycle::Lifecycle::new(pending_update),
+            lifecycle: lifecycle::Lifecycle::default(),
             toasts,
             capture_notice: None,
             closing: false,
@@ -617,12 +577,9 @@ impl ApplicationView {
             CaptureEvent::Changed(..) => return,
             CaptureEvent::Started {
                 session,
-                provider,
                 setup,
                 substituted,
             } => {
-                let provider = serde_json::json!(provider.as_ref());
-                crate::telemetry::track("recording_started", &[("provider", provider)]);
                 if let Some(setup) = *setup {
                     self.recording_without_transcript(setup, cx);
                     self.capture_notice = Some(session.clone());
@@ -643,34 +600,22 @@ impl ApplicationView {
         let setup = setup.filter(|_| self.capture_notice.as_ref() == Some(&session));
         let audio_stopped_at_ms = match outcome {
             Ok(audio_stopped_at_ms) => *audio_stopped_at_ms,
-            Err((stage, error)) => {
+            Err((_, error)) => {
                 if self.capture_notice.as_ref() == Some(&session) {
                     self.recording_without_transcript_failed(cx);
                     self.capture_notice = None;
                 }
-                let properties = crate::telemetry::failure_properties(error, stage);
-                crate::telemetry::track("recording_failed", &properties);
                 if *background {
                     self.status(&error.to_string(), cx);
                 }
                 return;
             }
         };
-        crate::telemetry::track("recording_completed", &[]);
         if let Some(setup) = setup {
             self.recorded_without_transcript(setup, cx);
             self.capture_notice = None;
         }
         if let Some(stopped_at_ms) = audio_stopped_at_ms {
-            crate::telemetry::track(
-                "recording_failed",
-                &[
-                    ("failure_stage", serde_json::json!("capture")),
-                    ("error_code", serde_json::json!("capture_interrupted")),
-                    ("retryable", serde_json::json!(false)),
-                    ("attempt", serde_json::json!(1)),
-                ],
-            );
             self.audio_stopped(stopped_at_ms, cx);
         }
         if !self.closing && !self.shutdown_begun() {
@@ -679,16 +624,7 @@ impl ApplicationView {
         }
     }
 
-    pub(super) fn has_window_chrome(&self) -> bool {
-        #[cfg(test)]
-        if self.force_window_chrome {
-            return true;
-        }
-        !cfg!(target_os = "macos")
-    }
-
     fn sync_input_blocked(&self, cx: &mut gpui::App) {
-        #[cfg(not(target_os = "macos"))]
         cx.set_global(QuitDrainClosing(self.closing));
         crate::ui::a11y::set_window_input_blocked(
             self.window,
@@ -1129,7 +1065,6 @@ impl ApplicationView {
         self.startup_failed_toast(format!("Meeting startup failed: {error}"), cx);
         self.startup_error = Some(error);
         self.watch_preferences(cx);
-        self.watch_updates(cx);
     }
 
     fn startup_failed_toast(&mut self, message: String, cx: &mut Context<Self>) {
@@ -1146,7 +1081,7 @@ impl ApplicationView {
     }
 
     fn relaunch(&mut self, cx: &mut Context<Self>) {
-        crate::platform::windows::request_restart(crate::platform::windows::Restart::App);
+        crate::platform::windows::request_restart();
         self.request_quit(cx);
     }
 
@@ -1570,10 +1505,6 @@ impl ApplicationView {
                 ProductEvent::OpenSession(id) => this.leave_product(Route::Session(id.clone()), cx),
                 ProductEvent::Failed(error) => this.status(&error.to_string(), cx),
             }),
-            cx.subscribe(
-                &product,
-                |this, _, _: &crate::product::RestartToUpdate, cx| this.apply_update(false, cx),
-            ),
             cx.subscribe(&product, |this, _, event: &OpenWorkspaceSection, cx| {
                 let route = match event.0 {
                     "templates" => Route::Templates,
@@ -1640,14 +1571,10 @@ impl ApplicationView {
             self.confirm_quit_while_recording(cx);
             return;
         }
-        self.request_quit_inner(false, cx);
+        self.request_quit_inner(cx);
     }
 
-    pub(super) fn request_quit_after_update(&mut self, cx: &mut Context<Self>) {
-        self.request_quit_inner(true, cx);
-    }
-
-    fn request_quit_inner(&mut self, release_writer_pause_on_abort: bool, cx: &mut Context<Self>) {
+    fn request_quit_inner(&mut self, cx: &mut Context<Self>) {
         if self.closing {
             if self.drain_timed_out {
                 self.force_quit_after_drain(cx);
@@ -1660,14 +1587,10 @@ impl ApplicationView {
                 desktop_runtime::RuntimeState::Closed(_)
             )
         {
-            crate::telemetry::track("app_exit_requested", &[]);
             quit_drained(cx);
             return;
         }
         if self.pins_saving || self.pins_pending.is_some() {
-            if release_writer_pause_on_abort && self.writers_paused {
-                self.resume_writers(cx);
-            }
             if !self.pins_saving
                 && let Some(routes) = self.pins_pending.take()
             {
@@ -1684,9 +1607,6 @@ impl ApplicationView {
             .as_ref()
             .is_some_and(|product| !product.update(cx, |product, cx| product.can_close(cx)))
         {
-            if release_writer_pause_on_abort && self.writers_paused {
-                self.resume_writers(cx);
-            }
             self.status("Save or restore product edits before quitting.", cx);
             return;
         }
@@ -1740,9 +1660,7 @@ impl ApplicationView {
         let drain_summaries = crate::workspace::SummaryJobs::try_global(cx)
             .map(|jobs| jobs.update(cx, |jobs, cx| jobs.pause_all(cx)));
         let drain_imports = crate::editor::AttachmentService::pause_imports(&self.editor_vault);
-        let settle_update = self.settle_pending_update(cx);
         cx.notify();
-        crate::telemetry::track("app_exit_requested", &[]);
         self.workspace
             .update(cx, |workspace, cx| workspace.confirm_pending_deletions(cx));
         if let Some(editor) = &self.editor {
@@ -1759,9 +1677,8 @@ impl ApplicationView {
             let result: desktop_runtime::Result<()> = async {
                 let mut saved = Vec::new();
                 let summary_cap = cx.background_executor().timer(Duration::from_millis(500));
-                let drain = futures::future::join3(
+                let drain = futures::future::join(
                     drain_imports,
-                    settle_update,
                     async move {
                         if let Some(drain_summaries) = drain_summaries {
                             futures::future::select(drain_summaries, summary_cap).await;
@@ -1775,7 +1692,7 @@ impl ApplicationView {
                     futures::future::Either::Right(_)
                 ) {
                     saved.push(Err(ServiceError::Failed(
-                        "An attachment import or update save did not stop in time; retry quitting.".into(),
+                        "An attachment import did not stop in time; retry quitting.".into(),
                     )));
                 }
                 for flush in flush.into_iter().chain(summaries) { saved.push(flush.await.map_err(|_| ServiceError::Closed).and_then(|result| result)); }
@@ -1883,11 +1800,8 @@ impl ApplicationView {
                     this.show_windows_after_quit_stopped(cx);
                     this.closing = false;
                     this.drain_timed_out = false;
-                    this.save_pending_update(cx);
                     this.sync_input_blocked(cx);
-                    if release_writer_pause_on_abort && this.writers_paused {
-                        this.resume_writers(cx);
-                    } else if !this.writers_paused {
+                    if !this.writers_paused {
                         crate::editor::AttachmentService::resume_imports(&this.editor_vault);
                         this.background_cancel = desktop_runtime::CancellationToken::new();
                         if let Some(jobs) = crate::workspace::SummaryJobs::try_global(cx) {
@@ -1957,7 +1871,6 @@ impl ApplicationView {
         self.sync_input_blocked(cx);
         toasts::dismiss("quit", cx);
         cx.notify();
-        crate::telemetry::track("app_exit_requested", &[]);
         quit_drained(cx);
     }
 
@@ -2043,14 +1956,11 @@ impl ApplicationView {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 #[derive(Default)]
 struct QuitDrainClosing(bool);
 
-#[cfg(not(target_os = "macos"))]
 impl gpui::Global for QuitDrainClosing {}
 
-#[cfg(not(target_os = "macos"))]
 pub(crate) fn is_quit_drain_closing(cx: &gpui::App) -> bool {
     cx.try_global::<QuitDrainClosing>()
         .is_some_and(|closing| closing.0)
@@ -2059,18 +1969,11 @@ pub(crate) fn is_quit_drain_closing(cx: &gpui::App) -> bool {
 pub(crate) fn is_quit_shortcut(keystroke: &gpui::Keystroke) -> bool {
     let key = keystroke.key.as_str();
     let modifiers = &keystroke.modifiers;
-    if cfg!(target_os = "macos") {
-        modifiers.platform && !modifiers.control && !modifiers.alt && key.eq_ignore_ascii_case("q")
-    } else {
-        (modifiers.alt
-            && !modifiers.control
+    (modifiers.alt && !modifiers.control && !modifiers.platform && key.eq_ignore_ascii_case("f4"))
+        || (modifiers.control
+            && !modifiers.alt
             && !modifiers.platform
-            && key.eq_ignore_ascii_case("f4"))
-            || (modifiers.control
-                && !modifiers.alt
-                && !modifiers.platform
-                && key.eq_ignore_ascii_case("q"))
-    }
+            && key.eq_ignore_ascii_case("q"))
 }
 
 impl Render for ApplicationView {
@@ -2165,9 +2068,7 @@ impl Render for ApplicationView {
                         cx.stop_propagation();
                     }
                 }))
-                .when(self.has_window_chrome(), |view| {
-                    view.children(self.title_bar(window, cx))
-                })
+                .children(self.title_bar(window, cx))
                 .child(
                     div()
                         .id("application-content-scope")
@@ -2241,8 +2142,7 @@ impl Render for ApplicationView {
                     cx.stop_propagation();
                 }
             }))
-            .child(body)
-            .children(crate::platform::windows::window_controls_area(cx));
+            .child(body);
         crate::i18n::locale_scope("app-locale-root", crate::i18n::SOURCE_LOCALE, root)
     }
 }
@@ -2336,18 +2236,6 @@ fn interrupted_recovery_toast(
 }
 
 fn quit_drained(cx: &mut gpui::App) {
-    #[cfg(target_os = "macos")]
-    if let Err(error) = crate::platform::windows::run_requested_restart() {
-        crate::telemetry::capture_operational_error(
-            "app_restart",
-            Some("relaunch"),
-            &error.to_string(),
-            None,
-            None,
-        );
-        tracing::error!(%error, "the app could not relaunch");
-    }
-    std::thread::spawn(|| crate::telemetry::close_sentry(Duration::from_secs(2)));
     crate::native_events::answer_quit_events(true);
     cx.quit();
 }
@@ -3202,142 +3090,6 @@ mod attachment_pause_tests {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-    }
-
-    #[gpui::test]
-    fn a_meeting_or_leaving_the_window_cancels_the_update_restart_countdown(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use crate::{application::toasts::is_showing, test_support::wait_until};
-        use futures::executor::block_on;
-
-        let _capture_lock = block_on(crate::meeting::capture::CAPTURE_TEST_LOCK.lock());
-        let app = start_pause_test_app(cx);
-        let capture = install_capture(&app, None, cx);
-        block_on(
-            app.runtime
-                .submit(|services| async move {
-                    services
-                        .executor
-                        .execute(
-                            "INSERT INTO app_settings (id, value_json) VALUES ('restart_for_updates', 'true')".into(),
-                            vec![],
-                        )
-                        .await
-                        .map_err(crate::meeting::model::failure)
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let window = cx.read(|cx| app.app_entity.read(cx).window);
-        let mut visual = gpui::VisualTestContext::from_window(window, cx);
-        visual.update(|window, _| window.activate_window());
-        let ready = "desktop-update:9.9.9:ready";
-        let failed = format!(
-            "Failed to install update: {}",
-            crate::platform::updater::NativeInstaller::current().unwrap_err()
-        );
-        let wait = |seconds: u64, visual: &mut gpui::VisualTestContext| {
-            for _ in 0..seconds * 2 {
-                visual.executor().advance_clock(Duration::from_millis(500));
-                visual.run_until_parked();
-            }
-        };
-        let counting = |visual: &mut gpui::VisualTestContext| {
-            visual.run_until_parked();
-            visual.debug_bounds("record-countdown").is_some()
-        };
-        let restarted = |visual: &mut gpui::VisualTestContext| {
-            visual.read(|cx| is_showing(&failed, cx) || app.app_entity.read(cx).update_installing())
-        };
-        let live = |visual: &mut gpui::VisualTestContext| {
-            visual.update(|_, cx| {
-                app.app_entity.update(cx, |app, cx| {
-                    app.native_tick(cx);
-                    app.meeting_live()
-                })
-            })
-        };
-
-        wait_until(visual.executor(), "the restart opt-in", || {
-            visual.executor().advance_clock(Duration::from_millis(50));
-            visual.read(|cx| app.app_entity.read(cx).notifications.restart_for_updates())
-        });
-        visual.update(|_, cx| {
-            app.app_entity
-                .update(cx, |app, cx| app.show_ready_update("9.9.9", cx))
-        });
-        wait_until(visual.executor(), "the countdown", || {
-            visual.executor().advance_clock(Duration::from_millis(50));
-            visual.read(|cx| is_showing(ready, cx))
-        });
-        assert!(counting(&mut visual));
-        wait(20, &mut visual);
-
-        block_on(capture.start(app.session_id.clone()).unwrap())
-            .unwrap()
-            .unwrap();
-        assert_eq!(settled(&capture).0, Phase::Listening);
-        assert!(live(&mut visual));
-        wait_until(
-            visual.executor(),
-            "the toast to hide for the meeting",
-            || visual.read(|cx| !is_showing(ready, cx)),
-        );
-        wait(40, &mut visual);
-        assert!(
-            !restarted(&mut visual),
-            "the original deadline passes during the meeting without a restart"
-        );
-        assert!(visual.read(|cx| !is_showing(ready, cx)));
-
-        block_on(capture.stop().unwrap()).unwrap().unwrap();
-        wait_until(visual.executor(), "the meeting to finish", || {
-            visual.executor().advance_clock(Duration::from_millis(50));
-            !live(&mut visual)
-        });
-        assert!(
-            !restarted(&mut visual),
-            "no restart while the recording finalizes"
-        );
-        wait_until(visual.executor(), "a fresh countdown", || {
-            visual.executor().advance_clock(Duration::from_millis(50));
-            visual.read(|cx| is_showing(ready, cx))
-        });
-        assert!(counting(&mut visual));
-        wait(25, &mut visual);
-        assert!(
-            !restarted(&mut visual),
-            "the countdown starts over from 30 seconds"
-        );
-
-        visual.deactivate_window();
-        visual.run_until_parked();
-        assert!(
-            !counting(&mut visual),
-            "no countdown while the window isn't in front"
-        );
-        wait(40, &mut visual);
-        assert!(!restarted(&mut visual));
-        assert!(visual.read(|cx| is_showing(ready, cx)));
-
-        visual.update(|window, _| window.activate_window());
-        wait_until(visual.executor(), "the countdown to return", || {
-            visual.executor().advance_clock(Duration::from_millis(50));
-            counting(&mut visual)
-        });
-        wait(25, &mut visual);
-        assert!(
-            !restarted(&mut visual),
-            "a fresh countdown after the window returns"
-        );
-        let later = visual.debug_bounds("cancel-countdown").unwrap();
-        visual.simulate_click(later.center(), Default::default());
-        wait(60, &mut visual);
-        assert!(!restarted(&mut visual), "Later cancels the countdown");
-        assert!(visual.read(|cx| !is_showing(ready, cx)));
-        block_on(app.runtime.shutdown()).unwrap();
     }
 
     #[gpui::test]

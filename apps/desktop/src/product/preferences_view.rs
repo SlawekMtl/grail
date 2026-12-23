@@ -23,15 +23,6 @@ use super::{
 };
 use crate::ui::a11y::Accessible;
 
-pub(crate) const GENERAL_SETTINGS_KEYS: &[&str] = &[
-    "autostart",
-    "automatic_updates",
-    "restart_for_updates",
-    "floating_bar_enabled",
-    "show_app_in_dock",
-    "show_tray_icon",
-];
-
 type OnSelect = Rc<dyn Fn(&mut PreferencesView, String, &mut Context<PreferencesView>)>;
 
 pub struct SelectOption {
@@ -95,7 +86,6 @@ pub struct PreferencesView {
 
 impl EventEmitter<ServiceError> for PreferencesView {}
 impl EventEmitter<super::OpenSettingsPage> for PreferencesView {}
-impl EventEmitter<super::RestartToUpdate> for PreferencesView {}
 
 impl PreferencesView {
     pub fn new(
@@ -141,7 +131,6 @@ impl PreferencesView {
             dictionary_subscription,
             spoken_subscription,
             locale_subscription,
-            cx.observe_global::<crate::contracts::ReadyUpdate>(|_, cx| cx.notify()),
         ];
         if let Some(status) = crate::recording_shortcut::RecordingShortcutStatus::global(cx) {
             subscriptions.push(cx.observe(&status, |_, _, cx| cx.notify()));
@@ -371,9 +360,8 @@ impl PreferencesView {
                 match result {
                     Ok(setting) => {
                         let latest = this.desired.get(&key) == Some(&value);
-                        if (latest || key != "capture_shared_screens")
-                            && let Err(error) =
-                                crate::platform::system_settings::apply(&key, &setting.value, cx)
+                        if let Err(error) =
+                            crate::platform::system_settings::apply(&key, &setting.value, cx)
                         {
                             cx.emit(error);
                         }
@@ -385,66 +373,13 @@ impl PreferencesView {
                                 setting.value.as_str().unwrap_or_default(),
                             );
                             if after.len() > before.len() {
-                                crate::telemetry::track(
-                                    "dictionary_updated",
-                                    &[
-                                        ("operation", serde_json::json!("added")),
-                                        ("term_count", serde_json::json!(after.len())),
-                                        (
-                                            "added_count",
-                                            serde_json::json!(after.len() - before.len()),
-                                        ),
-                                    ],
-                                );
                             } else if after.len() < before.len() {
-                                crate::telemetry::track(
-                                    "dictionary_updated",
-                                    &[
-                                        ("operation", serde_json::json!("removed")),
-                                        ("term_count", serde_json::json!(after.len())),
-                                        (
-                                            "removed_count",
-                                            serde_json::json!(before.len() - after.len()),
-                                        ),
-                                    ],
-                                );
                             } else if after != before {
-                                crate::telemetry::track(
-                                    "dictionary_updated",
-                                    &[
-                                        ("operation", serde_json::json!("edited")),
-                                        ("term_count", serde_json::json!(after.len())),
-                                        ("edited_count", serde_json::json!(1)),
-                                    ],
-                                );
                             }
                         }
                         this.confirmed.insert(key.clone(), setting.clone());
                         if let Some(snapshot) = &mut this.snapshot {
                             Arc::make_mut(snapshot).insert(key.clone(), setting);
-                        }
-                        if let Some(snapshot) = &this.snapshot {
-                            crate::telemetry::sync_settings_properties(snapshot);
-                            if GENERAL_SETTINGS_KEYS.contains(&key.as_str()) {
-                                let props: Vec<(&str, Value)> = GENERAL_SETTINGS_KEYS
-                                    .iter()
-                                    .map(|setting_key| {
-                                        let enabled = snapshot
-                                            .get(*setting_key)
-                                            .map(|entry| entry.value == Value::Bool(true))
-                                            .unwrap_or_else(|| {
-                                                settings::definition(setting_key).ok().is_some_and(
-                                                    |def| def.default == Value::Bool(true),
-                                                )
-                                            });
-                                        (*setting_key, serde_json::json!(enabled))
-                                    })
-                                    .collect();
-                                crate::telemetry::track("settings_changed", &props);
-                            }
-                        }
-                        if matches!(key.as_str(), "app_icon" | "theme") {
-                            this.apply_dock_icon(cx);
                         }
                         if latest {
                             this.desired.remove(&key);
@@ -515,20 +450,6 @@ impl PreferencesView {
         }
         self.section = section;
         cx.notify();
-    }
-
-    fn apply_dock_icon(&mut self, cx: &mut Context<Self>) {
-        if !cfg!(target_os = "macos") {
-            return;
-        }
-        let effect = crate::platform::system_settings::dock_icon(
-            &self.text("app_icon"),
-            &self.text("theme"),
-            settings::is_dark(cx),
-        );
-        if let Err(error) = crate::platform::system_settings::apply_effect(effect, cx) {
-            cx.emit(error);
-        }
     }
 
     fn load_microphones(&mut self, cx: &mut Context<Self>) {
@@ -958,87 +879,6 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(reported.borrow().len(), 1);
         view.read_with(cx, |view, _| assert_eq!(view.status, None));
-        #[cfg(target_os = "macos")]
-        verify_shared_screen_toggle(&view, cx);
-        drop(view);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[cfg(target_os = "macos")]
-    fn verify_shared_screen_toggle(view: &Entity<PreferencesView>, cx: &mut TestAppContext) {
-        use crate::platform::system_settings::{Effect, Installed, SystemSettings};
-        use crate::test_support::wait_until;
-        use std::sync::atomic::{AtomicBool, Ordering};
-
-        struct AccessRequested(AtomicBool);
-        impl SystemSettings for AccessRequested {
-            fn apply(&self, effect: Effect) -> desktop_runtime::Result<()> {
-                if effect == Effect::RequestScreenRecording {
-                    self.0.store(true, Ordering::SeqCst);
-                }
-                Ok(())
-            }
-        }
-
-        let requested = Arc::new(AccessRequested(AtomicBool::new(false)));
-        cx.update(|cx| cx.set_global(Installed(requested.clone())));
-        let key = "capture_shared_screens";
-        view.update(cx, |view, cx| {
-            view.set(key, Value::Bool(true), cx);
-            view.set(key, Value::Bool(false), cx);
-        });
-        wait_until(cx.executor(), "the queued disable to save", || {
-            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
-        });
-        assert!(!requested.0.load(Ordering::SeqCst));
-        assert!(!view.read_with(cx, |view, _| view.flag(key)));
-
-        view.update(cx, |view, cx| view.set(key, Value::Bool(true), cx));
-        wait_until(cx.executor(), "the explicit enable to save", || {
-            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
-        });
-        assert!(requested.0.load(Ordering::SeqCst));
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    #[gpui::test]
-    fn turning_microphone_detection_off_closes_its_open_delay_menu(cx: &mut TestAppContext) {
-        cx.executor().allow_parking();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let (view, cx) =
-            cx.add_window_view(|_, cx| PreferencesView::new(runtime.clone(), None, cx));
-        settle(cx, |cx| view.read_with(cx, |view, _| view.loaded()));
-        cx.simulate_resize(gpui::size(px(900.), px(4000.)));
-        view.update(cx, |view, cx| {
-            view.select("meetings", cx);
-            view.open_advanced("meetings", cx);
-            view.menu = Some("mic_active_threshold");
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("mic_active_threshold-menu").is_some());
-
-        view.update(cx, |view, cx| {
-            view.set("notification_detect", Value::Bool(false), cx)
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("mic_active_threshold-menu").is_none());
-        assert_eq!(view.read_with(cx, |view, _| view.menu), None);
-
-        view.update(cx, |view, cx| {
-            view.set("notification_detect", Value::Bool(true), cx)
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("mic_active_threshold-menu").is_none());
-
         drop(view);
         futures::executor::block_on(runtime.shutdown()).unwrap();
     }
@@ -1100,7 +940,7 @@ mod tests {
                     services
                         .executor
                         .execute(
-                            format!("INSERT OR REPLACE INTO {table} (id, value_json) VALUES ('automatic_updates', 'false')"),
+                            format!("INSERT OR REPLACE INTO {table} (id, value_json) VALUES ('autostart', 'false')"),
                             vec![],
                         )
                         .await
@@ -1114,10 +954,10 @@ mod tests {
         settle(cx, |cx| view.read_with(cx, |view, _| view.loaded()));
 
         view.read_with(cx, |view, cx| {
-            assert!(!view.writable("automatic_updates"));
-            assert!(view.lock_note("automatic_updates", cx).is_some());
-            assert!(view.writable("autostart"));
-            assert!(view.lock_note("autostart", cx).is_none());
+            assert!(!view.writable("autostart"));
+            assert!(view.lock_note("autostart", cx).is_some());
+            assert!(view.writable("show_tray_icon"));
+            assert!(view.lock_note("show_tray_icon", cx).is_none());
         });
         drop(view);
         futures::executor::block_on(runtime.shutdown()).unwrap();

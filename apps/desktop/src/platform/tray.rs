@@ -1,7 +1,6 @@
 mod menu_bar;
 
 use std::{
-    borrow::Cow,
     cell::Cell,
     sync::{
         Arc,
@@ -54,48 +53,14 @@ pub enum TrayAction {
     Open,
     StartMeeting,
     Settings,
-    CheckUpdate,
     Hide,
     Quit,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum UpdateMenu {
-    #[default]
-    CheckForUpdate,
-    Available(Arc<str>),
-    Downloading(Arc<str>, Option<u8>),
-    RestartToApply(Arc<str>),
-    Failed(Arc<str>, Arc<str>),
-}
-
-impl UpdateMenu {
-    pub fn label_for(&self, locale: &str) -> Cow<'static, str> {
-        let msgid = match self {
-            Self::CheckForUpdate | Self::Available(_) | Self::Failed(..) => "Check for Updates",
-            Self::Downloading(..) => "Downloading...",
-            Self::RestartToApply(_) => "Restart to Apply Update",
-        };
-        crate::i18n::t_for(locale, msgid)
-    }
-
-    pub fn enabled(&self) -> bool {
-        !matches!(self, Self::Downloading(..))
-    }
-
-    fn available(&self) -> bool {
-        matches!(
-            self,
-            Self::Available(_) | Self::Downloading(..) | Self::RestartToApply(_)
-        )
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TrayState {
     pub recording: bool,
     pub degraded: bool,
-    pub update: UpdateMenu,
     pub recording_title: Option<Arc<str>>,
 }
 
@@ -103,7 +68,6 @@ pub struct TrayState {
 pub enum TrayIcon {
     Default,
     Degraded,
-    UpdateAvailable,
     Recording(usize),
 }
 
@@ -161,19 +125,12 @@ impl TrayModel {
             item("grail_tray_settings", tr("Settings"), true),
             TrayItem::Separator,
             item("grail_tray_version", version_label(), false),
-            item(
-                "grail_tray_check_update",
-                state.update.label_for(locale),
-                state.update.enabled(),
-            ),
             TrayItem::Separator,
             item("grail_tray_hide", tr("Hide"), true),
             item("grail_tray_quit", tr("Quit"), true),
         ]);
         let icon = if state.recording && !state.degraded {
             TrayIcon::Recording((now_ms / RECORDING_FRAME_MS) as usize % RECORDING_FRAMES.len())
-        } else if state.update.available() {
-            TrayIcon::UpdateAvailable
         } else if state.degraded {
             TrayIcon::Degraded
         } else {
@@ -201,7 +158,6 @@ pub fn action_for(model: &TrayModel, id: &str) -> Option<TrayAction> {
         "grail_tray_open" => TrayAction::Open,
         "grail_tray_start" => TrayAction::StartMeeting,
         "grail_tray_settings" => TrayAction::Settings,
-        "grail_tray_check_update" => TrayAction::CheckUpdate,
         "grail_tray_hide" => TrayAction::Hide,
         QUIT_ID => TrayAction::Quit,
         _ => return None,
@@ -218,14 +174,8 @@ fn icon_bytes(icon: TrayIcon) -> &'static [u8] {
     match icon {
         TrayIcon::Default => include_bytes!("../../assets/tray/tray_default.png"),
         TrayIcon::Degraded => include_bytes!("../../assets/tray/tray_degraded.png"),
-        TrayIcon::UpdateAvailable => include_bytes!("../../assets/tray/tray_update.png"),
         TrayIcon::Recording(frame) => RECORDING_FRAMES[frame % RECORDING_FRAMES.len()],
     }
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn icon_as_template(icon: TrayIcon) -> bool {
-    !matches!(icon, TrayIcon::Degraded)
 }
 
 fn failure(error: impl std::fmt::Display) -> ServiceError {
@@ -325,35 +275,10 @@ pub trait TrayAdapter {
 #[derive(Default)]
 struct Menus {
     attached: Option<LiveMenu>,
-    #[cfg(target_os = "macos")]
-    pending: Option<(tray_icon::TrayIcon, tray_icon::menu::Menu, LiveMenu)>,
 }
 
 thread_local! {
     static MENUS: std::cell::RefCell<Menus> = std::cell::RefCell::new(Menus::default());
-}
-
-#[cfg(target_os = "macos")]
-fn restore_position(icon: &tray_icon::TrayIcon) {
-    use objc2::{
-        class, msg_send,
-        runtime::{AnyObject, Bool},
-    };
-    let Some(item) = icon.ns_status_item() else {
-        return;
-    };
-    let item = objc2::rc::Retained::as_ptr(&item) as *mut AnyObject;
-    let string = |text: &str| -> *mut AnyObject {
-        let text = std::ffi::CString::new(text).expect("no NUL in the tray ID");
-        unsafe { msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()] }
-    };
-    unsafe {
-        let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
-        let visible = string(&format!("NSStatusItem Visible {TRAY_ID}"));
-        let _: () = msg_send![defaults, removeObjectForKey: visible];
-        let _: () = msg_send![item, setAutosaveName: string(TRAY_ID)];
-        let _: () = msg_send![item, setVisible: Bool::YES];
-    }
 }
 
 pub struct NativeTray {
@@ -362,81 +287,16 @@ pub struct NativeTray {
     visible: Cell<bool>,
 }
 
-#[cfg(any(target_os = "linux", test))]
-const LINUX_APPINDICATOR_LIBRARIES: &[&str] = &[
-    "libayatana-appindicator3.so.1",
-    "libappindicator3.so.1",
-    "libayatana-appindicator3.so",
-    "libappindicator3.so",
-];
-
-#[cfg(any(target_os = "linux", test))]
-fn has_linux_tray_backend<F>(mut probe: F) -> bool
-where
-    F: FnMut(&'static str) -> bool,
-{
-    LINUX_APPINDICATOR_LIBRARIES.iter().any(|name| probe(name))
-}
-
 impl NativeTray {
     pub fn new() -> Result<Self> {
-        #[cfg(target_os = "linux")]
-        {
-            Self::new_with_linux_probe(|name| unsafe { libloading::Library::new(name) }.is_ok())
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            Self::build_native()
-        }
-    }
-
-    #[cfg(any(target_os = "linux", test))]
-    fn new_with_linux_probe<F>(probe: F) -> Result<Self>
-    where
-        F: FnMut(&'static str) -> bool,
-    {
-        if !has_linux_tray_backend(probe) {
-            return Err(ServiceError::Unsupported(
-                "system tray requires libayatana-appindicator3 or libappindicator3".into(),
-            ));
-        }
-        Self::build_native()
-    }
-
-    fn build_native() -> Result<Self> {
-        #[cfg(target_os = "linux")]
-        gtk::init().map_err(failure)?;
         let builder = tray_icon::TrayIconBuilder::new()
             .with_id(TRAY_ID)
             .with_tooltip("Grail")
-            .with_menu_on_left_click(!cfg!(target_os = "windows"));
+            .with_menu_on_left_click(false);
         let icon = native_icon(TrayIcon::Default)?;
-        #[cfg(target_os = "macos")]
-        let builder = builder.with_icon_templated(icon);
-        #[cfg(not(target_os = "macos"))]
         let builder = builder.with_icon(icon);
-        #[cfg(target_os = "linux")]
-        let builder = builder.with_menu(Box::new(tray_icon::menu::Menu::new()));
         let icon = builder.build().map_err(failure)?;
         tray_icon::menu::MenuEvent::set_event_handler(Some(Arc::new(menu_event)));
-        #[cfg(target_os = "macos")]
-        restore_position(&icon);
-        #[cfg(target_os = "macos")]
-        tray_icon::TrayIconEvent::set_event_handler(Some(|event| {
-            if let tray_icon::TrayIconEvent::Click {
-                button_state: tray_icon::MouseButtonState::Down,
-                ..
-            } = event
-            {
-                MENUS.with(|menus| {
-                    let mut menus = menus.borrow_mut();
-                    if let Some((icon, menu, live)) = menus.pending.take() {
-                        icon.set_menu(Some(Box::new(menu)));
-                        menus.attached = Some(live);
-                    }
-                });
-            }
-        }));
         Ok(Self {
             icon,
             model: None,
@@ -451,7 +311,6 @@ impl NativeTray {
         }
         #[allow(unused_mut)]
         let mut actions = Vec::new();
-        #[cfg(target_os = "windows")]
         for event in tray_icon::TrayIconEvent::receiver().try_iter().take(64) {
             if matches!(
                 event,
@@ -490,51 +349,25 @@ impl TrayAdapter for NativeTray {
                     .attached
                     .as_mut()
                     .is_some_and(|live| live.refresh(&model.items));
-                #[cfg(target_os = "macos")]
-                let current = match &mut menus.pending {
-                    Some((_, _, live)) => live.refresh(&model.items),
-                    None => attached,
-                };
-                #[cfg(not(target_os = "macos"))]
                 let current = attached;
                 if current {
                     return Ok(());
                 }
                 let (menu, live) = native_menu(&model.items)?;
-                #[cfg(target_os = "macos")]
-                if menus.attached.is_some() {
-                    menus.pending = Some((self.icon.clone(), menu, live));
-                    return Ok(());
-                }
                 self.icon.set_menu(Some(Box::new(menu)));
                 menus.attached = Some(live);
                 Ok(())
             })?;
         }
         if previous.map(|previous| &previous.title) != Some(&model.title) {
-            #[cfg(target_os = "windows")]
-            {
-                let tooltip = match model.title.as_deref() {
-                    Some(title) if !title.is_empty() => format!("Grail — {title}"),
-                    _ => "Grail".to_string(),
-                };
-                let _ = self.icon.set_tooltip(Some(tooltip));
-            }
-            #[cfg(not(target_os = "windows"))]
-            {
-                self.icon
-                    .set_title(Some(model.title.as_deref().unwrap_or("")));
-            }
+            let tooltip = match model.title.as_deref() {
+                Some(title) if !title.is_empty() => format!("Grail — {title}"),
+                _ => "Grail".to_string(),
+            };
+            let _ = self.icon.set_tooltip(Some(tooltip));
         }
         if previous.map(|previous| previous.icon) != Some(model.icon) {
             let icon = native_icon(model.icon)?;
-            #[cfg(target_os = "macos")]
-            let result = if icon_as_template(model.icon) {
-                self.icon.set_icon_templated(Some(icon))
-            } else {
-                self.icon.set_icon(Some(icon))
-            };
-            #[cfg(not(target_os = "macos"))]
             let result = self.icon.set_icon(Some(icon));
             result.map_err(failure)?;
         }
@@ -543,24 +376,12 @@ impl TrayAdapter for NativeTray {
     }
 }
 
-pub fn pump_native_events() {
-    #[cfg(target_os = "linux")]
-    if gtk::is_initialized_main_thread() {
-        for _ in 0..64 {
-            if !gtk::events_pending() {
-                break;
-            }
-            gtk::main_iteration_do(false);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn tray_disables_start_while_recording_and_shows_the_recording_or_update_icon() {
+    fn tray_disables_start_while_recording_and_shows_the_recording_icon() {
         let idle = TrayState::default();
         let model = TrayModel::new(&idle, 0.);
         assert_eq!(model.icon, TrayIcon::Default);
@@ -578,117 +399,16 @@ mod tests {
         assert_eq!(model.icon, TrayIcon::Recording(2));
         assert_eq!(action_for(&model, "grail_tray_start"), None);
 
-        let degraded_update = TrayState {
+        let degraded = TrayState {
             degraded: true,
-            update: UpdateMenu::RestartToApply("1.2.3".into()),
             ..recording
         };
-        assert_eq!(
-            TrayModel::new(&degraded_update, 0.).icon,
-            TrayIcon::UpdateAvailable
-        );
-        let downloading = TrayState {
-            update: UpdateMenu::Downloading("1.2.3".into(), Some(40)),
-            ..idle.clone()
-        };
-        assert_eq!(
-            action_for(&TrayModel::new(&downloading, 0.), "grail_tray_check_update"),
-            None
-        );
-        let failed = TrayState {
-            update: UpdateMenu::Failed("1.2.3".into(), "Failed to download update.".into()),
-            ..idle
-        };
-        let model = TrayModel::new(&failed, 0.);
-        assert_eq!(model.icon, TrayIcon::Default);
-        assert_eq!(
-            action_for(&model, "grail_tray_check_update"),
-            Some(TrayAction::CheckUpdate)
-        );
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn the_built_tray_menu_follows_every_update_state_in_place() {
-        use tray_icon::menu::MenuItemKind;
-        fn row(menu: &tray_icon::menu::Menu) -> (String, bool) {
-            menu.items()
-                .into_iter()
-                .find_map(|item| match item {
-                    MenuItemKind::MenuItem(item) if item.id().0 == "grail_tray_check_update" => {
-                        Some((item.text(), item.is_enabled()))
-                    }
-                    _ => None,
-                })
-                .expect("the tray has an update row")
-        }
-        let model = |update: UpdateMenu| {
-            TrayModel::new_for_locale(
-                &TrayState {
-                    update,
-                    ..Default::default()
-                },
-                0.,
-                "ko",
-            )
-        };
-        let (menu, mut live) = native_menu(&model(UpdateMenu::CheckForUpdate).items).unwrap();
-        for update in [
-            UpdateMenu::Available("2.0.20".into()),
-            UpdateMenu::Downloading("2.0.20".into(), None),
-            UpdateMenu::Downloading("2.0.20".into(), Some(40)),
-            UpdateMenu::RestartToApply("2.0.20".into()),
-            UpdateMenu::Failed("2.0.20".into(), "offline".into()),
-            UpdateMenu::CheckForUpdate,
-        ] {
-            assert!(live.refresh(&model(update.clone()).items), "{update:?}");
-            assert_eq!(
-                row(&menu),
-                (update.label_for("ko").into_owned(), update.enabled()),
-                "{update:?}"
-            );
-        }
+        assert_eq!(TrayModel::new(&degraded, 0.).icon, TrayIcon::Degraded);
     }
 
     #[test]
-    fn linux_tray_backend_probe_checks_all_appindicator_candidates() {
-        let mut probed = Vec::new();
-        assert!(matches!(
-            NativeTray::new_with_linux_probe(|name| {
-                probed.push(name);
-                false
-            }),
-            Err(ServiceError::Unsupported(_))
-        ));
-        assert_eq!(probed, LINUX_APPINDICATOR_LIBRARIES);
-        assert!(has_linux_tray_backend(|name| {
-            name == "libappindicator3.so.1"
-        }));
-    }
-
-    #[test]
-    fn tray_and_update_menu_build_localized_labels_for_locale() {
-        let state = TrayState {
-            update: UpdateMenu::RestartToApply("2.0.4".into()),
-            ..Default::default()
-        };
-        assert_eq!(
-            UpdateMenu::CheckForUpdate.label_for("en"),
-            "Check for Updates"
-        );
-        assert_eq!(UpdateMenu::CheckForUpdate.label_for("ko"), "업데이트 확인");
-        assert_eq!(
-            UpdateMenu::Downloading("2.0.4".into(), Some(50)).label_for("ko"),
-            "다운로드 중..."
-        );
-        assert_eq!(
-            UpdateMenu::RestartToApply("2.0.4".into()).label_for("ko"),
-            "재시작하여 업데이트 적용"
-        );
-        assert_eq!(
-            UpdateMenu::CheckForUpdate.label_for("ja"),
-            "アップデートを確認"
-        );
+    fn tray_builds_localized_labels_for_locale() {
+        let state = TrayState::default();
         let en = TrayModel::new_for_locale(&state, 0., "en");
         let ko = TrayModel::new_for_locale(&state, 0., "ko");
         fn label<'a>(model: &'a TrayModel, target_id: &str) -> Option<&'a str> {
@@ -698,17 +418,9 @@ mod tests {
             })
         }
         assert_eq!(label(&en, "grail_tray_settings"), Some("Settings"));
-        assert_eq!(
-            label(&en, "grail_tray_check_update"),
-            Some("Restart to Apply Update")
-        );
         assert_eq!(label(&ko, "grail_tray_settings"), Some("설정"));
         assert_eq!(label(&ko, "grail_tray_open"), Some("Grail 열기"));
         assert_eq!(label(&ko, "grail_tray_start"), Some("새 회의 시작"));
-        assert_eq!(
-            label(&ko, "grail_tray_check_update"),
-            Some("재시작하여 업데이트 적용")
-        );
         assert_eq!(label(&en, "grail_tray_hide"), Some("Hide"));
         assert_eq!(label(&en, "grail_tray_quit"), Some("Quit"));
         assert_eq!(action_for(&en, "grail_tray_hide"), Some(TrayAction::Hide));
@@ -719,36 +431,5 @@ mod tests {
             label(&ko, "grail_tray_settings"),
             label(&en, "grail_tray_settings")
         );
-    }
-
-    #[test]
-    fn macos_template_mode_matches_tray_icon_assets() {
-        let icons = [
-            TrayIcon::Default,
-            TrayIcon::Degraded,
-            TrayIcon::UpdateAvailable,
-            TrayIcon::Recording(0),
-            TrayIcon::Recording(1),
-            TrayIcon::Recording(2),
-        ];
-        for icon in icons {
-            let image = image::load_from_memory(icon_bytes(icon))
-                .expect("embedded tray icon PNG should decode")
-                .into_rgba8();
-            let has_color = image.pixels().any(|pixel| {
-                let [r, g, b, a] = pixel.0;
-                a > 0 && r.max(g).max(b) - r.min(g).min(b) > 5
-            });
-            assert_eq!(
-                icon_as_template(icon),
-                !has_color,
-                "macOS template mode for {icon:?} should match whether its asset is monochrome"
-            );
-            assert!(native_icon(icon).is_ok());
-        }
-        assert!(icon_as_template(TrayIcon::Default));
-        assert!(icon_as_template(TrayIcon::UpdateAvailable));
-        assert!(icon_as_template(TrayIcon::Recording(0)));
-        assert!(!icon_as_template(TrayIcon::Degraded));
     }
 }

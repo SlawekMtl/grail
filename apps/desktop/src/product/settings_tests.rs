@@ -36,7 +36,7 @@ fn direct_synced_legacy_defaults_and_corruption_follow_shipping_precedence() {
     assert_eq!(snapshot["ai_language"].source, "Legacy");
     assert_eq!(snapshot["audio_retention"].value, "none");
     assert_eq!(snapshot["spoken_languages"].value, r#"["en","ja"]"#);
-    assert_eq!(snapshot["automatic_updates"].value, true);
+    assert_eq!(snapshot["show_tray_icon"].value, true);
     assert!(Arc::ptr_eq(
         &snapshot["theme"].revision.context,
         &snapshot["ai_language"].revision.context
@@ -61,9 +61,9 @@ fn synced_rows_override_only_synced_preferences_that_are_not_managed() {
     let snapshot = decode(&[
         row("current_llm_provider", json!("local"), 0),
         row("current_llm_provider", json!("custom"), 1),
-        row("telemetry_consent", json!(false), 0),
-        row("telemetry_consent", json!(true), 1),
-        managed("telemetry_consent"),
+        row("lock_app", json!(false), 0),
+        row("lock_app", json!(true), 1),
+        managed("lock_app"),
         row("theme", json!("light"), 0),
         row("theme", json!("dark"), 1),
         managed("theme"),
@@ -73,8 +73,8 @@ fn synced_rows_override_only_synced_preferences_that_are_not_managed() {
     .unwrap();
     assert_eq!(snapshot["current_llm_provider"].value, "local");
     assert_eq!(snapshot["current_llm_provider"].source, "Device");
-    assert_eq!(snapshot["telemetry_consent"].value, false);
-    assert_eq!(snapshot["telemetry_consent"].source, "Managed");
+    assert_eq!(snapshot["lock_app"].value, false);
+    assert_eq!(snapshot["lock_app"].source, "Managed");
     assert_eq!(snapshot["theme"].value, "light");
     assert_eq!(snapshot["theme"].source, "Managed");
     assert_eq!(snapshot["week_start"].value, "monday");
@@ -410,7 +410,7 @@ fn settings_locked_by_managed_settings_report_a_managed_source() {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(
             directory.path().join("managed_settings.json"),
-            br#"{"schema_version":1,"settings":{"telemetry_consent":false,"automatic_updates":false}}"#,
+            br#"{"schema_version":1,"settings":{"intelligence_disabled":true,"save_recordings":false}}"#,
         )
         .unwrap();
         let (runtime, ready) = RuntimeHandle::start(Profile {
@@ -420,11 +420,11 @@ fn settings_locked_by_managed_settings_report_a_managed_source() {
         ready.receive().await.unwrap();
         let fixture = Fixture { directory, runtime };
         let snapshot = fixture.snapshot().await;
-        assert_eq!(snapshot["telemetry_consent"].value, false);
-        assert_eq!(snapshot["telemetry_consent"].source, "Managed");
-        assert_eq!(snapshot["automatic_updates"].value, false);
-        assert_eq!(snapshot["automatic_updates"].source, "Managed");
-        assert_eq!(snapshot["crash_reporting_consent"].source, "Default");
+        assert_eq!(snapshot["intelligence_disabled"].value, true);
+        assert_eq!(snapshot["intelligence_disabled"].source, "Managed");
+        assert_eq!(snapshot["save_recordings"].value, false);
+        assert_eq!(snapshot["save_recordings"].source, "Managed");
+        assert_eq!(snapshot["theme"].source, "Default");
     });
 }
 
@@ -594,13 +594,6 @@ fn apply_stored_preferences_waits_for_starting_runtime(cx: &mut gpui::TestAppCon
     assert!(
         effects.contains(&Effect::LaunchAtLogin(true)),
         "stored autostart side effect was not applied: {effects:?}"
-    );
-    #[cfg(target_os = "macos")]
-    assert!(
-        effects.contains(&crate::platform::system_settings::dock_icon(
-            "default", "dark", false
-        )),
-        "stored dark theme did not configure dark dock icon: {effects:?}"
     );
     block_on(runtime.shutdown()).unwrap();
 }

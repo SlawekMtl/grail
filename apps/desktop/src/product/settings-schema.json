@@ -87,22 +87,6 @@
     ],
     "default": false
   },
-  "automatic_updates": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "automatic_updates"
-    ],
-    "default": true
-  },
-  "restart_for_updates": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "restart_for_updates"
-    ],
-    "default": false
-  },
   "auto_stop_meetings": {
     "type": "boolean",
     "path": [
@@ -208,14 +192,6 @@
     ],
     "default": true
   },
-  "show_app_in_dock": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "show_app_in_dock"
-    ],
-    "default": true
-  },
   "show_tray_icon": {
     "type": "boolean",
     "path": [
@@ -240,15 +216,6 @@
       "theme"
     ],
     "default": "system",
-    "synced": true
-  },
-  "app_icon": {
-    "type": "string",
-    "path": [
-      "general",
-      "app_icon"
-    ],
-    "default": "default",
     "synced": true
   },
   "sidebar_show_folder": {
@@ -413,22 +380,6 @@
     ],
     "default": true
   },
-  "telemetry_consent": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "telemetry_consent"
-    ],
-    "default": true
-  },
-  "crash_reporting_consent": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "crash_reporting_consent"
-    ],
-    "default": true
-  },
   "lock_app": {
     "type": "boolean",
     "path": [
@@ -450,14 +401,6 @@
     "path": [
       "general",
       "capture_meeting_chat"
-    ],
-    "default": false
-  },
-  "capture_shared_screens": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "capture_shared_screens"
     ],
     "default": false
   },

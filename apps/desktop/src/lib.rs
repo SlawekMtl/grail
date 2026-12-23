@@ -15,7 +15,6 @@ pub mod runtime_bridge;
 pub mod shipping_store;
 mod shortcut_failures;
 pub mod startup_timing;
-pub mod telemetry;
 #[cfg(test)]
 mod test_support;
 pub mod ui;

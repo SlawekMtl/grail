@@ -684,13 +684,7 @@ pub fn gate(window: &Window, cx: &App) -> Option<Div> {
 }
 
 pub fn hint() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "Use Touch ID or enter your password to view."
-    } else if cfg!(target_os = "windows") {
-        "Use Windows Hello face, PIN, or password to view."
-    } else {
-        "Authenticate to continue."
-    }
+    "Use Windows Hello face, PIN, or password to view."
 }
 
 pub fn screen(
@@ -827,46 +821,8 @@ fn screen_for_locale(
 mod presence {
     use gpui::Window;
 
-    #[cfg(target_os = "macos")]
-    pub fn ordered_out(window: &Window) -> bool {
-        use objc2::{
-            class, msg_send,
-            runtime::{AnyObject, Bool},
-        };
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        let Ok(handle) = HasWindowHandle::window_handle(window) else {
-            return false;
-        };
-        let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-            return false;
-        };
-        let view = handle.ns_view.as_ptr().cast::<AnyObject>();
-        unsafe {
-            let ns_window: *mut AnyObject = msg_send![view, window];
-            if ns_window.is_null() {
-                return false;
-            }
-            let visible: Bool = msg_send![ns_window, isVisible];
-            let minimized: Bool = msg_send![ns_window, isMiniaturized];
-            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-            let app_hidden: Bool = msg_send![app, isHidden];
-            !visible.as_bool() && !minimized.as_bool() && !app_hidden.as_bool()
-        }
-    }
-
-    #[cfg(target_os = "windows")]
     pub fn ordered_out(window: &Window) -> bool {
         crate::platform::windows::is_hidden(window)
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn ordered_out(window: &Window) -> bool {
-        crate::platform::windows::is_withdrawn(window)
-    }
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    pub fn ordered_out(_window: &Window) -> bool {
-        false
     }
 }
 

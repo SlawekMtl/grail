@@ -200,7 +200,6 @@ impl NoteView {
             .collect();
         editor.update(cx, |editor, cx| editor.apply_template(&titles, cx));
         self.memo_template = Some((session, template.id.clone()));
-        crate::telemetry::track("template_applied", &[("entry_point", json!("memo"))]);
     }
 
     pub(super) fn memo_saved(&mut self, session: &SessionId, cx: &mut Context<Self>) {

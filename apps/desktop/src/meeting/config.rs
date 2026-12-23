@@ -74,7 +74,6 @@ impl From<Setup> for ServiceError {
 pub struct LocalRequest {
     pub model: String,
     pub file: Option<PathBuf>,
-    pub batch: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -189,13 +188,13 @@ impl ProviderServices {
         })
     }
 
-    pub async fn connection(&self, preferences: &Preferences, batch: bool) -> Result<Connection> {
+    pub async fn connection(&self, preferences: &Preferences) -> Result<Connection> {
         let provider = preferences.text("current_stt_provider");
         let model = preferences.text("current_stt_model");
         if provider.is_empty() || model.is_empty() {
             return Err(Setup::Provider.into());
         }
-        self.connect(preferences, provider, model, batch).await
+        self.connect(preferences, provider, model).await
     }
 
     async fn connect(
@@ -203,7 +202,6 @@ impl ProviderServices {
         preferences: &Preferences,
         provider: String,
         model: String,
-        batch: bool,
     ) -> Result<Connection> {
         if !is_local(&provider) {
             return Err(Setup::Provider.into());
@@ -220,7 +218,6 @@ impl ProviderServices {
         let base_url = (self.local)(LocalRequest {
             model: model.clone(),
             file,
-            batch,
         })
         .await
         .map_err(|error| match &error {
@@ -244,7 +241,7 @@ impl ProviderServices {
     pub async fn capture(&self, session: SessionId) -> Result<CaptureConfig> {
         let preferences = preferences(&self.runtime).await?;
         let retention = Retention::from_setting(preferences.value("audio_retention"))?;
-        let (connection, setup, substituted) = match self.connection(&preferences, false).await {
+        let (connection, setup, substituted) = match self.connection(&preferences).await {
             Ok(connection) => (connection, None, None),
             Err(error) => {
                 let Some(setup) = Setup::of(&error) else {
@@ -330,7 +327,7 @@ impl ProviderServices {
                     }
                 }
                 if let Ok(connection) = self
-                    .connect(preferences, provider.id.into(), (*model).into(), batch)
+                    .connect(preferences, provider.id.into(), (*model).into())
                     .await
                 {
                     if live_only
@@ -352,7 +349,7 @@ impl ProviderServices {
 
     pub async fn batch(&self, session: SessionId, path: PathBuf) -> Result<BatchParams> {
         let preferences = preferences(&self.runtime).await?;
-        let connection = match self.connection(&preferences, true).await {
+        let connection = match self.connection(&preferences).await {
             Err(error) if Setup::of(&error).is_some() => self
                 .ready_on_device(&preferences, true)
                 .await

@@ -1,12 +1,12 @@
 use std::time::Duration;
 
-use grail_desktop_identity::vault::UnfinishedMove;
 use desktop_runtime::{RuntimeHandle, RuntimeState, StartupStatus};
 use futures::{FutureExt, future::select};
 use gpui::{
     App, ClipboardItem, Div, FocusHandle, Global, KeyDownEvent, MouseButton, SharedString, Window,
     div, prelude::*, px,
 };
+use grail_desktop_identity::vault::UnfinishedMove;
 
 use crate::{
     platform::package,
@@ -465,14 +465,7 @@ pub fn gate(window: &mut Window, cx: &mut App) -> Option<Div> {
                                             quit_focus.focus(window, cx);
                                             cx.stop_propagation();
                                         })
-                                        .on_click(|_, _, cx| {
-                                            std::thread::spawn(|| {
-                                                crate::telemetry::close_sentry(Duration::from_secs(
-                                                    2,
-                                                ))
-                                            });
-                                            cx.quit()
-                                        })
+                                        .on_click(|_, _, cx| cx.quit())
                                         .child(quit.text)
                                 }),
                         )

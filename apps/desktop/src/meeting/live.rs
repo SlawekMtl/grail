@@ -552,7 +552,6 @@ mod tests {
                 state.record(&match report {
                     None => CaptureEvent::Started {
                         session: session.clone(),
-                        provider: "local_file".into(),
                         setup: None,
                         substituted: None,
                     },
@@ -601,7 +600,6 @@ mod tests {
         let mut state = LiveState::default();
         let started = |session: &str, substituted| CaptureEvent::Started {
             session: SessionId(session.into()),
-            provider: "local_file".into(),
             setup: None,
             substituted,
         };

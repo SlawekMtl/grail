@@ -1049,7 +1049,7 @@ fn title_enter_preserves_suffix_while_loading_and_splits_atom_only_notes(cx: &mu
 }
 
 #[gpui::test]
-fn select_all_clears_selected_image_and_macos_shifted_list_shortcuts_work(cx: &mut TestAppContext) {
+fn select_all_clears_selected_image_and_shifted_list_shortcuts_work(cx: &mut TestAppContext) {
     let (fixture, cx) = fixture(
         cx,
         vec![
@@ -1088,11 +1088,7 @@ fn select_all_clears_selected_image_and_macos_shifted_list_shortcuts_work(cx: &m
         e.focus.focus(window, cx);
     });
     let mut secondary = Modifiers::none();
-    if cfg!(target_os = "macos") {
-        secondary.platform = true;
-    } else {
-        secondary.control = true;
-    }
+    secondary.control = true;
     for (key, expected) in [("&", "orderedList"), ("*", "bulletList"), ("(", "taskList")] {
         editor.update(cx, |e, cx| {
             let model = e.model.as_mut().unwrap();
@@ -1128,9 +1124,7 @@ fn windows_altgr_text_is_typed_instead_of_running_ctrl_shortcuts(cx: &mut TestAp
         alt: true,
         ..Modifiers::none()
     };
-    if cfg!(target_os = "macos") {
-        altgr.platform = true;
-    } else {
+    {
         altgr.control = true;
     }
     for (key, typed) in [("a", "ą"), ("2", "@")] {
@@ -1362,11 +1356,7 @@ fn link_editor_defers_remote_reload_and_modifier_click_hits_last_glyph_and_hard_
         point(rect.right() - px(0.5), rect.center().y)
     });
     let mut secondary = Modifiers::none();
-    if cfg!(target_os = "macos") {
-        secondary.platform = true;
-    } else {
-        secondary.control = true;
-    }
+    secondary.control = true;
     cx.simulate_mouse_down(right_edge_of_link, MouseButton::Left, secondary);
     cx.simulate_mouse_up(right_edge_of_link, MouseButton::Left, secondary);
     assert_eq!(*opened.borrow(), ["https://anarlog.so"]);

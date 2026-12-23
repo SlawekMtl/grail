@@ -8,6 +8,8 @@ publish = false
 workspace = true
 
 [dependencies]
+chrono = { workspace = true }
+futures = "0.3"
 grail-db-app = { workspace = true }
 grail-db-core = { workspace = true }
 grail-db-execute = { workspace = true }
@@ -15,8 +17,6 @@ grail-db-reactive = { workspace = true }
 grail-desktop-identity = { workspace = true }
 grail-search-core = { workspace = true }
 grail-tiptap = { workspace = true }
-chrono = { workspace = true }
-futures = "0.3"
 icu_collator = "2.3"
 icu_locale_core = "2.3"
 markdown = "1"
@@ -29,7 +29,6 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
-updater-core = { path = "../../../crates/updater-core" }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 

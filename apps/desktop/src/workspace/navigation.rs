@@ -76,16 +76,6 @@ impl Route {
             Self::Onboarding => crate::i18n::LocalizedText::english(self.label()),
         }
     }
-
-    pub fn analytics_view(&self) -> Option<&'static str> {
-        Some(match self {
-            Self::Session(_) => "sessions",
-            Self::Templates => "templates",
-            Self::Settings(_) => "settings",
-            Self::Onboarding => "onboarding",
-            Self::Home => "empty",
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

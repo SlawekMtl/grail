@@ -22,19 +22,14 @@ large_enum_variant = "allow"
 anyhow = "1"
 axum = "0.8"
 base64 = "0.22.1"
-block2 = "0.6"
 chrono = "0.4"
 chrono-tz = "0.10"
 dirs = "6.0.0"
 grail-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
-grail-am = { path = "../../crates/am", package = "am" }
-grail-analytics = { path = "../../crates/analytics", package = "analytics" }
-grail-apple-calendar = { path = "../../crates/apple-calendar", package = "apple-calendar" }
 grail-audio = { path = "../../crates/audio", package = "audio" }
 grail-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
 grail-audio-mock = { path = "../../crates/audio-mock", package = "audio-mock" }
 grail-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
-grail-bundle = { path = "../../crates/bundle", package = "bundle" }
 grail-calendar = { path = "../../crates/calendar", package = "calendar" }
 grail-calendar-interface = { path = "../../crates/calendar-interface", package = "calendar-interface" }
 grail-camera-watermark-core = { path = "../../crates/camera-watermark-core", package = "camera-watermark-core" }
@@ -44,51 +39,39 @@ grail-db-execute = { path = "../../crates/db-execute", package = "db-execute" }
 grail-db-reactive = { path = "../../crates/db-reactive", package = "db-reactive" }
 grail-desktop-identity = { path = "../../crates/desktop-identity", package = "desktop-identity" }
 grail-detect = { path = "../../crates/detect", package = "detect" }
-grail-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = "dictation-ui-macos" }
 grail-export-core = { path = "../../crates/export-core", package = "export-core" }
 grail-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 grail-hooks = { path = "../../crates/hooks", package = "hooks" }
-grail-host = { path = "../../crates/host", package = "host" }
 grail-http = { path = "../../crates/http", package = "grail-http-utils" }
 grail-language = { path = "../../crates/language", package = "language" }
 grail-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 grail-listener2-core = { path = "../../crates/listener2-core", package = "listener2-core" }
 grail-local-model = { path = "../../crates/local-model", package = "local-model" }
-grail-local-stt-core = { path = "../../crates/local-stt-core", package = "local-stt-core" }
 grail-meeting-import = { path = "../../crates/meeting-import", package = "meeting-import" }
 grail-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
 grail-notification-interface = { path = "../../crates/notification-interface", package = "notification-interface" }
 grail-search-core = { path = "../../crates/search-core", package = "search-core" }
 grail-session-ingest = { path = "../../crates/session-ingest", package = "session-ingest" }
-grail-shortcut-macos = { path = "../../crates/shortcut-macos", package = "shortcut-macos" }
 grail-storage = { path = "../../crates/storage", package = "storage" }
 grail-template-app = { path = "../../crates/template-app", package = "template-app" }
 grail-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
-grail-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "transcribe-soniqo" }
-grail-transcribe-speechanalyzer = { path = "../../crates/transcribe-speechanalyzer", package = "transcribe-speechanalyzer" }
 grail-transcribe-whisper-local = { path = "../../crates/transcribe-whisper-local", package = "transcribe-whisper-local" }
 grail-transcript = { path = "../../crates/transcript", package = "transcript" }
 grail-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
-grail-user-error = { path = "../../crates/user-error", package = "user-error" }
 grail-whisper-local = { path = "../../crates/whisper-local", package = "whisper-local" }
 hound = "3.5.1"
 image = { version = "0.25.10", default-features = false, features = ["webp"] }
 keyring = "4.1.4"
-objc2 = "0.6"
-objc2-av-foundation = "0.3.2"
 owhisper-client = { path = "../../crates/owhisper-client", package = "owhisper-client" }
 owhisper-interface = { path = "../../crates/owhisper-interface", package = "owhisper-interface" }
 ractor = "0.15.10"
 regex = "1.12"
-reqwest = "0.13"
 rodio = { version = "0.22", features = ["tracing"] }
-sentry = "=0.42.0"
 serde = "1"
 serde_json = "1"
 serde_qs = "1"
 sha2 = "0.11"
 sqlx = { version = "=0.9.0-alpha.1", default-features = false }
-swift-rs = "1.0.9"
 sys-locale = "0.3.2"
 tempfile = "3"
 thiserror = "2"
@@ -107,7 +90,8 @@ debug = false
 
 [dependencies]
 anyhow = { workspace = true }
-arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
+arboard = "=3.6.1"
+axum = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
@@ -120,8 +104,6 @@ global-hotkey = "=0.8.0"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["profiler"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
 grail-agent-access = { workspace = true }
-grail-am = { workspace = true }
-grail-analytics = { workspace = true }
 grail-audio = { workspace = true }
 grail-audio-actual = { workspace = true }
 grail-audio-utils = { workspace = true }
@@ -135,13 +117,11 @@ grail-detect = { workspace = true, features = ["list", "mic", "screen", "sleep"]
 grail-export-core = { workspace = true }
 grail-fs-sync-core = { workspace = true }
 grail-hooks = { workspace = true }
-grail-host = { workspace = true }
 grail-http = { workspace = true }
 grail-language = { workspace = true }
 grail-listener-core = { workspace = true }
 grail-listener2-core = { workspace = true }
 grail-local-model = { workspace = true }
-grail-local-stt-core = { workspace = true }
 grail-meeting-import = { workspace = true }
 grail-model-downloader = { workspace = true }
 grail-notification-interface = { workspace = true }
@@ -149,11 +129,10 @@ grail-session-ingest = { workspace = true }
 grail-storage = { workspace = true }
 grail-template-app = { workspace = true }
 grail-tiptap = { workspace = true }
-grail-transcribe-soniqo = { workspace = true }
-grail-transcribe-speechanalyzer = { workspace = true }
+grail-transcribe-whisper-local = { workspace = true }
 grail-transcript = { workspace = true }
 grail-transcription-core = { workspace = true }
-grail-user-error = { workspace = true }
+grail-whisper-local = { workspace = true }
 hound = { workspace = true }
 html5ever = "=0.38.0"
 image = { workspace = true, features = ["png"] }
@@ -166,23 +145,20 @@ owhisper-interface = { workspace = true }
 ractor = { workspace = true }
 raw-window-handle = "0.6"
 regex = { workspace = true }
-reqwest = { workspace = true, features = ["json", "stream", "form"] }
-rfd = { version = "=0.16.0", default-features = false, features = ["common-controls-v6", "xdg-portal", "wayland", "async-std"] }
+rfd = { version = "=0.16.0", default-features = false, features = ["common-controls-v6"] }
 rodio = { workspace = true }
 same-file = "1"
-sentry = { workspace = true, features = ["tracing"] }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
 sys-locale = { workspace = true }
-tar = "=0.4.46"
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros", "process", "net", "io-util"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
-tray-icon = { version = "=0.27.0", default-features = false, features = ["libappindicator"] }
+tray-icon = { version = "=0.27.0", default-features = false }
 unicode-segmentation = "=1.13.2"
 unicode-width = "=0.2.2"
 url = { workspace = true }
@@ -204,41 +180,6 @@ raw-window-handle = "0.6"
 tempfile = { workspace = true }
 tokio-tungstenite = { workspace = true }
 wiremock = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-atspi = { version = "0.25", default-features = false, features = ["async-std", "zbus"] }
-gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["x11", "wayland"] }
-ashpd = { version = "=0.11.1", default-features = false, features = ["async-std"] }
-x11rb = "=0.13.2"
-gtk = "=0.19.0"
-nix = { version = "=0.30.1", features = ["user"] }
-libloading = "0.8.9"
-grail-notification-linux = { path = "../../crates/notification-linux", package = "notification-linux" }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-block2 = { workspace = true }
-objc2 = { workspace = true }
-objc2-av-foundation = { workspace = true }
-grail-apple-calendar = { workspace = true }
-grail-apple-todo = { path = "../../crates/apple-todo", package = "apple-todo" }
-grail-bundle = { workspace = true }
-grail-dictation-ui-macos = { workspace = true }
-grail-shortcut-macos = { workspace = true }
-macos-accessibility-client = "=0.0.1"
-grail-notification-macos = { path = "../../crates/notification-macos", package = "notification-macos" }
-grail-tcc = { path = "../../crates/tcc", package = "tcc" }
-swift-rs = { workspace = true }
-
-[target.'cfg(not(all(target_os = "macos", target_arch = "x86_64")))'.dependencies]
-grail-transcribe-whisper-local = { workspace = true }
-grail-whisper-local = { workspace = true }
-axum = { workspace = true }
-
-[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
-grail-transcribe-whisper-local = { workspace = true, features = ["metal"] }
-
-[target.'cfg(target_os = "macos")'.build-dependencies]
-swift-rs = { workspace = true, features = ["build"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 grail-listener2-core = { workspace = true, features = ["directml"] }

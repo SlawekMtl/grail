@@ -38,7 +38,7 @@ fn on_disk_or_downloading(panel: &Panel, id: &str) -> bool {
         operation.target_id.as_deref() == Some(id)
             && matches!(
                 operation.action,
-                Action::DeleteModel | Action::StopModel | Action::CancelDownload
+                Action::DeleteModel | Action::CancelDownload
             )
     })
 }
@@ -54,7 +54,6 @@ pub struct LocalSettingsView {
     load_state: LoadState,
     confirmation: Option<Operation>,
     suspended: bool,
-    permission_statuses: BTreeMap<String, String>,
     model_tab: Option<ModelTab>,
 }
 
@@ -80,7 +79,6 @@ impl LocalSettingsView {
             load_state: LoadState::Idle,
             confirmation: None,
             suspended: false,
-            permission_statuses: BTreeMap::new(),
             model_tab: None,
         };
         view.reload(cx);
@@ -224,31 +222,6 @@ impl LocalSettingsView {
                                 field.value.clone()
                             });
                         }
-                        if this.surface == Surface::Permissions {
-                            for row in panel.rows.iter() {
-                                if row.id.as_ref() == "screen_recording" {
-                                    continue;
-                                }
-                                let status = permission_status_label(&row.detail);
-                                let changed = this
-                                    .permission_statuses
-                                    .get(row.id.as_ref())
-                                    .map(String::as_str)
-                                    != Some(status);
-                                if changed {
-                                    this.permission_statuses
-                                        .insert(row.id.to_string(), status.to_owned());
-                                    crate::telemetry::track(
-                                        "permission_resolved",
-                                        &[
-                                            ("permission", serde_json::json!(row.id.as_ref())),
-                                            ("status", serde_json::json!(status)),
-                                            ("entry_point", serde_json::json!("settings")),
-                                        ],
-                                    );
-                                }
-                            }
-                        }
                         let panel_changed = this.panel.as_ref() != Some(&panel);
                         let error_changed = !this.error.is_empty();
                         this.panel = Some(panel);
@@ -334,23 +307,8 @@ impl LocalSettingsView {
     }
 }
 
-fn permission_action(id: &str, detail: &str, granted: bool) -> &'static str {
-    let denied = cfg!(target_os = "macos") && detail != crate::platform::permissions::NOT_REQUESTED;
-    if granted || denied || id == "accessibility" {
-        "settings"
-    } else {
-        "request"
-    }
-}
-
-fn permission_status_label(detail: &str) -> &'static str {
-    if detail == super::PERMISSION_ALLOWED || detail == super::PERMISSION_NOT_REQUIRED {
-        "authorized"
-    } else if detail == crate::platform::permissions::NOT_REQUESTED {
-        "neverRequested"
-    } else {
-        "denied"
-    }
+fn permission_action(granted: bool) -> &'static str {
+    if granted { "settings" } else { "request" }
 }
 
 impl LocalSettingsView {
@@ -358,15 +316,14 @@ impl LocalSettingsView {
         let busy = self.gate.busy();
         let row = |id: &'static str, cx: &mut Context<Self>| {
             let found = panel.rows.iter().find(|row| row.id.as_ref() == id)?;
-            let granted = found.detail.as_ref() == super::PERMISSION_ALLOWED
-                || found.detail.as_ref() == super::PERMISSION_NOT_REQUIRED;
-            let action = permission_action(id, &found.detail, granted);
+            let granted = found.detail.as_ref() == super::PERMISSION_ALLOWED;
+            let action = permission_action(granted);
             let operation = panel
                 .operations
                 .iter()
                 .find(|operation| operation.id.as_ref() == format!("{id}:{action}"))
                 .cloned();
-            let warning = !granted && id != "screen_recording";
+            let warning = !granted;
             let tint = if warning {
                 gpui::rgb(0xef4444).into()
             } else {
@@ -441,27 +398,8 @@ impl LocalSettingsView {
                                 )
                             })
                             .when_some(operation.filter(|_| !busy), |view, operation| {
-                                let prev = permission_status_label(&found.detail);
-                                let action_name = if action == "settings" {
-                                    "open_settings"
-                                } else {
-                                    "request"
-                                };
                                 view.cursor_pointer().on_click(cx.listener(
-                                    move |this, _, _, cx| {
-                                        if id != "screen_recording" {
-                                            crate::telemetry::track(
-                                                "permission_requested",
-                                                &[
-                                                    ("permission", serde_json::json!(id)),
-                                                    ("previous_status", serde_json::json!(prev)),
-                                                    ("entry_point", serde_json::json!("settings")),
-                                                    ("action", serde_json::json!(action_name)),
-                                                ],
-                                            );
-                                        }
-                                        this.choose(operation.clone(), cx)
-                                    },
+                                    move |this, _, _, cx| this.choose(operation.clone(), cx),
                                 ))
                             }),
                     ),
@@ -497,25 +435,7 @@ impl LocalSettingsView {
                 .flatten()
                 .collect(),
         );
-        div()
-            .flex()
-            .flex_col()
-            .gap_8()
-            .child(audio)
-            .when(cfg!(target_os = "macos"), |view| {
-                view.children(card(
-                    "accessibility-permission",
-                    row("accessibility", cx).into_iter().collect(),
-                ))
-                .child(group(
-                    "other-permissions",
-                    "OTHERS",
-                    [row("calendar", cx), row("screen_recording", cx)]
-                        .into_iter()
-                        .flatten()
-                        .collect(),
-                ))
-            })
+        div().flex().flex_col().gap_8().child(audio)
     }
 }
 
@@ -872,28 +792,6 @@ mod tests {
     }
 
     #[test]
-    fn a_denied_permission_opens_system_settings_instead_of_a_prompt_that_cannot_show() {
-        let expected = if cfg!(target_os = "macos") {
-            "settings"
-        } else {
-            "request"
-        };
-        for (id, denied) in [
-            ("microphone", "Microphone access denied in System Settings"),
-            (
-                "screen_recording",
-                "Enable Screen Recording for Grail in System Settings",
-            ),
-        ] {
-            assert_eq!(super::permission_action(id, denied, false), expected);
-            assert_eq!(
-                super::permission_action(id, NOT_REQUESTED, false),
-                "request"
-            );
-        }
-    }
-
-    #[test]
     fn idle_polling_skips_redraws_until_changed_and_manual_refresh_clears_loading() {
         let services = Arc::new(StubProductServices::new(sample_panel("Installed")));
         let (window, notifications) = open_observed_view(services.clone(), Surface::Models);
@@ -952,11 +850,7 @@ mod tests {
 
     #[test]
     fn permissions_idle_polling_skips_redraws_until_a_grant_changes() {
-        let (id, title) = if cfg!(target_os = "macos") {
-            ("screen_recording", "Screen recording (optional)")
-        } else {
-            ("microphone", "Microphone")
-        };
+        let (id, title) = ("microphone", "Microphone");
         let make_panel = |detail: &str| Panel {
             scope: Scope::default(),
             status: "".into(),

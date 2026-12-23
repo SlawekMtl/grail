@@ -21,48 +21,6 @@ pub fn window_level(cx: &App) -> Rc<dyn WindowLevel> {
 
 struct Native;
 
-#[cfg(target_os = "macos")]
-mod macos {
-    use objc2::{msg_send, runtime::AnyObject};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-
-    use super::*;
-
-    const NORMAL: isize = 0;
-    const FLOATING: isize = 3;
-
-    fn ns_window(window: &Window) -> Result<*mut AnyObject> {
-        let unsupported = || ServiceError::Unsupported("This window has no native handle".into());
-        let handle = HasWindowHandle::window_handle(window).map_err(|_| unsupported())?;
-        let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-            return Err(unsupported());
-        };
-        let view = handle.ns_view.as_ptr().cast::<AnyObject>();
-        let ns_window: *mut AnyObject = unsafe { msg_send![view, window] };
-        if ns_window.is_null() {
-            return Err(unsupported());
-        }
-        Ok(ns_window)
-    }
-
-    impl WindowLevel for Native {
-        fn always_on_top(&self, window: &Window) -> Result<bool> {
-            let ns_window = ns_window(window)?;
-            let level: isize = unsafe { msg_send![ns_window, level] };
-            Ok(level == FLOATING)
-        }
-
-        fn set_always_on_top(&self, window: &Window, on: bool) -> Result<()> {
-            let ns_window = ns_window(window)?;
-            unsafe {
-                let _: () = msg_send![ns_window, setLevel: if on { FLOATING } else { NORMAL }];
-            }
-            Ok(())
-        }
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
 impl WindowLevel for Native {
     fn always_on_top(&self, _: &Window) -> Result<bool> {
         Err(ServiceError::Unsupported(

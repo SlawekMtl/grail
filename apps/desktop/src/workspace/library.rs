@@ -69,12 +69,7 @@ impl NoteMenu {
         } else {
             vec![
                 crate::i18n::t("Open in New Window", cx).to_owned(),
-                if cfg!(target_os = "macos") {
-                    crate::i18n::t("Show in Finder", cx)
-                } else {
-                    crate::i18n::t("Show in folder", cx)
-                }
-                .to_owned(),
+                crate::i18n::t("Show in folder", cx).to_owned(),
             ]
             .into_iter()
             .chain(self.lock.map(String::from))
@@ -2014,11 +2009,7 @@ mod tests {
             focus.focus(window, cx);
             window.draw(cx).clear(cx);
         });
-        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
-            "cmd-a"
-        } else {
-            "ctrl-a"
-        });
+        cx.simulate_keystrokes("ctrl-a");
         cx.simulate_keystrokes("backspace");
         let batches = deleted.lock().unwrap();
         assert_eq!(batches.len(), 1);
