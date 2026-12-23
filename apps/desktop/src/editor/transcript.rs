@@ -6,17 +6,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use grail_listener_core::LiveTranscriptSegment;
-use grail_transcript::{
-    ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment, SegmentKey, SegmentWord,
-    SpeakerContext, SpeakerLabeler,
-};
 use desktop_runtime::{RuntimeHandle, SessionId};
 use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FontStyle, FontWeight, HighlightStyle, Hsla, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, ScrollEvent, SharedString, StyledText,
     Subscription, Task, Window, div, prelude::*, px, rgb, rgba, svg,
+};
+use grail_listener_core::LiveTranscriptSegment;
+use grail_transcript::{
+    ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment, SegmentKey, SegmentWord,
+    SpeakerContext, SpeakerLabeler,
 };
 use serde_json::{Value, json};
 
@@ -4656,7 +4656,7 @@ mod tests {
 
         let mut meeting = LiveMeeting::new(SessionId("s".into()), SessionMode::Active);
         assert!(!says_why(&meeting, cx));
-        meeting.substituted = Some(crate::meeting::config::Setup::ApiKey);
+        meeting.substituted = Some(crate::meeting::config::Setup::Provider);
         assert!(says_why(&meeting, cx), "under the live status");
         meeting.paused = Some("Live transcription paused.".into());
         assert!(says_why(&meeting, cx), "under the paused status");

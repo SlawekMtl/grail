@@ -155,7 +155,7 @@ fn main() {
         return;
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("settings") {
-        settings_pages(&mut cx, window, &runtime, &out);
+        settings_pages(&mut cx, window, &out);
         return;
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("language-chips") {
@@ -295,7 +295,7 @@ fn main() {
             automations(&mut cx, window, &out);
         }
     }
-    settings_pages(&mut cx, window, &runtime, &out);
+    settings_pages(&mut cx, window, &out);
     developers(&mut cx, window, &runtime, &out);
     chat_edits(&mut cx, window, &runtime, &out);
     detection(&mut cx, window, &out);
@@ -831,7 +831,6 @@ fn app_links_and_transcript_selection(
 fn settings_pages(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<ApplicationView>,
-    runtime: &RuntimeHandle,
     out: &std::path::Path,
 ) {
     let chrome = if cfg!(target_os = "windows") { 40. } else { 0. };
@@ -870,10 +869,7 @@ fn settings_pages(
             click(cx, window, 600., chrome + 23.);
         }
         if page == "transcription" {
-            provider_menus(cx, window, runtime, out);
-            click(cx, window, 774., chrome + 228.);
-            capture(cx, window, out, "settings-provider-search-focused");
-            click(cx, window, 600., chrome + 23.);
+            model_menu(cx, window, out);
             click(cx, window, 835., chrome + 23.);
             capture(cx, window, out, "settings-transcription-add-model");
             click(cx, window, 580., chrome + 496.);
@@ -881,24 +877,14 @@ fn settings_pages(
     }
 }
 
-fn provider_menus(
+fn model_menu(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<ApplicationView>,
-    runtime: &RuntimeHandle,
     out: &std::path::Path,
 ) {
-    click(cx, window, 350., 170.);
-    capture(cx, window, out, "settings-transcription-provider-menu");
-    type_text(cx, window, &["escape"]);
-    click(cx, window, 350., 170.);
-    click(cx, window, 350., 389.);
     click(cx, window, 700., 170.);
     capture(cx, window, out, "settings-transcription-model-menu");
     type_text(cx, window, &["escape"]);
-    sql(
-        runtime,
-        "DELETE FROM app_settings WHERE id IN ('current_stt_provider', 'current_stt_model', 'ai_provider:stt:deepgram')",
-    );
 }
 
 struct NoFiles;
@@ -2836,7 +2822,7 @@ fn chat_composer(
 ) {
     sql(
         runtime,
-        "INSERT INTO app_settings (id, value_json) VALUES ('current_stt_provider', '\"deepgram\"'), ('current_stt_model', '\"nova-3\"')",
+        "INSERT INTO app_settings (id, value_json) VALUES ('current_stt_provider', '\"local_file\"'), ('current_stt_model', '\"whisper-small\"')",
     );
     open(cx, window, Route::Home);
     chat(cx, window, |chat, window, cx| {
@@ -2985,19 +2971,19 @@ fn chat_composer(
     set_live(cx, None);
     sql(
         runtime,
-        "UPDATE app_settings SET value_json = '\"openai\"' WHERE id = 'current_llm_provider'",
+        "UPDATE app_settings SET value_json = '\"\"' WHERE id = 'current_llm_provider'",
     );
     open(cx, window, Route::Home);
     chat(cx, window, |chat, window, cx| {
         chat.event(ChatEvent::Open, window, cx)
     });
-    capture(cx, window, out, "chat-missing-key");
+    capture(cx, window, out, "chat-no-model");
     chat(cx, window, |chat, window, cx| {
         chat.event(ChatEvent::Close, window, cx)
     });
     sql(
         runtime,
-        "UPDATE app_settings SET value_json = '\"ollama\"' WHERE id = 'current_llm_provider'",
+        "UPDATE app_settings SET value_json = '\"claude_code\"' WHERE id = 'current_llm_provider'",
     );
     cx.update(|cx| {
         window

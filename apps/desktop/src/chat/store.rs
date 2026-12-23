@@ -4,8 +4,6 @@ use chrono::{DateTime, Utc};
 use desktop_runtime::{CancellationToken, Reply, Result, RuntimeHandle};
 use serde_json::{Value, json};
 
-use crate::meeting::config::{ProviderKind, SecretResolver};
-
 use super::{composer::ContextRef, search::MentionKind};
 use crate::meeting::{
     ai::{Message, Part, Role},
@@ -272,76 +270,18 @@ pub fn create_group(runtime: &RuntimeHandle, id: Arc<str>, title: String) -> Res
 }
 
 pub fn model_configured(runtime: &RuntimeHandle) -> Result<Reply<bool>> {
-    model_status(runtime, None)
-}
-
-pub fn model_status(
-    runtime: &RuntimeHandle,
-    secret: Option<SecretResolver>,
-) -> Result<Reply<bool>> {
     let runtime_for_read = runtime.clone();
     runtime.service(move |_| async move {
         let settings = crate::meeting::config::preferences(&runtime_for_read).await?;
         let provider = settings.text("current_llm_provider");
-        let chosen = settings.value("intelligence_disabled") != &Value::Bool(true)
-            && !provider.is_empty()
-            && !settings.text("current_llm_model").is_empty();
-        if !chosen {
-            return Ok(false);
-        }
-        let Some(info) = crate::product::provider_catalog::LLM
-            .iter()
-            .find(|info| info.id == provider)
-        else {
-            return Ok(false);
-        };
-        let config = provider_config(&runtime_for_read, &provider).await?;
-        let base_url = config["base_url"]
-            .as_str()
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
-        if info.needs_base_url && base_url.is_empty() && info.base_url.is_empty() {
-            return Ok(false);
-        }
-        if info.needs_api_key && !info.subscription {
-            let stored = match &secret {
-                Some(secret) => secret(ProviderKind::Llm, provider.clone())
-                    .await
-                    .ok()
-                    .flatten(),
-                None => None,
-            };
-            let key =
-                stored.unwrap_or_else(|| config["api_key"].as_str().unwrap_or_default().into());
-            if key.trim().is_empty() {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        Ok(
+            settings.value("intelligence_disabled") != &Value::Bool(true)
+                && crate::product::provider_catalog::LLM
+                    .iter()
+                    .any(|info| info.id == provider)
+                && !settings.text("current_llm_model").is_empty(),
+        )
     })
-}
-
-async fn provider_config(runtime: &RuntimeHandle, provider: &str) -> Result<Value> {
-    let id = format!("ai_provider:llm:{provider}");
-    runtime
-        .read(CancellationToken::new(), move |services| async move {
-            let rows = services
-                .executor
-                .execute(
-                    "SELECT value_json FROM synced_preferences WHERE id = ?1 UNION ALL SELECT value_json FROM app_settings WHERE id = ?1".into(),
-                    vec![json!(id)],
-                )
-                .await
-                .map_err(failure)?;
-            Ok(rows
-                .first()
-                .and_then(|row| row["value_json"].as_str())
-                .and_then(|json| serde_json::from_str(json).ok())
-                .unwrap_or(Value::Null))
-        })?
-        .receive()
-        .await
 }
 
 pub fn user_metadata_json(refs: &[ContextRef]) -> String {
@@ -475,7 +415,7 @@ mod tests {
             ready.receive().await.unwrap();
             assert_eq!(
                 model_configured(&runtime).unwrap().receive().await.unwrap(),
-                false
+                true
             );
             runtime
                 .submit(|services| async move {
@@ -483,7 +423,7 @@ mod tests {
                         statement("INSERT INTO sessions (id, owner_user_id, title) VALUES ('s', 'owner-1', 'Note')", vec![], Some(1)),
                         statement("INSERT INTO chat_groups (id, title, created_at) VALUES ('old', 'Old', '2026-01-01T00:00:00.000Z'), ('auto', 'Auto', '2026-01-03T00:00:00.000Z')", vec![], Some(2)),
                         statement("INSERT INTO chat_messages (id, chat_group_id, role, parts_json, metadata_json, created_at) VALUES ('m2', 'old', 'assistant', '[{\"type\":\"text\",\"text\":\"Hi\"}]', '{}', '2026-01-01T00:00:02.000Z'), ('m1', 'old', 'user', '[{\"type\":\"text\",\"text\":\"Hello\"}]', '{}', '2026-01-01T00:00:01.000Z'), ('a1', 'auto', 'user', '[]', '{\"chatScope\":\"automations\"}', '2026-01-03T00:00:00.000Z')", vec![], Some(3)),
-                        statement("INSERT INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"ollama\"'), ('current_llm_model', '\"llama3.2\"')", vec![], Some(2)),
+                        statement("INSERT INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"claude_code\"'), ('current_llm_model', '\"sonnet\"')", vec![], Some(2)),
                     ]).await.map_err(failure)
                 })
                 .unwrap()
@@ -553,16 +493,6 @@ mod tests {
             assert_eq!(
                 model_configured(&runtime).unwrap().receive().await.unwrap(),
                 false
-            );
-            let keyed: SecretResolver =
-                std::sync::Arc::new(|_, _| Box::pin(async { Ok(Some("sk-test".into())) }));
-            assert_eq!(
-                model_status(&runtime, Some(keyed))
-                    .unwrap()
-                    .receive()
-                    .await
-                    .unwrap(),
-                true
             );
             runtime.shutdown().await.unwrap();
         });

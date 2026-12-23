@@ -103,22 +103,6 @@
     ],
     "default": false
   },
-  "model_catalog_updates": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "model_catalog_updates"
-    ],
-    "default": true
-  },
-  "antigravity_enabled": {
-    "type": "boolean",
-    "path": [
-      "ai",
-      "antigravity_enabled"
-    ],
-    "default": true
-  },
   "auto_stop_meetings": {
     "type": "boolean",
     "path": [
@@ -578,36 +562,32 @@
     "path": [
       "ai",
       "current_llm_provider"
-    ]
+    ],
+    "default": "claude_code"
   },
   "current_llm_model": {
     "type": "string",
     "path": [
       "ai",
       "current_llm_model"
-    ]
-  },
-  "current_llm_reasoning_effort": {
-    "type": "string",
-    "path": [
-      "ai",
-      "current_llm_reasoning_effort"
     ],
-    "default": "default"
+    "default": "sonnet"
   },
   "current_stt_provider": {
     "type": "string",
     "path": [
       "ai",
       "current_stt_provider"
-    ]
+    ],
+    "default": "local_file"
   },
   "current_stt_model": {
     "type": "string",
     "path": [
       "ai",
       "current_stt_model"
-    ]
+    ],
+    "default": "whisper-small"
   },
   "local_stt_model_path": {
     "type": "string",

@@ -180,8 +180,6 @@ impl LocalServices {
                 let prefs = crate::meeting::config::preferences(&self.runtime).await?;
                 let stt_provider = prefs.text("current_stt_provider");
                 let stt_model = prefs.text("current_stt_model");
-                let llm_provider = prefs.text("current_llm_provider");
-                let llm_model = prefs.text("current_llm_model");
                 for model in models::ModelService::registry() {
                     let state = self.models.state(model.clone()).await?;
                     if state.unavailable == Some(models::NOT_IN_BUILD) && !state.installed {
@@ -207,9 +205,6 @@ impl LocalServices {
                         }
                         grail_local_model::LocalModel::Whisper(_) => {
                             stt_provider == "local_file" && stt_model == id
-                        }
-                        grail_local_model::LocalModel::GgufLlm(_) => {
-                            llm_provider == "local" && llm_model == id
                         }
                         _ => false,
                     };
@@ -546,14 +541,14 @@ impl LocalServices {
                     Action::CancelDownload => self.models.cancel(model).await?,
                     Action::DeleteModel => self.models.delete(model).await?,
                     Action::StartModel => {
-                        self.models.stop_kind(&model).await?;
+                        self.models.stop().await?;
                         let endpoint = self.models.start(model.clone(), request.cancel).await?;
                         if let Err(error) = self.host.use_model(model.clone(), endpoint).await {
-                            self.models.stop_kind(&model).await?;
+                            self.models.stop().await?;
                             return Err(error);
                         }
                     }
-                    Action::StopModel => self.models.stop_kind(&model).await?,
+                    Action::StopModel => self.models.stop().await?,
                     _ => return Err(ServiceError::Conflict),
                 }
             }

@@ -693,10 +693,13 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
                         }]
                     }]
                 }
-            })
-            .to_string();
+            });
+            let body = format!(
+                "event: batch\ndata: {}\n\n",
+                json!({"type": "result", "response": body})
+            );
             let response = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
             let _ = stream.write_all(response.as_bytes());
@@ -727,11 +730,10 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
 
     sql(
         "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES
-            ('current_stt_provider', '\"deepgram\"'),
-            ('current_stt_model', '\"nova-3\"'),
-            ('spoken_languages', '\"[\\\"en\\\"]\"'),
-            ('ai_provider:stt:deepgram', ?)",
-        vec![json!(json!({"base_url": server_url}).to_string())],
+            ('current_stt_provider', '\"local_file\"'),
+            ('current_stt_model', '\"whisper-small\"'),
+            ('spoken_languages', '\"[\\\"en\\\"]\"')",
+        vec![],
     );
 
     let ok_session = block_on(
@@ -809,10 +811,6 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
             })
         },
         on_device: Arc::new(|| Box::pin(async { Default::default() })),
-        secret: Arc::new(|_, _| Box::pin(async { Ok(Some("fixture-key".into())) })),
-        secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-        subscription_coordinator: Default::default(),
-        antigravity: None,
     };
 
     let start_resolver: StartResolver = {
@@ -1137,10 +1135,6 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
         runtime: runtime.clone(),
         local: Arc::new(|_| Box::pin(async { Ok("http://127.0.0.1:1".into()) })),
         on_device: Arc::new(|| Box::pin(async { Default::default() })),
-        secret: Arc::new(|_, _| Box::pin(async { Ok(Some("fixture-key".into())) })),
-        secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-        subscription_coordinator: Default::default(),
-        antigravity: None,
     };
     let start_resolver: StartResolver = {
         let recovery = providers.recovery_resolver();

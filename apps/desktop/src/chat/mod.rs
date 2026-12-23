@@ -460,10 +460,7 @@ impl ChatView {
     }
 
     fn refresh_model(&mut self, cx: &mut Context<Self>) {
-        let secret = cx
-            .try_global::<crate::meeting::config::ProviderServices>()
-            .map(|providers| providers.secret.clone());
-        let reply = store::model_status(&self.runtime, secret);
+        let reply = store::model_configured(&self.runtime);
         cx.spawn(async move |this, cx| {
             let configured = async { reply?.receive().await }.await.unwrap_or(false);
             let _ = this.update(cx, |this, cx| {

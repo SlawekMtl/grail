@@ -24,8 +24,6 @@ use crate::{
     },
 };
 
-const SANDBOX_IDENTIFIER: &str = "com.grail.gpui.sandbox";
-
 pub enum HostCommand {
     Flush(oneshot::Sender<Result<()>>),
     Pause(oneshot::Sender<Result<()>>),
@@ -115,7 +113,6 @@ impl HostEffects for Effects {
                 grail_local_model::LocalModel::Soniqo(_) => ("stt", "soniqo"),
                 grail_local_model::LocalModel::AppleSpeech(_) => ("stt", "apple_speech"),
                 grail_local_model::LocalModel::Whisper(_) => ("stt", "local_file"),
-                grail_local_model::LocalModel::GgufLlm(_) => ("llm", "local"),
                 _ => ("stt", "grail"),
             };
             runtime.submit(move |services| async move {
@@ -146,9 +143,6 @@ impl NativeServices {
     ) -> Result<Self> {
         let shipping_store = storage.shipping_store();
         let profile = storage.root;
-        let identifier = storage
-            .channel
-            .map_or(SANDBOX_IDENTIFIER, |channel| channel.identifier());
         let resources = crate::platform::package::Resources::current();
         let executable = |name| {
             resources
@@ -167,7 +161,6 @@ impl NativeServices {
                 profile.join("models"),
                 EngineResources {
                     argmax: executable("argmax"),
-                    llama_server: executable("llama-server"),
                     argmax_api_key: std::env::var("ARGMAX_API_KEY").unwrap_or_default(),
                 },
             )
@@ -189,10 +182,6 @@ impl NativeServices {
         let model_service = models.clone();
         let on_device_runtime = runtime.clone();
         let on_device_models = models.clone();
-        let antigravity = desktop_antigravity::Antigravity::new(
-            profile.join("antigravity"),
-            crate::platform::package::VERSION,
-        );
         let providers = ProviderServices {
             runtime: runtime.clone(),
             local: Arc::new(move |request| {
@@ -238,37 +227,12 @@ impl NativeServices {
                     result.unwrap_or_default()
                 })
             }),
-            secret: crate::meeting::config::keyring_secrets(identifier.into()),
-            secret_write: crate::meeting::subscription::keyring_writer(identifier.into()),
-            subscription_coordinator: Default::default(),
-            antigravity: Some(antigravity.clone()),
         };
         let stop_models = models.clone();
         runtime
             .register_shutdown(
                 desktop_runtime::ShutdownPhase::StopServices,
                 Box::new(move || Box::pin(async move { stop_models.stop().await })),
-            )?
-            .receive()
-            .await?;
-        runtime
-            .register_shutdown(
-                desktop_runtime::ShutdownPhase::StopServices,
-                Box::new(move || {
-                    Box::pin(async move {
-                        let closed = tokio::time::timeout(
-                            std::time::Duration::from_secs(8),
-                            antigravity.close(),
-                        )
-                        .await;
-                        if closed.is_err() {
-                            tracing::warn!(
-                                "Google Antigravity didn't stop within 8 seconds of quit; its session files may remain until sign-out"
-                            );
-                        }
-                        Ok(())
-                    })
-                }),
             )?
             .receive()
             .await?;
@@ -297,23 +261,10 @@ impl NativeServices {
 async fn on_device_status(
     models: Arc<ModelService>,
 ) -> Result<crate::meeting::config::OnDeviceStatus> {
-    let soniqo_available =
-        grail_local_model::SoniqoModel::ParakeetStreaming.is_available_on_current_platform();
-    let apple_speech_available = tokio::task::spawn_blocking(|| {
-        grail_transcribe_speechanalyzer::AppleSpeechModel::Default
-            .is_available_on_current_platform()
-    })
-    .await
-    .unwrap_or(false);
     let mut installed_stt_models = std::collections::BTreeSet::new();
     let mut stt_downloads = std::collections::BTreeMap::new();
     for model in ModelService::registry() {
-        if !matches!(
-            model,
-            grail_local_model::LocalModel::Soniqo(_)
-                | grail_local_model::LocalModel::AppleSpeech(_)
-                | grail_local_model::LocalModel::Whisper(_)
-        ) {
+        if !matches!(model, grail_local_model::LocalModel::Whisper(_)) {
             continue;
         }
         let Ok(state) = models.state(model.clone()).await else {
@@ -326,15 +277,8 @@ async fn on_device_status(
             stt_downloads.insert(model.cli_name().to_owned(), progress);
         }
     }
-    let apple_foundation_unavailable = match crate::meeting::foundation::availability().await {
-        crate::meeting::foundation::Availability::Available => None,
-        crate::meeting::foundation::Availability::Unavailable(reason) => Some(reason),
-    };
     Ok(crate::meeting::config::OnDeviceStatus {
-        soniqo_available,
-        apple_speech_available,
         installed_stt_models,
         stt_downloads,
-        apple_foundation_unavailable,
     })
 }

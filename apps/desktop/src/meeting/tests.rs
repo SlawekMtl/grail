@@ -43,10 +43,6 @@ impl Fixture {
                 Box::pin(async move { Ok(url) })
             }),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
-            secret: Arc::new(|_, _| Box::pin(async { Ok(Some("fixture-key".into())) })),
-            secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-            subscription_coordinator: Default::default(),
-            antigravity: None,
         }
     }
 }
@@ -172,7 +168,12 @@ async fn provider_fixture() -> NetworkFixture {
                         ("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"fixture résumé\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_owned())
                     } else {
                         assert!(data.len() > headers);
-                        ("application/json", json!({"metadata": {}, "results": {"channels": [{"alternatives": [{"transcript":"recovered résumé", "confidence":1.0,"words":[{"word":"recovered","start":0.0,"end":0.1,"confidence":1.0,"speaker":0},{"word":"résumé","start":0.1,"end":0.2,"confidence":1.0,"speaker":0}]}]}]}}).to_string())
+                        let result = json!({"metadata": {}, "results": {"channels": [{"alternatives": [{"transcript":"recovered résumé", "confidence":1.0,"words":[{"word":"recovered","start":0.0,"end":0.1,"confidence":1.0,"speaker":0},{"word":"résumé","start":0.1,"end":0.2,"confidence":1.0,"speaker":0}]}]}]}});
+                        let message = json!({"type": "result", "response": result});
+                        (
+                            "text/event-stream",
+                            format!("event: batch\ndata: {message}\n\n"),
+                        )
                     };
                     let response = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -190,22 +191,18 @@ async fn provider_fixture() -> NetworkFixture {
 async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     let fixture = Fixture::new().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
+    fixture
+        .setting("current_stt_model", json!("whisper-small"))
+        .await;
     fixture
         .setting("spoken_languages", json!("[\"en\",\"fr\"]"))
-        .await;
-    fixture
-        .setting(
-            "ai_provider:stt:deepgram",
-            json!({"base_url":"http://127.0.0.1:4321"}),
-        )
         .await;
     fixture.setting("audio_retention", json!("none")).await;
     let services = fixture.providers("http://127.0.0.1:4321");
     let capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(capture.params.api_key, "fixture-key");
+    assert!(capture.params.api_key.is_empty());
     assert_eq!(capture.params.base_url, "http://127.0.0.1:4321");
     assert_eq!(capture.retention, Retention::Never);
     assert_eq!(capture.params.languages.len(), 2);
@@ -244,6 +241,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     use super::config::{OnDeviceStatus, Setup};
 
     let fixture = Fixture::new().await;
+    fixture.setting("current_stt_provider", json!("")).await;
     let mut services = fixture.providers("http://127.0.0.1:4321");
     let audio_only = |config: super::capture::CaptureConfig| {
         assert_eq!(
@@ -280,61 +278,10 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     );
     fixture.setting("audio_retention", json!("oneMonth")).await;
 
-    fixture
-        .setting("current_stt_provider", json!("deepgram"))
-        .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    let secret = services.secret.clone();
-    services.secret = Arc::new(|_, _| Box::pin(async { Ok(None) }));
-    assert_eq!(
-        audio_only(services.capture(fixture.session.clone()).await.unwrap()),
-        Some(Setup::ApiKey)
-    );
-    services.secret = secret;
-    fixture.setting("current_stt_provider", json!("")).await;
-    fixture.setting("current_stt_model", json!("")).await;
-    services.local = Arc::new(|request| {
-        Box::pin(async move {
-            assert_eq!(request.model, "soniqo-parakeet-streaming");
-            Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into())
-        })
-    });
-    services.on_device = Arc::new(|| {
-        Box::pin(async {
-            OnDeviceStatus {
-                installed_stt_models: ["soniqo-parakeet-streaming".to_owned()].into(),
-                ..Default::default()
-            }
-        })
-    });
-    let fallback = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(fallback.provider, "soniqo");
-    assert_eq!(fallback.setup, None);
-    assert_eq!(
-        fallback.params.base_url,
-        grail_transcribe_soniqo::LOCAL_BASE_URL
-    );
-    let batch = services
-        .batch(fixture.session.clone(), "/fixture/audio.wav".into())
-        .await;
-    assert_eq!(
-        Setup::of(&batch.expect_err("batch runs Soniqo's batch model, which isn't downloaded")),
-        Some(Setup::Provider)
-    );
-    fixture.setting("spoken_languages", json!("[\"ja\"]")).await;
-    assert_eq!(
-        audio_only(services.capture(fixture.session.clone()).await.unwrap()),
-        Some(Setup::Provider),
-        "Parakeet can't transcribe a Japanese meeting"
-    );
-    let local = services.local.clone();
-    let on_device = services.on_device.clone();
-    services.local = Arc::new(|_| Box::pin(async { Ok("http://127.0.0.1:4322".into()) }));
     services.on_device = Arc::new(|| {
         Box::pin(async {
             OnDeviceStatus {
                 installed_stt_models: [
-                    "soniqo-parakeet-streaming".to_owned(),
                     "whisper-small-en".to_owned(),
                     "whisper-large-turbo".to_owned(),
                 ]
@@ -343,6 +290,13 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
             }
         })
     });
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
+    let fallback = services.capture(fixture.session.clone()).await.unwrap();
+    assert_eq!(fallback.provider, "local_file");
+    assert_eq!(fallback.setup, None);
+    assert_eq!(fallback.substituted, Some(Setup::Provider));
+    assert_eq!(fallback.params.model, "whisper-small-en");
+    fixture.setting("spoken_languages", json!("[\"ja\"]")).await;
     assert_eq!(
         services
             .capture(fixture.session.clone())
@@ -353,36 +307,12 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
         "whisper-large-turbo",
         "an English-only Whisper model can't transcribe a Japanese meeting"
     );
-    services.local = local;
-    services.on_device = on_device;
     fixture.setting("spoken_languages", json!("")).await;
 
     services.on_device = Arc::new(|| Box::pin(async { Default::default() }));
     assert_eq!(
         audio_only(services.capture(fixture.session.clone()).await.unwrap()),
         Some(Setup::Provider)
-    );
-    services.local =
-        Arc::new(|_| Box::pin(async { Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into()) }));
-    services.on_device = Arc::new(|| {
-        Box::pin(async {
-            OnDeviceStatus {
-                installed_stt_models: ["soniqo-parakeet-batch".to_owned()].into(),
-                ..Default::default()
-            }
-        })
-    });
-    fixture.setting("audio_retention", json!("none")).await;
-    assert_eq!(
-        Setup::of(
-            &services
-                .capture(fixture.session.clone())
-                .await
-                .err()
-                .unwrap()
-        ),
-        Some(Setup::Provider),
-        "without saved audio, a batch-only engine can't record"
     );
     fixture.close().await;
 }
@@ -395,18 +325,20 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
     let _lock = super::capture::CAPTURE_TEST_LOCK.lock().await;
     let fixture = Fixture::new().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
+    fixture
+        .setting("current_stt_model", json!("whisper-small"))
+        .await;
     let mut services = fixture.providers("http://127.0.0.1:9");
     let config = services.capture(fixture.session.clone()).await.unwrap();
     assert_eq!((config.setup, config.substituted), (None, None));
 
-    services.secret = Arc::new(|_, _| Box::pin(async { Ok(None) }));
+    fixture.setting("current_stt_provider", json!("")).await;
     let config = services.capture(fixture.session.clone()).await.unwrap();
     assert_eq!(
         (config.setup, config.substituted),
-        (Some(Setup::ApiKey), None),
+        (Some(Setup::Provider), None),
         "with no on-device engine the meeting records audio only, as before"
     );
 
@@ -449,7 +381,7 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
             fixture.session.clone(),
             "local_file".into(),
             None,
-            Some(Setup::ApiKey)
+            Some(Setup::Provider)
         )
     );
     capture.stop().unwrap().await.unwrap().unwrap();
@@ -458,112 +390,6 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
         CaptureEvent::Ended { .. }
     ) {}
     drop(capture);
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn canonical_context_http_stream_and_tool_approval_persist() {
-    let fixture = Fixture::new().await;
-    let server = provider_fixture().await;
-    fixture
-        .setting("current_llm_provider", json!("custom"))
-        .await;
-    fixture.setting("current_llm_model", json!("fixture")).await;
-    fixture
-        .setting("ai_provider:llm:custom", json!({"base_url":server.url}))
-        .await;
-    let services = fixture.providers(&server.url);
-    let context = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap();
-    assert!(context.history[0].role == Role::System);
-    let views = services.ai_services(Arc::new(|_| false)).unwrap();
-    let chat = views
-        .ai
-        .chat(fixture.session.clone(), context.group)
-        .unwrap();
-    let result = chat
-        .send(
-            Message {
-                id: "fixture-http-user".into(),
-                role: Role::User,
-                parts: vec![Part::Text {
-                    text: "Summarize".into(),
-                }],
-            },
-            context.history,
-            None,
-            Arc::new(|_| {}),
-        )
-        .await
-        .unwrap();
-    assert!(matches!(&result.parts[0], Part::Text { text } if text == "fixture résumé"));
-    let tool = super::ai::MeetingTool::EditMemo {
-        session_id: None,
-        content: "Approved résumé".into(),
-    };
-    let opened = Arc::new(std::sync::Mutex::new(Vec::<Arc<str>>::new()));
-    let reviews = opened.clone();
-    let context = super::ai::ToolContext {
-        call_id: "call-memo".into(),
-        session: Some(fixture.session.0.to_string()),
-        review: Some(Arc::new(move |id| {
-            reviews.lock().unwrap().push(id);
-            true
-        })),
-        ..Default::default()
-    };
-    let execute = super::tools::executor(fixture.runtime.clone(), views.approvals.clone());
-    let pending = tokio::spawn(execute(tool, context, CancellationToken::new()));
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !views.approvals.is_pending("call-memo") {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        opened.lock().unwrap().as_slice(),
-        [Arc::<str>::from("call-memo")]
-    );
-    let stored = crate::workspace::proposals::load(&fixture.runtime, "call-memo".into())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        (stored.status.as_ref(), stored.source.as_ref()),
-        ("pending", "chat")
-    );
-    crate::workspace::proposals::apply(&fixture.runtime, "call-memo".into())
-        .await
-        .unwrap();
-    assert!(views.approvals.resolve("call-memo", true));
-    assert_eq!(
-        pending.await.unwrap().unwrap(),
-        json!({"status": "applied"})
-    );
-    let updated = fixture
-        .runtime
-        .open_session(fixture.session.clone(), CancellationToken::new())
-        .unwrap()
-        .receive()
-        .await
-        .unwrap()
-        .note
-        .unwrap();
-    assert!(updated.body.contains("Approved résumé"));
-    let (summary, context) = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap()
-        .summary
-        .unwrap();
-    views
-        .ai
-        .summarize(summary, context, CancellationToken::new(), Arc::new(|_| {}))
-        .await
-        .unwrap();
-    drop(chat);
-    drop(views);
     fixture.close().await;
 }
 
@@ -753,6 +579,7 @@ async fn first_chat_send_creates_its_group_without_creating_a_summary() {
 #[tokio::test]
 async fn provider_admission_failure_exits_preparing_and_allows_retry() {
     let fixture = Fixture::new().await;
+    fixture.setting("current_stt_provider", json!("")).await;
     fixture.setting("audio_retention", json!("none")).await;
     let services = fixture.providers("http://127.0.0.1");
     let capture = super::capture::CaptureService::spawn(
@@ -1460,13 +1287,12 @@ async fn startup_recovery_keeps_retained_archive_when_primary_retry_was_dont_sav
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -1756,13 +1582,12 @@ async fn dont_save_retry_over_discarded_retained_archive_keeps_catalog_status_di
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -1879,13 +1704,12 @@ async fn selective_discard_of_last_retained_target_marks_processing_archive_disc
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -2034,13 +1858,12 @@ async fn selective_discard_of_dont_save_attempt_preserves_processing_upload_stat
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -2160,13 +1983,12 @@ async fn discarding_retry_preserves_legacy_pre_start_window_for_promoted_target_
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -2426,13 +2248,12 @@ async fn healthy_retry_stop_finalizes_immediately_without_waiting_on_slow_inheri
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -2557,13 +2378,12 @@ async fn retry_stop_finalizes_current_capture_when_inherited_repair_fails() {
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url":server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -2666,13 +2486,12 @@ async fn retry_stop_advances_past_a_full_page_of_failed_inherited_chunks() {
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -2813,13 +2632,12 @@ async fn dont_save_retry_over_retained_archive_survives_startup_cleanup() {
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url":server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture.setting("audio_retention", json!("none")).await;
 
     let directory =
@@ -2895,13 +2713,12 @@ async fn native_streaming_capture_saves_transcript_and_releases_dont_save_audio(
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url":server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture.setting("audio_retention", json!("none")).await;
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -2974,13 +2791,12 @@ async fn interrupted_mock_capture_recovers_through_configured_batch_provider() {
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url":server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     let services = fixture.providers(&server.url);
     let start = services.start_resolver();
     let capture = super::capture::CaptureService::spawn(
@@ -3118,13 +2934,12 @@ async fn audio_lost_for_the_rest_of_a_recording_keeps_what_was_captured() {
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
         Arc::new(LosesAudio(grail_audio_mock::MockAudio::new(1))),
@@ -3177,23 +2992,25 @@ async fn batch_capture_saves_its_recording_when_a_chunk_has_no_speech() {
         let fixture = Fixture::new().await;
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "metadata": {},
-                "results": {"channels": [{"alternatives": [{"transcript": transcript, "confidence": 1.0, "words": []}]}]},
-            })))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                format!(
+                    "event: batch\ndata: {}\n\n",
+                    json!({"type": "result", "response": {
+                        "metadata": {},
+                        "results": {"channels": [{"alternatives": [{"transcript": transcript, "confidence": 1.0, "words": []}]}]},
+                    }})
+                ),
+                "text/event-stream",
+            ))
             .mount(&server)
             .await;
         fixture
-            .setting("current_stt_provider", json!("deepgram"))
+            .setting("current_stt_provider", json!("local_file"))
             .await;
-        fixture.setting("current_stt_model", json!("nova-3")).await;
-        fixture.setting("spoken_languages", json!("[\"en\"]")).await;
         fixture
-            .setting(
-                "ai_provider:stt:deepgram",
-                json!({"base_url": server.uri()}),
-            )
+            .setting("current_stt_model", json!("whisper-small"))
             .await;
+        fixture.setting("spoken_languages", json!("[\"en\"]")).await;
         let services = fixture.providers(&server.uri());
         let start = services.start_resolver();
         let capture = super::capture::CaptureService::spawn(
@@ -4007,6 +3824,7 @@ async fn transcription_keeps_the_main_language_with_additional_ones() {
 #[tokio::test]
 async fn transcribe_now_without_a_provider_choice_does_not_upload_to_pro_cloud() {
     let fixture = Fixture::new().await;
+    fixture.setting("current_stt_provider", json!("")).await;
     let services = fixture.providers("http://cloud.invalid");
     let request = crate::dictation::transcribe::Request {
         preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
@@ -4023,99 +3841,12 @@ async fn transcribe_now_without_a_provider_choice_does_not_upload_to_pro_cloud()
 }
 
 #[tokio::test]
-async fn transcribe_now_without_a_provider_choice_uses_an_installed_engine_for_its_languages() {
-    let fixture = Fixture::new().await;
-    let mut services = fixture.providers("http://cloud.invalid");
-    services.local = Arc::new(|_| Box::pin(async { Ok("soniqo://local".into()) }));
-    services.on_device = Arc::new(|| {
-        Box::pin(async {
-            super::config::OnDeviceStatus {
-                installed_stt_models: ["soniqo-parakeet-batch".to_owned()].into(),
-                ..Default::default()
-            }
-        })
-    });
-    let target = async |language: &str| {
-        fixture.setting("ai_language", json!(language)).await;
-        let request = crate::dictation::transcribe::Request {
-            preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
-        };
-        crate::dictation::transcribe::target(&services, &request)
-            .await
-            .map(|target| target.provider)
-    };
-
-    assert!(matches!(
-        target("en").await,
-        Ok(grail_listener2_core::BatchProvider::Soniqo)
-    ));
-    assert_eq!(
-        super::config::Setup::of(&target("ja").await.unwrap_err()),
-        Some(super::config::Setup::Provider),
-        "Parakeet can't transcribe Japanese, and Pro cloud was never chosen"
-    );
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn transcription_falling_back_from_zoom_sends_the_app_languages() {
-    let fixture = Fixture::new().await;
-    fixture.setting("ai_language", json!("ko")).await;
-    fixture
-        .setting("spoken_languages", json!("[\"en\",\"ko-KR\"]"))
-        .await;
-    fixture
-        .setting("current_stt_provider", json!("zoom_scribe"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("zoom-scribe-multilingual"))
-        .await;
-    let mut services = fixture.providers("http://cloud.invalid");
-    services.secret = Arc::new(|_, _| Box::pin(async { Ok(None) }));
-    let request = crate::dictation::transcribe::Request {
-        preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
-    };
-    let error = crate::dictation::transcribe::target(&services, &request)
-        .await
-        .unwrap_err();
-    assert_eq!(
-        super::config::Setup::of(&error),
-        Some(super::config::Setup::ApiKey)
-    );
-    services.local = Arc::new(|_| Box::pin(async { Ok("http://127.0.0.1:8888".into()) }));
-    services.on_device = Arc::new(|| {
-        Box::pin(async {
-            super::config::OnDeviceStatus {
-                installed_stt_models: ["whisper-small".to_owned()].into(),
-                ..Default::default()
-            }
-        })
-    });
-    let target = crate::dictation::transcribe::target(&services, &request)
-        .await
-        .unwrap();
-    assert!(matches!(
-        target.provider,
-        grail_listener2_core::BatchProvider::WhisperLocal
-    ));
-    assert_eq!(
-        target
-            .languages(&request)
-            .iter()
-            .map(|l| l.iso639_code())
-            .collect::<Vec<_>>(),
-        ["ko", "en"]
-    );
-    fixture.close().await;
-}
-
-#[tokio::test]
 async fn dictation_keeps_an_undownloaded_on_device_model_off_pro_cloud() {
     use super::config::Setup;
 
     let fixture = Fixture::new().await;
     fixture
-        .setting("current_stt_provider", json!("grail"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
     fixture
         .setting("current_stt_model", json!("local-file"))
@@ -4164,27 +3895,6 @@ async fn apple_speech_readiness_targets_the_meeting_language_not_the_primary_loc
     fixture.close().await;
 }
 
-#[test]
-fn an_apple_speech_fallback_must_have_every_language_it_transcribes_in_batch() {
-    let languages = |codes: &[&str]| -> Vec<grail_language::Language> {
-        codes.iter().map(|code| code.parse().unwrap()).collect()
-    };
-    let ready = |preferred: &[&str], codes: &[&str], batch: bool| {
-        let preferred: Vec<String> = preferred.iter().map(|&locale| locale.to_owned()).collect();
-        super::config::apple_speech_ready(&preferred, &languages(codes), batch, |locale| {
-            locale == "en-US"
-        })
-    };
-
-    assert!(ready(&["en-US"], &["en"], true));
-    assert!(!ready(&["en-US"], &["en", "hi"], true));
-    assert!(!ready(&["en-US", "hi-IN"], &["en", "hi"], true));
-    assert!(
-        ready(&["en-US"], &["en", "hi"], false),
-        "a live meeting still runs its first language"
-    );
-}
-
 fn silent_chunk(path: &std::path::Path) {
     let spec = hound::WavSpec {
         channels: 2,
@@ -4204,13 +3914,12 @@ async fn dont_save_startup_recovery_transcribes_every_chunk_page_before_deleting
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url":server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
     let chunks = directory.join("audio-recovery");
@@ -4553,13 +4262,12 @@ async fn non_retryable_repair_failure_is_not_retried_on_next_launch() {
         let fixture = Fixture::new().await;
         let (server, requests) = status_provider(status).await;
         fixture
-            .setting("current_stt_provider", json!("deepgram"))
+            .setting("current_stt_provider", json!("local_file"))
             .await;
-        fixture.setting("current_stt_model", json!("nova-3")).await;
-        fixture.setting("spoken_languages", json!("[\"en\"]")).await;
         fixture
-            .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+            .setting("current_stt_model", json!("whisper-small"))
             .await;
+        fixture.setting("spoken_languages", json!("[\"en\"]")).await;
         let directory =
             super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
         let chunks = directory.join("audio-recovery");
@@ -4671,13 +4379,12 @@ async fn recovery_transcribes_a_configured_attempt_after_an_audio_only_one() {
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url":server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
     let chunks = directory.join("audio-recovery");
@@ -4757,13 +4464,12 @@ async fn startup_recovery_accepts_shipping_float_started_at_markers() {
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     let started_ms: i64 = 1_764_149_234_123;
     fixture
         .sql(
@@ -4906,13 +4612,12 @@ async fn startup_recovery_creates_missing_legacy_transcript_for_speech_chunk_and
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -5154,13 +4859,12 @@ async fn startup_recovery_defers_locked_session_without_conflict_error_or_discar
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -5256,13 +4960,12 @@ async fn startup_recovery_routes_inherited_chunks_and_does_not_block_newer_captu
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -5424,13 +5127,12 @@ async fn startup_recovery_preserves_uploaded_audio_when_cleaning_orphaned_dont_s
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -5538,13 +5240,12 @@ async fn startup_recovery_drops_deleted_primary_chunks_and_recovers_live_inherit
     let fixture = Fixture::new().await;
     let server = provider_fixture().await;
     fixture
-        .setting("current_stt_provider", json!("deepgram"))
+        .setting("current_stt_provider", json!("local_file"))
         .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     fixture
-        .setting("ai_provider:stt:deepgram", json!({"base_url": server.url}))
+        .setting("current_stt_model", json!("whisper-small"))
         .await;
+    fixture.setting("spoken_languages", json!("[\"en\"]")).await;
 
     let directory =
         super::retention::session_directory(&fixture.directory, &fixture.session).unwrap();
@@ -8278,124 +7979,6 @@ fn playback_centers_both_recording_channels_without_clipping() {
     assert_eq!(centered.collect::<Vec<_>>(), vec![0.5, 0.5, 0.5, 1.]);
 }
 
-#[tokio::test]
-async fn local_models_resolve_without_a_desktop_keyring() {
-    let fixture = Fixture::new().await;
-    let mut services = fixture.providers("http://127.0.0.1:9");
-    services.secret = Arc::new(|_, _| {
-        Box::pin(async {
-            Err(super::model::failure(
-                "Linux Secret Service is unavailable. Start your desktop keyring service, then try again.",
-            ))
-        })
-    });
-
-    for (provider, base_url) in [
-        ("ollama", "http://127.0.0.1:11434/v1"),
-        ("lmstudio", "http://127.0.0.1:1234/v1"),
-    ] {
-        fixture
-            .setting("current_llm_provider", json!(provider))
-            .await;
-        fixture.setting("current_llm_model", json!("qwen3")).await;
-        let prefs = super::config::preferences(&fixture.runtime).await.unwrap();
-        let connection = services
-            .connection(&prefs, super::config::ProviderKind::Llm, false)
-            .await
-            .unwrap();
-        assert_eq!(connection.base_url, base_url);
-        assert_eq!(connection.api_key, "");
-    }
-
-    fixture
-        .setting(
-            "ai_provider:llm:ollama",
-            json!({"base_url": "https://ollama.example.com/v1"}),
-        )
-        .await;
-    for provider in ["ollama", "openai"] {
-        fixture
-            .setting("current_llm_provider", json!(provider))
-            .await;
-        let prefs = super::config::preferences(&fixture.runtime).await.unwrap();
-        let error = services
-            .connection(&prefs, super::config::ProviderKind::Llm, false)
-            .await
-            .err()
-            .unwrap();
-        assert!(error.to_string().contains("Secret Service is unavailable"));
-    }
-}
-
-#[tokio::test]
-async fn scaleway_requires_its_own_key_and_keeps_requests_on_the_project_endpoint() {
-    use super::config::{ProviderKind, preferences};
-
-    let fixture = Fixture::new().await;
-    let mut services = fixture.providers("https://example.org");
-    let secret = services.secret.clone();
-    for (kind, model) in [
-        (ProviderKind::Stt, "whisper-large-v3"),
-        (ProviderKind::Llm, "llama-3.3-70b-instruct"),
-    ] {
-        fixture
-            .setting(
-                &format!("current_{}_provider", kind.key()),
-                json!("scaleway"),
-            )
-            .await;
-        fixture
-            .setting(&format!("current_{}_model", kind.key()), json!(model))
-            .await;
-        let request = crate::dictation::transcribe::Request {
-            preferences: preferences(&fixture.runtime).await.unwrap(),
-        };
-        services.secret = Arc::new(|_, _| Box::pin(async { Ok(None) }));
-        assert!(
-            services
-                .connection(&request.preferences, kind, false)
-                .await
-                .is_err()
-        );
-        if kind == ProviderKind::Stt {
-            let error = crate::dictation::transcribe::target(&services, &request)
-                .await
-                .unwrap_err();
-            assert_eq!(
-                super::config::Setup::of(&error),
-                Some(super::config::Setup::ApiKey)
-            );
-        }
-        services.secret = secret.clone();
-        let connection = services
-            .connection(&request.preferences, kind, false)
-            .await
-            .unwrap();
-        assert_eq!(connection.base_url, "https://api.scaleway.ai/v1");
-        assert_eq!(connection.api_key, "fixture-key");
-        let setting = format!("ai_provider:{}:scaleway", kind.key());
-        let project = "https://api.scaleway.ai/11111111-2222-3333-4444-555555555555/v1";
-        fixture
-            .setting(&setting, json!({"base_url": project}))
-            .await;
-        let prefs = preferences(&fixture.runtime).await.unwrap();
-        assert_eq!(
-            services
-                .connection(&prefs, kind, false)
-                .await
-                .unwrap()
-                .base_url,
-            project
-        );
-        fixture
-            .setting(&setting, json!({"base_url": "https://example.org/v1"}))
-            .await;
-        let prefs = preferences(&fixture.runtime).await.unwrap();
-        assert!(services.connection(&prefs, kind, false).await.is_err());
-    }
-    fixture.close().await;
-}
-
 #[test]
 fn resolve_chunk_target_prefers_started_capture_before_tolerance() {
     let chunk = grail_listener_core::actors::recorder::RecoveryAudioChunk {
@@ -8559,529 +8142,5 @@ async fn startup_recovery_finalizes_already_repaired_inherited_transcript_on_ret
             .await
             .is_empty()
     );
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn a_chatgpt_plan_connection_summarizes_and_answers_chat_with_local_tools() {
-    use wiremock::matchers::{body_string_contains, header, method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    let fixture = Fixture::new().await;
-    let server = MockServer::start().await;
-    fixture
-        .setting("current_llm_provider", json!("chatgpt"))
-        .await;
-    fixture
-        .setting("current_llm_model", json!("gpt-plan"))
-        .await;
-    fixture
-        .setting(
-            "ai_provider:llm:chatgpt",
-            json!({"base_url": format!("{}/v1", server.uri())}),
-        )
-        .await;
-    let credential = super::subscription::serialize(&super::subscription::Credential {
-        kind: "oauth".into(),
-        refresh: "plan-refresh".into(),
-        access: "plan-access".into(),
-        expires: u64::MAX,
-        account_id: Some("user-sub".into()),
-        reauth_required: None,
-        client_id: Some("oaiapp_test".into()),
-    })
-    .unwrap();
-    let mut services = fixture.providers(&server.uri());
-    services.secret = Arc::new(move |_, slot| {
-        let credential = credential.clone();
-        Box::pin(async move { Ok((slot == "chatgpt").then_some(credential)) })
-    });
-    let stream = |events: &[Value]| {
-        ResponseTemplate::new(200)
-            .insert_header("content-type", "text/event-stream")
-            .set_body_string(
-                events
-                    .iter()
-                    .map(|event| format!("data: {event}\n\n"))
-                    .collect::<String>(),
-            )
-    };
-    let views = services.ai_services(Arc::new(|_| false)).unwrap();
-
-    Mock::given(method("POST"))
-        .and(path("/v1/responses"))
-        .and(header("authorization", "Bearer plan-access"))
-        .respond_with(stream(&[
-            json!({"type": "response.output_text.delta", "delta": "## Plan summary"}),
-            json!({"type": "response.completed", "response": {}}),
-        ]))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let (summary, context) = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap()
-        .summary
-        .unwrap();
-    views
-        .ai
-        .summarize(summary, context, CancellationToken::new(), Arc::new(|_| {}))
-        .await
-        .unwrap();
-    let summarized = &server.received_requests().await.unwrap()[0];
-    let body: Value = serde_json::from_slice(&summarized.body).unwrap();
-    assert_eq!(
-        (&body["store"], &body["stream"]),
-        (&json!(false), &json!(true))
-    );
-    assert!(!summarized.headers.contains_key("originator"));
-    server.reset().await;
-
-    Mock::given(method("POST"))
-        .and(path("/v1/responses"))
-        .and(body_string_contains("function_call_output"))
-        .respond_with(stream(&[
-            json!({"type": "response.output_text.delta", "delta": "One meeting so far."}),
-            json!({"type": "response.completed", "response": {}}),
-        ]))
-        .with_priority(1)
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/v1/responses"))
-        .and(body_string_contains(r#""type":"namespace""#))
-        .respond_with(stream(&[
-            json!({"type": "response.output_item.added", "output_index": 0, "item": {
-                "type": "function_call", "call_id": "call_plan", "name": "list_meetings",
-                "namespace": "grail", "arguments": "{}"
-            }}),
-            json!({"type": "response.completed", "response": {}}),
-        ]))
-        .with_priority(2)
-        .expect(1)
-        .mount(&server)
-        .await;
-    let context = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap();
-    let chat = views
-        .ai
-        .chat(fixture.session.clone(), context.group)
-        .unwrap();
-    let reply = chat
-        .send(
-            Message {
-                id: "plan-user".into(),
-                role: Role::User,
-                parts: vec![Part::Text {
-                    text: "How many meetings do I have?".into(),
-                }],
-            },
-            context.history,
-            None,
-            Arc::new(|_| {}),
-        )
-        .await
-        .unwrap();
-    assert!(
-        reply
-            .parts
-            .iter()
-            .any(|part| matches!(part, Part::Text { text } if text == "One meeting so far."))
-    );
-    let followup = server
-        .received_requests()
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|request| serde_json::from_slice::<Value>(&request.body).unwrap())
-        .find(|body| body.to_string().contains("function_call_output"))
-        .unwrap();
-    let call = followup["input"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["type"] == "function_call")
-        .unwrap();
-    assert_eq!(
-        (&call["name"], &call["namespace"], &call["call_id"]),
-        (
-            &json!("list_meetings"),
-            &json!("grail"),
-            &json!("call_plan")
-        )
-    );
-    let output = followup["input"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["type"] == "function_call_output")
-        .unwrap();
-    assert_eq!(output["call_id"], "call_plan");
-    let meetings: Value = serde_json::from_str(output["output"].as_str().unwrap()).unwrap();
-    assert!(meetings.get("error").is_none(), "{meetings}");
-    assert!(
-        meetings["meetings"]
-            .as_array()
-            .is_some_and(|items| !items.is_empty()),
-        "{meetings}"
-    );
-    drop(chat);
-    drop(views);
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn litellm_voice_uses_the_intelligence_gateway_and_keeps_its_key_on_that_gateway() {
-    use super::config::ProviderKind;
-
-    let fixture = Fixture::new().await;
-    fixture.setting("ai_language", json!("en")).await;
-    let reads: Arc<std::sync::Mutex<Vec<ProviderKind>>> = Arc::default();
-    let stored = Arc::new(std::sync::Mutex::new(super::litellm::bind_key(
-        "https://gw.example.com/litellm/v1",
-        "sk-virtual-fixture",
-    )));
-    let mut services = fixture.providers("http://127.0.0.1:9");
-    {
-        let (reads, stored) = (reads.clone(), stored.clone());
-        services.secret = Arc::new(move |kind, _| {
-            reads.lock().unwrap().push(kind);
-            let stored = stored.lock().unwrap().clone();
-            Box::pin(async move { Ok(stored) })
-        });
-    }
-    let gateway = |base: &str| json!({"type": "llm", "base_url": base, "api_key": ""});
-    fixture
-        .setting("current_stt_provider", json!("litellm"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("team-transcribe"))
-        .await;
-    fixture
-        .setting("current_llm_provider", json!("litellm"))
-        .await;
-    fixture
-        .setting("current_llm_model", json!("team-summary"))
-        .await;
-    let error = services
-        .capture(fixture.session.clone())
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(error.to_string(), super::litellm::NEEDS_GATEWAY);
-
-    fixture
-        .setting(
-            "ai_provider:llm:litellm",
-            gateway("https://gw.example.com/litellm/v1"),
-        )
-        .await;
-    let capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(capture.provider, "litellm");
-    assert_eq!(capture.params.base_url, "https://gw.example.com/litellm/v1");
-    assert_eq!(capture.params.api_key, "sk-virtual-fixture");
-    assert_eq!(
-        capture.params.effective_transcription_mode(),
-        grail_listener_core::TranscriptionMode::Batch
-    );
-    let batch = services
-        .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-        .await
-        .unwrap();
-    assert!(matches!(
-        batch.provider,
-        grail_listener2_core::BatchProvider::LiteLlm
-    ));
-    assert_eq!(batch.model.as_deref(), Some("team-transcribe"));
-    assert!(matches!(
-        super::config::batch_provider("litellm", "local-file"),
-        Ok(grail_listener2_core::BatchProvider::LiteLlm)
-    ));
-    assert!(
-        reads
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|kind| *kind == ProviderKind::Llm)
-    );
-
-    let llm_key = |base: &'static str| {
-        let services = &services;
-        let fixture = &fixture;
-        async move {
-            fixture
-                .setting("ai_provider:llm:litellm", gateway(base))
-                .await;
-            let prefs = super::config::preferences(&fixture.runtime).await.unwrap();
-            services
-                .connection(&prefs, ProviderKind::Llm, false)
-                .await
-                .map(|connection| connection.api_key)
-                .map_err(|error| error.to_string())
-        }
-    };
-    assert_eq!(
-        llm_key("https://gw.example.com/litellm/").await,
-        Ok("sk-virtual-fixture".into())
-    );
-    let refused = Err(super::litellm::KEY_FOR_OTHER_GATEWAY.to_owned());
-    assert_eq!(llm_key("https://gw.example.com/v1").await, refused);
-    assert_eq!(
-        llm_key("https://other.example.net/litellm/v1").await,
-        refused
-    );
-    let error = services
-        .capture(fixture.session.clone())
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(error.to_string(), super::litellm::KEY_FOR_OTHER_GATEWAY);
-
-    for (base, expected) in [
-        ("https://gw.example.org/litellm/v1", refused.clone()),
-        (
-            "https://gw.example.com/litellm/v1",
-            Ok("sk-virtual-fixture".into()),
-        ),
-    ] {
-        for table in ["managed_app_settings", "app_settings"] {
-            fixture
-                .sql(
-                    &format!("INSERT OR REPLACE INTO {table} (id, value_json) VALUES (?, ?)"),
-                    vec![
-                        json!("ai_provider:llm:litellm"),
-                        json!(gateway(base).to_string()),
-                    ],
-                )
-                .await;
-        }
-        let prefs = super::config::preferences(&fixture.runtime).await.unwrap();
-        let key = services
-            .connection(&prefs, ProviderKind::Llm, false)
-            .await
-            .map(|connection| connection.api_key)
-            .map_err(|error| error.to_string());
-        assert_eq!(key, expected, "{base}");
-    }
-
-    *stored.lock().unwrap() = Some("sk-unbound".into());
-    let prefs = super::config::preferences(&fixture.runtime).await.unwrap();
-    let error = services
-        .connection(&prefs, ProviderKind::Llm, false)
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(error.to_string(), super::litellm::KEY_FOR_OTHER_GATEWAY);
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn openrouter_summarizes_and_streams_chat_without_choosing_routes_for_the_user() {
-    use wiremock::matchers::{header, method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    let fixture = Fixture::new().await;
-    let server = MockServer::start().await;
-    fixture
-        .setting("current_llm_provider", json!("openrouter"))
-        .await;
-    fixture
-        .setting("current_llm_model", json!("anthropic/claude-sonnet-5"))
-        .await;
-    fixture
-        .setting(
-            "ai_provider:llm:openrouter",
-            json!({"base_url": format!("{}/api/v1", server.uri())}),
-        )
-        .await;
-    let services = fixture.providers(&server.uri());
-    let stream = |text: &str| {
-        let delta = json!({"choices": [{"delta": {"content": text}, "finish_reason": null}]});
-        let stop = json!({"choices": [{"delta": {}, "finish_reason": "stop"}]});
-        ResponseTemplate::new(200)
-            .insert_header("content-type", "text/event-stream")
-            .set_body_string(format!(
-                ": OPENROUTER PROCESSING\n\ndata: {delta}\n\n: OPENROUTER PROCESSING\n\ndata: {stop}\n\ndata: [DONE]\n\n"
-            ))
-    };
-    let views = services.ai_services(Arc::new(|_| false)).unwrap();
-
-    Mock::given(method("POST"))
-        .and(path("/api/v1/chat/completions"))
-        .and(header("authorization", "Bearer fixture-key"))
-        .respond_with(stream("## OpenRouter summary"))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let (summary, context) = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap()
-        .summary
-        .unwrap();
-    let saved = views
-        .ai
-        .summarize(summary, context, CancellationToken::new(), Arc::new(|_| {}))
-        .await
-        .unwrap();
-    assert!(saved.body.contains("OpenRouter summary"));
-    let reopened = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap()
-        .summary
-        .unwrap()
-        .0;
-    assert!(reopened.body.contains("OpenRouter summary"));
-    server.reset().await;
-
-    Mock::given(method("POST"))
-        .and(path("/api/v1/chat/completions"))
-        .respond_with(stream("Streamed through OpenRouter."))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let context = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap();
-    let chat = views
-        .ai
-        .chat(fixture.session.clone(), context.group)
-        .unwrap();
-    let reply = chat
-        .send(
-            Message {
-                id: "openrouter-user".into(),
-                role: Role::User,
-                parts: vec![Part::Text {
-                    text: "What did we decide?".into(),
-                }],
-            },
-            context.history,
-            None,
-            Arc::new(|_| {}),
-        )
-        .await
-        .unwrap();
-    assert!(
-        reply.parts.iter().any(
-            |part| matches!(part, Part::Text { text } if text == "Streamed through OpenRouter.")
-        )
-    );
-    let request: Value =
-        serde_json::from_slice(&server.received_requests().await.unwrap()[0].body).unwrap();
-    assert_eq!(request["model"], "anthropic/claude-sonnet-5");
-    assert_eq!(request["stream"], true);
-    for chosen_for_user in ["provider", "models", "route"] {
-        assert!(request.get(chosen_for_user).is_none(), "{chosen_for_user}");
-    }
-    server.reset().await;
-
-    Mock::given(method("POST"))
-        .and(path("/api/v1/chat/completions"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
-            "error": {"code": 404, "message": "No endpoints found matching your data policy for sk-or-v1-fixture: What did we decide?"}
-        })))
-        .mount(&server)
-        .await;
-    let context = super::context::load(&fixture.runtime, fixture.session.clone())
-        .await
-        .unwrap();
-    let error = chat
-        .send(
-            Message {
-                id: "openrouter-user-2".into(),
-                role: Role::User,
-                parts: vec![Part::Text {
-                    text: "What did we decide?".into(),
-                }],
-            },
-            context.history,
-            None,
-            Arc::new(|_| {}),
-        )
-        .await
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(
-        error.contains("privacy, provider and region settings"),
-        "{error}"
-    );
-    assert!(!error.contains("sk-or") && !error.contains("What did we decide"));
-    drop(chat);
-    drop(views);
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn openrouter_voice_uses_the_intelligence_key_only_when_shared_picked_and_after_recording() {
-    use super::config::ProviderKind;
-
-    let fixture = Fixture::new().await;
-    fixture.setting("ai_language", json!("en")).await;
-    let mut services = fixture.providers("http://127.0.0.1:9");
-    services.secret = Arc::new(|kind, provider| {
-        Box::pin(async move {
-            Ok((kind == ProviderKind::Llm && provider == "openrouter")
-                .then(|| "sk-or-v1-fixture".to_owned()))
-        })
-    });
-    fixture
-        .setting(
-            "ai_provider:llm:openrouter",
-            json!({"base_url": "https://eu.openrouter.ai/api/v1"}),
-        )
-        .await;
-    fixture
-        .setting("current_llm_provider", json!("openrouter"))
-        .await;
-    fixture
-        .setting("current_llm_model", json!("anthropic/claude-sonnet-5"))
-        .await;
-    fixture
-        .setting("current_stt_provider", json!("deepgram"))
-        .await;
-    fixture.setting("current_stt_model", json!("nova-3")).await;
-    let capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(capture.setup, Some(super::config::Setup::ApiKey));
-    assert_ne!(capture.provider, "openrouter");
-    assert!(capture.params.api_key.is_empty());
-
-    fixture
-        .setting("current_stt_provider", json!("openrouter"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("openai/whisper-large-v3"))
-        .await;
-    let capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(capture.setup, Some(super::config::Setup::ApiKey));
-    assert!(capture.params.api_key.is_empty());
-
-    fixture
-        .setting(
-            "ai_provider:stt:openrouter",
-            json!({"base_url": "", super::openrouter::SHARED: true}),
-        )
-        .await;
-    let capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(capture.provider, "openrouter");
-    assert_eq!(capture.params.base_url, "https://eu.openrouter.ai/api/v1");
-    assert_eq!(capture.params.api_key, "sk-or-v1-fixture");
-    assert_eq!(
-        capture.params.effective_transcription_mode(),
-        grail_listener_core::TranscriptionMode::Batch
-    );
-    let batch = services
-        .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-        .await
-        .unwrap();
-    assert!(matches!(
-        batch.provider,
-        grail_listener2_core::BatchProvider::OpenRouter
-    ));
-    assert_eq!(batch.base_url, "https://eu.openrouter.ai/api/v1");
-    assert_eq!(batch.api_key, "sk-or-v1-fixture");
-    assert_eq!(batch.model.as_deref(), Some("openai/whisper-large-v3"));
     fixture.close().await;
 }

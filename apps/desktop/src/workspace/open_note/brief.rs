@@ -2804,10 +2804,7 @@ impl NoteView {
     }
 
     fn configure_test_brief(&mut self) {
-        self.model = Some(super::summary::ModelState {
-            configured: true,
-            local: false,
-        });
+        self.model = Some(super::summary::ModelState { configured: true });
         self.brief = Some(Arc::new(Brief {
             event: None,
             event_id: None,
@@ -3143,10 +3140,8 @@ mod tests {
         note.update(cx, |note, cx| {
             note.show(open, cx);
             note.set_content(&session, memo.clone().into(), cx);
-            note.model = Some(crate::workspace::open_note::summary::ModelState {
-                configured: true,
-                local: false,
-            });
+            note.model =
+                Some(crate::workspace::open_note::summary::ModelState { configured: true });
             note.brief = Some(upcoming);
             note.create_brief(cx);
         });

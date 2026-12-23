@@ -8,7 +8,7 @@ publish = false
 workspace = true
 
 [workspace]
-members = [".", "antigravity", "runtime"]
+members = [".", "runtime"]
 
 [workspace.lints.clippy]
 dbg_macro = "deny"
@@ -26,7 +26,6 @@ block2 = "0.6"
 chrono = "0.4"
 chrono-tz = "0.10"
 dirs = "6.0.0"
-futures-util = "0.3.31"
 grail-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
 grail-am = { path = "../../crates/am", package = "am" }
 grail-analytics = { path = "../../crates/analytics", package = "analytics" }
@@ -54,7 +53,6 @@ grail-http = { path = "../../crates/http", package = "grail-http-utils" }
 grail-language = { path = "../../crates/language", package = "language" }
 grail-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 grail-listener2-core = { path = "../../crates/listener2-core", package = "listener2-core" }
-grail-local-llm-core = { path = "../../crates/local-llm-core", package = "local-llm-core" }
 grail-local-model = { path = "../../crates/local-model", package = "local-model" }
 grail-local-stt-core = { path = "../../crates/local-stt-core", package = "local-stt-core" }
 grail-meeting-import = { path = "../../crates/meeting-import", package = "meeting-import" }
@@ -84,7 +82,6 @@ ractor = "0.15.10"
 regex = "1.12"
 reqwest = "0.13"
 rodio = { version = "0.22", features = ["tracing"] }
-rsa = { version = "0.9", default-features = false, features = ["std", "sha2"] }
 sentry = "=0.42.0"
 serde = "1"
 serde_json = "1"
@@ -115,12 +112,10 @@ base64 = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 csv = "=1.4.0"
-desktop-antigravity = { path = "antigravity" }
 desktop-runtime = { path = "runtime" }
 dirs = { workspace = true }
 flate2 = "=1.1.9"
 futures = "0.3"
-futures-util = { workspace = true }
 global-hotkey = "=0.8.0"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["profiler"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
@@ -145,7 +140,6 @@ grail-http = { workspace = true }
 grail-language = { workspace = true }
 grail-listener-core = { workspace = true }
 grail-listener2-core = { workspace = true }
-grail-local-llm-core = { workspace = true }
 grail-local-model = { workspace = true }
 grail-local-stt-core = { workspace = true }
 grail-meeting-import = { workspace = true }
@@ -162,7 +156,6 @@ grail-transcription-core = { workspace = true }
 grail-user-error = { workspace = true }
 hound = { workspace = true }
 html5ever = "=0.38.0"
-httpdate = "1"
 image = { workspace = true, features = ["png"] }
 keyring = { workspace = true }
 markup5ever_rcdom = "=0.38.0"
@@ -176,7 +169,6 @@ regex = { workspace = true }
 reqwest = { workspace = true, features = ["json", "stream", "form"] }
 rfd = { version = "=0.16.0", default-features = false, features = ["common-controls-v6", "xdg-portal", "wayland", "async-std"] }
 rodio = { workspace = true }
-rsa = { workspace = true }
 same-file = "1"
 sentry = { workspace = true, features = ["tracing"] }
 serde = { workspace = true, features = ["derive", "rc"] }

@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use grail_desktop_identity::Locations;
 use desktop_gpui::launch::{self, Launch, Mode, Storage};
 use desktop_gpui::{application::ApplicationView, workspace::assets::Assets};
 use desktop_gpui::{
@@ -15,6 +14,7 @@ use desktop_gpui::{
 };
 use desktop_runtime::{Profile, RuntimeHandle, Startup};
 use gpui::AppContext;
+use grail_desktop_identity::Locations;
 use tracing_subscriber::prelude::*;
 
 fn main() -> anyhow::Result<()> {
@@ -165,7 +165,6 @@ fn main() -> anyhow::Result<()> {
                 .map(str::to_owned)
         });
     let zoom = desktop_gpui::zoom::Zoom::load_or(storage.root.join("zoom.json"), shipping_zoom);
-    desktop_gpui::product::catalog_remote::init(storage.root.join("model-catalog"));
     let application = zoom.application().with_assets(Assets);
     events.install(&application);
     if let Some(channel) = storage.channel {

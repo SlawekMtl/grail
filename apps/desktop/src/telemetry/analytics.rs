@@ -1385,7 +1385,7 @@ mod tests {
             }),
             json!({
                 "id": "current_llm_model",
-                "value_json": format!("{:?}", crate::product::provider_catalog::APPLE_FOUNDATION_MODEL),
+                "value_json": format!("{:?}", "sonnet"),
                 "oversized": 0,
                 "source_rank": 0,
             }),
@@ -1433,7 +1433,7 @@ mod tests {
         let apple_set_body: Value = serde_json::from_slice(&requests[2].body).unwrap();
         assert_eq!(
             apple_set_body["properties"]["$set"]["current_llm_model"],
-            crate::product::provider_catalog::APPLE_FOUNDATION_MODEL
+            "sonnet"
         );
     }
 

@@ -119,7 +119,7 @@ app_icons!(
 
 macro_rules! provider_logos {
     ($($name:literal),* $(,)?) => {
-        /// Lobe logos exported by `export-provider-icons.mjs`.
+        /// Provider logos.
         const PROVIDER_LOGOS: &[(&str, &[u8])] = &[$((
             concat!("product/providers/", $name, ".svg"),
             include_bytes!(concat!("icons/providers/", $name, ".svg")),
@@ -127,49 +127,7 @@ macro_rules! provider_logos {
     };
 }
 
-provider_logos!(
-    "alibaba_cloud",
-    "amazon_bedrock",
-    "anthropic",
-    "antigravity",
-    "apple_foundation",
-    "apple_speech",
-    "assemblyai",
-    "aws_transcribe",
-    "azure_ai",
-    "azure_openai",
-    "azure_speech",
-    "cerebras",
-    "chatgpt",
-    "claude",
-    "claude_code",
-    "cloudflare_workers_ai",
-    "cohere",
-    "cursor",
-    "dashscope",
-    "deepseek",
-    "elevenlabs",
-    "fireworks",
-    "fishaudio",
-    "github_copilot",
-    "google_cloud",
-    "google_generative_ai",
-    "google_vertex_ai",
-    "grok",
-    "groq",
-    "kimi_code",
-    "lmstudio",
-    "mistral",
-    "moonshot",
-    "nvidia",
-    "ollama",
-    "openai",
-    "openrouter",
-    "siliconflow",
-    "together",
-    "xai",
-    "zai",
-);
+provider_logos!("claude", "claude_code", "cursor", "openai");
 
 macro_rules! brand_images {
     ($(($id:literal, $file:literal)),* $(,)?) => {
@@ -182,27 +140,6 @@ macro_rules! brand_images {
 }
 
 brand_images!(
-    ("zoom_scribe", "zoom-scribe.png"),
-    ("deepgram", "deepgram-mark.svg"),
-    ("gradium", "gradium-icon.svg"),
-    ("revai", "revai-mark.svg"),
-    ("cartesia", "cartesia-mark.svg"),
-    ("gladia", "gladia-mark.svg"),
-    ("smallestai", "smallestai-mark.svg"),
-    ("scaleway", "scaleway-mark.svg"),
-    ("speechmatics", "speechmatics-mark.svg"),
-    ("alebex", "alebex-icon.svg"),
-    ("meta", "model-icons/meta-logo.svg"),
-    ("unsloth", "unsloth-mark.png"),
-    ("venice", "venice.png"),
-    ("inworld", "inworld-icon.png"),
-    ("modulate", "modulate-icon.png"),
-    ("nari", "nari-icon.png"),
-    ("wisprflow", "wispr-flow-icon.png"),
-    ("soniox", "soniox-black.png"),
-    ("pyannote", "pyannote-logo-black.png"),
-    ("aquavoice", "aquavoice-black.png"),
-    ("grail", "grail-icon.png"),
     ("hubspot", "hubspot.svg"),
     ("attio", "attio.svg"),
     ("salesforce", "salesforce.svg"),

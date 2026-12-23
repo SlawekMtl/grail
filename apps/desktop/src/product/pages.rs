@@ -3288,11 +3288,11 @@ mod tests {
     #[test]
     fn dictation_names_the_model_a_start_would_use() {
         assert_eq!(
-            dictation_model_label("deepgram", "nova-3").as_deref(),
-            Some("Deepgram · Nova 3")
+            dictation_model_label("local_file", "whisper-small").as_deref(),
+            Some("Whisper · Whisper Small (Multilingual)")
         );
-        assert_eq!(dictation_model_label("deepgram", ""), None);
-        assert_eq!(dictation_model_label("", "nova-3"), None);
+        assert_eq!(dictation_model_label("local_file", ""), None);
+        assert_eq!(dictation_model_label("", "whisper-small"), None);
     }
 
     #[test]

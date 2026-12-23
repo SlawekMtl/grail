@@ -1,29 +1,17 @@
 use desktop_runtime::ServiceError;
 use serde_json::{Value, json};
 
-use crate::meeting::config::{
-    MISSING_API_KEY, MISSING_BASE_URL, NEEDS_SAVED_AUDIO, NO_LOCAL_MODEL_FILE, NO_PROVIDER,
-    NVIDIA_ONE_LANGUAGE, Setup,
-};
+use crate::meeting::config::{NEEDS_SAVED_AUDIO, NO_LOCAL_MODEL_FILE, NO_PROVIDER, Setup};
 use crate::product::local::models::{MODEL_NOT_DOWNLOADED, NEEDS_APPLE_SILICON};
 
 const SETUP_CODES: &[(&str, &str)] = &[
     (NO_PROVIDER, "no_provider"),
     (Setup::Provider.message(), "no_provider"),
-    (MISSING_API_KEY, "missing_api_key"),
-    (Setup::ApiKey.message(), "missing_api_key"),
     (NO_LOCAL_MODEL_FILE, "model_not_downloaded"),
     (MODEL_NOT_DOWNLOADED, "model_not_downloaded"),
     (Setup::Model.message(), "model_not_downloaded"),
     (NEEDS_APPLE_SILICON, "model_unavailable"),
-    (MISSING_BASE_URL, "missing_base_url"),
-    (NVIDIA_ONE_LANGUAGE, "unsupported_language"),
     (NEEDS_SAVED_AUDIO, "needs_saved_audio"),
-    (crate::meeting::litellm::NEEDS_GATEWAY, "missing_base_url"),
-    (
-        crate::meeting::litellm::KEY_FOR_OTHER_GATEWAY,
-        "missing_api_key",
-    ),
 ];
 
 const RETRYABLE_CODES: &[&str] = &[

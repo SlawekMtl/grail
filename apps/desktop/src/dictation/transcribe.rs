@@ -6,8 +6,7 @@ use owhisper_interface::batch::Response;
 
 use super::preview::PreviewConfig;
 use crate::meeting::config::{
-    Preferences, ProviderKind, ProviderServices, Setup, batch_provider, is_local,
-    normalize_keywords, transcription_languages,
+    Preferences, ProviderServices, Setup, batch_provider, is_local, normalize_keywords,
 };
 
 fn failed(message: impl Into<String>) -> ServiceError {
@@ -25,11 +24,7 @@ pub struct Target {
 
 impl Target {
     pub fn languages(&self, request: &Request) -> Vec<grail_language::Language> {
-        transcription_languages(
-            &self.provider.to_string(),
-            &self.model,
-            &request.preferences.languages().unwrap_or_default(),
-        )
+        request.languages()
     }
 
     fn same(&self, other: &Self) -> bool {
@@ -107,23 +102,19 @@ impl Request {
     }
 
     pub fn languages(&self) -> Vec<grail_language::Language> {
-        transcription_languages(
-            &self.preferences.text("current_stt_provider"),
-            &self.preferences.text("current_stt_model"),
-            &self.preferences.languages().unwrap_or_default(),
-        )
+        self.preferences.languages().unwrap_or_default()
     }
 }
 
 pub async fn preview(services: &ProviderServices, request: &Request) -> Option<PreviewConfig> {
     let connection = services
-        .connection(&request.preferences, ProviderKind::Stt, false)
+        .connection(&request.preferences, false)
         .await
         .ok()?;
     Some(PreviewConfig {
         provider: connection.provider,
         base_url: connection.base_url,
-        api_key: connection.api_key,
+        api_key: String::new(),
         params: owhisper_interface::ListenParams {
             model: Some(connection.model),
             channels: 1,
@@ -150,30 +141,24 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
     let unavailable_here = if provider == "local_file" || model == "local-file" {
         crate::product::local::whisper::unavailable().is_some()
     } else {
-        is_local(&provider, &model) && !LOCAL_AVAILABLE
+        is_local(&provider) && !LOCAL_AVAILABLE
     };
-    let batch = batch_provider(&provider, &model).ok();
+    let batch = batch_provider(&provider).ok();
     let mut setup = provider.is_empty().then_some(Setup::Provider);
     let target = match (&batch, unavailable_here) {
-        (Some(batch), false) => {
-            match services
-                .connection(preferences, ProviderKind::Stt, true)
-                .await
-            {
-                Ok(connection) => Some(Target {
-                    provider: batch.clone(),
-                    model: connection.model,
-                    base_url: connection.base_url,
-                    api_key: connection.api_key,
-                    replaced: None,
-                }),
-                Err(error) if provider == "scaleway" => return Err(error),
-                Err(error) => {
-                    setup = setup.or(Setup::of(&error));
-                    None
-                }
+        (Some(batch), false) => match services.connection(preferences, true).await {
+            Ok(connection) => Some(Target {
+                provider: batch.clone(),
+                model: connection.model,
+                base_url: connection.base_url,
+                api_key: String::new(),
+                replaced: None,
+            }),
+            Err(error) => {
+                setup = setup.or(Setup::of(&error));
+                None
             }
-        }
+        },
         _ => None,
     };
     let languages_supported = grail_listener2_core::is_supported_languages_batch(
@@ -191,10 +176,10 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
             .await
             .and_then(|connection| {
                 Some(Target {
-                    provider: batch_provider(&connection.provider, &connection.model).ok()?,
+                    provider: batch_provider(&connection.provider).ok()?,
                     model: connection.model,
                     base_url: connection.base_url,
-                    api_key: connection.api_key,
+                    api_key: String::new(),
                     replaced: None,
                 })
             })
@@ -208,7 +193,7 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
         })
     };
     if setup == Some(Setup::Model)
-        && is_local(&provider, &model)
+        && is_local(&provider)
         && languages_supported
         && fallback
             .as_ref()

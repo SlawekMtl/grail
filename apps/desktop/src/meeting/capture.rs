@@ -6509,10 +6509,6 @@ impl TestCapture {
         &self,
         providers: &super::config::ProviderServices,
     ) -> (Arc<dyn AudioProvider>, StartResolver) {
-        let providers = super::config::ProviderServices {
-            secret: Arc::new(|_, _| Box::pin(async { Ok(None) })),
-            ..providers.clone()
-        };
         (self.audio.clone(), providers.start_resolver())
     }
 }

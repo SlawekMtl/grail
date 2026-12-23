@@ -1,5 +1,4 @@
 pub mod assets;
-pub mod catalog_remote;
 mod controls;
 pub mod crm;
 pub(crate) mod dictation_shortcut;
@@ -16,7 +15,6 @@ pub(crate) use pages::binding_label;
 pub(crate) use preferences_view::GENERAL_SETTINGS_KEYS;
 mod profile;
 pub(crate) mod provider_catalog;
-mod provider_models;
 pub(crate) mod providers;
 mod service_view;
 pub mod services;
@@ -300,18 +298,6 @@ impl ProductPane {
         self.active.id
     }
 
-    fn hide_model_lists(&mut self, cx: &mut Context<Self>) {
-        for providers in &self.providers {
-            providers.update(cx, |view, _| view.hide());
-        }
-    }
-
-    pub fn set_main_window_hidden(&mut self, hidden: bool, cx: &mut Context<Self>) {
-        for providers in &self.providers {
-            providers.update(cx, |view, _| view.set_window_hidden(hidden));
-        }
-    }
-
     pub fn cancel_shortcut_capture(&mut self, cx: &mut Context<Self>) {
         if let Some(preferences) = &self.preferences {
             preferences.update(cx, |view, cx| view.cancel_shortcut_capture(cx));
@@ -336,9 +322,6 @@ impl ProductPane {
     }
 
     fn show_surface(&mut self, surface: Option<Surface>, cx: &mut Context<Self>) {
-        if surface.is_some() || navigation::AiPage::of(self.active).is_none() {
-            self.hide_model_lists(cx);
-        }
         if let Some(previous) = self.service.take() {
             previous.update(cx, |view, cx| view.suspend(cx));
         }
@@ -429,17 +412,8 @@ impl ProductPane {
         cx.notify();
     }
 
-    fn ai_providers(&self) -> Option<&Entity<providers::ProviderView>> {
-        let page = navigation::AiPage::of(self.active)?;
-        let index = navigation::AiPage::ALL.iter().position(|ai| *ai == page)?;
-        self.providers.get(index)
-    }
-
     fn drop_drafts(&mut self, cx: &mut Context<Self>) {
         self.add_model = false;
-        if let Some(view) = self.ai_providers() {
-            view.update(cx, |view, cx| view.drop_draft(cx));
-        }
         if let Some((view, _)) = &self.local_models {
             view.update(cx, |view, cx| view.drop_model_draft(cx));
         }
@@ -452,14 +426,8 @@ impl ProductPane {
     }
 
     fn show_local_models(&mut self, cx: &mut Context<Self>) {
-        let page = navigation::AiPage::of(self.active).filter(|_| self.service.is_none());
-        let language = page == Some(navigation::AiPage::Intelligence);
-        if page.is_some()
-            && let Some((view, _)) = &self.local_models
-        {
-            view.update(cx, |view, cx| view.show_models(language, cx));
-            return;
-        }
+        let page = navigation::AiPage::of(self.active)
+            .filter(|page| *page == navigation::AiPage::Voice && self.service.is_none());
         if page.is_some() == self.local_models.is_some() {
             return;
         }
@@ -475,7 +443,7 @@ impl ProductPane {
                 self.scope.clone(),
                 cx,
             );
-            view.show_models(language, cx);
+            view.show_models(cx);
             view
         });
         let subscriptions = [
@@ -484,7 +452,7 @@ impl ProductPane {
             }),
             cx.subscribe(&view, |this, _, _: &local::view::ModelsChanged, cx| {
                 for view in &this.providers {
-                    view.update(cx, |view, cx| view.reload_saved(cx));
+                    view.update(cx, |view, cx| view.refresh(cx));
                 }
             }),
         ];
@@ -539,7 +507,7 @@ impl ProductPane {
         let Some(index) = self
             .providers
             .iter()
-            .position(|view| view.read(cx).has_unsaved_besides_adding(cx))
+            .position(|view| view.read(cx).has_unsaved())
         else {
             return false;
         };
@@ -909,7 +877,9 @@ impl ProductPane {
     fn header(&self, colors: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let title = crate::i18n::t_resolved(self.title(cx), cx);
         let add = crate::i18n::t_resolved("Add model", cx);
-        let action = if navigation::AiPage::of(self.active).is_some() && self.service.is_none() {
+        let action = if navigation::AiPage::of(self.active) == Some(navigation::AiPage::Voice)
+            && self.service.is_none()
+        {
             Some(
                 Button::new("add-model", ButtonVariant::Outline, colors)
                     .child(controls::icon(
@@ -1178,8 +1148,7 @@ impl ProductPane {
                             .flex()
                             .flex_col()
                             .gap_10()
-                            .children(self.providers.get(1).cloned())
-                            .children(local_models),
+                            .children(self.providers.get(1).cloned()),
                     };
                     view.child(
                         controls::description(subtitle.text, colors).a11y_language(subtitle.locale),
@@ -1197,8 +1166,9 @@ impl ProductPane {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
-        let page = navigation::AiPage::of(self.active)
-            .filter(|_| self.add_model && self.service.is_none())?;
+        let page = navigation::AiPage::of(self.active).filter(|page| {
+            *page == navigation::AiPage::Voice && self.add_model && self.service.is_none()
+        })?;
         let models = self
             .local_models
             .as_ref()

@@ -4881,7 +4881,7 @@ mod tests {
         );
         execute(
             &runtime,
-            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"openai\"'), ('current_llm_model', '\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"claude_code\"'), ('current_llm_model', '\"sonnet\"')",
             vec![],
         );
         let ai = Arc::new(
@@ -4967,7 +4967,7 @@ mod tests {
         let session = open.summary.id.clone();
         execute(
             &runtime,
-            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"ollama\"'), ('current_llm_model', '\"qwen3:1.7b\"')",
+            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"claude_code\"'), ('current_llm_model', '\"sonnet\"')",
             vec![],
         );
         execute(

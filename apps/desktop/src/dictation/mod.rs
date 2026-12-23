@@ -1882,10 +1882,6 @@ mod tests {
                 runtime: runtime.clone(),
                 local: Arc::new(move |_| Box::pin(async move { Err(offline()) })),
                 on_device: Arc::new(|| Box::pin(async { Default::default() })),
-                secret: Arc::new(|_, _| Box::pin(async { Ok(None) })),
-                secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-                subscription_coordinator: Default::default(),
-                antigravity: None,
             },
         };
         let default_microphone =
@@ -2362,10 +2358,6 @@ mod tests {
             runtime,
             local: Arc::new(move |_| Box::pin(async move { Err(offline()) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
-            secret: Arc::new(|_, _| Box::pin(async { Ok(None) })),
-            secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-            subscription_coordinator: Default::default(),
-            antigravity: None,
         }
     }
 

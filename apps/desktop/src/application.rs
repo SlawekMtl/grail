@@ -203,7 +203,6 @@ impl ApplicationView {
                     } else if let Some(product) = &this.product {
                         product.update(cx, |product, cx| product.cancel_shortcut_capture(cx));
                     }
-                    this.sync_product_window_hidden(cx);
                     if active {
                         this.pending_floating_bar = None;
                         this.sync_floating_bar(cx);
@@ -1762,7 +1761,6 @@ impl ApplicationView {
             }),
         ];
         self.product = Some(product);
-        self.sync_product_window_hidden(cx);
         cx.notify();
     }
 
@@ -3221,7 +3219,7 @@ mod attachment_pause_tests {
         .to_string();
         let empty_body = json!({"type": "doc", "content": []}).to_string();
         sql(
-            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         sql(
@@ -3576,7 +3574,7 @@ mod attachment_pause_tests {
         .to_string();
         let empty_body = json!({"type": "doc", "content": []}).to_string();
         sql(
-            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         sql(
@@ -4721,6 +4719,22 @@ mod attachment_pause_tests {
             futures::executor::block_on(crate::meeting::capture::CAPTURE_TEST_LOCK.lock());
         let app = start_pause_test_app(cx);
         let session = app.session_id.clone();
+        futures::executor::block_on(
+            app.runtime
+                .submit(|services| async move {
+                    services
+                        .executor
+                        .execute(
+                            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_stt_provider', '\"\"')".into(),
+                            vec![],
+                        )
+                        .await
+                        .map_err(|error| ServiceError::Failed(error.to_string().into()))
+                })
+                .unwrap()
+                .receive(),
+        )
+        .unwrap();
         let providers = ProviderServices {
             runtime: app.runtime.clone(),
             local: Arc::new(|_| Box::pin(async { Ok("http://127.0.0.1:9".into()) })),
@@ -4732,10 +4746,6 @@ mod attachment_pause_tests {
                     }
                 })
             }),
-            secret: Arc::new(|_, _| Box::pin(async { Ok(None) })),
-            secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-            subscription_coordinator: Default::default(),
-            antigravity: None,
         };
         let capture = CaptureService::spawn(
             app.runtime.clone(),

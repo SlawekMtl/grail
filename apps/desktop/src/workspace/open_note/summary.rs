@@ -127,7 +127,6 @@ impl GenerateOutcome {
 #[derive(Clone, Copy, Default)]
 pub(super) struct ModelState {
     pub(super) configured: bool,
-    pub(super) local: bool,
 }
 
 pub(super) fn load_model(runtime: &RuntimeHandle) -> Result<desktop_runtime::Reply<ModelState>> {
@@ -140,15 +139,12 @@ pub(super) fn load_model(runtime: &RuntimeHandle) -> Result<desktop_runtime::Rep
 
 fn model_state(settings: &crate::meeting::config::Preferences) -> ModelState {
     let provider = settings.text("current_llm_provider");
-    let base_url =
-        settings.provider(crate::meeting::config::ProviderKind::Llm, &provider)["base_url"]
-            .as_str()
-            .unwrap_or_default();
     ModelState {
         configured: settings.value("intelligence_disabled") != &Value::Bool(true)
-            && !provider.is_empty()
+            && crate::product::provider_catalog::LLM
+                .iter()
+                .any(|info| info.id == provider)
             && !settings.text("current_llm_model").is_empty(),
-        local: crate::meeting::provider::is_local_provider(&provider, base_url),
     }
 }
 
@@ -1783,8 +1779,6 @@ impl NoteView {
     fn enhance_error(&self, error: String, colors: Theme, cx: &mut Context<Self>) -> AnyElement {
         let failed = crate::i18n::t_resolved("Summary generation failed", cx);
         let retry = crate::i18n::t_resolved("Retry", cx);
-        let reconnect = crate::meeting::subscription::asks_to_reconnect(&error)
-            .then(|| crate::i18n::t_resolved("Open Settings", cx));
         centered()
             .min_h(px(504.))
             .flex()
@@ -1827,58 +1821,40 @@ impl NoteView {
                     ),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .when_some(reconnect, |row, reconnect| {
-                        row.child(
-                            Button::new("summary-reconnect", ButtonVariant::Outline, &colors)
-                                .text_color(colors.foreground)
-                                .label(reconnect.text)
-                                .a11y_language(reconnect.locale)
-                                .on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(WorkspaceEvent::Product(ProductRoute::Intelligence))
-                                })),
-                        )
-                    })
-                    .child(
-                        Button::new("summary-retry", ButtonVariant::Primary, &colors)
-                            .label(retry.text)
-                            .a11y_language(retry.locale)
-                            .child(icon(
-                                "editor/RefreshIcon.svg",
-                                16.,
-                                colors.primary_foreground,
-                            ))
-                            .flex_row_reverse()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if this.is_writers_paused_or_closing()
-                                    || SummaryJobs::global(cx).read(cx).is_paused()
-                                {
-                                    return;
-                                }
-                                let Some(session) = this
-                                    .current
-                                    .as_ref()
-                                    .map(|session| session.summary.id.clone())
-                                else {
-                                    return;
-                                };
-                                let (target, trigger) = SummaryJobs::global(cx)
-                                    .update(cx, |jobs, cx| jobs.take_error_target(&session, cx))
-                                    .unwrap_or((None, SummaryTrigger::Manual));
-                                this.generate_summary_with_trigger(
-                                    session, target, None, trigger, cx,
-                                );
-                            })),
-                    ),
+                div().flex().items_center().gap_2().child(
+                    Button::new("summary-retry", ButtonVariant::Primary, &colors)
+                        .label(retry.text)
+                        .a11y_language(retry.locale)
+                        .child(icon(
+                            "editor/RefreshIcon.svg",
+                            16.,
+                            colors.primary_foreground,
+                        ))
+                        .flex_row_reverse()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.is_writers_paused_or_closing()
+                                || SummaryJobs::global(cx).read(cx).is_paused()
+                            {
+                                return;
+                            }
+                            let Some(session) = this
+                                .current
+                                .as_ref()
+                                .map(|session| session.summary.id.clone())
+                            else {
+                                return;
+                            };
+                            let (target, trigger) = SummaryJobs::global(cx)
+                                .update(cx, |jobs, cx| jobs.take_error_target(&session, cx))
+                                .unwrap_or((None, SummaryTrigger::Manual));
+                            this.generate_summary_with_trigger(session, target, None, trigger, cx);
+                        })),
+                ),
             )
             .into_any_element()
     }
 
     fn streaming(&self, job: &ActiveSummaryJob, colors: Theme, cx: &gpui::App) -> AnyElement {
-        let local = self.model.is_some_and(|model| model.local);
         let frame = div().px_3().pt_2();
         if job.text.trim().is_empty() {
             let (status, tip) = if job.reasoning {
@@ -1886,14 +1862,6 @@ impl NoteView {
                     crate::i18n::t("Model is thinking...", cx),
                     crate::i18n::t(
                         "Reasoning models think through the transcript before writing.",
-                        cx,
-                    ),
-                )
-            } else if local {
-                (
-                    crate::i18n::t("Analyzing structure...", cx),
-                    crate::i18n::t(
-                        "On-device models can take a few minutes to warm up before text appears.",
                         cx,
                     ),
                 )
@@ -2401,11 +2369,16 @@ mod tests {
         .await;
         let session = SessionId("s".into());
         let decide = |session: SessionId, if_empty: bool| auto_summary(&runtime, session, if_empty);
+        sql(
+            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"\"')",
+            vec![],
+        )
+        .await;
         assert_eq!(
             decide(session.clone(), true).await.unwrap(),
             AutoSummary::Skip
         );
-        sql("INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')", vec![]).await;
+        sql("INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')", vec![]).await;
         assert_eq!(
             decide(session.clone(), true).await.unwrap(),
             AutoSummary::Generate
@@ -2584,7 +2557,7 @@ mod tests {
             vec![],
         );
         sql(
-            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"'),('selected_template_id','\"tpl-1\"')",
+            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"'),('selected_template_id','\"tpl-1\"')",
             vec![],
         );
         let empty_body = json!({"type": "doc", "content": []}).to_string();
@@ -3056,7 +3029,7 @@ mod tests {
         )
         .to_string();
         sql(
-            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         let empty_body = json!({"type": "doc", "content": []}).to_string();
@@ -3470,7 +3443,7 @@ mod tests {
         })
         .to_string();
         sql(
-            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         for (sid, did, body) in [
@@ -3971,8 +3944,8 @@ mod tests {
         );
         sql(
             "INSERT INTO app_settings(id,value_json) VALUES
-             ('current_llm_provider','\"openai\"'),
-             ('current_llm_model','\"gpt-5\"'),
+             ('current_llm_provider','\"claude_code\"'),
+             ('current_llm_model','\"sonnet\"'),
              ('selected_template_id','\"tpl-global\"'),
              ('recurring_series_templates','[{\"series_id\":\"weekly-sync\",\"template_id\":\"tpl-series\"}]')",
             vec![],
@@ -4198,7 +4171,7 @@ mod tests {
         .to_string();
         let empty_body = json!({"type": "doc", "content": []}).to_string();
         sql(
-            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         for (sid, did) in [
@@ -4624,7 +4597,7 @@ mod tests {
             .collect();
         for (query, params) in [
             (
-                "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+                "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
                 vec![],
             ),
             (

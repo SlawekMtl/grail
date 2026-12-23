@@ -219,21 +219,7 @@ struct Inputs<'a> {
 }
 
 fn configured_stt(provider: &str, model: &str) -> bool {
-    if provider.is_empty() || model.is_empty() {
-        return false;
-    }
-    match provider {
-        "grail" => {
-            model.starts_with("soniqo-")
-                || model == "apple-speech"
-                || model.starts_with("am-")
-                || model.starts_with("Quantized")
-        }
-        "soniqo" => model.starts_with("soniqo-"),
-        "apple_speech" => model == "apple-speech",
-        "local_file" => model == "local-file" || model.starts_with("whisper-"),
-        _ => true,
-    }
+    provider == "local_file" && (model == "local-file" || model.starts_with("whisper-"))
 }
 
 fn update_notice(
@@ -564,7 +550,6 @@ impl ApplicationView {
                                 });
                                 crate::telemetry::apply_consent(&snapshot);
                                 crate::telemetry::sync_settings_properties(&snapshot);
-                                crate::product::catalog_remote::apply_settings(&snapshot);
                                 this.automation.update(cx, |automation, _| {
                                     automation.set_preferences(snapshot.clone())
                                 });
@@ -979,7 +964,7 @@ mod tests {
     fn registry_orders_notices_and_honors_tabs_meetings_and_dismissals() {
         let missing = ("", "");
         let local = ("local_file", "whisper-base");
-        let byok = ("openai", "gpt-4o");
+        let llm = ("claude_code", "sonnet");
         assert_eq!(ids(&registry(&inputs(missing, missing))), ["missing-stt"]);
         assert!(
             registry(&Inputs {
@@ -996,13 +981,13 @@ mod tests {
             .is_empty()
         );
         assert_eq!(ids(&registry(&inputs(local, missing))), ["missing-llm"]);
-        assert!(registry(&inputs(local, byok)).is_empty());
+        assert!(registry(&inputs(local, llm)).is_empty());
         let update = UpdateMenu::Available("1.2.0".into());
         let downloads = [("Whisper Base".to_owned(), 40)];
         let busy = Inputs {
             downloads: &downloads,
             update: &update,
-            ..inputs(missing, byok)
+            ..inputs(missing, llm)
         };
         assert_eq!(
             ids(&registry(&busy)),
@@ -1074,8 +1059,8 @@ mod tests {
 
     #[test]
     fn automatic_updates_show_only_a_downloaded_update_and_an_update_offers_whats_new() {
-        let local = ("grail", "soniqo-parakeet-streaming");
-        let byok = ("openai", "gpt-4o");
+        let local = ("local_file", "whisper-small");
+        let llm = ("claude_code", "sonnet");
         for update in [
             UpdateMenu::Available("1.2.0".into()),
             UpdateMenu::Downloading("1.2.0".into(), Some(40)),
@@ -1083,7 +1068,7 @@ mod tests {
         ] {
             let manual = Inputs {
                 update: &update,
-                ..inputs(local, byok)
+                ..inputs(local, llm)
             };
             assert_eq!(registry(&manual).len(), 1, "{update:?}");
             let automatic = Inputs {
@@ -1096,7 +1081,7 @@ mod tests {
         let updated = Inputs {
             automatic: true,
             updated: Some("1.2.0"),
-            ..inputs(local, byok)
+            ..inputs(local, llm)
         };
         let notices = registry(&updated);
         assert_eq!(ids(&notices), ["updated:1.2.0"]);
@@ -1153,7 +1138,7 @@ mod tests {
         Inputs {
             automatic: true,
             update,
-            ..inputs(("grail", "soniqo-parakeet-streaming"), ("openai", "gpt-4o"))
+            ..inputs(("local_file", "whisper-small"), ("claude_code", "sonnet"))
         }
     }
 
@@ -1256,7 +1241,7 @@ mod tests {
             let manual = Inputs {
                 automatic,
                 update: &update,
-                ..inputs(("grail", "soniqo-parakeet-streaming"), ("openai", "gpt-4o"))
+                ..inputs(("local_file", "whisper-small"), ("claude_code", "sonnet"))
             };
             let notices = registry(&manual);
             assert_eq!(ids(&notices), ["desktop-update:1.2.0:ready"]);

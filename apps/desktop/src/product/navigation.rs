@@ -202,11 +202,8 @@ pub const PAGES: &[Page] = &[
             "Transcription",
             "Model",
             "Model being used",
-            "Your own providers",
-            "Configure Providers",
+            "Whisper",
             "Add model",
-            "Add a provider",
-            "API Key",
             "Vocabulary",
             "Dictionary",
             "Add names, jargon, or product terms to prefer",
@@ -225,14 +222,7 @@ pub const PAGES: &[Page] = &[
             "Summaries and chat",
             "Model",
             "Model being used",
-            "Your own providers",
-            "Configure Providers",
-            "Add model",
-            "Add a provider",
-            "API Key",
-            "Reasoning effort",
-            "On-device models",
-            "Local models",
+            "Claude Code",
         ],
     ),
     page_entry(
@@ -564,9 +554,9 @@ mod tests {
     fn search_finds_pages_by_the_controls_they_contain() {
         assert_eq!(found("dock"), ["app"]);
         assert_eq!(found(" 24-HOUR "), ["app"]);
-        assert_eq!(found("api key"), ["transcription", "intelligence"]);
+        assert_eq!(found("whisper"), ["transcription"]);
+        assert_eq!(found("claude code"), ["intelligence"]);
         assert_eq!(found("dictionary"), ["transcription"]);
-        assert_eq!(found("reasoning effort"), ["intelligence"]);
         assert_eq!(found("summaries"), ["intelligence"]);
         assert_eq!(found("your info"), ["profile"]);
         assert_eq!(found("global shortcut"), ["shortcuts"]);

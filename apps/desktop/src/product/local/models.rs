@@ -6,17 +6,16 @@ use std::{
     time::Duration,
 };
 
-use grail_local_model::LocalModel;
-use grail_model_downloader::{DownloadStatus, ModelDownloadManager, ModelDownloaderRuntime};
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use futures::future::BoxFuture;
+use grail_local_model::LocalModel;
+use grail_model_downloader::{DownloadStatus, ModelDownloadManager, ModelDownloaderRuntime};
 use tokio::process::Child;
 
 use super::failure;
 
 pub struct EngineResources {
     pub argmax: PathBuf,
-    pub llama_server: PathBuf,
     pub argmax_api_key: String,
 }
 
@@ -47,7 +46,7 @@ pub struct ModelService {
     downloader: ModelDownloadManager<LocalModel>,
     runtime: Arc<DownloadRuntime>,
     resources: EngineResources,
-    running: tokio::sync::Mutex<[Option<RunningModel>; 2]>,
+    running: tokio::sync::Mutex<Option<RunningModel>>,
     whisper: super::whisper::Engine,
     capture_active: Arc<dyn Fn() -> bool + Send + Sync>,
     meeting_languages: MeetingLanguages,
@@ -82,7 +81,7 @@ impl ModelService {
             downloader: ModelDownloadManager::new(runtime.clone()),
             runtime,
             resources,
-            running: tokio::sync::Mutex::new([None, None]),
+            running: tokio::sync::Mutex::new(None),
             whisper: super::whisper::Engine::default(),
             capture_active: Arc::new(|| false),
             meeting_languages: Arc::new(|| Box::pin(async { Ok(Vec::new()) })),
@@ -127,19 +126,7 @@ impl ModelService {
             .iter()
             .cloned()
             .chain(super::whisper::MODELS.map(LocalModel::Whisper))
-            .chain(
-                grail_local_llm_core::SUPPORTED_MODELS
-                    .iter()
-                    .cloned()
-                    .map(LocalModel::GgufLlm),
-            )
             .collect()
-    }
-
-    pub fn is_language_model(id: &str) -> bool {
-        Self::registry()
-            .iter()
-            .any(|model| matches!(model, LocalModel::GgufLlm(_)) && model.cli_name() == id)
     }
 
     pub fn active_downloads(&self) -> Vec<(String, u8)> {
@@ -179,7 +166,6 @@ impl ModelService {
         }
         let engine = match model {
             LocalModel::Am(_) => &self.resources.argmax,
-            LocalModel::GgufLlm(_) => &self.resources.llama_server,
             _ => return None,
         };
         (!engine.is_file()).then_some(NOT_IN_BUILD)
@@ -226,25 +212,21 @@ impl ModelService {
                     download_status(&state.status, state.progress_percent, state.error);
                 state.status == "ready"
             }
-            LocalModel::AppleSpeech(_) if model.is_available_on_current_platform() => {
-                match self
-                    .with_apple_speech_locale(grail_transcribe_speechanalyzer::model_download_state)
-                    .await?
-                {
-                    Ok(state) => {
-                        native_progress =
-                            download_status(&state.status, state.progress_percent, state.error);
-                        state.status == "ready"
-                    }
-                    Err(
-                        error @ grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage,
-                    ) => {
-                        native_progress = Some(DownloadStatus::Failed(error.to_string()));
-                        false
-                    }
-                    Err(error) => return Err(failure(error)),
+            LocalModel::AppleSpeech(_) if model.is_available_on_current_platform() => match self
+                .with_apple_speech_locale(grail_transcribe_speechanalyzer::model_download_state)
+                .await?
+            {
+                Ok(state) => {
+                    native_progress =
+                        download_status(&state.status, state.progress_percent, state.error);
+                    state.status == "ready"
                 }
-            }
+                Err(error @ grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage) => {
+                    native_progress = Some(DownloadStatus::Failed(error.to_string()));
+                    false
+                }
+                Err(error) => return Err(failure(error)),
+            },
             _ => self
                 .downloader
                 .is_downloaded(&model)
@@ -252,7 +234,7 @@ impl ModelService {
                 .map_err(failure)?,
         };
         let mut running = self.running.lock().await;
-        let running = &mut running[model_slot(&model)];
+        let running = &mut *running;
         if let Some(current) = running.as_mut()
             && current.child.try_wait().map_err(failure)?.is_some()
         {
@@ -323,7 +305,10 @@ impl ModelService {
                 "Finish the active recording before deleting this model",
             ));
         }
-        if self.running.lock().await[model_slot(&model)]
+        if self
+            .running
+            .lock()
+            .await
             .as_ref()
             .is_some_and(|r| r.model == model)
         {
@@ -368,7 +353,7 @@ impl ModelService {
             return Err(failure(MODEL_NOT_DOWNLOADED));
         }
         let mut running = self.running.lock().await;
-        let running = &mut running[model_slot(&model)];
+        let running = &mut *running;
         match &model {
             LocalModel::Soniqo(_) => {
                 stop_running(running).await?;
@@ -396,6 +381,9 @@ impl ModelService {
         let (url, child) = match &model {
             LocalModel::Soniqo(_) | LocalModel::AppleSpeech(_) | LocalModel::Whisper(_) => {
                 unreachable!("in-process engines return before child startup")
+            }
+            LocalModel::GgufLlm(_) => {
+                unreachable!("the model registry lists no language models")
             }
             LocalModel::Am(am) => {
                 if self.resources.argmax_api_key.is_empty() {
@@ -444,46 +432,6 @@ impl ModelService {
                 }
                 (url, child)
             }
-            LocalModel::GgufLlm(_) => {
-                let port = free_port()?;
-                let mut child =
-                    crate::platform::process::async_command(&self.resources.llama_server)
-                        .arg("--model")
-                        .arg(model.install_path(&self.runtime.directory))
-                        .args(["--host", "127.0.0.1", "--port", &port.to_string()])
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .kill_on_drop(true)
-                        .spawn()
-                        .map_err(failure)?;
-                let base = format!("http://127.0.0.1:{port}");
-                let client = reqwest::Client::builder()
-                    .timeout(Duration::from_secs(2))
-                    .no_proxy()
-                    .build()
-                    .map_err(failure)?;
-                let mut ready = false;
-                for _ in 0..120 {
-                    if cancel.is_cancelled() {
-                        return Err(ServiceError::Cancelled);
-                    }
-                    if child.try_wait().map_err(failure)?.is_some() {
-                        return Err(failure("LLM engine exited during startup"));
-                    }
-                    if let Ok(response) = client.get(format!("{base}/health")).send().await
-                        && response.status().is_success()
-                    {
-                        ready = true;
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                }
-                if !ready {
-                    return Err(failure("LLM engine did not become ready"));
-                }
-                (format!("{base}/v1"), child)
-            }
         };
         if cancel.is_cancelled() {
             return Err(ServiceError::Cancelled);
@@ -501,22 +449,7 @@ impl ModelService {
     }
 
     pub async fn stop(&self) -> Result<()> {
-        let mut running = self.running.lock().await;
-        let mut errors = Vec::new();
-        for current in running.iter_mut() {
-            if let Err(error) = stop_running(current).await {
-                errors.push(error.to_string());
-            }
-        }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(failure(errors.join("; ")))
-        }
-    }
-
-    pub async fn stop_kind(&self, model: &LocalModel) -> Result<()> {
-        stop_running(&mut self.running.lock().await[model_slot(model)]).await
+        stop_running(&mut *self.running.lock().await).await
     }
 }
 
@@ -526,10 +459,6 @@ pub(crate) fn apple_speech_locale(
 ) -> grail_transcribe_speechanalyzer::Result<String> {
     grail_transcribe_speechanalyzer::session_locale(preferred, meeting_languages)
         .ok_or(grail_transcribe_speechanalyzer::Error::NoSupportedSystemLanguage)
-}
-
-fn model_slot(model: &LocalModel) -> usize {
-    usize::from(matches!(model, LocalModel::GgufLlm(_)))
 }
 
 async fn stop_running(running: &mut Option<RunningModel>) -> Result<()> {
@@ -574,13 +503,11 @@ mod tests {
             directory.path().to_owned(),
             EngineResources {
                 argmax: engines.path().join("argmax"),
-                llama_server: engines.path().join("llama-server"),
                 argmax_api_key: "key".into(),
             },
         );
         let am = LocalModel::Am(grail_local_model::AmModel::ParakeetV2);
-        let gguf = LocalModel::GgufLlm(grail_local_model::GgufLlmModel::Llama3p2_3bQ4);
-        for model in [am, gguf.clone()] {
+        for model in [am] {
             if !model.is_available_on_current_platform() {
                 assert_eq!(
                     service.state(model).await.unwrap().unavailable,
@@ -604,11 +531,6 @@ mod tests {
                 );
             }
         }
-
-        std::fs::write(engines.path().join("llama-server"), b"").unwrap();
-        if gguf.is_available_on_current_platform() {
-            assert_eq!(service.state(gguf).await.unwrap().unavailable, None);
-        }
     }
 
     #[tokio::test]
@@ -619,7 +541,6 @@ mod tests {
             directory.path().to_owned(),
             EngineResources {
                 argmax: engines.path().join("argmax"),
-                llama_server: engines.path().join("llama-server"),
                 argmax_api_key: String::new(),
             },
         );
@@ -659,7 +580,6 @@ mod tests {
             directory.path().to_owned(),
             EngineResources {
                 argmax: engines.path().join("argmax"),
-                llama_server: engines.path().join("llama-server"),
                 argmax_api_key: String::new(),
             },
         )

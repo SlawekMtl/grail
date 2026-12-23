@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use desktop_runtime::{Result, RuntimeHandle, ServiceError, SessionId};
 use futures::future::BoxFuture;
@@ -34,7 +34,6 @@ impl ProviderKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setup {
     Provider,
-    ApiKey,
     Model,
 }
 
@@ -42,7 +41,6 @@ impl Setup {
     pub const fn message(self) -> &'static str {
         match self {
             Self::Provider => "Transcription isn't set up. Choose a provider in Settings.",
-            Self::ApiKey => "Your transcription provider needs an API key. Add it in Settings.",
             Self::Model => {
                 "Your on-device transcription model isn't downloaded yet. Download it in Settings."
             }
@@ -61,7 +59,7 @@ impl Setup {
         let ServiceError::Failed(message) = error else {
             return None;
         };
-        [Self::Provider, Self::ApiKey, Self::Model]
+        [Self::Provider, Self::Model]
             .into_iter()
             .find(|setup| setup.message() == message.as_ref())
     }
@@ -81,29 +79,20 @@ pub struct LocalRequest {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OnDeviceStatus {
-    pub soniqo_available: bool,
-    pub apple_speech_available: bool,
     pub installed_stt_models: std::collections::BTreeSet<String>,
     pub stt_downloads: std::collections::BTreeMap<String, grail_model_downloader::DownloadStatus>,
-    pub apple_foundation_unavailable: Option<String>,
 }
 
 pub type OnDeviceResolver = Arc<dyn Fn() -> BoxFuture<'static, OnDeviceStatus> + Send + Sync>;
 
 pub type LocalResolver =
     Arc<dyn Fn(LocalRequest) -> BoxFuture<'static, Result<String>> + Send + Sync>;
-pub type SecretResolver =
-    Arc<dyn Fn(ProviderKind, String) -> BoxFuture<'static, Result<Option<String>>> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct ProviderServices {
     pub runtime: RuntimeHandle,
     pub local: LocalResolver,
     pub on_device: OnDeviceResolver,
-    pub secret: SecretResolver,
-    pub secret_write: super::subscription::SecretWriter,
-    pub subscription_coordinator: super::subscription::CredentialCoordinator,
-    pub antigravity: Option<desktop_antigravity::Antigravity>,
 }
 
 #[derive(Default)]
@@ -111,13 +100,10 @@ pub struct Connection {
     pub provider: String,
     pub model: String,
     pub base_url: String,
-    pub api_key: String,
 }
 
 pub struct Preferences {
     values: settings::Snapshot,
-    providers: BTreeMap<String, Value>,
-    legacy: Value,
 }
 
 impl Preferences {
@@ -161,12 +147,6 @@ impl Preferences {
         }
         Ok(languages)
     }
-
-    pub(crate) fn provider(&self, kind: ProviderKind, provider: &str) -> &Value {
-        self.providers
-            .get(&format!("ai_provider:{}:{provider}", kind.key()))
-            .unwrap_or(&self.legacy["ai"][kind.key()][provider])
-    }
 }
 
 pub async fn preferences(runtime: &RuntimeHandle) -> Result<Preferences> {
@@ -175,16 +155,7 @@ pub async fn preferences(runtime: &RuntimeHandle) -> Result<Preferences> {
             format!("SELECT id, CASE WHEN length(CAST(value_json AS BLOB)) <= 524288 THEN value_json END AS value_json, length(CAST(value_json AS BLOB)) > 524288 AS oversized, 0 AS source_rank FROM app_settings WHERE id NOT LIKE 'capture_%' AND id NOT LIKE 'gpui_%' AND id NOT LIKE 'session_audio_retention_exempt:%' UNION ALL SELECT id, CASE WHEN length(CAST(value_json AS BLOB)) <= 524288 THEN value_json END, length(CAST(value_json AS BLOB)) > 524288, 1 FROM synced_preferences WHERE {} UNION ALL SELECT id, NULL, 0, 2 FROM managed_app_settings", settings::OWN_SYNCED_PREFERENCES),
             vec![],
         ).await.map_err(failure)?;
-        let values = settings::decode(&rows)?;
-        let mut providers = BTreeMap::new();
-        let mut legacy = Value::Null;
-        for row in &rows {
-            let id = row["id"].as_str().unwrap_or_default();
-            if row["source_rank"] != 0 || (!id.starts_with("ai_provider:") && id != "legacy_settings_document") { continue; }
-            let value = serde_json::from_str(row["value_json"].as_str().unwrap_or("null")).map_err(failure)?;
-            if id == "legacy_settings_document" { legacy = value; } else { providers.insert(id.into(), value); }
-        }
-        Ok(Preferences { values, providers, legacy })
+        Ok(Preferences { values: settings::decode(&rows)? })
     })?.receive().await
 }
 
@@ -222,178 +193,62 @@ impl ProviderServices {
         })
     }
 
-    pub async fn connection(
-        &self,
-        preferences: &Preferences,
-        kind: ProviderKind,
-        batch: bool,
-    ) -> Result<Connection> {
-        let provider = preferences.text(&format!("current_{}_provider", kind.key()));
-        let model = preferences.text(&format!("current_{}_model", kind.key()));
+    pub async fn connection(&self, preferences: &Preferences, batch: bool) -> Result<Connection> {
+        let provider = preferences.text("current_stt_provider");
+        let model = preferences.text("current_stt_model");
         if provider.is_empty() || model.is_empty() {
-            return Err(match kind {
-                ProviderKind::Stt => Setup::Provider.into(),
-                ProviderKind::Llm => failure(NO_PROVIDER),
-            });
+            return Err(Setup::Provider.into());
         }
-        self.connect(preferences, kind, provider, model, batch)
-            .await
+        self.connect(preferences, provider, model, batch).await
     }
 
     async fn connect(
         &self,
         preferences: &Preferences,
-        kind: ProviderKind,
         provider: String,
         model: String,
         batch: bool,
     ) -> Result<Connection> {
-        let stt = matches!(kind, ProviderKind::Stt);
-        let config_kind = super::litellm::connection_kind(kind, &provider);
-        let config = preferences.provider(config_kind, &provider);
-        let mut connection = Connection {
+        if !is_local(&provider) {
+            return Err(Setup::Provider.into());
+        }
+        let file = if model == "local-file" {
+            let path = preferences.text("local_stt_model_path");
+            if path.is_empty() {
+                return Err(failure(NO_LOCAL_MODEL_FILE));
+            }
+            Some(PathBuf::from(path))
+        } else {
+            None
+        };
+        let base_url = (self.local)(LocalRequest {
+            model: model.clone(),
+            file,
+            batch,
+        })
+        .await
+        .map_err(|error| match &error {
+            ServiceError::Failed(message)
+                if message.as_ref() == crate::product::local::models::MODEL_NOT_DOWNLOADED =>
+            {
+                Setup::Model.into()
+            }
+            _ => error,
+        })?;
+        if base_url.is_empty() {
+            return Err(failure("The local model did not return a ready endpoint."));
+        }
+        Ok(Connection {
             provider,
             model,
-            base_url: String::new(),
-            api_key: String::new(),
-        };
-        let local = stt && is_local(&connection.provider, &connection.model)
-            || !stt && connection.provider == "local";
-        if local {
-            let file = if connection.model == "local-file" {
-                let path = preferences.text("local_stt_model_path");
-                if path.is_empty() {
-                    return Err(failure(NO_LOCAL_MODEL_FILE));
-                }
-                Some(PathBuf::from(path))
-            } else {
-                None
-            };
-            connection.base_url = (self.local)(LocalRequest {
-                model: connection.model.clone(),
-                file,
-                batch,
-            })
-            .await
-            .map_err(|error| match &error {
-                ServiceError::Failed(message)
-                    if stt
-                        && message.as_ref()
-                            == crate::product::local::models::MODEL_NOT_DOWNLOADED =>
-                {
-                    Setup::Model.into()
-                }
-                _ => error,
-            })?;
-            if connection.base_url.is_empty() {
-                return Err(failure("The local model did not return a ready endpoint."));
-            }
-            if matches!(kind, ProviderKind::Llm) {
-                connection.provider = "custom".into();
-            }
-            return Ok(connection);
-        }
-        if connection.provider == super::openrouter::PROVIDER {
-            let llm_row = preferences.provider(ProviderKind::Llm, &connection.provider);
-            let stt_row = preferences.provider(ProviderKind::Stt, &connection.provider);
-            connection.base_url = super::openrouter::base(kind, llm_row, stt_row);
-            connection.api_key =
-                super::openrouter::key(kind, llm_row, stt_row, &self.secret).await?;
-            if connection.api_key.is_empty() {
-                return Err(if stt {
-                    Setup::ApiKey.into()
-                } else {
-                    failure(MISSING_API_KEY)
-                });
-            }
-        } else {
-            connection.base_url = config["base_url"]
-                .as_str()
-                .unwrap_or_default()
-                .trim()
-                .into();
-            if connection.base_url.is_empty() && connection.provider == super::litellm::PROVIDER {
-                return Err(failure(super::litellm::NEEDS_GATEWAY));
-            }
-            if connection.base_url.is_empty() {
-                connection.base_url = match kind {
-                    ProviderKind::Stt => stt_base(&connection.provider),
-                    ProviderKind::Llm => super::provider::default_base(&connection.provider),
-                }
-                .ok_or_else(|| failure(MISSING_BASE_URL))?;
-            }
-            let key_optional = match kind {
-                ProviderKind::Stt => matches!(
-                    connection.provider.as_str(),
-                    "nvidia" | "custom" | super::litellm::PROVIDER
-                ),
-                ProviderKind::Llm => matches!(
-                    connection.provider.as_str(),
-                    "ollama"
-                        | "lmstudio"
-                        | "custom"
-                        | "apple_foundation"
-                        | super::claude_code::PROVIDER
-                        | super::litellm::PROVIDER
-                ),
-            };
-            let stored = match (self.secret)(config_kind, connection.provider.clone()).await {
-                Ok(stored) => stored,
-                Err(_)
-                    if key_optional
-                        && reqwest::Url::parse(&connection.base_url).is_ok_and(|url| {
-                            crate::product::providers::is_private_network_url(&url)
-                        }) =>
-                {
-                    None
-                }
-                Err(error) => return Err(error),
-            };
-            connection.api_key = if connection.provider == super::litellm::PROVIDER {
-                super::litellm::key_for(stored.as_deref().unwrap_or_default(), &connection.base_url)
-                    .map_err(failure)?
-                    .unwrap_or_default()
-            } else {
-                stored
-                    .unwrap_or_else(|| config["api_key"].as_str().unwrap_or_default().into())
-                    .trim()
-                    .into()
-            };
-            if connection.api_key.is_empty() && !key_optional {
-                return Err(if stt {
-                    Setup::ApiKey.into()
-                } else {
-                    failure(MISSING_API_KEY)
-                });
-            }
-        }
-        if connection.provider == "scaleway"
-            && !owhisper_client::ScalewayAdapter::is_valid_base(&connection.base_url)
-        {
-            return Err(failure("Use the HTTPS endpoint at api.scaleway.ai."));
-        }
-        let url = reqwest::Url::parse(&connection.base_url)
-            .map_err(|_| failure("Invalid provider URL."))?;
-        let has_api_key = !connection.api_key.trim().is_empty();
-        let allow_http = crate::product::providers::is_private_network_url(&url) || !has_api_key;
-        if (url.scheme() != "https" && !(allow_http && url.scheme() == "http"))
-            || !url.username().is_empty()
-            || url.password().is_some()
-        {
-            return Err(failure(
-                "Provider URL must use HTTPS, or HTTP on a local network, without embedded credentials.",
-            ));
-        }
-        Ok(connection)
+            base_url,
+        })
     }
 
     pub async fn capture(&self, session: SessionId) -> Result<CaptureConfig> {
         let preferences = preferences(&self.runtime).await?;
         let retention = Retention::from_setting(preferences.value("audio_retention"))?;
-        let (connection, setup, substituted) = match self
-            .connection(&preferences, ProviderKind::Stt, false)
-            .await
-        {
+        let (connection, setup, substituted) = match self.connection(&preferences, false).await {
             Ok(connection) => (connection, None, None),
             Err(error) => {
                 let Some(setup) = Setup::of(&error) else {
@@ -417,39 +272,20 @@ impl ProviderServices {
             .human_id;
         keywords.extend(preferences.strings("personalization_dictionary_terms")?);
         normalize_keywords(&mut keywords);
-        let languages = transcription_languages(
-            &connection.provider,
-            &connection.model,
-            &preferences.languages()?,
-        );
-        if connection.provider == "nvidia" && languages.len() > 1 {
-            return Err(ServiceError::Unsupported(NVIDIA_ONE_LANGUAGE.into()));
-        }
-        let mut base_url = connection.base_url;
-        if matches!(connection.provider.as_str(), "nvidia" | "zoom_scribe")
-            && let Ok(mut parsed) = reqwest::Url::parse(&base_url)
-            && !parsed.query_pairs().any(|(key, _)| key == "provider")
-        {
-            parsed
-                .query_pairs_mut()
-                .append_pair("provider", &connection.provider);
-            base_url = parsed.into();
-        }
+        let languages = preferences.languages()?;
         let mut params = SessionParams {
             session_id: session.0.to_string(),
             retain_audio: Some(retention != Retention::Never),
             languages,
             onboarding: false,
-            transcription_mode: if setup.is_some()
-                || connection.provider == super::litellm::PROVIDER
-            {
+            transcription_mode: if setup.is_some() {
                 TranscriptionMode::Batch
             } else {
                 TranscriptionMode::Live
             },
             model: connection.model,
-            base_url,
-            api_key: connection.api_key,
+            base_url: connection.base_url,
+            api_key: String::new(),
             keywords,
             mic_device: Some(preferences.text("microphone_device")).filter(|s| !s.is_empty()),
             participant_human_ids: participants,
@@ -479,79 +315,35 @@ impl ProviderServices {
         let live_only = !batch
             && Retention::from_setting(preferences.value("audio_retention"))
                 .is_ok_and(|retention| retention == Retention::Never);
+        let languages = preferences.languages().ok()?;
         for provider in crate::product::provider_catalog::STT {
             for model in crate::product::provider_catalog::stt_models(provider.id) {
-                let soniqo = model
-                    .parse::<grail_transcribe_soniqo::SoniqoModel>()
-                    .ok()
-                    .filter(|_| provider.id == "soniqo")
-                    .map(|soniqo| if batch { soniqo.batch_model() } else { soniqo });
-                let model = soniqo.map_or(*model, |soniqo| soniqo.as_str());
-                if !is_local(provider.id, model) || !installed.contains(model) {
+                if !installed.contains(*model) {
                     continue;
                 }
-                if let Some(soniqo) = soniqo
-                    && !preferences
-                        .languages()
-                        .is_ok_and(|languages| soniqo.supports_languages(&languages))
+                if let Ok(grail_local_model::LocalModel::Whisper(whisper)) =
+                    crate::product::local::models::ModelService::resolve(model)
                 {
-                    continue;
-                }
-                if provider.id == "local_file" {
-                    if let Ok(grail_local_model::LocalModel::Whisper(whisper)) =
-                        crate::product::local::models::ModelService::resolve(model)
-                    {
-                        let supported = whisper.supported_languages();
-                        if !preferences.languages().is_ok_and(|languages| {
-                            languages.iter().all(|language| {
-                                supported
-                                    .iter()
-                                    .any(|whisper| whisper.iso639() == language.iso639())
-                            })
-                        }) {
-                            continue;
-                        }
-                    }
-                }
-                if provider.id == "apple_speech" {
-                    let Ok(languages) = preferences.languages() else {
-                        continue;
-                    };
-                    let downloaded = tokio::task::spawn_blocking(move || {
-                        grail_transcribe_speechanalyzer::preferred_locales().is_ok_and(
-                            |preferred| {
-                                apple_speech_ready(&preferred, &languages, batch, |locale| {
-                                    grail_transcribe_speechanalyzer::is_model_downloaded(locale)
-                                        .unwrap_or(false)
-                                })
-                            },
-                        )
-                    })
-                    .await
-                    .unwrap_or(false);
-                    if !downloaded {
+                    let supported = whisper.supported_languages();
+                    if !languages.iter().all(|language| {
+                        supported
+                            .iter()
+                            .any(|whisper| whisper.iso639() == language.iso639())
+                    }) {
                         continue;
                     }
                 }
                 if let Ok(connection) = self
-                    .connect(
-                        preferences,
-                        ProviderKind::Stt,
-                        provider.id.into(),
-                        model.into(),
-                        batch,
-                    )
+                    .connect(preferences, provider.id.into(), (*model).into(), batch)
                     .await
                 {
                     if live_only
-                        && preferences.languages().is_ok_and(|languages| {
-                            resolve_transcription_mode(
-                                TranscriptionMode::Live,
-                                &connection.base_url,
-                                &connection.model,
-                                &languages,
-                            ) == TranscriptionMode::Batch
-                        })
+                        && resolve_transcription_mode(
+                            TranscriptionMode::Live,
+                            &connection.base_url,
+                            &connection.model,
+                            &languages,
+                        ) == TranscriptionMode::Batch
                     {
                         continue;
                     }
@@ -564,7 +356,7 @@ impl ProviderServices {
 
     pub async fn batch(&self, session: SessionId, path: PathBuf) -> Result<BatchParams> {
         let preferences = preferences(&self.runtime).await?;
-        let connection = match self.connection(&preferences, ProviderKind::Stt, true).await {
+        let connection = match self.connection(&preferences, true).await {
             Err(error) if Setup::of(&error).is_some() => self
                 .ready_on_device(&preferences, true)
                 .await
@@ -574,12 +366,8 @@ impl ProviderServices {
         let (_, _, mut keywords) = self.session_hints(session.clone()).await?;
         keywords.extend(preferences.strings("personalization_dictionary_terms")?);
         normalize_keywords(&mut keywords);
-        let provider = batch_provider(&connection.provider, &connection.model)?;
-        let languages = transcription_languages(
-            &connection.provider,
-            &connection.model,
-            &preferences.languages()?,
-        );
+        let provider = batch_provider(&connection.provider)?;
+        let languages = preferences.languages()?;
         if let Some(adapter) = provider.to_adapter_kind()
             && !adapter.is_supported_languages_batch(&languages, Some(&connection.model))
         {
@@ -596,7 +384,7 @@ impl ProviderServices {
                 .into(),
             model: Some(connection.model),
             base_url: connection.base_url,
-            api_key: connection.api_key,
+            api_key: String::new(),
             languages,
             keywords,
             num_speakers: None,
@@ -631,25 +419,9 @@ impl ProviderServices {
     }
 }
 
-pub(crate) fn transcription_languages(
-    provider: &str,
-    model: &str,
-    languages: &[grail_language::Language],
-) -> Vec<grail_language::Language> {
-    if provider == "zoom_scribe" {
-        owhisper_client::ZoomScribeAdapter::transcription_languages(Some(model), languages)
-    } else {
-        languages.to_vec()
-    }
-}
-
 pub(crate) const NO_PROVIDER: &str = "Choose a provider and model in settings.";
 pub(crate) const NO_LOCAL_MODEL_FILE: &str = "Choose a local transcription model file.";
-pub(crate) const MISSING_BASE_URL: &str = "Configure this provider's base URL.";
-pub(crate) const MISSING_API_KEY: &str = "Save this provider's API key in secure settings.";
-pub(crate) const NVIDIA_ONE_LANGUAGE: &str =
-    "NVIDIA Speech NIM live transcription supports at most one spoken language.";
-pub(crate) const NEEDS_SAVED_AUDIO: &str = "This provider needs saved audio for batch transcription. Choose a live provider for Don’t save.";
+pub(crate) const NEEDS_SAVED_AUDIO: &str = "This provider needs saved audio for batch transcription. Choose a live provider for Donâ€™t save.";
 
 pub(crate) fn normalize_keywords(values: &mut Vec<String>) {
     let mut seen = std::collections::HashSet::new();
@@ -660,100 +432,14 @@ pub(crate) fn normalize_keywords(values: &mut Vec<String>) {
     values.truncate(50);
 }
 
-pub(crate) fn is_local(provider: &str, model: &str) -> bool {
-    matches!(
-        provider,
-        "local_file" | "soniqo" | "apple_speech" | "apple-speech"
-    ) || (matches!(provider, "grail" | "hyprnote")
-        && (model.starts_with("soniqo-")
-            || model.starts_with("am-")
-            || model == "apple-speech"
-            || model == "local-file"))
+pub(crate) fn is_local(provider: &str) -> bool {
+    provider == "local_file"
 }
 
-pub(super) fn apple_speech_ready(
-    preferred: &[String],
-    languages: &[grail_language::Language],
-    batch: bool,
-    downloaded: impl Fn(&str) -> bool,
-) -> bool {
-    let locale = |languages: &[grail_language::Language]| {
-        grail_transcribe_speechanalyzer::session_locale(preferred, languages)
-            .is_some_and(|locale| downloaded(&locale))
-    };
-    if batch && !languages.is_empty() {
-        return languages
-            .iter()
-            .all(|language| locale(std::slice::from_ref(language)));
+pub(crate) fn batch_provider(provider: &str) -> Result<BatchProvider> {
+    if is_local(provider) {
+        Ok(BatchProvider::WhisperLocal)
+    } else {
+        Err(Setup::Provider.into())
     }
-    locale(languages)
-}
-
-pub(crate) fn batch_provider(provider: &str, model: &str) -> Result<BatchProvider> {
-    if provider == super::litellm::PROVIDER {
-        return Ok(BatchProvider::LiteLlm);
-    }
-    if provider == "local_file" || model == "local-file" {
-        return Ok(BatchProvider::WhisperLocal);
-    }
-    if is_local(provider, model) {
-        return Ok(if model.starts_with("soniqo-") {
-            BatchProvider::Soniqo
-        } else if model == "apple-speech" {
-            BatchProvider::AppleSpeech
-        } else {
-            BatchProvider::Am
-        });
-    }
-    match provider {
-        "custom" | "cloudflare_workers_ai" => Ok(BatchProvider::Deepgram),
-        provider => provider.parse().map_err(failure),
-    }
-}
-
-fn stt_base(provider: &str) -> Option<String> {
-    let base = match provider {
-        "zoom_scribe" => "https://api.zoom.us/v2/aiservices/scribe",
-        "assemblyai" => "https://api.assemblyai.com",
-        "gladia" => "https://api.gladia.io",
-        "openrouter" => "https://openrouter.ai/api/v1",
-        "siliconflow" => "https://api.siliconflow.com/v1",
-        "scaleway" => owhisper_client::ScalewayAdapter::API_BASE,
-        "zai" => "https://api.z.ai/api/paas/v4",
-        "wisprflow" => "https://platform-api.wisprflow.ai",
-        "azure_speech" | "aws_transcribe" | "cloudflare_workers_ai" | "custom" => return None,
-        value => {
-            return value
-                .parse::<owhisper_client::Provider>()
-                .ok()
-                .map(|p| p.default_api_base().into());
-        }
-    };
-    Some(base.into())
-}
-
-pub const PROVIDER_KEYS: &str = "ai-provider-api-keys";
-
-pub fn keyring_secrets(identifier: String) -> SecretResolver {
-    store_secrets(grail_desktop_identity::SecureStore::keyring(&identifier))
-}
-
-pub fn store_secrets<F, S>(store: grail_desktop_identity::SecureStore<F>) -> SecretResolver
-where
-    F: Fn(&str, &str) -> keyring::Result<S> + Send + Sync + 'static,
-    S: grail_desktop_identity::SecretSlot,
-{
-    let store = Arc::new(store);
-    Arc::new(move |kind, provider| {
-        let store = store.clone();
-        Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                store
-                    .read(PROVIDER_KEYS, &format!("{}:{provider}", kind.key()))
-                    .map_err(failure)
-            })
-            .await
-            .map_err(failure)?
-        })
-    })
 }

@@ -24,14 +24,12 @@ enum LoadState {
 pub struct ModelsChanged;
 
 struct ModelTab {
-    language: bool,
     draft: Option<Arc<str>>,
 }
 
 impl ModelTab {
     fn lists(&self, panel: &Panel, id: &str) -> bool {
-        super::models::ModelService::is_language_model(id) == self.language
-            && (self.draft.as_deref() == Some(id) || on_disk_or_downloading(panel, id))
+        self.draft.as_deref() == Some(id) || on_disk_or_downloading(panel, id)
     }
 }
 
@@ -135,18 +133,11 @@ impl LocalSettingsView {
         self.load(LoadState::Foreground, cx);
     }
 
-    pub fn show_models(&mut self, language: bool, cx: &mut Context<Self>) {
-        if self
-            .model_tab
-            .as_ref()
-            .is_some_and(|tab| tab.language == language)
-        {
+    pub fn show_models(&mut self, cx: &mut Context<Self>) {
+        if self.model_tab.is_some() {
             return;
         }
-        self.model_tab = Some(ModelTab {
-            language,
-            draft: None,
-        });
+        self.model_tab = Some(ModelTab { draft: None });
         self.confirmation = None;
         cx.notify();
     }
@@ -160,7 +151,6 @@ impl LocalSettingsView {
             .iter()
             .filter(|row| {
                 !tab.lists(panel, &row.id)
-                    && super::models::ModelService::is_language_model(&row.id) == tab.language
                     && panel.operations.iter().any(|operation| {
                         operation.target_id.as_deref() == Some(row.id.as_ref())
                             && operation.action == Action::DownloadModel
@@ -1019,38 +1009,6 @@ mod tests {
         let cleared_tree = window.draw_tree();
         assert!(cleared_tree.try_find(Role::Status, "Loading…").is_none());
         assert!(tree_has_text(&cleared_tree, "Downloading 42%"));
-
-        window.update_view(|view, _, _| view.suspend());
-    }
-
-    #[test]
-    fn switching_model_tabs_drops_a_delete_waiting_for_confirmation() {
-        let mut panel = sample_panel("Downloaded");
-        panel.operations = Arc::from([crate::product::local::operation(
-            "model-1:delete",
-            "Delete",
-            crate::product::services::Action::DeleteModel,
-            Some("model-1"),
-        )]);
-        let services = Arc::new(StubProductServices::new(panel));
-        let (window, _) = open_observed_view(services, Surface::Models);
-        window.update_view(|view, _, cx| view.show_models(false, cx));
-        let tree = window.draw_tree();
-        window.press(tree.find(Role::Button, "Delete").id);
-        assert!(
-            window
-                .draw_tree()
-                .try_find(Role::Button, "Confirm")
-                .is_some()
-        );
-
-        window.update_view(|view, _, cx| view.show_models(true, cx));
-        assert!(
-            window
-                .draw_tree()
-                .try_find(Role::Button, "Confirm")
-                .is_none()
-        );
 
         window.update_view(|view, _, _| view.suspend());
     }
