@@ -290,7 +290,6 @@ impl LocalSettingsView {
                     return;
                 }
                 match result {
-                    Ok(Outcome::OpenSession(id)) => cx.emit(ProductEvent::OpenSession(id)),
                     Ok(Outcome::Refresh) => {
                         if this.surface == Surface::Models {
                             cx.emit(ModelsChanged);

@@ -1,21 +1,26 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, Hsla,
+    Animation, AnimationExt, AnyElement, BoxShadow, ClickEvent, Context, Div, ElementId, Hsla,
     InteractiveElement, IntoElement, ParentElement, Render, Stateful, StatefulInteractiveElement,
     Styled, Transformation, Window, div, img, linear_color_stop, linear_gradient, percentage,
     point, prelude::FluentBuilder, px, relative, rgb,
 };
 
 use super::OnboardingView;
-use crate::i18n;
-use crate::ui::a11y::Accessible;
 use crate::{
-    product::controls::icon,
-    ui::theme::{Theme, radius, system_font, theme},
+    i18n,
+    meeting::claude_code,
+    product::{controls::icon, providers::TranscriptionModel},
+    ui::{
+        a11y::Accessible,
+        theme::{Theme, radius, system_font, theme},
+    },
 };
 
 const RED_500: u32 = 0xfb2c36;
+const GREEN_400: u32 = 0x34d399;
+const GREEN_600: u32 = 0x059669;
 const SHADOW: u32 = 0x57534e;
 const FRAME: (f32, f32) = (832., 464.);
 
@@ -70,6 +75,29 @@ fn primary_button(id: impl Into<ElementId>, colors: &Theme) -> Stateful<Div> {
         .hover(|style| style.bg(colors.primary.opacity(0.9)))
 }
 
+fn secondary_button(id: impl Into<ElementId>, colors: &Theme) -> Stateful<Div> {
+    button(id)
+        .py_2()
+        .border_1()
+        .border_color(colors.input)
+        .bg(colors.background)
+        .text_color(colors.foreground)
+        .hover(|style| style.bg(colors.accent))
+}
+
+fn success(colors: &Theme) -> Hsla {
+    rgb(if colors.background.l < 0.5 {
+        GREEN_400
+    } else {
+        GREEN_600
+    })
+    .into()
+}
+
+fn owned(text: i18n::LocalizedText) -> (String, &'static str) {
+    (text.text.to_owned(), text.locale)
+}
+
 impl OnboardingView {
     fn section(
         &self,
@@ -116,54 +144,116 @@ impl OnboardingView {
             .into_any_element()
     }
 
-    fn final_description(&self, colors: &Theme, cx: &App) -> AnyElement {
-        let social = |id: &'static str, path: &'static str, size: f32, url: &'static str| {
-            div()
-                .id(id)
-                .a11y_link(match id {
-                    "onboarding-discord" => "Discord",
-                    "onboarding-github" => "GitHub",
-                    _ => "X",
-                })
-                .a11y_language(i18n::SOURCE_LOCALE)
-                .size(px(20.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .on_click(move |_, _, cx: &mut App| cx.open_url(url))
-                .child(icon(path, size, colors.muted_foreground))
+    fn status_line(
+        &self,
+        id: &'static str,
+        (text, locale): (String, &'static str),
+        ready: bool,
+        colors: &Theme,
+    ) -> AnyElement {
+        div()
+            .id(id)
+            .a11y_status_language(text.clone(), false, locale)
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .text_color(if ready {
+                success(colors)
+            } else {
+                colors.muted_foreground
+            })
+            .when(ready, |line| {
+                line.child(icon(
+                    "product/CheckmarkCircle02Icon.svg",
+                    16.,
+                    success(colors),
+                ))
+            })
+            .child(text)
+            .into_any_element()
+    }
+
+    fn transcription_section(&self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let status = match self.transcription.read(cx).transcription_model() {
+            TranscriptionModel::Loading => None,
+            TranscriptionModel::Unselected => Some(self.status_line(
+                "onboarding-transcription-status",
+                owned(i18n::t_resolved("Pick a Whisper model above.", cx)),
+                false,
+                colors,
+            )),
+            TranscriptionModel::NotDownloaded { model, label } => {
+                let (text, locale) = i18n::tf_resolved("Download {0}", &[("0", &label)], cx);
+                Some(
+                    secondary_button("onboarding-download", colors)
+                        .a11y_button(text.clone())
+                        .a11y_language(locale)
+                        .when(self.live, |button| {
+                            button.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.download(model.clone(), cx)
+                            }))
+                        })
+                        .child(icon("product/Download01Icon.svg", 16., colors.foreground))
+                        .child(text)
+                        .into_any_element(),
+                )
+            }
+            TranscriptionModel::Downloading { label, percent } => Some(self.status_line(
+                "onboarding-transcription-status",
+                match percent {
+                    Some(percent) => i18n::tf_resolved(
+                        "Downloading {0}: {1}%",
+                        &[("0", &label), ("1", &percent.to_string())],
+                        cx,
+                    ),
+                    None => i18n::tf_resolved("Downloading {0}", &[("0", &label)], cx),
+                },
+                false,
+                colors,
+            )),
+            TranscriptionModel::Ready { label } => Some(self.status_line(
+                "onboarding-transcription-status",
+                i18n::tf_resolved("{0} is downloaded and ready.", &[("0", &label)], cx),
+                true,
+                colors,
+            )),
         };
         div()
             .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_x_3()
-            .gap_y_2()
-            .child(i18n::t("Join our community and stay updated:", cx))
+            .flex_col()
+            .items_start()
+            .gap_4()
+            .child(div().w_full().child(self.transcription.clone()))
+            .children(status)
+            .into_any_element()
+    }
+
+    fn summaries_section(&self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let column = div().flex().flex_col().items_start().gap_4();
+        if self.state.claude_installed {
+            let ready = i18n::t_resolved("Claude Code is installed and ready.", cx);
+            return column
+                .child(div().w_full().child(self.summaries.clone()))
+                .child(self.status_line("onboarding-summaries-status", owned(ready), true, colors))
+                .into_any_element();
+        }
+        let missing = i18n::t_resolved(claude_code::NOT_INSTALLED, cx);
+        let check = i18n::t_resolved("Check again", cx);
+        column
+            .child(self.status_line("onboarding-summaries-status", owned(missing), false, colors))
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(social(
-                        "onboarding-discord",
-                        "product/DiscordLogo.svg",
-                        18.,
-                        "https://anarlog.so/discord",
-                    ))
-                    .child(social(
-                        "onboarding-github",
-                        "product/GithubLogo.svg",
-                        18.,
-                        "https://github.com/fastrepl/anarlog",
-                    ))
-                    .child(social(
-                        "onboarding-x",
-                        "product/XLogo.svg",
-                        14.,
-                        "https://x.com/anarlogapp",
-                    )),
+                secondary_button("onboarding-check-claude", colors)
+                    .a11y_button(check.text)
+                    .a11y_language(check.locale)
+                    .when(self.live, |button| {
+                        button.on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.check_claude(cx)),
+                        )
+                    })
+                    .child(icon("product/RefreshIcon.svg", 16., colors.foreground))
+                    .child(check.text),
             )
             .into_any_element()
     }
@@ -191,10 +281,13 @@ impl OnboardingView {
                     .child(open_grail.text),
             )
             .when(self.state.finish_failed, |column| {
+                let failed = i18n::t_resolved("Couldn't open Grail. Please try again.", cx);
                 column.child(
                     text(14., 20.)
+                        .id("onboarding-finish-failed")
+                        .a11y_status_language(failed.text, true, failed.locale)
                         .text_color(rgb(RED_500))
-                        .child(i18n::t("Couldn't open Grail. Please try again.", cx)),
+                        .child(failed.text),
                 )
             })
             .into_any_element()
@@ -253,11 +346,27 @@ impl OnboardingView {
 impl Render for OnboardingView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
-        let muted = colors.muted_foreground;
-        let description = self.final_description(&colors, cx);
-        let mute_label = i18n::t_resolved(if self.state.muted { "Unmute" } else { "Mute" }, cx);
-        let finish = self.finish_section(&colors, cx);
-        let section = self.section("Ready to go", description, &colors, cx, finish);
+        let sections = [
+            (
+                "Transcription",
+                "Choose the Whisper model that transcribes your meetings on this computer.",
+                self.transcription_section(&colors, cx),
+            ),
+            (
+                "Summaries",
+                "Summaries are written by the Claude Code CLI on this computer.",
+                self.summaries_section(&colors, cx),
+            ),
+            (
+                "Ready to go",
+                "You can change these choices later in Settings.",
+                self.finish_section(&colors, cx),
+            ),
+        ]
+        .map(|(title, description, content)| {
+            let description = i18n::t(description, cx).into_any_element();
+            self.section(title, description, &colors, cx, content)
+        });
         let backdrop = self.backdrop(window, &colors);
         div()
             .id("onboarding")
@@ -270,37 +379,7 @@ impl Render for OnboardingView {
             .text_color(colors.foreground)
             .font_family(system_font(cx))
             .child(backdrop)
-            .child(
-                div()
-                    .relative()
-                    .h(px(48.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .pr_3()
-                    .pl_12()
-                    .child(
-                        div()
-                            .id("onboarding-mute")
-                            .a11y_button(mute_label.text)
-                            .a11y_language(mute_label.locale)
-                            .p(px(6.))
-                            .rounded(radius::FULL)
-                            .cursor_pointer()
-                            .hover(|style| style.bg(colors.accent))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_muted(cx)))
-                            .child(icon(
-                                if self.state.muted {
-                                    "product/VolumeXIcon.svg"
-                                } else {
-                                    "product/VolumeHighIcon.svg"
-                                },
-                                16.,
-                                muted,
-                            )),
-                    ),
-            )
+            .child(div().relative().h(px(48.)).flex_none())
             .child(
                 div()
                     .relative()
@@ -330,7 +409,7 @@ impl Render for OnboardingView {
                     .gap_4()
                     .px_12()
                     .pb_16()
-                    .child(section),
+                    .children(sections),
             )
     }
 }

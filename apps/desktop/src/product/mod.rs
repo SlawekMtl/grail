@@ -242,7 +242,11 @@ impl ProductPane {
             ProductRoute::Permissions => ("privacy", None),
             ProductRoute::Models => ("transcription", None),
             ProductRoute::Onboarding => {
-                let view = cx.new(|cx| OnboardingView::new(self.services.clone(), window, cx));
+                let [transcription, summaries] = <[_; 2]>::try_from(self.providers.clone())
+                    .expect("provider services start before onboarding opens");
+                let view = cx.new(|cx| {
+                    OnboardingView::new(self.services.clone(), transcription, summaries, window, cx)
+                });
                 self.service_subscription =
                     Some(cx.subscribe(&view, |_, _, event: &ProductEvent, cx| {
                         cx.emit(event.clone())

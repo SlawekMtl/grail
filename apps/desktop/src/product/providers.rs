@@ -38,6 +38,26 @@ impl gpui::Global for TranscriptionPicks {}
 
 impl gpui::EventEmitter<DownloadModel> for ProviderView {}
 
+/// Whether the saved transcription model can transcribe now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TranscriptionModel {
+    /// The saved settings or the on-device model status are still loading.
+    Loading,
+    /// No Whisper model is saved.
+    Unselected,
+    NotDownloaded {
+        model: String,
+        label: String,
+    },
+    Downloading {
+        label: String,
+        percent: Option<u8>,
+    },
+    Ready {
+        label: String,
+    },
+}
+
 const LOCAL_FILE: &str = "local-file";
 
 const KEYS: [&str; 5] = [
@@ -345,7 +365,41 @@ impl ProviderView {
         cx.notify();
     }
 
-    fn pick(&mut self, model: String, cx: &mut Context<Self>) {
+    /// The state of the saved transcription model; only meaningful on the
+    /// transcription kind.
+    pub fn transcription_model(&self) -> TranscriptionModel {
+        if let Some(model) = &self.downloading {
+            return TranscriptionModel::Downloading {
+                label: provider_catalog::stt_model_label(model).to_owned(),
+                percent: self.download_percent(model),
+            };
+        }
+        if self.snapshot.is_none() || self.on_device.is_none() {
+            return TranscriptionModel::Loading;
+        }
+        let Some(model) = self.current_model() else {
+            return TranscriptionModel::Unselected;
+        };
+        if model == LOCAL_FILE {
+            return match std::path::Path::new(&self.model_file_path()).file_name() {
+                Some(name) => TranscriptionModel::Ready {
+                    label: name.to_string_lossy().into_owned(),
+                },
+                None => TranscriptionModel::Unselected,
+            };
+        }
+        let label = provider_catalog::stt_model_label(model).to_owned();
+        if self.installed(model) {
+            TranscriptionModel::Ready { label }
+        } else {
+            TranscriptionModel::NotDownloaded {
+                model: model.to_owned(),
+                label,
+            }
+        }
+    }
+
+    pub(crate) fn pick(&mut self, model: String, cx: &mut Context<Self>) {
         self.menu = false;
         self.status.clear();
         if self.kind == ProviderKind::Stt {

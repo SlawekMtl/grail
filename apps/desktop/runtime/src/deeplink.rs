@@ -123,7 +123,6 @@ pub enum DeepLink {
     Auth(AuthCallback),
     BillingRefresh,
     Integration(IntegrationCallback),
-    OnboardingComplete,
     ShareAccount { share_id: String },
     ShareHandoff { request_id: String },
 }
@@ -134,7 +133,6 @@ impl fmt::Debug for DeepLink {
             Self::Auth(_) => "Auth([redacted])",
             Self::BillingRefresh => "BillingRefresh",
             Self::Integration(_) => "Integration([redacted])",
-            Self::OnboardingComplete => "OnboardingComplete",
             Self::ShareAccount { .. } => "ShareAccount([redacted])",
             Self::ShareHandoff { .. } => "ShareHandoff([redacted])",
         })
@@ -175,7 +173,6 @@ impl DeepLink {
             "integration/callback" => serde_qs::from_str(query)
                 .map(Self::Integration)
                 .map_err(|_| invalid()),
-            "onboarding-demo/complete" => Ok(Self::OnboardingComplete),
             "share/open" => Self::share(&url, raw.len()),
             _ => Err(invalid()),
         }

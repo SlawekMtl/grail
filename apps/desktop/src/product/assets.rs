@@ -29,7 +29,6 @@ icons!(
     "CopyIcon",
     "CreditCardIcon",
     "Cursor01Icon",
-    "DiscordLogo",
     "Download01Icon",
     "ElectricPlugsIcon",
     "ExternalLinkIcon",
@@ -37,7 +36,6 @@ icons!(
     "KeyboardIcon",
     "GitMergeIcon",
     "GitPullRequestIcon",
-    "GithubLogo",
     "InfoIcon",
     "LoaderCircleIcon",
     "LockPasswordIcon",
@@ -58,10 +56,7 @@ icons!(
     "UserGroupIcon",
     "UserIcon",
     "Video01Icon",
-    "VolumeHighIcon",
-    "VolumeXIcon",
     "XIcon",
-    "XLogo",
 );
 
 const IMAGES: &[(&str, &[u8])] = &[

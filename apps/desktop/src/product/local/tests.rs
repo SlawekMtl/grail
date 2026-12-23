@@ -53,39 +53,19 @@ async fn channel_onboarding_follows_shipping_store_json() {
 }
 
 #[tokio::test]
-async fn onboarding_is_durable_and_reuses_the_welcome_session() {
+async fn finished_onboarding_stays_finished_after_reopening() {
+    use crate::product::onboarding;
     let root = tempfile::tempdir().unwrap();
     let runtime = runtime(root.path()).await;
-    let first = data::complete_onboarding(&runtime).await.unwrap();
-    let second = data::complete_onboarding(&runtime).await.unwrap();
-    assert_eq!(first, second);
-    let session = first.0.to_string();
-    let documents = runtime
-        .read(CancellationToken::new(), move |services| async move {
-            services
-                .executor
-                .execute(
-                    "SELECT body FROM session_documents WHERE session_id = ?".into(),
-                    vec![json!(session)],
-                )
-                .await
-                .map_err(|error| ServiceError::Failed(error.to_string().into()))
-        })
-        .unwrap()
-        .receive()
-        .await
-        .unwrap();
-    let body = documents[0]["body"].as_str().unwrap();
-    assert!(body.contains("Join &amp; record") || body.contains("Join & record"));
-    assert_eq!(
-        data::setting_value(&runtime, "onboarding_needed".into())
-            .await
-            .unwrap(),
-        Some(json!(false))
-    );
+    data::complete_onboarding(&runtime).await.unwrap();
+    data::complete_onboarding(&runtime).await.unwrap();
     runtime.shutdown().await.unwrap();
     let reopened = self::runtime(root.path()).await;
-    assert_eq!(data::complete_onboarding(&reopened).await.unwrap(), first);
+    let stored = data::setting_value(&reopened, onboarding::NEEDED_KEY.into())
+        .await
+        .unwrap();
+    assert_eq!(stored, Some(json!(false)));
+    assert!(!onboarding::needed(stored.as_ref()));
     reopened.shutdown().await.unwrap();
 }
 

@@ -134,7 +134,7 @@ impl LocalServices {
                 )
                 .await?
                     == Some(serde_json::Value::Bool(false));
-                rows.push(row("welcome", "Welcome to Grail", if complete { "Setup complete. Your welcome meeting is saved." } else { "Your private AI notepad for meetings. Set up permissions, connect your calendar, and bring your notes." }));
+                rows.push(row("welcome", "Welcome to Grail", if complete { "Setup complete." } else { "Choose a Whisper model for transcription and check Claude Code for summaries." }));
                 actions.push(operation(
                     "complete",
                     "Open Grail",
@@ -257,7 +257,7 @@ impl LocalServices {
                     self.shipping_store.clone(),
                 )
                 .await
-                .map(Outcome::OpenSession);
+                .map(|()| Outcome::Refresh);
             }
             (Surface::Permissions, Action::RequestPermission | Action::OpenPermissionSettings) => {
                 let permission = permission(target)?;

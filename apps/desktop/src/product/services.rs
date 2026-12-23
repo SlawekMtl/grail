@@ -37,7 +37,7 @@ impl Surface {
                 "The supported-model registry, downloads, file inspection, and engine lifecycle services are not connected. Custom STT GGUF files are unsupported by the shipping engine."
             }
             Self::Onboarding => {
-                "Welcome-session reuse, durable onboarding completion, analytics, and relaunch services are not connected. Setup has not been marked complete."
+                "The durable onboarding completion service is not connected. Setup has not been marked complete."
             }
             Self::Storage => {
                 "The flush, validated copy-before-switch, and relaunch storage service is not connected."
@@ -184,7 +184,6 @@ pub struct Mutation {
 #[derive(Clone, Debug)]
 pub enum Outcome {
     Refresh,
-    OpenSession(SessionId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

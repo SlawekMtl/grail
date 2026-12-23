@@ -8,11 +8,7 @@ mod versions;
 pub use meeting_info::Clock;
 pub(crate) use summary::SummaryJobs;
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-    sync::Arc,
-};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use desktop_runtime::{
     CancellationToken, DocumentId, DocumentSnapshot, Generation, OpenSession, RenameSession,
@@ -177,7 +173,6 @@ pub struct NoteView {
     templates_cancel: CancellationToken,
     memo_template: Option<(SessionId, Arc<str>)>,
     memo_saved: Option<Subscription>,
-    edited_notes: HashSet<SessionId>,
     clock: Clock,
     floating_bar_enabled: bool,
     always_on_top: Option<bool>,
@@ -234,7 +229,6 @@ struct Details {
     summary_meta: HashMap<Arc<str>, (Arc<str>, Arc<str>)>,
     event_text: String,
     participants: usize,
-    is_welcome: Option<bool>,
     lock_row: Option<(&'static str, &'static str, bool)>,
 }
 
@@ -243,25 +237,6 @@ enum NoteTab {
     Summary(Arc<str>),
     Memos,
     Transcript,
-}
-
-fn value_has_non_empty_text(node: &Value) -> bool {
-    node.get("text")
-        .and_then(Value::as_str)
-        .is_some_and(|text| !text.trim().is_empty())
-        || node
-            .get("content")
-            .and_then(Value::as_array)
-            .is_some_and(|children| children.iter().any(value_has_non_empty_text))
-}
-
-fn snapshot_has_content(snapshot: &DocumentSnapshot) -> bool {
-    if snapshot.body_format.as_ref() == "prosemirror_json" {
-        serde_json::from_str::<Value>(snapshot.body.as_ref())
-            .is_ok_and(|doc| value_has_non_empty_text(&doc))
-    } else {
-        !snapshot.body.trim().is_empty()
-    }
 }
 
 fn note_tabs(summaries: &[Arc<str>], transcript: bool) -> Vec<NoteTab> {
@@ -658,7 +633,6 @@ impl NoteView {
             templates_cancel,
             memo_template: None,
             memo_saved: None,
-            edited_notes: HashSet::new(),
             clock: Clock::default(),
             floating_bar_enabled: true,
             always_on_top: None,
@@ -817,12 +791,7 @@ impl NoteView {
             self.memo_saved = content.clone().downcast::<EditorPane>().ok().map(|editor| {
                 let session = session_id.clone();
                 cx.subscribe(&editor, move |this, _, event: &EditorEvent, cx| {
-                    if let EditorEvent::Saved(snapshot) = event {
-                        if session.0.as_ref() != "grail-onboarding-demo-v1"
-                            && this.details.is_welcome == Some(false)
-                            && snapshot_has_content(snapshot)
-                            && this.edited_notes.insert(session.clone())
-                        {}
+                    if let EditorEvent::Saved(_) = event {
                         this.memo_saved(&session, cx);
                     }
                 })
@@ -1237,7 +1206,6 @@ impl NoteView {
                 event["description"].as_str().unwrap_or_default()
             ),
             participants: event["participants"].as_array().map_or(0, Vec::len),
-            is_welcome: Some(event["tracking_id"].as_str() == Some("grail-onboarding-demo-v1")),
             lock_row: self.details.lock_row,
             event_ended: row["event_json"]
                 .as_str()
@@ -2817,8 +2785,6 @@ impl NoteView {
         let label = crate::i18n::t_resolved(
             if recording || finalizing {
                 "Stop"
-            } else if self.details.is_welcome == Some(true) {
-                "Join & record"
             } else {
                 "Record"
             },
@@ -5092,50 +5058,6 @@ mod tests {
             summary_ids(&[], &session, true),
             [Arc::<str>::from("summary:s")]
         );
-    }
-
-    #[test]
-    fn snapshot_has_content_checks_saved_body() {
-        let session = SessionId("s".into());
-        assert!(!snapshot_has_content(&DocumentSnapshot::unsaved_note(
-            session.clone()
-        )));
-        let whitespace_pm = DocumentSnapshot {
-            id: DocumentId("d1".into()),
-            session_id: session.clone(),
-            body_format: "prosemirror_json".into(),
-            body: r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"   \n\t "}]}]}"#.into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(!snapshot_has_content(&whitespace_pm));
-        let populated_pm = DocumentSnapshot {
-            id: DocumentId("d2".into()),
-            session_id: session.clone(),
-            body_format: "prosemirror_json".into(),
-            body: r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello"}]}]}"#.into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(snapshot_has_content(&populated_pm));
-        let whitespace_md = DocumentSnapshot {
-            id: DocumentId("d3".into()),
-            session_id: session.clone(),
-            body_format: "markdown".into(),
-            body: "   \n ".into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(!snapshot_has_content(&whitespace_md));
-        let populated_md = DocumentSnapshot {
-            id: DocumentId("d4".into()),
-            session_id: session,
-            body_format: "markdown".into(),
-            body: "# Notes".into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(snapshot_has_content(&populated_md));
     }
 
     #[gpui::test]

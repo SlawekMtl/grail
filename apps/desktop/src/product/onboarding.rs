@@ -1,5 +1,3 @@
-mod bgm;
-pub mod demo;
 mod view;
 
 pub use view::{OnboardingPreview, OnboardingView, State};
@@ -13,8 +11,8 @@ pub fn needed(stored: Option<&serde_json::Value>) -> bool {
 pub async fn complete(
     runtime: &desktop_runtime::RuntimeHandle,
     shipping: Option<std::sync::Arc<grail_desktop_identity::store_json::StoreJson>>,
-) -> desktop_runtime::Result<desktop_runtime::SessionId> {
-    let welcome = crate::product::local::data::complete_onboarding(runtime).await?;
+) -> desktop_runtime::Result<()> {
+    crate::product::local::data::complete_onboarding(runtime).await?;
     if let Some(store) = shipping {
         use crate::shipping_store::{DESKTOP, ONBOARDING_NEEDED, write};
         runtime
@@ -22,7 +20,7 @@ pub async fn complete(
             .receive()
             .await?;
     }
-    Ok(welcome)
+    Ok(())
 }
 
 pub async fn import_shipping(

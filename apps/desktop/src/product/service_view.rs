@@ -255,7 +255,6 @@ impl ServiceView {
                         }
                         match outcome {
                             Outcome::Refresh => this.reload(cx),
-                            Outcome::OpenSession(id) => cx.emit(ProductEvent::OpenSession(id)),
                         }
                     }
                     Err(error) => {

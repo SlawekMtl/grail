@@ -57,7 +57,6 @@ pub enum ProductRoute {
 #[derive(Clone, Debug)]
 pub enum ProductEvent {
     NavigateWorkspace,
-    OpenSession(SessionId),
     Failed(ServiceError),
 }
 
