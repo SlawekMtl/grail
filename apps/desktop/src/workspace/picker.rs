@@ -1,6 +1,5 @@
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
-use grail_desktop_identity::store_json::StoreJson;
 use desktop_runtime::{
     CancellationToken, Generation, Reply, RuntimeHandle, ServiceError, SessionId,
 };
@@ -9,6 +8,7 @@ use gpui::{
     ListAlignment, ListState, MouseButton, Pixels, Render, SharedString, Subscription, Task,
     TextRun, Window, div, list, prelude::*, px, svg,
 };
+use grail_desktop_identity::store_json::StoreJson;
 use serde_json::json;
 
 use super::{
@@ -18,12 +18,9 @@ use super::{
 };
 use crate::shipping_store::{DESKTOP, RECENTLY_OPENED_SESSIONS};
 use crate::ui::a11y::Accessible;
-use crate::{
-    product::account,
-    ui::{
-        input::{InputEvent, TextInput},
-        theme::{heading_font, radius, theme},
-    },
+use crate::ui::{
+    input::{InputEvent, TextInput},
+    theme::{heading_font, radius, theme},
 };
 
 pub(super) const NOTES_QUERY: &str = "WITH base AS (
@@ -84,17 +81,11 @@ SELECT kind, id, title, created_at, event_start, event_end, has_event, has_relat
             WHERE p.session_id = s.id AND p.deleted_at IS NULL AND p.source <> 'excluded'), '')
             AS participants
     FROM local_sessions s
-    UNION ALL
-    SELECT 'shared', c.share_id, substr(c.title,1,4096), c.published_at, 1,
-        '', '', '', 0, 1, '', '', ''
-    FROM shared_session_cache c WHERE c.viewer_user_id = ?1
-        AND NOT (c.manage_access = 1 AND EXISTS(
-            SELECT 1 FROM sessions s WHERE s.id = c.session_id AND s.deleted_at IS NULL))
 ) ORDER BY julianday(date) DESC, source, date DESC, id";
 
 pub(super) const ENTITIES_QUERY: &str = "SELECT * FROM (
 SELECT 'person' AS kind, id, name, email FROM humans
-WHERE deleted_at IS NULL AND id <> COALESCE(?1, (SELECT user_id FROM (
+WHERE deleted_at IS NULL AND id <> COALESCE((SELECT user_id FROM (
     SELECT owner_user_id AS user_id, updated_at, 0 AS source_priority FROM sessions
       WHERE owner_user_id <> '' AND deleted_at IS NULL
     UNION ALL SELECT id, updated_at, 1 FROM humans
@@ -122,7 +113,6 @@ pub struct NotePicker {
     recent: VecDeque<SessionId>,
     shipping: Option<Arc<StoreJson>>,
     restored: bool,
-    viewer: Option<Arc<str>>,
     active: Option<SessionId>,
     rows: Vec<Row>,
     selected: Option<usize>,
@@ -172,7 +162,6 @@ impl NotePicker {
             recent: VecDeque::new(),
             shipping: crate::shipping_store::ShippingStore::get(cx),
             restored: false,
-            viewer: None,
             active: None,
             rows: Vec::new(),
             selected: None,
@@ -186,15 +175,6 @@ impl NotePicker {
         };
         picker.refilter(false, cx);
         picker
-    }
-
-    pub fn set_viewer(&mut self, viewer: Option<Arc<str>>, cx: &mut Context<Self>) {
-        self.cancel.cancel();
-        self.generation.advance();
-        self.viewer = viewer;
-        self.notes = Arc::from([]);
-        self.entities = Arc::from([]);
-        self.refilter(true, cx);
     }
 
     pub fn remember(&mut self, id: SessionId, cx: &mut Context<Self>) {
@@ -229,7 +209,6 @@ impl NotePicker {
         self.cancel.cancel();
         self.cancel = CancellationToken::new();
         let generation = self.generation.advance();
-        let viewer = self.viewer.clone();
         let active = self.active.clone();
         let locale = crate::i18n::current_locale(cx).to_owned();
         let now = chrono::Utc::now();
@@ -238,20 +217,17 @@ impl NotePicker {
             .read(self.cancel.clone(), move |services| async move {
                 let rows = services
                     .executor
-                    .execute(NOTES_QUERY.into(), vec![json!(viewer)])
+                    .execute(NOTES_QUERY.into(), vec![])
                     .await
                     .map_err(failure)?;
                 let entities = services
                     .executor
-                    .execute(ENTITIES_QUERY.into(), vec![json!(viewer)])
+                    .execute(ENTITIES_QUERY.into(), vec![])
                     .await
                     .map_err(failure)?;
                 let notes = rows
                     .iter()
                     .filter(|row| {
-                        if row["kind"] == "shared" {
-                            return true;
-                        }
                         let id = row["id"].as_str().unwrap_or_default();
                         if active.as_ref().is_some_and(|open| open.0.as_ref() == id) {
                             return true;
@@ -389,12 +365,9 @@ impl NotePicker {
                                     result_count += 1;
                                     entity_types.insert("page");
                                 }
-                                Row::Note { note, .. } => {
+                                Row::Note { .. } => {
                                     result_count += 1;
-                                    entity_types.insert(match note.route {
-                                        Route::SharedSession(_) => "shared_session",
-                                        _ => "session",
-                                    });
+                                    entity_types.insert("session");
                                 }
                                 Row::Entity(entity) => {
                                     result_count += 1;
@@ -438,10 +411,7 @@ impl NotePicker {
         {
             let result_type = match row {
                 Row::Page(_) => "page",
-                Row::Note { note, .. } => match note.route {
-                    Route::SharedSession(_) => "shared_session",
-                    _ => "session",
-                },
+                Row::Note { .. } => "session",
                 Row::Entity(entity) => entity.kind.key(),
                 Row::Heading { .. } | Row::Gap => "unknown",
             };
@@ -493,7 +463,7 @@ impl NotePicker {
     ) -> AnyElement {
         let colors = theme(window);
         let muted = colors.muted_foreground;
-        let (icon, title, title_locale, hint, locked): (&'static str, SharedString, _, _, _) =
+        let (icon, title, title_locale, hint): (&'static str, SharedString, _, _) =
             match &self.rows[index] {
                 Row::Heading { label, separator } => {
                     let heading = crate::i18n::t_resolved(label, cx);
@@ -529,7 +499,6 @@ impl NotePicker {
                         SharedString::new_static(page_label.text),
                         page_label.locale,
                         search::hint(*page).map(|hint| crate::i18n::t_shared(hint, cx)),
-                        account::locked(page.id, page.requires_pro, &account::current(cx)),
                     )
                 }
                 Row::Note { note, .. } => {
@@ -539,33 +508,20 @@ impl NotePicker {
                     } else {
                         (note.title.clone().into(), crate::i18n::SOURCE_LOCALE)
                     };
-                    (
-                        if matches!(note.route, Route::SharedSession(_)) {
-                            "workspace/UsersIcon.svg"
-                        } else {
-                            "workspace/FileTextIcon.svg"
-                        },
-                        note_title,
-                        locale,
-                        None,
-                        false,
-                    )
+                    ("workspace/FileTextIcon.svg", note_title, locale, None)
                 }
                 Row::Entity(entity) => (
                     entity.kind.icon(),
                     entity.label.clone().into(),
                     crate::i18n::SOURCE_LOCALE,
                     (!entity.hint.is_empty()).then(|| entity.hint.clone().into()),
-                    false,
                 ),
             };
-        let requires_pro = crate::i18n::t("Requires Grail Pro", cx);
         div()
             .id(index)
             .a11y_option(
                 match &self.rows[index] {
                     Row::Entity(entity) => SharedString::from(entity.spoken_label()),
-                    _ if locked => SharedString::from(format!("{title}, {requires_pro}")),
                     _ => title.clone(),
                 },
                 self.selected == Some(index),
@@ -615,15 +571,6 @@ impl NotePicker {
                         .child(hint),
                 )
             })
-            .when(locked, |view| {
-                view.child(
-                    svg()
-                        .path("product/LockPasswordIcon.svg")
-                        .size(px(14.))
-                        .flex_shrink_0()
-                        .text_color(muted),
-                )
-            })
             .into_any_element()
     }
 }
@@ -631,11 +578,7 @@ impl NotePicker {
 pub(super) fn note(row: &serde_json::Value) -> Note {
     let id = row["id"].as_str().unwrap_or_default();
     Note {
-        route: if row["kind"] == "shared" {
-            Route::SharedSession(id.into())
-        } else {
-            Route::Session(SessionId(id.into()))
-        },
+        route: Route::Session(SessionId(id.into())),
         title: row["title"].as_str().unwrap_or_default().into(),
         participants: search::participant_words(row["participants"].as_str().unwrap_or_default()),
     }

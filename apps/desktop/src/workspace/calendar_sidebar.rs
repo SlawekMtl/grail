@@ -634,7 +634,7 @@ impl CalendarSidebar {
     }
 
     fn refresh_accounts(&mut self, cx: &mut Context<Self>) {
-        if self.signed_in && crate::product::account::is_paid(cx) {
+        if self.signed_in {
             self.sync.update(cx, |sync, cx| sync.refresh_accounts(cx));
         }
     }
@@ -698,10 +698,7 @@ impl CalendarSidebar {
     }
 
     fn can_add_account(&self, provider: Provider, cx: &App) -> bool {
-        provider.cloud()
-            && self.signed_in
-            && crate::product::account::is_paid(cx)
-            && self.connections(provider, cx).is_some()
+        provider.cloud() && self.signed_in && self.connections(provider, cx).is_some()
     }
 
     fn toggle_calendar(&mut self, row: &CalendarRow, cx: &mut Context<Self>) {
@@ -765,9 +762,6 @@ impl CalendarSidebar {
                 if let Err(error) = result
                     && !matches!(error, desktop_runtime::ServiceError::Cancelled)
                 {
-                    if crate::product::integrations::is_pro_required(&error) {
-                        crate::product::account::notify_plan_required(cx);
-                    }
                     this.message = crate::product::integrations::setup_error_message(&error, cx);
                 }
                 cx.notify();
@@ -958,7 +952,7 @@ impl CalendarSidebar {
             provider == Provider::Apple && self.apple_access != AppleAccess::Authorized;
         let open = !needs_permission && self.open.contains(&provider);
         let can_add = self.can_add_account(provider, cx);
-        let add_button = can_add && crate::product::account::is_pro(cx);
+        let add_button = can_add;
         let menu_button = provider == Provider::Apple && !needs_permission;
         let has_menu = !self.provider_menu(provider, cx).is_empty();
         let group = SharedString::from(format!("calendar-provider-row:{}", provider.id()));
@@ -1177,21 +1171,6 @@ impl CalendarSidebar {
                         .text_color(colors.muted_foreground)
                         .opacity(0.5)
                         .child(label_text),
-                ),
-            );
-        }
-        if !crate::product::account::is_pro(cx) {
-            return content.child(
-                div().pt_1().pb_2().flex().child(
-                    div()
-                        .relative()
-                        .opacity(0.6)
-                        .text_xs()
-                        .line_height(px(20.))
-                        .underline()
-                        .text_color(colors.muted_foreground)
-                        .child(label_text)
-                        .child(div().absolute().inset_0().occlude()),
                 ),
             );
         }

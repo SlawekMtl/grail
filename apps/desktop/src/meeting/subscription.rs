@@ -10,11 +10,11 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use grail_db_execute::TransactionStatement;
-use grail_http::GRAIL_USER_AGENT;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use desktop_runtime::{CancellationToken, Result, ServiceError};
 use futures::future::BoxFuture;
+use grail_db_execute::TransactionStatement;
+use grail_http::GRAIL_USER_AGENT;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -2427,8 +2427,6 @@ mod tests {
             Arc::new(Mutex::new(HashMap::new()));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -2663,15 +2661,12 @@ mod tests {
         let keychain = Arc::new(MemoryKeychain::default());
         let make_store = || {
             let keychain = keychain.clone();
-            grail_desktop_identity::SecureStore::new(
-                "com.grail.stable",
-                move |service, account| {
-                    Ok(MemorySlot {
-                        keychain: keychain.clone(),
-                        key: (service.to_owned(), account.to_owned()),
-                    })
-                },
-            )
+            grail_desktop_identity::SecureStore::new("com.grail.stable", move |service, account| {
+                Ok(MemorySlot {
+                    keychain: keychain.clone(),
+                    key: (service.to_owned(), account.to_owned()),
+                })
+            })
         };
         let reader = super::super::config::store_secrets(make_store());
         let writer = store_writer(make_store());
@@ -2754,8 +2749,6 @@ mod tests {
             Arc::new(Mutex::new(HashMap::new()));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -3065,8 +3058,6 @@ mod tests {
             Arc::new(Mutex::new(HashMap::new()));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -3308,20 +3299,15 @@ mod tests {
         let keychain = Arc::new(ChunkedKeychain::default());
         let make_store = || {
             let keychain = keychain.clone();
-            grail_desktop_identity::SecureStore::new(
-                "com.grail.stable",
-                move |service, account| {
-                    Ok(ChunkedSlot {
-                        keychain: keychain.clone(),
-                        key: (service.to_owned(), account.to_owned()),
-                    })
-                },
-            )
+            grail_desktop_identity::SecureStore::new("com.grail.stable", move |service, account| {
+                Ok(ChunkedSlot {
+                    keychain: keychain.clone(),
+                    key: (service.to_owned(), account.to_owned()),
+                })
+            })
         };
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: super::super::config::store_secrets(make_store()),
@@ -3431,8 +3417,6 @@ mod tests {
             Arc::new(Mutex::new(HashMap::new()));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -3644,8 +3628,6 @@ mod tests {
         let fail_secret_writes = Arc::new(AtomicBool::new(false));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -3907,8 +3889,6 @@ mod tests {
             Arc::new(Mutex::new(HashMap::new()));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -4034,8 +4014,6 @@ mod tests {
         let fail_secret_writes = Arc::new(AtomicBool::new(true));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -4323,8 +4301,6 @@ mod tests {
             Arc::new(Mutex::new(HashMap::new()));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -4421,8 +4397,6 @@ mod tests {
     ) -> ProviderServices {
         ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {
@@ -4632,8 +4606,6 @@ mod tests {
             Arc::new(Mutex::new(HashMap::new()));
         let services = ProviderServices {
             runtime: runtime.clone(),
-            api_url: String::new(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
             secret: {

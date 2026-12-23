@@ -6,12 +6,12 @@ use std::{
     time::Duration,
 };
 
-use grail_agent_access::MeetingExport;
-use grail_db_execute::DbExecutor;
 use desktop_runtime::{
     CancellationToken, Reply, Result, RuntimeHandle, ServiceError, Services, SessionId,
 };
 use futures::future::BoxFuture;
+use grail_agent_access::MeetingExport;
+use grail_db_execute::DbExecutor;
 use reqwest::{Client, Method, StatusCode, Url};
 use serde_json::{Value, json};
 
@@ -1319,16 +1319,14 @@ pub struct BriefAccess {
     pub automations: bool,
 }
 
-pub fn brief_access(setting: impl Fn(&str) -> Value, pro: bool) -> BriefAccess {
+pub fn brief_access(setting: impl Fn(&str) -> Value) -> BriefAccess {
     let text = |key: &str| setting(key).as_str().unwrap_or_default().trim().to_owned();
-    let provider = text("current_llm_provider");
     let ready = setting("intelligence_disabled") != Value::Bool(true)
-        && !provider.is_empty()
-        && !text("current_llm_model").is_empty()
-        && (pro || !matches!(provider.as_str(), "grail" | "hyprnote"));
+        && !text("current_llm_provider").is_empty()
+        && !text("current_llm_model").is_empty();
     BriefAccess {
         auto: ready && setting("auto_pre_meeting_brief") != Value::Bool(false),
-        automations: ready && pro,
+        automations: ready,
     }
 }
 
@@ -2137,44 +2135,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn automatic_briefs_follow_the_buttons_model_gate_and_their_own_switch() {
-        let access = |settings: Value, pro: bool| brief_access(|key| settings[key].clone(), pro);
-        let byok = json!({"current_llm_provider": "openai", "current_llm_model": "gpt-5"});
-        let hosted = json!({"current_llm_provider": "grail", "current_llm_model": "auto"});
+    fn automatic_briefs_follow_the_model_gate_and_their_own_switch() {
+        let access = |settings: Value| brief_access(|key| settings[key].clone());
+        let configured =
+            json!({"current_llm_provider": "claude_code", "current_llm_model": "sonnet"});
 
         assert_eq!(
-            access(byok.clone(), false),
-            BriefAccess {
-                auto: true,
-                automations: false
-            }
-        );
-        assert_eq!(
-            access(byok.clone(), true),
+            access(configured.clone()),
             BriefAccess {
                 auto: true,
                 automations: true
             }
         );
-        assert!(!access(hosted.clone(), false).auto);
-        assert!(access(hosted, true).auto);
 
-        let mut off = byok.clone();
+        let mut off = configured.clone();
         off["auto_pre_meeting_brief"] = json!(false);
         assert_eq!(
-            access(off, true),
+            access(off),
             BriefAccess {
                 auto: false,
                 automations: true
             }
         );
         for blocked in [
-            json!({"current_llm_provider": "openai", "current_llm_model": "gpt-5", "intelligence_disabled": true}),
-            json!({"current_llm_provider": "openai", "current_llm_model": ""}),
-            json!({"current_llm_provider": "", "current_llm_model": "gpt-5"}),
+            json!({"current_llm_provider": "claude_code", "current_llm_model": "sonnet", "intelligence_disabled": true}),
+            json!({"current_llm_provider": "claude_code", "current_llm_model": ""}),
+            json!({"current_llm_provider": "", "current_llm_model": "sonnet"}),
         ] {
             assert_eq!(
-                access(blocked.clone(), true),
+                access(blocked.clone()),
                 BriefAccess {
                     auto: false,
                     automations: false

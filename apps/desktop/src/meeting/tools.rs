@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::sync::oneshot;
 
-pub use super::tool_search::WebAccess;
 use super::{
     ai::{MeetingTool, ReviewOpener, ToolContext, ToolExecutor},
     model::{MAX_TEXT, failure},
@@ -215,20 +214,14 @@ impl Approvals {
     }
 }
 
-pub fn executor(
-    runtime: RuntimeHandle,
-    approvals: Approvals,
-    web: Option<WebAccess>,
-) -> ToolExecutor {
+pub fn executor(runtime: RuntimeHandle, approvals: Approvals) -> ToolExecutor {
     Arc::new(move |tool, context, cancellation| {
         let runtime = runtime.clone();
         let approvals = approvals.clone();
-        let web = web.clone();
         Box::pin(async move {
             let services = Services {
                 runtime: &runtime,
                 approvals: &approvals,
-                web: web.as_ref(),
             };
             execute(services, tool, context, cancellation).await
         })
@@ -238,10 +231,7 @@ pub fn executor(
 struct Services<'a> {
     runtime: &'a RuntimeHandle,
     approvals: &'a Approvals,
-    web: Option<&'a WebAccess>,
 }
-
-pub(crate) const PRO_REQUIRED: &str = "This requires Grail Pro. Explain that an upgrade is required; do not claim the action succeeded.";
 
 async fn execute(
     services: Services<'_>,
@@ -249,23 +239,9 @@ async fn execute(
     context: ToolContext,
     cancellation: CancellationToken,
 ) -> Result<Value> {
-    let Services {
-        runtime,
-        approvals,
-        web,
-    } = services;
+    let Services { runtime, approvals } = services;
     if cancellation.is_cancelled() {
         return Err(ServiceError::Cancelled);
-    }
-    let pro_only = matches!(
-        tool,
-        MeetingTool::GetRecurringMeetingHistory(_)
-            | MeetingTool::ReadFolderMaterial { .. }
-            | MeetingTool::FindRelatedMeetings { .. }
-            | MeetingTool::WebSearch { .. }
-    );
-    if pro_only && !context.pro {
-        return Err(failure(PRO_REQUIRED));
     }
     match tool {
         MeetingTool::EditMemo {
@@ -596,23 +572,6 @@ async fn execute(
                     context: &context,
                     cancellation: &cancellation,
                 },
-            )
-            .await
-        }
-        MeetingTool::WebSearch {
-            query,
-            include_domains,
-            exclude_domains,
-            limit,
-        } => {
-            super::tool_search::web_search(
-                web,
-                json!({
-                    "query": query,
-                    "numResults": limit,
-                    "includeDomains": include_domains,
-                    "excludeDomains": exclude_domains,
-                }),
             )
             .await
         }

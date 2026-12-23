@@ -247,14 +247,6 @@ impl Contacts {
         self.list.clone()
     }
 
-    pub fn set_viewer(&mut self, viewer: Option<Arc<str>>, cx: &mut Context<Self>) {
-        if self.viewer != viewer {
-            self.viewer = viewer;
-            self.list.update(cx, |_, cx| cx.notify());
-            cx.notify();
-        }
-    }
-
     pub fn activate(&mut self, cx: &mut Context<Self>) {
         if self.watching {
             return;

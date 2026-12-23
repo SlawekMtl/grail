@@ -19,16 +19,6 @@ impl ProviderInfo {
 
 pub const STT: &[ProviderInfo] = &[
     ProviderInfo {
-        id: "grail",
-        name: "Grail",
-        badge: Some("Recommended"),
-        base_url: "",
-        needs_base_url: false,
-        needs_api_key: false,
-        subscription: false,
-        built_in: true,
-    },
-    ProviderInfo {
         id: "soniqo",
         name: "Soniqo",
         badge: Some("On device"),
@@ -462,16 +452,6 @@ pub const STT: &[ProviderInfo] = &[
 
 pub const LLM: &[ProviderInfo] = &[
     ProviderInfo {
-        id: "grail",
-        name: "Grail",
-        badge: Some("Recommended"),
-        base_url: "",
-        needs_base_url: false,
-        needs_api_key: false,
-        subscription: false,
-        built_in: true,
-    },
-    ProviderInfo {
         id: "claude_code",
         name: "Claude Code",
         badge: Some("Subscription"),
@@ -860,7 +840,6 @@ pub fn stt_models(provider: &str) -> &'static [&'static str] {
             "zoom-scribe-pt",
             "zoom-scribe-es",
         ],
-        "grail" => &["cloud"],
         "soniqo" => &["soniqo-parakeet-streaming", "soniqo-parakeet-batch"],
         "apple_speech" => &["apple-speech"],
         "local_file" => &[
@@ -994,7 +973,6 @@ pub fn stt_model_label(model: &str) -> &str {
         "zoom-scribe-es" => "Zoom Scribe Spanish",
         "qwen3-asr-fast" => "Qwen3 ASR Fast",
         "qwen3-asr" => "Qwen3 ASR",
-        "cloud" => "Pro (Cloud)",
         "local-file" => "whisper.cpp .bin",
         "whisper-tiny" => "Whisper Tiny (Multilingual)",
         "whisper-tiny-en" => "Whisper Tiny (English)",
@@ -1114,17 +1092,8 @@ pub fn stt_model_label(model: &str) -> &str {
     }
 }
 
-pub fn stt_model<'a>(provider: &str, model: &'a str) -> &'a str {
-    if model.is_empty() && matches!(provider, "grail" | "hyprnote") {
-        "cloud"
-    } else {
-        model
-    }
-}
-
 pub fn default_stt_model(provider: &str) -> Option<&'static str> {
     Some(match provider {
-        "grail" => "cloud",
         "zoom_scribe" => "zoom-scribe-multilingual",
         "soniqo" => "soniqo-parakeet-streaming",
         "apple_speech" => "apple-speech",
@@ -1170,29 +1139,6 @@ pub fn default_stt_model(provider: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-
-pub const GRAIL_LLM_MODELS: &[(&str, &str)] = &[
-    ("Auto", "Pro (Cloud)"),
-    ("~anthropic/claude-sonnet-latest", "Claude Sonnet"),
-    ("~anthropic/claude-opus-latest", "Claude Opus"),
-    ("~anthropic/claude-haiku-latest", "Claude Haiku"),
-    ("~openai/gpt-sol-latest", "GPT Sol"),
-    ("~openai/gpt-astra-latest", "GPT Astra"),
-    ("~openai/gpt-terra-latest", "GPT Terra"),
-    ("~openai/gpt-luna-latest", "GPT Luna"),
-    ("~google/gemini-pro-latest", "Gemini Pro"),
-    ("~google/gemini-flash-latest", "Gemini Flash"),
-    ("~google/gemini-neon-latest", "Gemini Neon"),
-    ("~google/gemini-hydrogen-latest", "Gemini Hydrogen"),
-    ("~google/gemini-carbon-latest", "Gemini Carbon"),
-    ("~x-ai/grok-latest", "Grok"),
-    ("~moonshotai/kimi-latest", "Kimi"),
-    ("~moonshotai/kimi-pro-latest", "Kimi Pro"),
-    ("~deepseek/deepseek-pro-latest", "DeepSeek Pro"),
-    ("~deepseek/deepseek-flash-latest", "DeepSeek Flash"),
-    ("~z-ai/glm-latest", "GLM"),
-    ("~z-ai/glm-flash-latest", "GLM Flash"),
-];
 
 pub fn stt_description(provider: &str) -> Option<&'static str> {
     (provider == "custom").then_some("Deepgram-compatible")

@@ -19,12 +19,18 @@ too_many_arguments = "allow"
 large_enum_variant = "allow"
 
 [workspace.dependencies]
+anyhow = "1"
+axum = "0.8"
+base64 = "0.22.1"
+block2 = "0.6"
+chrono = "0.4"
+chrono-tz = "0.10"
+dirs = "6.0.0"
+futures-util = "0.3.31"
 grail-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
 grail-am = { path = "../../crates/am", package = "am" }
 grail-analytics = { path = "../../crates/analytics", package = "analytics" }
-grail-api-client = { path = "../../crates/api-client", package = "api-client" }
 grail-apple-calendar = { path = "../../crates/apple-calendar", package = "apple-calendar" }
-grail-attachment-sync-core = { path = "../../crates/attachment-sync-core", package = "attachment-sync-core" }
 grail-audio = { path = "../../crates/audio", package = "audio" }
 grail-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
 grail-audio-mock = { path = "../../crates/audio-mock", package = "audio-mock" }
@@ -37,11 +43,9 @@ grail-db-app = { path = "../../crates/db-app", package = "db-app" }
 grail-db-core = { path = "../../crates/db-core", package = "db-core" }
 grail-db-execute = { path = "../../crates/db-execute", package = "db-execute" }
 grail-db-reactive = { path = "../../crates/db-reactive", package = "db-reactive" }
-grail-db-sync = { path = "../../crates/db-sync", package = "db-sync" }
 grail-desktop-identity = { path = "../../crates/desktop-identity", package = "desktop-identity" }
 grail-detect = { path = "../../crates/detect", package = "detect" }
 grail-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = "dictation-ui-macos" }
-grail-e2ee = { path = "../../crates/e2ee", package = "e2ee" }
 grail-export-core = { path = "../../crates/export-core", package = "export-core" }
 grail-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 grail-hooks = { path = "../../crates/hooks", package = "hooks" }
@@ -60,7 +64,6 @@ grail-search-core = { path = "../../crates/search-core", package = "search-core"
 grail-session-ingest = { path = "../../crates/session-ingest", package = "session-ingest" }
 grail-shortcut-macos = { path = "../../crates/shortcut-macos", package = "shortcut-macos" }
 grail-storage = { path = "../../crates/storage", package = "storage" }
-grail-supabase-auth = { path = "../../crates/supabase-auth", package = "supabase-auth" }
 grail-template-app = { path = "../../crates/template-app", package = "template-app" }
 grail-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
 grail-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "transcribe-soniqo" }
@@ -70,14 +73,6 @@ grail-transcript = { path = "../../crates/transcript", package = "transcript" }
 grail-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
 grail-user-error = { path = "../../crates/user-error", package = "user-error" }
 grail-whisper-local = { path = "../../crates/whisper-local", package = "whisper-local" }
-anyhow = "1"
-axum = "0.8"
-base64 = "0.22.1"
-block2 = "0.6"
-chrono = "0.4"
-chrono-tz = "0.10"
-dirs = "6.0.0"
-futures-util = "0.3.31"
 hound = "3.5.1"
 image = { version = "0.25.10", default-features = false, features = ["webp"] }
 keyring = "4.1.4"
@@ -114,11 +109,24 @@ opt-level = 1
 debug = false
 
 [dependencies]
+anyhow = { workspace = true }
+arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
+base64 = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+csv = "=1.4.0"
+desktop-antigravity = { path = "antigravity" }
+desktop-runtime = { path = "runtime" }
+dirs = { workspace = true }
+flate2 = "=1.1.9"
+futures = "0.3"
+futures-util = { workspace = true }
+global-hotkey = "=0.8.0"
+gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["profiler"] }
+gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
 grail-agent-access = { workspace = true }
 grail-am = { workspace = true }
 grail-analytics = { workspace = true }
-grail-api-client = { workspace = true }
-grail-attachment-sync-core = { workspace = true }
 grail-audio = { workspace = true }
 grail-audio-actual = { workspace = true }
 grail-audio-utils = { workspace = true }
@@ -127,10 +135,8 @@ grail-calendar-interface = { workspace = true }
 grail-camera-watermark-core = { workspace = true }
 grail-db-app = { workspace = true }
 grail-db-execute = { workspace = true }
-grail-db-sync = { workspace = true }
 grail-desktop-identity = { workspace = true }
 grail-detect = { workspace = true, features = ["list", "mic", "screen", "sleep"] }
-grail-e2ee = { workspace = true }
 grail-export-core = { workspace = true }
 grail-fs-sync-core = { workspace = true }
 grail-hooks = { workspace = true }
@@ -147,7 +153,6 @@ grail-model-downloader = { workspace = true }
 grail-notification-interface = { workspace = true }
 grail-session-ingest = { workspace = true }
 grail-storage = { workspace = true }
-grail-supabase-auth = { workspace = true, features = ["refresh"] }
 grail-template-app = { workspace = true }
 grail-tiptap = { workspace = true }
 grail-transcribe-soniqo = { workspace = true }
@@ -155,21 +160,6 @@ grail-transcribe-speechanalyzer = { workspace = true }
 grail-transcript = { workspace = true }
 grail-transcription-core = { workspace = true }
 grail-user-error = { workspace = true }
-anyhow = { workspace = true }
-arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
-base64 = { workspace = true }
-chrono = { workspace = true }
-chrono-tz = { workspace = true }
-csv = "=1.4.0"
-desktop-antigravity = { path = "antigravity" }
-desktop-runtime = { path = "runtime" }
-dirs = { workspace = true }
-flate2 = "=1.1.9"
-futures = "0.3"
-futures-util = { workspace = true }
-global-hotkey = "=0.8.0"
-gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["profiler"] }
-gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
 hound = { workspace = true }
 html5ever = "=0.38.0"
 httpdate = "1"
@@ -215,9 +205,9 @@ harness = false
 flate2 = "=1.1.9"
 
 [dev-dependencies]
-grail-audio-mock = { workspace = true }
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["test-support"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit", "test-support"] }
+grail-audio-mock = { workspace = true }
 raw-window-handle = "0.6"
 tempfile = { workspace = true }
 tokio-tungstenite = { workspace = true }

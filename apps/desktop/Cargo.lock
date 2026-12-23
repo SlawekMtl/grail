@@ -442,10 +442,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4b46cbb362ab8752921c97e041f5e366ee6297bd428a31275b9fcf1e380f7299"
 
 [[package]]
-name = "grail-http-utils"
-version = "0.1.0"
-
-[[package]]
 name = "annotate-snippets"
 version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1087,28 +1083,6 @@ dependencies = [
  "atspi-common 0.13.0",
  "serde",
  "zbus",
-]
-
-[[package]]
-name = "attachment-sync-core"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "db-app",
- "e2ee",
- "futures-util",
- "reqwest 0.13.2",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "sqlx",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "tokio-util",
- "url",
- "uuid",
 ]
 
 [[package]]
@@ -3228,23 +3202,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "db-sync"
-version = "0.1.0"
-dependencies = [
- "db-app",
- "db-core",
- "e2ee",
- "futures-util",
- "reqwest 0.13.2",
- "rustls",
- "serde",
- "serde_json",
- "sqlx",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "deadpool"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3398,15 +3355,12 @@ dependencies = [
  "agent-access",
  "am",
  "analytics",
- "grail-http-utils",
  "anyhow",
- "api-client",
  "apple-calendar",
  "apple-todo",
  "arboard",
  "ashpd 0.11.1",
  "atspi 0.25.0",
- "attachment-sync-core",
  "audio",
  "audio-actual",
  "audio-mock",
@@ -3423,14 +3377,12 @@ dependencies = [
  "csv",
  "db-app",
  "db-execute",
- "db-sync",
  "desktop-antigravity",
  "desktop-identity",
  "desktop-runtime",
  "detect",
  "dictation-ui-macos",
  "dirs 6.0.0",
- "e2ee",
  "export-core",
  "flate2",
  "fs-sync-core",
@@ -3439,6 +3391,7 @@ dependencies = [
  "global-hotkey",
  "gpui",
  "gpui_platform",
+ "grail-http-utils",
  "gtk",
  "hooks",
  "host",
@@ -3485,7 +3438,6 @@ dependencies = [
  "shortcut-macos",
  "sqlx",
  "storage",
- "supabase-auth",
  "swift-rs",
  "sys-locale",
  "tar",
@@ -5014,8 +4966,8 @@ dependencies = [
 name = "google-calendar"
 version = "0.1.0"
 dependencies = [
- "grail-http-utils",
  "chrono",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -5385,6 +5337,10 @@ dependencies = [
  "windows-numerics 0.3.1",
  "windows-registry",
 ]
+
+[[package]]
+name = "grail-http-utils"
+version = "0.1.0"
 
 [[package]]
 name = "gtk"
@@ -7462,9 +7418,9 @@ dependencies = [
 name = "meeting-import"
 version = "0.1.0"
 dependencies = [
- "grail-http-utils",
  "chrono",
  "dirs 6.0.0",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -8952,8 +8908,8 @@ dependencies = [
 name = "outlook-calendar"
 version = "0.1.0"
 dependencies = [
- "grail-http-utils",
  "chrono",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -8985,11 +8941,11 @@ name = "owhisper-client"
 version = "0.0.1"
 dependencies = [
  "am",
- "grail-http-utils",
  "audio-utils",
  "base64 0.22.1",
  "bytes",
  "futures-util",
+ "grail-http-utils",
  "hound",
  "http 1.4.0",
  "language",
@@ -10941,7 +10897,6 @@ checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -12254,20 +12209,6 @@ dependencies = [
  "rayon",
  "tracing",
  "ztracing",
-]
-
-[[package]]
-name = "supabase-auth"
-version = "0.1.0"
-dependencies = [
- "backon",
- "base64 0.22.1",
- "chrono",
- "reqwest 0.13.2",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
 ]
 
 [[package]]
@@ -16679,8 +16620,8 @@ checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
 name = "zoom"
 version = "0.1.0"
 dependencies = [
- "grail-http-utils",
  "chrono",
+ "grail-http-utils",
  "serde",
  "serde_json",
  "thiserror 2.0.18",

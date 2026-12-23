@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::{cell::RefCell, rc::Rc};
 
-use grail_listener_core::{DegradedError, LiveTranscriptSegment};
 use desktop_runtime::{CancellationToken, RuntimeHandle, SessionId};
 use futures::{StreamExt as _, channel::mpsc::UnboundedReceiver, future::poll_fn};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString, Task};
+use grail_listener_core::{DegradedError, LiveTranscriptSegment};
 use serde_json::json;
 
 use super::MeetingServices;
@@ -431,7 +431,6 @@ pub fn online() -> bool {
 }
 
 pub fn paused_message(degraded: Option<&DegradedError>, provider: &str, online: bool) -> String {
-    let cloud = provider == "grail";
     let local = LOCAL_PROVIDERS.contains(&provider);
     let name = crate::product::provider_catalog::STT
         .iter()
@@ -451,27 +450,15 @@ pub fn paused_message(degraded: Option<&DegradedError>, provider: &str, online: 
     };
     let cause = match degraded {
         _ if !online && !local => "you're offline".to_owned(),
-        Some(DegradedError::AuthenticationFailed { .. }) if cloud => {
-            "Grail couldn't verify your account".to_owned()
-        }
         Some(DegradedError::AuthenticationFailed { .. }) => format!("{name} rejected your API key"),
-        Some(DegradedError::ProviderConfiguration { .. }) if cloud => {
-            "our speech-to-text provider rejected the request".to_owned()
-        }
         Some(DegradedError::ProviderConfiguration { .. }) => {
             format!("{name} rejected the transcription settings")
         }
         Some(DegradedError::StreamError { message }) if provider_side(message) => {
-            if cloud {
-                "our speech-to-text provider is having an outage".to_owned()
-            } else {
-                format!("{name} is having an outage")
-            }
+            format!("{name} is having an outage")
         }
-        Some(_) if cloud => "Grail's transcription server is having issues".to_owned(),
         Some(_) if local => "the local transcription model stopped responding".to_owned(),
         Some(_) => format!("Grail can't reach {name}"),
-        None if cloud => "Grail's transcription server stopped sending words".to_owned(),
         None => format!("{name} stopped sending words"),
     };
     format!(
@@ -766,13 +753,6 @@ mod tests {
         assert!(
             paused_message(Some(&outage), "deepgram", true)
                 .contains("because Deepgram is having an outage.")
-        );
-        let auth = DegradedError::AuthenticationFailed {
-            provider: "grail".into(),
-        };
-        assert!(
-            paused_message(Some(&auth), "grail", true)
-                .contains("because Grail couldn't verify your account.")
         );
         assert!(
             paused_message(Some(&DegradedError::ConnectionTimeout), "soniqo", true)

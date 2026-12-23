@@ -16,9 +16,9 @@ pub mod whisper;
 
 use std::{path::PathBuf, sync::Arc};
 
-use grail_calendar::CalendarProviderType;
 use desktop_runtime::{Result, RuntimeHandle, ServiceError};
 use futures::future::BoxFuture;
+use grail_calendar::CalendarProviderType;
 
 use super::services::{
     Action, Field, Mutation, Operation, Outcome, Panel, ProductServices, Request, Row, Surface,
@@ -47,7 +47,6 @@ pub trait HostEffects: Send + Sync {
 #[derive(Clone)]
 pub struct LocalServices {
     pub runtime: RuntimeHandle,
-    pub cloud: Arc<dyn ProductServices>,
     pub host: Arc<dyn HostEffects>,
     pub permissions: NativePermissions,
     pub models: Arc<models::ModelService>,
@@ -68,9 +67,6 @@ impl ProductServices for LocalServices {
     }
 
     fn load(&self, surface: Surface, request: Request) -> BoxFuture<'static, Result<Panel>> {
-        if !owned(surface) {
-            return self.cloud.load(surface, request);
-        }
         let this = self.clone();
         Box::pin(async move {
             this.runtime
@@ -93,24 +89,6 @@ impl ProductServices for LocalServices {
         request: Request,
         mutation: Mutation,
     ) -> BoxFuture<'static, Result<Outcome>> {
-        if !owned(surface)
-            || matches!(
-                mutation.operation.action,
-                Action::ConnectImport
-                    | Action::SyncImport
-                    | Action::EnableCloudApi
-                    | Action::BackfillCloudApi
-                    | Action::CreateApiKey
-                    | Action::CopyApiKey
-                    | Action::RevokeApiKey
-                    | Action::CreateWebhook
-                    | Action::DeleteWebhook
-                    | Action::SetWebhookActive
-                    | Action::TestWebhook
-            )
-        {
-            return self.cloud.perform(surface, request, mutation);
-        }
         let this = self.clone();
         Box::pin(async move {
             this.runtime
@@ -122,20 +100,6 @@ impl ProductServices for LocalServices {
                 .await
         })
     }
-}
-
-fn owned(surface: Surface) -> bool {
-    matches!(
-        surface,
-        Surface::Onboarding
-            | Surface::Permissions
-            | Surface::Imports
-            | Surface::Exports
-            | Surface::Models
-            | Surface::Calendar
-            | Surface::Developers
-            | Surface::Storage
-    )
 }
 
 impl LocalServices {
@@ -328,49 +292,12 @@ impl LocalServices {
             Surface::Calendar => {
                 let offset = self.calendar.page(&request.scope)?;
                 let mut discovered = Vec::new();
-                let connections = match self
-                    .calendar
-                    .server_connections(request.cancel.clone())
-                    .await
-                {
-                    Ok(snapshot) => {
-                        let (ready, deferred) = self
-                            .calendar
-                            .retire_missing_and_filter_connections(&self.runtime, &snapshot)
-                            .await?;
-                        for (provider, error) in deferred {
-                            tracing::warn!(
-                                ?provider,
-                                %error,
-                                "deferring calendar discovery until connection retirement succeeds"
-                            );
-                            rows.push(row(
-                                &format!("retirement-status:{}", provider_id(provider)),
-                                "Calendar account",
-                                &error.to_string(),
-                            ));
-                        }
-                        ready
-                    }
-                    Err(ServiceError::Cancelled) => return Err(ServiceError::Cancelled),
-                    Err(error) => {
-                        rows.push(row(
-                            "connection-status",
-                            "Calendar account",
-                            &error.to_string(),
-                        ));
-                        Vec::new()
-                    }
-                };
-                for provider in grail_calendar::available_providers() {
+                let provider = CalendarProviderType::Apple;
+                if grail_calendar::available_providers().contains(&provider) {
                     let id = provider_id(provider);
                     rows.push(row(
                         id,
-                        match provider {
-                            CalendarProviderType::Apple => "Apple Calendar",
-                            CalendarProviderType::Google => "Google Calendar",
-                            CalendarProviderType::Outlook => "Outlook Calendar",
-                        },
+                        "Apple Calendar",
                         "Connect your calendar to see upcoming meetings",
                     ));
                     actions.push(operation(
@@ -379,25 +306,14 @@ impl LocalServices {
                         Action::ConnectCalendar,
                         Some(id),
                     ));
-                    let ids: Vec<(String, Option<String>)> = if id == "apple" {
-                        vec![("apple".into(), None)]
-                    } else {
-                        connections
-                            .iter()
-                            .filter(|entry| entry.provider == provider)
-                            .map(|entry| {
-                                (entry.connection_id.clone(), entry.account_identity.clone())
-                            })
-                            .collect()
-                    };
-                    for (connection, account_identity) in ids {
+                    {
+                        let connection = id.to_owned();
                         match self
                             .calendar
-                            .discover_with_identity(
+                            .discover(
                                 &self.runtime,
                                 provider,
                                 connection.clone(),
-                                account_identity,
                                 request.cancel.clone(),
                             )
                             .await
@@ -408,9 +324,6 @@ impl LocalServices {
                                     &connection,
                                     &calendars,
                                 );
-                                if calendars.is_empty() && id != "apple" {
-                                    discovered.push(serde_json::json!({"id":format!("{id}:{connection}"),"name":format!("{id} account"),"connection_only":true,"provider":id,"connection":connection}));
-                                }
                                 discovered.extend(calendars);
                             }
                             Err(ServiceError::Cancelled) => return Err(ServiceError::Cancelled),
@@ -432,7 +345,6 @@ impl LocalServices {
                 }
                 discovered.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
                 let offset = offset.min(discovered.len().saturating_sub(1) / 24 * 24);
-                let mut connections = std::collections::BTreeSet::new();
                 for calendar in discovered.iter().skip(offset).take(24) {
                     let key = calendar["id"].as_str().ok_or(ServiceError::Conflict)?;
                     let enabled = calendar["enabled"].as_bool().unwrap_or(false);
@@ -478,28 +390,11 @@ impl LocalServices {
                         calendar["name"].as_str().unwrap_or("Untitled"),
                         if enabled { "Enabled" } else { "Disabled" },
                     ));
-                    if calendar["connection_only"] != true {
-                        actions.push(operation(
-                            key,
-                            if enabled { "Disable" } else { "Enable" },
-                            Action::SelectProvider,
-                            Some(key),
-                        ));
-                    }
-                    if calendar["provider"] != "apple" {
-                        connections.insert(format!(
-                            "{}:{}",
-                            calendar["provider"].as_str().unwrap_or(""),
-                            calendar["connection"].as_str().unwrap_or("")
-                        ));
-                    }
-                }
-                for connection in connections {
                     actions.push(operation(
-                        &format!("disconnect:{connection}"),
-                        "Disconnect account",
-                        Action::DisconnectCalendar,
-                        Some(&connection),
+                        key,
+                        if enabled { "Disable" } else { "Enable" },
+                        Action::SelectProvider,
+                        Some(key),
                     ));
                 }
                 if offset > 0 {
@@ -663,33 +558,17 @@ impl LocalServices {
                 }
             }
             (Surface::Calendar, Action::ConnectCalendar) => {
-                let provider = parse_provider(target)?;
-                if provider == CalendarProviderType::Apple {
-                    let permissions = self.permissions.clone();
-                    let status = tokio::task::spawn_blocking(move || {
-                        permissions.request(Permission::Calendar)
-                    })
-                    .await
-                    .map_err(failure)?;
-                    if let Status::Denied(error) = status {
-                        return Err(failure(error));
-                    }
-                } else {
-                    self.calendar.auth.connect(provider, request.cancel).await?;
+                if parse_provider(target)? != CalendarProviderType::Apple {
+                    return Err(ServiceError::Conflict);
                 }
-            }
-            (Surface::Calendar, Action::DisconnectCalendar) => {
-                let (provider, connection) = target
-                    .split_once(':')
-                    .ok_or_else(|| failure("Missing calendar connection"))?;
-                let provider_type = parse_provider(provider)?;
-                self.calendar
-                    .auth
-                    .disconnect(provider_type, connection.into(), request.cancel)
-                    .await?;
-                self.calendar
-                    .retire_disconnected_connection(&self.runtime, provider_type, connection.into())
-                    .await?;
+                let permissions = self.permissions.clone();
+                let status =
+                    tokio::task::spawn_blocking(move || permissions.request(Permission::Calendar))
+                        .await
+                        .map_err(failure)?;
+                if let Status::Denied(error) = status {
+                    return Err(failure(error));
+                }
             }
             (Surface::Calendar, Action::SelectProvider) => {
                 self.calendar

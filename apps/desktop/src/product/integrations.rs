@@ -6,13 +6,8 @@ use gpui::{App, AsyncApp, Global};
 use serde_json::Value;
 
 pub const SETUP_ERROR: &str = "Could not start the integration setup. Try again.";
-pub const PRO_REQUIRED: &str = "This requires Grail Pro";
 pub const POLL: Duration = Duration::from_secs(2);
 pub const TIMEOUT: Duration = Duration::from_secs(5 * 60);
-
-pub fn is_pro_required(error: &ServiceError) -> bool {
-    matches!(error, ServiceError::Failed(message) if message.as_ref() == PRO_REQUIRED)
-}
 
 pub fn setup_error_message(error: &ServiceError, cx: &App) -> String {
     setup_error_for(error, crate::i18n::current_locale(cx))
@@ -101,11 +96,8 @@ pub struct Installed(pub Arc<dyn Integrations>);
 impl Global for Installed {}
 
 pub fn installed(cx: &App) -> Option<Arc<dyn Integrations>> {
-    if let Some(installed) = cx.try_global::<Installed>() {
-        return Some(installed.0.clone());
-    }
-    cx.try_global::<super::sharing::SharingCloud>()
-        .map(|cloud| Arc::new(cloud.0.clone()) as Arc<dyn Integrations>)
+    cx.try_global::<Installed>()
+        .map(|installed| installed.0.clone())
 }
 
 pub async fn wait_for_connection(
@@ -222,7 +214,6 @@ mod tests {
         for message in [
             "Your session has expired. Sign in again",
             "Sign in to continue",
-            PRO_REQUIRED,
             "Cloud request failed; retry when online",
             "connection not found or not owned by user",
         ] {

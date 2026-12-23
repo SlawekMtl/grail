@@ -3,12 +3,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use chrono::{DateTime, Utc};
+use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError};
 use grail_calendar::{CalendarEvent, CalendarListItem, CalendarProviderType, EventFilter};
 use grail_calendar_interface::{AttendeeRole, EventStatus};
 use grail_db_execute::{DbExecutor, TransactionStatement as DbStatement};
-use chrono::{DateTime, Utc};
-use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError};
-use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -17,49 +16,7 @@ use super::failure;
 use crate::product::services::Scope;
 
 const CONNECTION_OWNER_PREFIX: &str = "calendar_connection_owner:";
-const RECONNECT_REPLACEMENT_PREFIX: &str = "calendar_reconnect_replacement:";
 const RETIRED_CONNECTION_PREFIX: &str = "calendar_retired_connection:";
-
-pub struct AccessToken {
-    value: String,
-    account_id: Option<String>,
-}
-
-impl AccessToken {
-    pub fn new(value: String) -> Self {
-        Self {
-            value,
-            account_id: None,
-        }
-    }
-
-    pub fn with_account(value: String, account_id: impl Into<String>) -> Self {
-        let account_id = account_id.into();
-        Self {
-            value,
-            account_id: normalize_account_id(Some(&account_id)),
-        }
-    }
-
-    pub fn account_id(&self) -> Option<&str> {
-        self.account_id.as_deref()
-    }
-}
-
-pub trait CalendarAuth: Send + Sync {
-    fn token(&self, cancel: CancellationToken) -> BoxFuture<'static, Result<AccessToken>>;
-    fn connect(
-        &self,
-        provider: CalendarProviderType,
-        cancel: CancellationToken,
-    ) -> BoxFuture<'static, Result<()>>;
-    fn disconnect(
-        &self,
-        provider: CalendarProviderType,
-        connection: String,
-        cancel: CancellationToken,
-    ) -> BoxFuture<'static, Result<()>>;
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CalendarSyncIssue {
@@ -134,19 +91,6 @@ impl ConnectionSyncIssues {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServerConnection {
-    pub provider: CalendarProviderType,
-    pub connection_id: String,
-    pub account_identity: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServerConnections {
-    pub account_id: Option<String>,
-    pub connections: Vec<ServerConnection>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct ConnectionOwner {
     account_id: String,
@@ -154,13 +98,6 @@ struct ConnectionOwner {
     connection_id: String,
     #[serde(default)]
     account_identity: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct ReconnectReplacement {
-    account_id: String,
-    provider: String,
-    connection_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,8 +121,6 @@ struct RetiredConnection {
 
 #[derive(Clone)]
 pub struct CalendarService {
-    pub api_base: Arc<str>,
-    pub auth: Arc<dyn CalendarAuth>,
     page: Arc<Mutex<(Scope, usize)>>,
     sync_issues: Arc<Mutex<BTreeMap<String, ConnectionSyncIssues>>>,
 }
@@ -466,351 +401,18 @@ impl CalendarService {
         Ok(outcome)
     }
 
-    pub async fn retire_disconnected_connection(
-        &self,
-        runtime: &RuntimeHandle,
-        provider: CalendarProviderType,
-        connection: String,
-    ) -> Result<()> {
-        self.set_sync_issue(provider, &connection, None);
-        let name = super::provider_id(provider);
-        let owner_key = connection_owner_key(provider, &connection);
-        let reconnect_key = reconnect_replacement_key(provider, &connection);
-        let retired_key = retired_connection_key(provider, &connection);
-        runtime
-            .submit(move |services| async move {
-                services
-                    .executor
-                    .execute_transaction(vec![
-                        DbStatement {
-                            sql: "UPDATE events SET deleted_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE calendar_id IN (SELECT id FROM calendars WHERE provider=? AND connection_id=?) AND deleted_at IS NULL".into(),
-                            params: vec![json!(name), json!(connection)],
-                            expected_rows_affected: None,
-                        },
-                        DbStatement {
-                            sql: "UPDATE calendars SET enabled=0,deleted_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE provider=? AND connection_id=?".into(),
-                            params: vec![json!(name), json!(connection)],
-                            expected_rows_affected: None,
-                        },
-                        delete_app_setting_statement(owner_key),
-                        delete_app_setting_statement(reconnect_key),
-                        delete_app_setting_statement(retired_key),
-                    ])
-                    .await
-                    .map_err(failure)?;
-                Ok(())
-            })?
-            .receive()
-            .await
-    }
-
-    pub async fn mark_reconnect_replacement(
-        &self,
-        runtime: &RuntimeHandle,
-        provider: CalendarProviderType,
-        account_id: &str,
-        connection_id: &str,
-    ) -> Result<()> {
-        mark_reconnect_replacement(runtime, provider, account_id, connection_id).await
-    }
-
-    pub async fn record_connection_owners(
-        &self,
-        runtime: &RuntimeHandle,
-        snapshot: &ServerConnections,
-    ) -> Result<()> {
-        let Some(account_id) = normalize_account_id(snapshot.account_id.as_deref()) else {
-            return Ok(());
-        };
-        let connections = snapshot.connections.clone();
-        if connections.is_empty() {
-            return Ok(());
-        }
-        runtime
-            .submit(move |services| async move {
-                let mut statements = Vec::new();
-                for provider in [CalendarProviderType::Google, CalendarProviderType::Outlook] {
-                    let entries: Vec<&ServerConnection> = connections
-                        .iter()
-                        .filter(|entry| {
-                            entry.provider == provider && !entry.connection_id.is_empty()
-                        })
-                        .collect();
-                    if entries.is_empty() {
-                        continue;
-                    }
-                    let existing_owners =
-                        load_connection_owners(&services.executor, provider).await?;
-                    let provider_name = super::provider_id(provider);
-                    for entry in entries {
-                        let merged_identity = normalize_identity(entry.account_identity.as_deref())
-                            .or_else(|| {
-                                existing_owners
-                                    .get(&entry.connection_id)
-                                    .filter(|owner| owner.account_id == account_id)
-                                    .and_then(|owner| owner.account_identity.clone())
-                            });
-                        statements.push(upsert_app_setting_statement(
-                            connection_owner_key(provider, &entry.connection_id),
-                            &ConnectionOwner {
-                                account_id: account_id.clone(),
-                                provider: provider_name.to_owned(),
-                                connection_id: entry.connection_id.clone(),
-                                account_identity: merged_identity,
-                            },
-                        )?);
-                    }
-                }
-                if !statements.is_empty() {
-                    services
-                        .executor
-                        .execute_transaction(statements)
-                        .await
-                        .map_err(failure)?;
-                }
-                Ok(())
-            })?
-            .receive()
-            .await
-    }
-
-    pub async fn retire_missing_and_filter_connections(
-        &self,
-        runtime: &RuntimeHandle,
-        snapshot: &ServerConnections,
-    ) -> Result<(
-        Vec<ServerConnection>,
-        Vec<(CalendarProviderType, ServiceError)>,
-    )> {
-        let mut ready_providers = Vec::new();
-        let mut deferred = Vec::new();
-        for provider in [CalendarProviderType::Google, CalendarProviderType::Outlook] {
-            match self
-                .retire_missing_connections(runtime, provider, snapshot)
-                .await
-            {
-                Ok(()) => ready_providers.push(provider),
-                Err(ServiceError::Cancelled) => return Err(ServiceError::Cancelled),
-                Err(error) => deferred.push((provider, error)),
-            }
-        }
-        let ready = snapshot
-            .connections
-            .iter()
-            .filter(|entry| ready_providers.contains(&entry.provider))
-            .cloned()
-            .collect();
-        Ok((ready, deferred))
-    }
-
-    pub async fn retire_missing_connections(
-        &self,
-        runtime: &RuntimeHandle,
-        provider: CalendarProviderType,
-        snapshot: &ServerConnections,
-    ) -> Result<()> {
+    fn apple_only(provider: CalendarProviderType) -> Result<()> {
         if provider == CalendarProviderType::Apple {
-            return Ok(());
-        }
-        let Some(account_id) = normalize_account_id(snapshot.account_id.as_deref()) else {
-            return Ok(());
-        };
-        let mut active = BTreeMap::<String, Option<String>>::new();
-        for entry in &snapshot.connections {
-            if entry.provider == provider && !entry.connection_id.is_empty() {
-                active.insert(
-                    entry.connection_id.clone(),
-                    normalize_identity(entry.account_identity.as_deref()),
-                );
-            }
-        }
-        let provider_name = super::provider_id(provider);
-        let this = self.clone();
-        runtime
-            .submit(move |services| async move {
-                let existing_owners = load_connection_owners(&services.executor, provider).await?;
-                let pending_replacements =
-                    load_reconnect_replacements(&services.executor, provider).await?;
-                let rows = services
-                    .executor
-                    .execute(
-                        "SELECT id, connection_id, tracking_id_calendar, source, enabled FROM calendars WHERE provider=? AND connection_id<>'' AND deleted_at IS NULL ORDER BY connection_id, id".into(),
-                        vec![json!(provider_name)],
-                    )
-                    .await
-                    .map_err(failure)?;
-                let mut missing = BTreeMap::<String, Vec<RetiredCalendar>>::new();
-                for row in rows {
-                    let Some(conn_id) = row["connection_id"].as_str() else {
-                        continue;
-                    };
-                    if active.contains_key(conn_id) {
-                        continue;
-                    }
-                    let owned_by_account = existing_owners
-                        .get(conn_id)
-                        .is_some_and(|owner| owner.account_id == account_id)
-                        || pending_replacements
-                            .get(conn_id)
-                            .is_some_and(|pending| pending.account_id == account_id);
-                    if !owned_by_account {
-                        continue;
-                    }
-                    missing
-                        .entry(conn_id.to_owned())
-                        .or_default()
-                        .push(RetiredCalendar {
-                            id: row["id"].as_str().unwrap_or_default().to_owned(),
-                            tracking_id_calendar: row["tracking_id_calendar"]
-                                .as_str()
-                                .unwrap_or_default()
-                                .to_owned(),
-                            source: row["source"].as_str().unwrap_or_default().to_owned(),
-                            enabled: row["enabled"].as_i64() == Some(1),
-                        });
-                }
-
-                let mut statements = Vec::new();
-                for (conn_id, incoming_identity) in &active {
-                    let merged_identity = incoming_identity.clone().or_else(|| {
-                        existing_owners
-                            .get(conn_id)
-                            .filter(|owner| owner.account_id == account_id)
-                            .and_then(|owner| owner.account_identity.clone())
-                    });
-                    statements.push(upsert_app_setting_statement(
-                        connection_owner_key(provider, conn_id),
-                        &ConnectionOwner {
-                            account_id: account_id.clone(),
-                            provider: provider_name.to_owned(),
-                            connection_id: conn_id.clone(),
-                            account_identity: merged_identity,
-                        },
-                    )?);
-                }
-
-                for (conn_id, calendars) in &missing {
-                    statements.push(DbStatement {
-                        sql: "UPDATE events SET deleted_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE calendar_id IN (SELECT id FROM calendars WHERE provider=? AND connection_id=?) AND deleted_at IS NULL".into(),
-                        params: vec![json!(provider_name), json!(conn_id)],
-                        expected_rows_affected: None,
-                    });
-                    statements.push(DbStatement {
-                        sql: "UPDATE calendars SET enabled=0,deleted_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE provider=? AND connection_id=? AND deleted_at IS NULL".into(),
-                        params: vec![json!(provider_name), json!(conn_id)],
-                        expected_rows_affected: None,
-                    });
-                    let preserve_for_reconnect = pending_replacements
-                        .get(conn_id)
-                        .is_some_and(|pending| pending.account_id == account_id);
-                    if preserve_for_reconnect {
-                        let account_identity = existing_owners
-                            .get(conn_id)
-                            .and_then(|owner| owner.account_identity.clone());
-                        statements.push(upsert_app_setting_statement(
-                            retired_connection_key(provider, conn_id),
-                            &RetiredConnection {
-                                account_id: account_id.clone(),
-                                provider: provider_name.to_owned(),
-                                connection_id: conn_id.clone(),
-                                account_identity,
-                                calendars: calendars.clone(),
-                            },
-                        )?);
-                        statements.push(delete_app_setting_statement(reconnect_replacement_key(
-                            provider, conn_id,
-                        )));
-                    } else {
-                        statements.push(delete_app_setting_statement(retired_connection_key(
-                            provider, conn_id,
-                        )));
-                    }
-                    statements.push(delete_app_setting_statement(connection_owner_key(
-                        provider, conn_id,
-                    )));
-                }
-
-                for (conn_id, owner) in &existing_owners {
-                    if owner.account_id == account_id
-                        && !active.contains_key(conn_id)
-                        && !missing.contains_key(conn_id)
-                    {
-                        statements.push(delete_app_setting_statement(connection_owner_key(
-                            provider, conn_id,
-                        )));
-                    }
-                }
-
-                for (conn_id, pending) in &pending_replacements {
-                    if pending.account_id == account_id
-                        && !active.contains_key(conn_id)
-                        && !missing.contains_key(conn_id)
-                    {
-                        statements.push(delete_app_setting_statement(reconnect_replacement_key(
-                            provider, conn_id,
-                        )));
-                    }
-                }
-
-                if !statements.is_empty() {
-                    services
-                        .executor
-                        .execute_transaction(statements)
-                        .await
-                        .map_err(failure)?;
-                }
-                for conn_id in missing.keys() {
-                    this.set_sync_issue(provider, conn_id, None);
-                }
-                Ok(())
-            })?
-            .receive()
-            .await
-    }
-
-    pub async fn reconcile(
-        &self,
-        runtime: &RuntimeHandle,
-        callback: desktop_runtime::deeplink::IntegrationCallback,
-        cancel: CancellationToken,
-    ) -> Result<()> {
-        if callback.status != "success" {
-            return Err(failure("Calendar connection was not completed"));
-        }
-        let provider = match callback.integration_id.as_str() {
-            "google-calendar" => CalendarProviderType::Google,
-            "outlook" => CalendarProviderType::Outlook,
-            _ => return Ok(()),
-        };
-        if let Some(connection) = callback.disconnected_connection_id {
-            self.retire_disconnected_connection(runtime, provider, connection)
-                .await?;
+            Ok(())
         } else {
-            let snapshot = self.server_connections(cancel.clone()).await?;
-            self.retire_missing_connections(runtime, provider, &snapshot)
-                .await?;
-            let accounts: Vec<(CalendarProviderType, String, Option<String>)> = snapshot
-                .connections
-                .into_iter()
-                .filter(|entry| entry.provider == provider)
-                .map(|entry| (entry.provider, entry.connection_id, entry.account_identity))
-                .collect();
-            let outcome = self
-                .sync_accounts_report(runtime, accounts.clone(), None, cancel)
-                .await?;
-            if !accounts.is_empty()
-                && !outcome.synced_any
-                && let Some(issue) = outcome.first_issue
-            {
-                return Err(failure(issue.message()));
-            }
+            Err(ServiceError::Unsupported(
+                "Google and Outlook calendars connected through Grail cloud, which this app no longer includes.".into(),
+            ))
         }
-        Ok(())
     }
-    pub fn new(api_base: Arc<str>, auth: Arc<dyn CalendarAuth>) -> Self {
+
+    pub fn new() -> Self {
         Self {
-            api_base,
-            auth,
             page: Arc::new(Mutex::new((Scope::default(), 0))),
             sync_issues: Arc::new(Mutex::new(BTreeMap::new())),
         }
@@ -1151,71 +753,6 @@ impl CalendarService {
             Ok(())
         })?.receive().await
     }
-    pub async fn server_connections(&self, cancel: CancellationToken) -> Result<ServerConnections> {
-        if cancel.is_cancelled() {
-            return Err(desktop_runtime::ServiceError::Cancelled);
-        }
-        let token = self.auth.token(cancel.clone()).await?;
-        let account_id = token.account_id().map(str::to_owned);
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert(
-            reqwest::header::AUTHORIZATION,
-            format!("Bearer {}", token.value)
-                .parse()
-                .map_err(|_| failure("Invalid calendar authorization"))?,
-        );
-        let client = grail_api_client::Client::new_with_client(
-            &self.api_base,
-            reqwest::Client::builder()
-                .default_headers(headers)
-                .timeout(std::time::Duration::from_secs(30))
-                .build()
-                .map_err(failure)?,
-        );
-        let connections = tokio::select! {
-            _ = cancel.cancelled() => return Err(desktop_runtime::ServiceError::Cancelled),
-            result = client.list_connections() => result.map_err(|_|failure("Calendar connection discovery failed"))?.into_inner().connections,
-        };
-        let mut parsed = Vec::new();
-        for connection in connections {
-            let provider = match connection.integration_id.as_str() {
-                "google-calendar" => CalendarProviderType::Google,
-                "outlook" => CalendarProviderType::Outlook,
-                _ => continue,
-            };
-            let account_identity = normalize_identity(connection.account_identity.as_deref());
-            parsed.push(ServerConnection {
-                provider,
-                connection_id: connection.connection_id,
-                account_identity,
-            });
-        }
-        Ok(ServerConnections {
-            account_id,
-            connections: parsed,
-        })
-    }
-
-    pub async fn connections(
-        &self,
-        cancel: CancellationToken,
-    ) -> Result<Vec<grail_calendar::ProviderConnectionIds>> {
-        let connections = self.server_connections(cancel).await?.connections;
-        Ok(
-            [CalendarProviderType::Google, CalendarProviderType::Outlook]
-                .into_iter()
-                .map(|provider| grail_calendar::ProviderConnectionIds {
-                    provider,
-                    connection_ids: connections
-                        .iter()
-                        .filter(|connection| connection.provider == provider)
-                        .map(|connection| connection.connection_id.clone())
-                        .collect(),
-                })
-                .collect(),
-        )
-    }
-
     pub fn create_event(
         &self,
         provider: CalendarProviderType,
@@ -1228,18 +765,6 @@ impl CalendarService {
         grail_calendar::parse_meeting_link(text)
     }
 
-    async fn token(
-        &self,
-        provider: CalendarProviderType,
-        cancel: CancellationToken,
-    ) -> Result<AccessToken> {
-        if provider == CalendarProviderType::Apple {
-            Ok(AccessToken::new(String::new()))
-        } else {
-            self.auth.token(cancel).await
-        }
-    }
-
     async fn calendars_with_account(
         &self,
         provider: CalendarProviderType,
@@ -1249,13 +774,12 @@ impl CalendarService {
         if cancel.is_cancelled() {
             return Err(desktop_runtime::ServiceError::Cancelled);
         }
-        let token = self.token(provider, cancel.clone()).await?;
-        let account_id = token.account_id().map(str::to_owned);
+        Self::apple_only(provider)?;
         let calendars = tokio::select! {
             _ = cancel.cancelled() => return Err(desktop_runtime::ServiceError::Cancelled),
-            result = grail_calendar::list_calendars(&self.api_base, &token.value, provider, connection) => result.map_err(failure)?,
+            result = grail_calendar::list_calendars("", "", provider, connection) => result.map_err(failure)?,
         };
-        Ok((calendars, account_id))
+        Ok((calendars, None))
     }
 
     pub async fn calendars(
@@ -1279,49 +803,12 @@ impl CalendarService {
         if cancel.is_cancelled() {
             return Err(desktop_runtime::ServiceError::Cancelled);
         }
-        let token = self.token(provider, cancel.clone()).await?;
+        Self::apple_only(provider)?;
         tokio::select! {
             _ = cancel.cancelled() => Err(desktop_runtime::ServiceError::Cancelled),
-            result = grail_calendar::list_events(&self.api_base, &token.value, provider, connection, filter) => result.map_err(failure),
+            result = grail_calendar::list_events("", "", provider, connection, filter) => result.map_err(failure),
         }
     }
-}
-
-pub async fn mark_reconnect_replacement(
-    runtime: &RuntimeHandle,
-    provider: CalendarProviderType,
-    account_id: &str,
-    connection_id: &str,
-) -> Result<()> {
-    if provider == CalendarProviderType::Apple {
-        return Ok(());
-    }
-    let Some(account_id) = normalize_account_id(Some(account_id)) else {
-        return Ok(());
-    };
-    let connection_id = connection_id.trim();
-    if connection_id.is_empty() {
-        return Ok(());
-    }
-    let provider_name = super::provider_id(provider);
-    let key = reconnect_replacement_key(provider, connection_id);
-    let record = ReconnectReplacement {
-        account_id,
-        provider: provider_name.to_owned(),
-        connection_id: connection_id.to_owned(),
-    };
-    runtime
-        .submit(move |services| async move {
-            let statement = upsert_app_setting_statement(key, &record)?;
-            services
-                .executor
-                .execute_transaction(vec![statement])
-                .await
-                .map_err(failure)?;
-            Ok(())
-        })?
-        .receive()
-        .await
 }
 
 fn connection_owner_prefix(provider: CalendarProviderType) -> String {
@@ -1332,26 +819,11 @@ fn connection_owner_key(provider: CalendarProviderType, connection_id: &str) -> 
     format!("{}{connection_id}", connection_owner_prefix(provider))
 }
 
-fn reconnect_replacement_prefix(provider: CalendarProviderType) -> String {
-    format!(
-        "{RECONNECT_REPLACEMENT_PREFIX}{}:",
-        super::provider_id(provider)
-    )
-}
-
-fn reconnect_replacement_key(provider: CalendarProviderType, connection_id: &str) -> String {
-    format!("{}{connection_id}", reconnect_replacement_prefix(provider))
-}
-
 fn retired_connection_prefix(provider: CalendarProviderType) -> String {
     format!(
         "{RETIRED_CONNECTION_PREFIX}{}:",
         super::provider_id(provider)
     )
-}
-
-fn retired_connection_key(provider: CalendarProviderType, connection_id: &str) -> String {
-    format!("{}{connection_id}", retired_connection_prefix(provider))
 }
 
 fn upsert_app_setting_statement(id: String, value: &impl Serialize) -> Result<DbStatement> {
@@ -1371,40 +843,6 @@ fn delete_app_setting_statement(id: String) -> DbStatement {
         sql: "DELETE FROM app_settings WHERE id = ?".into(),
         params: vec![json!(id)],
     }
-}
-
-async fn load_connection_owners(
-    executor: &DbExecutor,
-    provider: CalendarProviderType,
-) -> Result<BTreeMap<String, ConnectionOwner>> {
-    let prefix = connection_owner_prefix(provider);
-    let rows = executor
-        .execute(
-            "SELECT id, value_json FROM app_settings WHERE substr(id, 1, length(?1)) = ?1 ORDER BY id".into(),
-            vec![json!(prefix)],
-        )
-        .await
-        .map_err(failure)?;
-    let expected_provider = super::provider_id(provider);
-    let mut owners = BTreeMap::new();
-    for row in rows {
-        let Some(value_json) = row["value_json"].as_str() else {
-            continue;
-        };
-        let Ok(mut owner) = serde_json::from_str::<ConnectionOwner>(value_json) else {
-            continue;
-        };
-        if owner.provider != expected_provider || owner.connection_id.is_empty() {
-            continue;
-        }
-        let Some(account_id) = normalize_account_id(Some(&owner.account_id)) else {
-            continue;
-        };
-        owner.account_id = account_id;
-        owner.account_identity = normalize_identity(owner.account_identity.as_deref());
-        owners.insert(owner.connection_id.clone(), owner);
-    }
-    Ok(owners)
 }
 
 async fn load_connection_owner(
@@ -1434,39 +872,6 @@ async fn load_connection_owner(
     owner.account_id = account_id;
     owner.account_identity = normalize_identity(owner.account_identity.as_deref());
     Ok(Some(owner))
-}
-
-async fn load_reconnect_replacements(
-    executor: &DbExecutor,
-    provider: CalendarProviderType,
-) -> Result<BTreeMap<String, ReconnectReplacement>> {
-    let prefix = reconnect_replacement_prefix(provider);
-    let rows = executor
-        .execute(
-            "SELECT id, value_json FROM app_settings WHERE substr(id, 1, length(?1)) = ?1 ORDER BY id".into(),
-            vec![json!(prefix)],
-        )
-        .await
-        .map_err(failure)?;
-    let expected_provider = super::provider_id(provider);
-    let mut replacements = BTreeMap::new();
-    for row in rows {
-        let Some(value_json) = row["value_json"].as_str() else {
-            continue;
-        };
-        let Ok(mut entry) = serde_json::from_str::<ReconnectReplacement>(value_json) else {
-            continue;
-        };
-        if entry.provider != expected_provider || entry.connection_id.is_empty() {
-            continue;
-        }
-        let Some(account_id) = normalize_account_id(Some(&entry.account_id)) else {
-            continue;
-        };
-        entry.account_id = account_id;
-        replacements.insert(entry.connection_id.clone(), entry);
-    }
-    Ok(replacements)
 }
 
 async fn load_retired_connections(

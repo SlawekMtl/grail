@@ -3,11 +3,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use grail_listener2_core::{BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, run_batch};
-use grail_transcript::{
-    BatchRefinementOutcome, BatchRefinementRequest, BatchRefinementSource,
-    BatchTranscriptPromotion, StoredLiveTranscriptDelta, StoredSpeakerHint, StoredTranscriptWord,
-};
 use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError, SessionId};
 use futures::{
     StreamExt,
@@ -17,6 +12,11 @@ use futures::{
 use gpui::{
     App, AppContext, Bounds, Context, Entity, EventEmitter, ExternalPaths, Global, IntoElement,
     SharedString, Window, canvas, div, point, prelude::*, px, rgba, size, svg,
+};
+use grail_listener2_core::{BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, run_batch};
+use grail_transcript::{
+    BatchRefinementOutcome, BatchRefinementRequest, BatchRefinementSource,
+    BatchTranscriptPromotion, StoredLiveTranscriptDelta, StoredSpeakerHint, StoredTranscriptWord,
 };
 use owhisper_interface::batch::Response;
 use serde_json::{Value, json};
@@ -2237,200 +2237,6 @@ mod tests {
                 .unwrap()
         );
         assert!(!directory.join("audio.mp3").exists());
-    }
-
-    #[tokio::test]
-    async fn retention_removal_of_backed_up_audio_cancels_queued_restore_and_skips_rehydration() {
-        let fixture = Fixture::new().await;
-        let directory = fixture.audio_directory();
-        import_audio(
-            &fixture.runtime,
-            directory.clone(),
-            fixture.session.clone(),
-            fixture.wav(),
-            quiet(),
-        )
-        .await
-        .unwrap();
-
-        let session_id = fixture.session.0.to_string();
-        let attachment_id = format!("session-audio:{session_id}");
-        let object_key =
-            "11111111-1111-4111-8111-111111111111/88888888-8888-4888-8888-888888888888.anb1";
-        let words =
-            json!([{"id": "w1", "text": "hello", "start_ms": 0, "end_ms": 400, "channel": 0}])
-                .to_string();
-        let s_id = session_id.clone();
-        let att_id = attachment_id.clone();
-        fixture
-            .runtime
-            .submit(move |services| async move {
-                sqlx::query(
-                    "INSERT INTO app_settings (id, value_json) VALUES ('audio_retention', '\"none\"')",
-                )
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                sqlx::query(
-                    "INSERT INTO transcripts (id, session_id, started_at_ms, words_json)
-                     VALUES ('t1', ?, 0, ?)",
-                )
-                .bind(&s_id)
-                .bind(&words)
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                sqlx::query(
-                    "UPDATE session_attachments
-                     SET storage_kind = 'private_cloud',
-                         cloud_object_key = ?,
-                         cloud_sync_enabled = 1,
-                         metadata_json = '{\"transcript_status\":\"complete\"}'
-                     WHERE id = ?",
-                )
-                .bind(object_key)
-                .bind(&att_id)
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                sqlx::query(
-                    "INSERT INTO attachment_transfer_jobs (
-                       id, attachment_id, session_id, workspace_id, direction,
-                       expected_sha256, expected_size_bytes, object_key, phase
-                     )
-                     SELECT 'queued-restore', id, session_id, workspace_id, 'download',
-                            sha256, size_bytes, cloud_object_key, 'queued'
-                     FROM session_attachments WHERE id = ?",
-                )
-                .bind(&att_id)
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                Ok(())
-            })
-            .unwrap()
-            .receive()
-            .await
-            .unwrap();
-
-        {
-            let s_id = session_id.clone();
-            let att_id = attachment_id.clone();
-            fixture
-                .runtime
-                .submit(move |services| async move {
-                    let sha: String =
-                        sqlx::query_scalar("SELECT sha256 FROM session_attachments WHERE id = ?")
-                            .bind(&att_id)
-                            .fetch_one(services.db.pool())
-                            .await
-                            .map_err(failure)?;
-                    let mut tx = services
-                        .db
-                        .pool()
-                        .begin_with("BEGIN IMMEDIATE")
-                        .await
-                        .map_err(failure)?;
-                    grail_db_app::set_session_audio_retention_exempt(&mut tx, &s_id, &sha)
-                        .await
-                        .map_err(failure)?;
-                    tx.commit().await.map_err(failure)
-                })
-                .unwrap()
-                .receive()
-                .await
-                .unwrap();
-        }
-        assert!(
-            !apply_retention(&fixture.runtime, directory.clone(), fixture.session.clone())
-                .await
-                .unwrap()
-        );
-        assert!(directory.join("audio.mp3").exists());
-        {
-            let s_id = session_id.clone();
-            fixture
-                .runtime
-                .submit(move |services| async move {
-                    let mut tx = services
-                        .db
-                        .pool()
-                        .begin_with("BEGIN IMMEDIATE")
-                        .await
-                        .map_err(failure)?;
-                    grail_db_app::clear_session_audio_retention_exempt(&mut tx, &s_id)
-                        .await
-                        .map_err(failure)?;
-                    tx.commit().await.map_err(failure)
-                })
-                .unwrap()
-                .receive()
-                .await
-                .unwrap();
-        }
-
-        assert!(
-            apply_retention(&fixture.runtime, directory.clone(), fixture.session.clone())
-                .await
-                .unwrap()
-        );
-        assert!(!directory.join("audio.mp3").exists());
-
-        let s_id = session_id.clone();
-        let att_id = attachment_id.clone();
-        let (live_key, availability, queued_phase, reconciled, explicit_enqueued) = fixture
-            .runtime
-            .submit(move |services| async move {
-                let pool = services.db.pool();
-                let (live_key, availability): (String, String) = sqlx::query_as(
-                    "SELECT a.cloud_object_key, l.availability
-                     FROM session_attachments a
-                     JOIN attachment_local_state l ON l.attachment_id = a.id
-                     WHERE a.id = ? AND a.deleted_at IS NULL",
-                )
-                .bind(&att_id)
-                .fetch_one(pool)
-                .await
-                .map_err(failure)?;
-                let queued_phase: String = sqlx::query_scalar(
-                    "SELECT phase FROM attachment_transfer_jobs WHERE id = 'queued-restore'",
-                )
-                .fetch_one(pool)
-                .await
-                .map_err(failure)?;
-                let reconciled = grail_attachment_sync_core::reconcile_transfer_jobs(pool)
-                    .await
-                    .map_err(failure)?;
-                let active_downloads: i64 = sqlx::query_scalar(
-                    "SELECT COUNT(*) FROM attachment_transfer_jobs
-                     WHERE attachment_id = ? AND direction = 'download' AND phase <> 'completed'",
-                )
-                .bind(&att_id)
-                .fetch_one(pool)
-                .await
-                .map_err(failure)?;
-                assert_eq!(active_downloads, 0);
-                let explicit_enqueued =
-                    grail_attachment_sync_core::enqueue_attachment_hydration(pool, &s_id, &att_id)
-                        .await
-                        .map_err(failure)?;
-                Ok((
-                    live_key,
-                    availability,
-                    queued_phase,
-                    reconciled,
-                    explicit_enqueued,
-                ))
-            })
-            .unwrap()
-            .receive()
-            .await
-            .unwrap();
-        assert_eq!(live_key, object_key);
-        assert_eq!(availability, "absent");
-        assert_eq!(queued_phase, "completed");
-        assert_eq!(reconciled, 0);
-        assert!(explicit_enqueued);
     }
 
     #[tokio::test]

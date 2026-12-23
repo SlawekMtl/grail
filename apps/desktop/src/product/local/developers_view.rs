@@ -1,11 +1,11 @@
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
-use desktop_runtime::{Result, RuntimeHandle, ServiceError};
+use desktop_runtime::{Result, RuntimeHandle};
 use futures::future::BoxFuture;
 use gpui::{
-    Animation, AnimationExt, AnyElement, ClipboardItem, Context, Div, ElementId, Entity,
-    EventEmitter, Global, Render, SharedString, Subscription, Transformation, Window, div, img,
-    percentage, prelude::*, px, rgb, svg,
+    Animation, AnimationExt, AnyElement, ClipboardItem, Context, Div, ElementId, Entity, Global,
+    Render, SharedString, Subscription, Transformation, Window, div, img, percentage, prelude::*,
+    px, rgb, svg,
 };
 use sqlx::SqlitePool;
 
@@ -19,13 +19,7 @@ use crate::ui::a11y::Accessible;
 use crate::ui::components::{Button, ButtonVariant, floating};
 use crate::{
     application::toasts,
-    product::{
-        PlanRequired, account,
-        account_view::plan_gate,
-        cloud::cloud_api::{CloudApi, CloudApiKey},
-        controls,
-        sharing::SharingCloud,
-    },
+    product::controls,
     ui::{
         input::{InputEvent, TextInput},
         theme::{MEDIUM, Theme, monospace_font, radius, theme},
@@ -90,23 +84,12 @@ enum Tone {
     Error,
 }
 
-const SIGN_IN_FAILED: &str = "cloud-api-sign-in-failed";
-
 pub struct DevelopersView {
     cli: Load<CliStatus>,
     installing: bool,
     agents: Vec<SkillAgentStatus>,
     skill_menu: bool,
     adding_skill: bool,
-    cloud_user: Option<Arc<str>>,
-    settings: Load<bool>,
-    settings_requested: bool,
-    toggling: bool,
-    signing_in: bool,
-    keys: Vec<CloudApiKey>,
-    created_key: Option<String>,
-    creating_key: bool,
-    key_name: Entity<TextInput>,
     webhooks: Vec<WebhookInfo>,
     created_secret: Option<String>,
     creating_webhook: bool,
@@ -117,32 +100,16 @@ pub struct DevelopersView {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<PlanRequired> for DevelopersView {}
-
 impl DevelopersView {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let key_name =
-            cx.new(|cx| TextInput::new(i18n::t("Key name (e.g. Claude Code)", cx), cx).inline());
         let webhook_url =
             cx.new(|cx| TextInput::new("https://example.com/webhooks/grail", cx).inline());
         let subscriptions = vec![
-            cx.subscribe(&key_name, |this, _, event, cx| match event {
-                InputEvent::Submitted => this.create_key(cx),
-                _ => cx.notify(),
-            }),
             cx.subscribe(&webhook_url, |this, _, event, cx| match event {
                 InputEvent::Submitted => this.create_webhook(cx),
                 _ => cx.notify(),
             }),
-            cx.observe_global::<i18n::LocaleState>(|this, cx| {
-                let placeholder = i18n::t("Key name (e.g. Claude Code)", cx);
-                this.key_name
-                    .update(cx, |input, _| input.set_placeholder(placeholder));
-                cx.notify();
-            }),
             cx.observe_global::<Developers>(|this, cx| this.load_local(cx)),
-            cx.observe_global::<account::Account>(|this, cx| this.sync_cloud(cx)),
-            cx.observe_global::<CloudApi>(|this, cx| this.sync_cloud(cx)),
         ];
         let mut view = Self {
             cli: Load::Pending,
@@ -150,15 +117,6 @@ impl DevelopersView {
             agents: Vec::new(),
             skill_menu: false,
             adding_skill: false,
-            cloud_user: None,
-            settings: Load::Pending,
-            settings_requested: false,
-            toggling: false,
-            signing_in: false,
-            keys: Vec::new(),
-            created_key: None,
-            creating_key: false,
-            key_name,
             webhooks: Vec::new(),
             created_secret: None,
             creating_webhook: false,
@@ -169,7 +127,6 @@ impl DevelopersView {
             _subscriptions: subscriptions,
         };
         view.load_local(cx);
-        view.sync_cloud(cx);
         view
     }
 
@@ -406,193 +363,6 @@ impl DevelopersView {
                     Err(error) => this.toast(Tone::Error, error.to_string(), cx),
                 }
                 this.load_agents(cx);
-            },
-            cx,
-        );
-    }
-
-    fn sync_cloud(&mut self, cx: &mut Context<Self>) {
-        let current = account::current(cx);
-        let user = current.user.as_ref().map(|user| user.id.clone());
-        if user != self.cloud_user {
-            self.cloud_user = user;
-            self.settings = Load::Pending;
-            self.settings_requested = false;
-            self.keys.clear();
-            self.created_key = None;
-        }
-        let ready = current.claims.is_some();
-        if !ready || !account::is_pro(cx) || self.settings_requested {
-            cx.notify();
-            return;
-        }
-        let Some(api) = cx.try_global::<CloudApi>().cloned() else {
-            return;
-        };
-        self.settings_requested = true;
-        self.run(
-            api.settings(),
-            |this, result, cx| match result {
-                Ok(enabled) => {
-                    this.settings = Load::Ready(enabled);
-                    if enabled {
-                        this.load_keys(cx);
-                    }
-                }
-                Err(error) => this.settings = Load::Failed(error.to_string()),
-            },
-            cx,
-        );
-    }
-
-    fn sign_in(&mut self, cx: &mut Context<Self>) {
-        let Some(cloud) = cx.try_global::<SharingCloud>().map(|cloud| cloud.0.clone()) else {
-            tracing::warn!("sign-in from Cloud API found no cloud service");
-            self.sign_in_failed(cx);
-            return;
-        };
-        self.await_sign_in(cloud.sign_in(), cx);
-    }
-
-    fn await_sign_in(&mut self, started: BoxFuture<'static, Result<()>>, cx: &mut Context<Self>) {
-        self.signing_in = true;
-        let work = Box::pin(async move {
-            let result = started.await;
-            if !matches!(result, Err(ServiceError::Cancelled | ServiceError::Closed)) {
-                crate::log_err!(&result);
-            }
-            result
-        });
-        self.run(
-            work,
-            |this, result, cx| {
-                this.signing_in = false;
-                if let Err(error) = result
-                    && !matches!(error, ServiceError::Cancelled | ServiceError::Closed)
-                {
-                    this.sign_in_failed(cx);
-                }
-            },
-            cx,
-        );
-    }
-
-    fn sign_in_failed(&mut self, cx: &mut Context<Self>) {
-        let failed = i18n::t_resolved("Couldn't open sign-in. Try again.", cx);
-        toasts::show(
-            toasts::Toast::error(failed.text)
-                .id(SIGN_IN_FAILED)
-                .locale(failed.locale),
-            cx,
-        );
-    }
-
-    fn toggle_cloud(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        let Some(api) = cx.try_global::<CloudApi>().cloned() else {
-            return;
-        };
-        self.toggling = true;
-        self.run(
-            api.set_enabled(enabled),
-            |this, result, cx| {
-                this.toggling = false;
-                match result {
-                    Ok(toggled) => {
-                        this.settings = Load::Ready(toggled.enabled);
-                        if toggled.enabled {
-                            this.load_keys(cx);
-                        }
-                        let (tone, message, locale): (Tone, SharedString, &'static str) = if toggled
-                            .backfill_failed
-                        {
-                            let resolved = i18n::t_resolved(
-                                "Cloud API enabled, but existing meetings could not be uploaded. Grail will retry.",
-                                cx,
-                            );
-                            (Tone::Error, resolved.text.into(), resolved.locale)
-                        } else if toggled.enabled && toggled.uploaded == 1 {
-                            let resolved =
-                                i18n::t_resolved("Cloud API enabled — 1 meeting uploaded", cx);
-                            (Tone::Success, resolved.text.into(), resolved.locale)
-                        } else if toggled.enabled {
-                            let (text, locale) = i18n::tf_resolved(
-                                "Cloud API enabled — {uploaded} meetings uploaded",
-                                &[("uploaded", &toggled.uploaded.to_string())],
-                                cx,
-                            );
-                            (Tone::Success, text.into(), locale)
-                        } else {
-                            let resolved = i18n::t_resolved(
-                                "Cloud API disabled and readable copies deleted",
-                                cx,
-                            );
-                            (Tone::Success, resolved.text.into(), resolved.locale)
-                        };
-                        this.toast_resolved(tone, message, locale, cx);
-                    }
-                    Err(error) => this.toast(Tone::Error, error.to_string(), cx),
-                }
-            },
-            cx,
-        );
-    }
-
-    fn load_keys(&mut self, cx: &mut Context<Self>) {
-        let Some(api) = cx.try_global::<CloudApi>().cloned() else {
-            return;
-        };
-        self.run(
-            api.keys(),
-            |this, result, _| {
-                if let Ok(keys) = result {
-                    this.keys = keys;
-                }
-            },
-            cx,
-        );
-    }
-
-    fn create_key(&mut self, cx: &mut Context<Self>) {
-        let Some(api) = cx.try_global::<CloudApi>().cloned() else {
-            return;
-        };
-        if self.creating_key || !matches!(self.settings, Load::Ready(true)) {
-            return;
-        }
-        let name = self.key_name.read(cx).buffer.text.trim().to_owned();
-        let name = if name.is_empty() {
-            i18n::t("Connector", cx).to_string()
-        } else {
-            name
-        };
-        self.key_name
-            .update(cx, |input, cx| input.set_text(String::new(), cx));
-        self.creating_key = true;
-        self.run(
-            api.create_key(name),
-            |this, result, cx| {
-                this.creating_key = false;
-                match result {
-                    Ok(created) => {
-                        this.created_key = Some(created.key);
-                        this.load_keys(cx);
-                    }
-                    Err(error) => this.toast(Tone::Error, error.to_string(), cx),
-                }
-            },
-            cx,
-        );
-    }
-
-    fn revoke_key(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some(api) = cx.try_global::<CloudApi>().cloned() else {
-            return;
-        };
-        self.run(
-            api.revoke_key(id),
-            |this, result, cx| match result {
-                Ok(()) => this.load_keys(cx),
-                Err(error) => this.toast(Tone::Error, error.to_string(), cx),
             },
             cx,
         );
@@ -1080,207 +850,12 @@ impl DevelopersView {
         )
     }
 
-    fn cloud_heading(error: Option<String>, colors: &Theme, cx: &gpui::App) -> Div {
-        div()
-            .min_w_0()
-            .child(controls::section_title(i18n::t(
-                "Cloud API & Connectors",
-                cx,
-            )))
-            .child(small(colors).mt_1().child(i18n::t(
-                "Uploads meeting content for remote access while Grail is closed.",
-                cx,
-            )))
-            .child(small(colors).mt_1().child(i18n::t(
-                "Enabling it uploads a separate server-readable copy of your meeting titles, notes, summaries, participants, action items, and transcripts. Notes kept only on this device aren't uploaded or updated; a copy uploaded before a note moved there can stay until you delete the note or turn this off. Your normal cloud sync stays end-to-end encrypted. Turning it off deletes the server-readable copies.",
-                cx,
-            )))
-            .when_some(error, |view, error| {
-                view.child(
-                    div()
-                        .mt_2()
-                        .text_xs()
-                        .line_height(px(16.))
-                        .text_color(colors.destructive)
-                        .child(error),
-                )
-            })
-    }
-
-    fn endpoints(&self, colors: &Theme, cx: &mut Context<Self>) -> Div {
-        let (rest, mcp) = cx
-            .try_global::<CloudApi>()
-            .map(CloudApi::endpoints)
-            .unwrap_or_default();
-        let endpoint =
-            |id: &'static str, title: &'static str, value: String, copied: &'static str| {
-                let title_text = i18n::t(title, cx);
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_xs()
-                            .line_height(px(16.))
-                            .font_weight(MEDIUM)
-                            .text_color(colors.muted_foreground)
-                            .child(title_text),
-                    )
-                    .child(
-                        div()
-                            .mt_1()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .child(code(value.clone(), colors, cx))
-                            .child(
-                                Button::new(id, ButtonVariant::Ghost, colors)
-                                    .size(px(28.))
-                                    .p_0()
-                                    .child(controls::icon(
-                                        "product/CopyIcon.svg",
-                                        14.,
-                                        colors.foreground,
-                                    ))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.copy(value.clone(), copied, cx)
-                                    })),
-                            ),
-                    )
-            };
-        div()
-            .flex()
-            .gap_3()
-            .child(endpoint(
-                "copy-rest",
-                "REST API",
-                rest,
-                "Cloud API URL copied",
-            ))
-            .child(endpoint(
-                "copy-remote-mcp",
-                "Remote MCP",
-                mcp,
-                "Remote MCP URL copied",
-            ))
-    }
-
-    fn cloud_section(&mut self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let current = account::current(cx);
-        let signed_out = cx
-            .try_global::<account::Account>()
-            .is_some_and(|account| !account.signed_in());
-        if signed_out {
-            let action = i18n::t_resolved(
-                if self.signing_in {
-                    "Opening…"
-                } else {
-                    "Sign in"
-                },
-                cx,
-            );
-            return div()
-                .flex()
-                .items_start()
-                .justify_between()
-                .gap_4()
-                .child(Self::cloud_heading(None, colors, cx))
-                .child(
-                    Button::new("cloud-api-sign-in", ButtonVariant::Outline, colors)
-                        .disabled(self.signing_in)
-                        .a11y_button(action.text)
-                        .a11y_language(action.locale)
-                        .when(!self.signing_in, |button| {
-                            button.on_click(cx.listener(|this, _, _, cx| this.sign_in(cx)))
-                        })
-                        .child(action.text),
-                )
-                .into_any_element();
-        }
-        if current.claims.is_none() {
-            return div()
-                .flex()
-                .items_start()
-                .justify_between()
-                .gap_4()
-                .child(Self::cloud_heading(None, colors, cx))
-                .child(div().mt_1().child(spinner(
-                    "cloud-api-loading",
-                    16.,
-                    colors.muted_foreground,
-                )))
-                .into_any_element();
-        }
-        let enable_label = i18n::t_resolved("Enable Cloud API & Connectors", cx);
-        if !account::is_pro(cx) {
-            let section = div()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .justify_between()
-                        .gap_4()
-                        .child(Self::cloud_heading(None, colors, cx))
-                        .child(
-                            controls::switch("cloud-api-switch", false, true, colors, |_, _, _| {})
-                                .aria_label(enable_label.text)
-                                .a11y_language(enable_label.locale),
-                        ),
-                )
-                .child(self.endpoints(colors, cx));
-            return plan_gate(
-                false,
-                section,
-                cx.listener(|_, _, _, cx| cx.emit(PlanRequired)),
-            )
-            .into_any_element();
-        }
-        let (enabled, error) = match &self.settings {
-            Load::Ready(enabled) => (*enabled, None),
-            Load::Failed(error) => (false, Some(error.clone())),
-            Load::Pending => (false, None),
-        };
-        let interactive = matches!(self.settings, Load::Ready(_)) && !self.toggling;
-        div()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .justify_between()
-                    .gap_4()
-                    .child(Self::cloud_heading(error, colors, cx))
-                    .child(
-                        controls::switch(
-                            "cloud-api-switch",
-                            enabled,
-                            interactive,
-                            colors,
-                            cx.listener(move |this, _, _, cx| this.toggle_cloud(!enabled, cx)),
-                        )
-                        .aria_label(enable_label.text)
-                        .a11y_disabled_language(!interactive, enable_label.locale),
-                    ),
-            )
-            .when(enabled, |view| {
-                view.child(self.endpoints(colors, cx))
-                    .child(self.keys_block(colors, cx))
-            })
-            .into_any_element()
-    }
-
     fn created(
         &self,
         id: &'static str,
         notice: &'static str,
         value: String,
         copied: &'static str,
-        clear_key: bool,
         colors: &Theme,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -1312,113 +887,10 @@ impl DevelopersView {
                             .child(copy.text)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.copy(value.clone(), copied, cx);
-                                if clear_key {
-                                    this.created_key = None;
-                                } else {
-                                    this.created_secret = None;
-                                }
+                                this.created_secret = None;
                             })),
                     ),
             )
-    }
-
-    fn keys_block(&self, colors: &Theme, cx: &mut Context<Self>) -> Div {
-        let create_key = i18n::t_resolved("Create key", cx);
-        div()
-            .child(
-                div()
-                    .mb_3()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        svg()
-                            .path(crate::workspace::catalog_icons::path("Key01Icon"))
-                            .size(px(16.))
-                            .flex_shrink_0()
-                            .text_color(colors.muted_foreground),
-                    )
-                    .child(label(i18n::t("Cloud API keys", cx))),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(input_box(self.key_name.clone(), 256., colors))
-                    .child(
-                        Button::new("create-key", ButtonVariant::Outline, colors)
-                            .disabled(self.creating_key)
-                            .a11y_button(create_key.text)
-                            .a11y_language(create_key.locale)
-                            .child(create_key.text)
-                            .when(!self.creating_key, |button| {
-                                button.on_click(cx.listener(|this, _, _, cx| this.create_key(cx)))
-                            }),
-                    ),
-            )
-            .when_some(self.created_key.clone(), |view, key| {
-                view.child(self.created(
-                    "copy-created-key",
-                    "Copy this key now — it is only shown once.",
-                    key,
-                    "Cloud API key copied",
-                    true,
-                    colors,
-                    cx,
-                ))
-            })
-            .when(!self.keys.is_empty(), |view| {
-                view.child(div().mt_3().flex().flex_col().gap(px(6.)).children(
-                    self.keys.iter().map(|key| {
-                        let id = key.id.clone();
-                        let when = match &key.last_used_at {
-                            Some(used) => i18n::tf("Last used {0}", &[("0", date(used))], cx),
-                            None => i18n::tf("Created {0}", &[("0", date(&key.created_at))], cx),
-                        };
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_3()
-                            .text_sm()
-                            .line_height(px(20.))
-                            .child(
-                                div()
-                                    .flex()
-                                    .min_w_0()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        code(format!("{}…", key.key_prefix), colors, cx)
-                                            .flex_shrink_0(),
-                                    )
-                                    .child(div().min_w_0().truncate().child(key.name.clone())),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(small(colors).child(when))
-                                    .child(
-                                        Button::new(
-                                            SharedString::from(format!("revoke-{}", key.id)),
-                                            ButtonVariant::Ghost,
-                                            colors,
-                                        )
-                                        .text_color(colors.destructive)
-                                        .child(i18n::t("Revoke", cx))
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.revoke_key(id.clone(), cx)
-                                            }),
-                                        ),
-                                    ),
-                            )
-                    }),
-                ))
-            })
     }
 
     fn webhooks_section(&self, colors: &Theme, cx: &mut Context<Self>) -> Div {
@@ -1451,7 +923,6 @@ impl DevelopersView {
                             "Copy this signing secret now — it is only shown once.",
                             secret,
                             "Signing secret copied",
-                            false,
                             colors,
                             cx,
                         ))
@@ -1567,10 +1038,6 @@ impl DevelopersView {
     }
 }
 
-fn date(timestamp: &str) -> &str {
-    timestamp.get(..10).unwrap_or(timestamp)
-}
-
 impl Render for DevelopersView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
@@ -1583,57 +1050,9 @@ impl Render for DevelopersView {
                 .child(self.cli_section(&colors, window, cx))
                 .child(self.webhooks_section(&colors, cx))
         });
-        div()
-            .child(self.cloud_section(&colors, cx))
-            .child(controls::disclosure_section(
-                self.advanced_toggle(&colors, cx),
-                advanced,
-            ))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[gpui::test]
-    fn sign_in_without_a_cloud_service_says_it_could_not_start(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| {
-            toasts::install(cx);
-        });
-        let view = cx.new(DevelopersView::new);
-        view.update(cx, |view, cx| view.sign_in(cx));
-        cx.update(|cx| {
-            assert!(toasts::is_showing(SIGN_IN_FAILED, cx));
-            assert!(!view.read(cx).signing_in);
-        });
-    }
-
-    #[gpui::test]
-    fn a_sign_in_that_fails_to_start_says_so_and_can_be_retried(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| {
-            toasts::install(cx);
-        });
-        let view = cx.new(DevelopersView::new);
-        let (fail, failed) = futures::channel::oneshot::channel::<()>();
-        view.update(cx, |view, cx| {
-            view.await_sign_in(
-                Box::pin(async move {
-                    let _ = failed.await;
-                    Err(ServiceError::Failed("no browser".into()))
-                }),
-                cx,
-            )
-        });
-        cx.update(|cx| {
-            assert!(view.read(cx).signing_in);
-            assert!(!toasts::is_showing(SIGN_IN_FAILED, cx));
-        });
-        fail.send(()).unwrap();
-        cx.run_until_parked();
-        cx.update(|cx| {
-            assert!(toasts::is_showing(SIGN_IN_FAILED, cx));
-            assert!(!view.read(cx).signing_in);
-        });
+        div().child(controls::disclosure_section(
+            self.advanced_toggle(&colors, cx),
+            advanced,
+        ))
     }
 }

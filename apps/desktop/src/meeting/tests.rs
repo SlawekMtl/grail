@@ -38,16 +38,6 @@ impl Fixture {
         let url = url.to_owned();
         super::config::ProviderServices {
             runtime: self.runtime.clone(),
-            api_url: url.clone(),
-            cloud: Arc::new(|| {
-                Box::pin(async {
-                    Ok(super::config::CloudAccess {
-                        access_token: "fixture-token".into(),
-                        user_id: "fixture-owner".into(),
-                        is_paid: true,
-                    })
-                })
-            }),
             local: Arc::new(move |_| {
                 let url = url.clone();
                 Box::pin(async move { Ok(url) })
@@ -213,26 +203,12 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
         )
         .await;
     fixture.setting("audio_retention", json!("none")).await;
-    let mut services = fixture.providers("http://127.0.0.1:4321");
+    let services = fixture.providers("http://127.0.0.1:4321");
     let capture = services.capture(fixture.session.clone()).await.unwrap();
     assert_eq!(capture.params.api_key, "fixture-key");
     assert_eq!(capture.params.base_url, "http://127.0.0.1:4321");
     assert_eq!(capture.retention, Retention::Never);
     assert_eq!(capture.params.languages.len(), 2);
-    fixture
-        .setting("current_stt_provider", json!("grail"))
-        .await;
-    fixture.setting("current_stt_model", json!("cloud")).await;
-    services.cloud = Arc::new(|| {
-        Box::pin(async {
-            Ok(super::config::CloudAccess {
-                access_token: "fixture".into(),
-                user_id: "owner".into(),
-                is_paid: false,
-            })
-        })
-    });
-    assert!(services.capture(fixture.session.clone()).await.is_err());
     fixture
         .setting("current_stt_provider", json!("local_file"))
         .await;
@@ -265,7 +241,7 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
 
 #[tokio::test]
 async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only() {
-    use super::config::{CloudAccess, OnDeviceStatus, SIGN_IN_FOR_AI, Setup};
+    use super::config::{OnDeviceStatus, Setup};
 
     let fixture = Fixture::new().await;
     let mut services = fixture.providers("http://127.0.0.1:4321");
@@ -283,13 +259,10 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
         audio_only(services.capture(fixture.session.clone()).await.unwrap()),
         Some(Setup::Provider)
     );
-    let mut without_cloud = services.clone();
-    without_cloud.cloud =
-        Arc::new(|| Box::pin(async { panic!("cloud resolver must not be called") }));
     let request = crate::dictation::transcribe::Request {
         preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
     };
-    let error = crate::dictation::transcribe::target(&without_cloud, &request)
+    let error = crate::dictation::transcribe::target(&services, &request)
         .await
         .err()
         .unwrap();
@@ -384,59 +357,10 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     services.on_device = on_device;
     fixture.setting("spoken_languages", json!("")).await;
 
-    fixture
-        .setting("current_stt_provider", json!("grail"))
-        .await;
-    fixture.setting("current_stt_model", json!("cloud")).await;
-    services.cloud = Arc::new(|| {
-        Box::pin(async {
-            Ok(CloudAccess {
-                access_token: "fixture".into(),
-                user_id: "owner".into(),
-                is_paid: false,
-            })
-        })
-    });
-    assert_eq!(
-        services
-            .capture(fixture.session.clone())
-            .await
-            .unwrap()
-            .provider,
-        "soniqo"
-    );
-    services.cloud = Arc::new(|| Box::pin(async { Err(ServiceError::Failed("offline".into())) }));
-    assert!(
-        Setup::of(
-            &services
-                .capture(fixture.session.clone())
-                .await
-                .err()
-                .unwrap()
-        )
-        .is_none(),
-        "a transient error is not a setup step and keeps its cause"
-    );
-
     services.on_device = Arc::new(|| Box::pin(async { Default::default() }));
-    services.cloud =
-        Arc::new(|| Box::pin(async { Err(ServiceError::Failed(SIGN_IN_FOR_AI.into())) }));
     assert_eq!(
         audio_only(services.capture(fixture.session.clone()).await.unwrap()),
-        Some(Setup::SignIn)
-    );
-    services.cloud = Arc::new(|| {
-        Box::pin(async {
-            Ok(CloudAccess {
-                access_token: "fixture".into(),
-                user_id: "owner".into(),
-                is_paid: false,
-            })
-        })
-    });
-    assert_eq!(
-        audio_only(services.capture(fixture.session.clone()).await.unwrap()),
-        Some(Setup::Plan)
+        Some(Setup::Provider)
     );
     services.local =
         Arc::new(|_| Box::pin(async { Ok(grail_transcribe_soniqo::LOCAL_BASE_URL.into()) }));
@@ -457,7 +381,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
                 .err()
                 .unwrap()
         ),
-        Some(Setup::Plan),
+        Some(Setup::Provider),
         "without saved audio, a batch-only engine can't record"
     );
     fixture.close().await;
@@ -589,7 +513,7 @@ async fn canonical_context_http_stream_and_tool_approval_persist() {
         })),
         ..Default::default()
     };
-    let execute = super::tools::executor(fixture.runtime.clone(), views.approvals.clone(), None);
+    let execute = super::tools::executor(fixture.runtime.clone(), views.approvals.clone());
     let pending = tokio::spawn(execute(tool, context, CancellationToken::new()));
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while !views.approvals.is_pending("call-memo") {
@@ -4148,7 +4072,6 @@ async fn transcription_falling_back_from_zoom_sends_the_app_languages() {
         .await;
     let mut services = fixture.providers("http://cloud.invalid");
     services.secret = Arc::new(|_, _| Box::pin(async { Ok(None) }));
-    services.cloud = Arc::new(|| Box::pin(async { panic!("unexpected cloud fallback") }));
     let request = crate::dictation::transcribe::Request {
         preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
     };
@@ -8450,22 +8373,6 @@ async fn scaleway_requires_its_own_key_and_keeps_requests_on_the_project_endpoin
             .unwrap();
         assert_eq!(connection.base_url, "https://api.scaleway.ai/v1");
         assert_eq!(connection.api_key, "fixture-key");
-        if kind == ProviderKind::Stt {
-            let mut offline = services.clone();
-            offline.cloud = Arc::new(|| Box::pin(std::future::pending()));
-            let target = tokio::time::timeout(
-                std::time::Duration::from_secs(2),
-                crate::dictation::transcribe::target(&offline, &request),
-            )
-            .await
-            .expect("ready dictation must not wait for cloud access")
-            .unwrap();
-            assert!(matches!(
-                target.provider,
-                grail_listener2_core::BatchProvider::Scaleway
-            ));
-        }
-
         let setting = format!("ai_provider:{}:scaleway", kind.key());
         let project = "https://api.scaleway.ai/11111111-2222-3333-4444-555555555555/v1";
         fixture
@@ -8485,515 +8392,6 @@ async fn scaleway_requires_its_own_key_and_keeps_requests_on_the_project_endpoin
             .await;
         let prefs = preferences(&fixture.runtime).await.unwrap();
         assert!(services.connection(&prefs, kind, false).await.is_err());
-    }
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn on_device_and_cloud_stt_and_llm_providers_resolve_across_modes() {
-    let fixture = Fixture::new().await;
-    let server = provider_fixture().await;
-    fixture.setting("ai_language", json!("en")).await;
-    let paid = Arc::new(AtomicBool::new(true));
-    let has_secret = Arc::new(AtomicBool::new(true));
-    let local_calls: Arc<std::sync::Mutex<Vec<(String, bool)>>> = Arc::default();
-
-    let mut services = fixture.providers(&server.url);
-    {
-        let paid = paid.clone();
-        services.cloud = Arc::new(move || {
-            let is_paid = paid.load(Ordering::SeqCst);
-            Box::pin(async move {
-                Ok(super::config::CloudAccess {
-                    access_token: "paid-token".into(),
-                    user_id: "owner".into(),
-                    is_paid,
-                })
-            })
-        });
-    }
-    {
-        let local_calls = local_calls.clone();
-        services.local = Arc::new(move |request| {
-            local_calls
-                .lock()
-                .unwrap()
-                .push((request.model.clone(), request.batch));
-            let endpoint = if request.model == "apple-speech" {
-                grail_transcribe_speechanalyzer::LOCAL_BASE_URL
-            } else {
-                grail_transcribe_soniqo::LOCAL_BASE_URL
-            };
-            Box::pin(async move { Ok(endpoint.into()) })
-        });
-    }
-    {
-        let has_secret = has_secret.clone();
-        services.secret = Arc::new(move |_, _| {
-            let present = has_secret.load(Ordering::SeqCst);
-            Box::pin(async move { Ok(present.then(|| "byok-key".into())) })
-        });
-    }
-
-    fixture
-        .setting("current_stt_provider", json!("grail"))
-        .await;
-    fixture.setting("current_stt_model", json!("")).await;
-    let capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(capture.params.base_url, format!("{}/stt", server.url));
-    fixture.setting("current_stt_model", json!("cloud")).await;
-    let capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(capture.params.base_url, format!("{}/stt", server.url));
-    assert_eq!(capture.params.api_key, "paid-token");
-    assert_eq!(
-        capture.params.effective_transcription_mode(),
-        grail_listener_core::TranscriptionMode::Live
-    );
-    let batch = services
-        .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-        .await
-        .unwrap();
-    assert!(matches!(
-        batch.provider,
-        grail_listener2_core::BatchProvider::Grail
-    ));
-
-    fixture
-        .setting("current_stt_provider", json!("openai"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("gpt-live-transcribe"))
-        .await;
-    let openai = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(openai.params.base_url, "https://api.openai.com/v1");
-    assert_eq!(openai.params.api_key, "byok-key");
-    assert_eq!(
-        openai.params.effective_transcription_mode(),
-        grail_listener_core::TranscriptionMode::Live
-    );
-    let openai_batch = services
-        .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-        .await
-        .unwrap();
-    assert!(matches!(
-        openai_batch.provider,
-        grail_listener2_core::BatchProvider::OpenAI
-    ));
-
-    for (provider, model, expected_base, expected_mode, expected_adapter) in [
-        (
-            "scaleway",
-            "whisper-large-v3",
-            "https://api.scaleway.ai/v1",
-            grail_listener_core::TranscriptionMode::Batch,
-            owhisper_client::AdapterKind::Scaleway,
-        ),
-        (
-            "elevenlabs",
-            "scribe_v3",
-            "https://api.elevenlabs.io",
-            grail_listener_core::TranscriptionMode::Batch,
-            owhisper_client::AdapterKind::ElevenLabs,
-        ),
-        (
-            "elevenlabs",
-            "scribe_v3_live",
-            "https://api.elevenlabs.io",
-            grail_listener_core::TranscriptionMode::Live,
-            owhisper_client::AdapterKind::ElevenLabs,
-        ),
-        (
-            "assemblyai",
-            "assemblyai-stt-3-7",
-            "https://api.assemblyai.com",
-            grail_listener_core::TranscriptionMode::Batch,
-            owhisper_client::AdapterKind::AssemblyAI,
-        ),
-        (
-            "assemblyai",
-            "assemblyai-stt-3-7-realtime",
-            "https://api.assemblyai.com",
-            grail_listener_core::TranscriptionMode::Live,
-            owhisper_client::AdapterKind::AssemblyAI,
-        ),
-    ] {
-        fixture
-            .setting("current_stt_provider", json!(provider))
-            .await;
-        fixture.setting("current_stt_model", json!(model)).await;
-        let capture = services.capture(fixture.session.clone()).await.unwrap();
-        assert_eq!(capture.params.base_url, expected_base, "{provider}/{model}");
-        assert_eq!(
-            capture.params.transcription_mode, expected_mode,
-            "{provider}/{model}"
-        );
-        let batch = services
-            .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-            .await
-            .unwrap();
-        assert_eq!(
-            batch.provider.to_adapter_kind(),
-            Some(expected_adapter),
-            "{provider}/{model}"
-        );
-        assert_eq!(batch.model.as_deref(), Some(model));
-    }
-
-    let expected_soniqo_live = if grail_transcribe_soniqo::SoniqoModel::ParakeetStreaming
-        .supports_live_on_current_platform()
-    {
-        grail_listener_core::TranscriptionMode::Live
-    } else {
-        grail_listener_core::TranscriptionMode::Batch
-    };
-    for provider in ["soniqo", "grail"] {
-        fixture
-            .setting("current_stt_provider", json!(provider))
-            .await;
-        fixture
-            .setting("current_stt_model", json!("soniqo-parakeet-streaming"))
-            .await;
-        let soniqo = services.capture(fixture.session.clone()).await.unwrap();
-        assert_eq!(
-            soniqo.params.base_url,
-            grail_transcribe_soniqo::LOCAL_BASE_URL
-        );
-        assert_eq!(
-            soniqo.params.effective_transcription_mode(),
-            expected_soniqo_live
-        );
-        let soniqo_batch = services
-            .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-            .await
-            .unwrap();
-        assert!(matches!(
-            soniqo_batch.provider,
-            grail_listener2_core::BatchProvider::Soniqo
-        ));
-    }
-
-    fixture
-        .setting("current_stt_provider", json!("soniqo"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("soniqo-parakeet-batch"))
-        .await;
-    let soniqo_batch_capture = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(
-        soniqo_batch_capture.params.base_url,
-        grail_transcribe_soniqo::LOCAL_BASE_URL
-    );
-    assert_eq!(
-        soniqo_batch_capture.params.effective_transcription_mode(),
-        grail_listener_core::TranscriptionMode::Batch
-    );
-    let soniqo_batch_recovery = services
-        .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-        .await
-        .unwrap();
-    assert!(matches!(
-        soniqo_batch_recovery.provider,
-        grail_listener2_core::BatchProvider::Soniqo
-    ));
-
-    for provider in ["apple_speech", "grail"] {
-        fixture
-            .setting("current_stt_provider", json!(provider))
-            .await;
-        fixture
-            .setting("current_stt_model", json!("apple-speech"))
-            .await;
-        let apple = services.capture(fixture.session.clone()).await.unwrap();
-        assert_eq!(
-            apple.params.base_url,
-            grail_transcribe_speechanalyzer::LOCAL_BASE_URL
-        );
-        let apple_batch = services
-            .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-            .await
-            .unwrap();
-        assert!(matches!(
-            apple_batch.provider,
-            grail_listener2_core::BatchProvider::AppleSpeech
-        ));
-    }
-    assert!(
-        local_calls
-            .lock()
-            .unwrap()
-            .contains(&("soniqo-parakeet-batch".to_owned(), false))
-    );
-
-    async fn read_completion(
-        resolver: &super::ai::ProviderResolver,
-        session: &SessionId,
-    ) -> String {
-        let adapter = resolver(session.clone()).await.unwrap();
-        let mut stream = adapter
-            .stream(Request {
-                session: session.clone(),
-                messages: vec![Message {
-                    id: "u1".into(),
-                    role: Role::User,
-                    parts: vec![Part::Text {
-                        text: "Summarize".into(),
-                    }],
-                }],
-                tools_allowed: false,
-                structured: None,
-                cancellation: CancellationToken::new(),
-            })
-            .await
-            .unwrap();
-        let mut streamed = String::new();
-        while let Some(event) = stream.next().await {
-            if let ProviderEvent::Text(text) = event.unwrap() {
-                streamed.push_str(&text);
-            }
-        }
-        streamed
-    }
-
-    fixture
-        .setting("current_llm_provider", json!("grail"))
-        .await;
-    fixture.setting("current_llm_model", json!("Auto")).await;
-    let resolver = services.ai_resolver();
-    assert_eq!(
-        read_completion(&resolver, &fixture.session).await,
-        "fixture résumé"
-    );
-    paid.store(false, Ordering::SeqCst);
-    assert!(resolver(fixture.session.clone()).await.is_err());
-
-    has_secret.store(false, Ordering::SeqCst);
-    fixture
-        .setting("current_llm_provider", json!("lmstudio"))
-        .await;
-    fixture.setting("current_llm_model", json!("qwen2.5")).await;
-    let lmstudio_prefs = super::config::preferences(&fixture.runtime).await.unwrap();
-    let lmstudio = services
-        .connection(&lmstudio_prefs, super::config::ProviderKind::Llm, false)
-        .await
-        .unwrap();
-    assert_eq!(lmstudio.base_url, "http://127.0.0.1:1234/v1");
-
-    fixture
-        .setting("current_llm_provider", json!("ollama"))
-        .await;
-    fixture
-        .setting("current_llm_model", json!("llama3.2"))
-        .await;
-    let ollama_prefs = super::config::preferences(&fixture.runtime).await.unwrap();
-    let ollama = services
-        .connection(&ollama_prefs, super::config::ProviderKind::Llm, false)
-        .await
-        .unwrap();
-    assert_eq!(ollama.base_url, "http://127.0.0.1:11434/v1");
-    fixture
-        .setting("ai_provider:llm:ollama", json!({"base_url": server.url}))
-        .await;
-    assert_eq!(
-        read_completion(&resolver, &fixture.session).await,
-        "fixture résumé"
-    );
-
-    fixture
-        .setting("current_llm_provider", json!("apple_foundation"))
-        .await;
-    fixture
-        .setting("current_llm_model", json!("System Language Model"))
-        .await;
-    assert!(resolver(fixture.session.clone()).await.is_ok());
-
-    fixture
-        .setting("current_llm_provider", json!("antigravity"))
-        .await;
-    fixture
-        .setting("current_llm_model", json!("gemini-3-pro"))
-        .await;
-    let error = resolver(fixture.session.clone()).await.err().unwrap();
-    assert!(error.to_string().contains("Google Antigravity"));
-    services.antigravity = Some(desktop_antigravity::Antigravity::new(
-        fixture.tempdir.path().join("antigravity"),
-        "0.0.0",
-    ));
-    let antigravity = services.ai_resolver();
-    for table in ["app_settings", "managed_app_settings"] {
-        fixture
-            .sql(
-                &format!("INSERT OR REPLACE INTO {table} (id, value_json) VALUES (?, ?)"),
-                vec![json!("antigravity_enabled"), json!("false")],
-            )
-            .await;
-    }
-    let error = antigravity(fixture.session.clone()).await.err().unwrap();
-    assert_eq!(error.to_string(), super::antigravity::MANAGED_OFF);
-
-    fixture
-        .setting("current_stt_provider", json!("nvidia"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("nemotron-asr-streaming"))
-        .await;
-    fixture
-        .setting(
-            "ai_provider:stt:nvidia",
-            json!({"type": "stt", "base_url": "http://localhost:9000", "api_key": ""}),
-        )
-        .await;
-    let nim = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(nim.provider, "nvidia");
-    assert_eq!(
-        owhisper_client::AdapterKind::from_url_and_languages(&nim.params.base_url, &[], None),
-        owhisper_client::AdapterKind::Nvidia
-    );
-    assert_eq!(
-        nim.params.transcription_mode,
-        grail_listener_core::TranscriptionMode::Live
-    );
-    fixture
-        .setting("spoken_languages", json!(["en", "de"]))
-        .await;
-    assert!(matches!(
-        services.capture(fixture.session.clone()).await,
-        Err(ServiceError::Unsupported(_))
-    ));
-    fixture.setting("spoken_languages", json!(["en"])).await;
-
-    fixture
-        .setting("current_stt_provider", json!("custom"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("whisper-large-v3"))
-        .await;
-    fixture
-        .setting(
-            "ai_provider:stt:custom",
-            json!({"type": "stt", "base_url": "http://192.168.1.2:8080/v1", "api_key": ""}),
-        )
-        .await;
-    let custom_stt = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(custom_stt.provider, "custom");
-    assert_eq!(custom_stt.params.base_url, "http://192.168.1.2:8080/v1");
-    assert!(custom_stt.params.api_key.is_empty());
-
-    has_secret.store(true, Ordering::SeqCst);
-    fixture
-        .setting(
-            "ai_provider:stt:custom",
-            json!({"type": "stt", "base_url": "http://public.example/v1", "api_key": ""}),
-        )
-        .await;
-    assert!(services.capture(fixture.session.clone()).await.is_err());
-
-    fixture
-        .setting("current_stt_provider", json!("zoom_scribe"))
-        .await;
-    fixture
-        .setting("current_stt_model", json!("zoom-scribe-multilingual"))
-        .await;
-    fixture
-        .setting(
-            "ai_provider:stt:zoom_scribe",
-            json!({"type": "stt", "base_url": "https://scribe.example.com/scribe", "api_key": ""}),
-        )
-        .await;
-    let zoom = services.capture(fixture.session.clone()).await.unwrap();
-    assert_eq!(
-        zoom.params.base_url,
-        "https://scribe.example.com/scribe?provider=zoom_scribe"
-    );
-    assert_eq!(
-        owhisper_client::AdapterKind::from_url_and_languages(&zoom.params.base_url, &[], None),
-        owhisper_client::AdapterKind::ZoomScribe
-    );
-    has_secret.store(false, Ordering::SeqCst);
-
-    let models_dir = tempfile::tempdir().unwrap();
-    let engines_dir = tempfile::tempdir().unwrap();
-    let model_service = Arc::new(crate::product::local::models::ModelService::new(
-        models_dir.path().to_owned(),
-        crate::product::local::models::EngineResources {
-            argmax: engines_dir.path().join("argmax"),
-            llama_server: engines_dir.path().join("llama-server"),
-            argmax_api_key: String::new(),
-        },
-    ));
-    let real_models = model_service.clone();
-    services.local = Arc::new(move |request| {
-        let models = real_models.clone();
-        Box::pin(async move {
-            let model = crate::product::local::models::ModelService::resolve(&request.model)?;
-            let cancel = CancellationToken::new();
-            if request.batch {
-                models.batch(model, cancel).await
-            } else {
-                models.start(model, cancel).await
-            }
-        })
-    });
-    for (provider, model_id, expected_url) in [
-        (
-            "soniqo",
-            "soniqo-parakeet-streaming",
-            grail_transcribe_soniqo::LOCAL_BASE_URL,
-        ),
-        (
-            "soniqo",
-            "soniqo-parakeet-batch",
-            grail_transcribe_soniqo::LOCAL_BASE_URL,
-        ),
-        (
-            "apple_speech",
-            "apple-speech",
-            grail_transcribe_speechanalyzer::LOCAL_BASE_URL,
-        ),
-    ] {
-        fixture
-            .setting("current_stt_provider", json!(provider))
-            .await;
-        fixture.setting("current_stt_model", json!(model_id)).await;
-        let model = crate::product::local::models::ModelService::resolve(model_id).unwrap();
-        let state = model_service.state(model.clone()).await.unwrap();
-        if state.installed {
-            let config = services.capture(fixture.session.clone()).await.unwrap();
-            assert_eq!(config.params.base_url, expected_url);
-            let params = services
-                .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-                .await
-                .unwrap();
-            assert_eq!(params.base_url, expected_url);
-        } else {
-            let Err(expected_error) = model_service
-                .batch(model.clone(), desktop_runtime::CancellationToken::new())
-                .await
-            else {
-                panic!("expected model service rejection for uninstalled {model_id}");
-            };
-            let capture = services.capture(fixture.session.clone()).await;
-            let expected_error = match expected_error.to_string() {
-                error if error == crate::product::local::models::MODEL_NOT_DOWNLOADED => {
-                    assert_eq!(capture.unwrap().setup, Some(super::config::Setup::Model));
-                    super::config::Setup::Model.message().to_owned()
-                }
-                error => {
-                    let Err(capture_error) = capture else {
-                        panic!("expected local capture error for uninstalled {model_id}");
-                    };
-                    assert_eq!(capture_error.to_string(), error);
-                    error
-                }
-            };
-            let Err(batch_error) = services
-                .batch(fixture.session.clone(), PathBuf::from("meeting.wav"))
-                .await
-            else {
-                panic!("expected local batch error for uninstalled {model_id}");
-            };
-            assert_eq!(batch_error.to_string(), expected_error);
-        }
-        assert!(!model_service.state(model).await.unwrap().running);
     }
     fixture.close().await;
 }

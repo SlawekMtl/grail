@@ -1,11 +1,5 @@
-mod account_refresh;
-pub(crate) mod attachment_sync;
 mod automation;
 pub(crate) mod chrome;
-mod cloud_api;
-mod device_approval;
-mod enterprise_capture;
-pub mod instruction;
 pub(crate) mod lifecycle;
 pub mod lock;
 mod meeting_schedule;
@@ -13,9 +7,7 @@ mod note_windows;
 mod notifications;
 mod recording_reminder;
 mod release_notes;
-mod shared_notes;
 mod startup;
-pub mod team_invitations;
 pub mod toasts;
 
 use std::{
@@ -45,11 +37,7 @@ use crate::{
         playback::{self, Playback},
         recovery, retention,
     },
-    product::{
-        OpenContact, OpenWorkspaceSection, ProductPane,
-        cloud::{auth::SecureAuthProvider, host::NativeHost},
-        local::HostEffects,
-    },
+    product::{OpenContact, OpenWorkspaceSection, ProductPane},
     runtime_bridge,
     ui::theme::theme,
     workspace::{NoteEvent, WorkspaceAction, WorkspaceView, navigation::Route, pins},
@@ -121,9 +109,6 @@ pub struct ApplicationView {
     product: Option<Entity<ProductPane>>,
     pending_product: Option<PendingProduct>,
     startup_error: Option<String>,
-    trial_dialogs: Entity<crate::product::trial::TrialDialogs>,
-    device_approval: Entity<crate::product::cloud::device_approval_view::DeviceApproval>,
-    instruction: Entity<instruction::Instruction>,
     services: Option<MeetingServices>,
     native: Option<NativeServices>,
     storage_channel: Option<grail_desktop_identity::Channel>,
@@ -160,14 +145,6 @@ impl ApplicationView {
         &self.workspace
     }
 
-    pub fn trial_dialogs(&self) -> &Entity<crate::product::trial::TrialDialogs> {
-        &self.trial_dialogs
-    }
-
-    pub(super) fn background_cancel(&self) -> desktop_runtime::CancellationToken {
-        self.background_cancel.child_token()
-    }
-
     pub fn new(
         runtime: RuntimeHandle,
         ready: Reply<()>,
@@ -179,20 +156,12 @@ impl ApplicationView {
         let storage_root = storage.root.clone();
         let profile = storage.root.clone();
         let shipping_store = storage.shipping_store();
-        let shipping_webview = storage.shipping_webview();
-        let trial_mirror = storage.shipping_webview();
         cx.set_global(crate::shipping_store::ShippingStore(shipping_store.clone()));
         let meeting_host = MeetingHost::install(cx);
         let toasts = toasts::install(cx);
-        let device_approval = crate::product::cloud::device_approval_view::install(cx);
         let live = meeting_host.live().clone();
         let automation = cx.new(|cx| {
-            crate::meeting::automation::MeetingAutomation::new(
-                runtime.clone(),
-                Some(profile.clone()),
-                window,
-                cx,
-            )
+            crate::meeting::automation::MeetingAutomation::new(runtime.clone(), window, cx)
         });
         let workspace = cx.new(|cx| {
             WorkspaceView::new(
@@ -251,11 +220,7 @@ impl ApplicationView {
             cx.on_focus_lost(window, |this, window, cx| {
                 if this.closing || this.writers_paused {
                     this.focus.focus(window, cx);
-                } else if this.product.is_none()
-                    && !this.instruction.read(cx).is_active()
-                    && !startup::is_active(cx)
-                    && !lock::is_gated(cx)
-                {
+                } else if this.product.is_none() && !startup::is_active(cx) && !lock::is_gated(cx) {
                     cx.focus_view(&this.workspace, window);
                     cx.notify();
                 }
@@ -273,7 +238,6 @@ impl ApplicationView {
             }),
             cx.subscribe(&workspace, |this, _, event, cx| match event {
                 WorkspaceAction::SidebarChanged => cx.notify(),
-                WorkspaceAction::OpenShared(id) => this.mount_shared(id.to_string(), false, cx),
                 WorkspaceAction::OpenNoteWindow(id) => this.open_note_window(id.clone(), cx),
                 WorkspaceAction::RetryStartup => this.relaunch(cx),
                 WorkspaceAction::PinnedChanged(routes) => this.save_pins(routes.clone(), cx),
@@ -289,42 +253,6 @@ impl ApplicationView {
                     this.meeting_host.show_floating(cx);
                 }
             }),
-            cx.observe_global::<crate::product::account::Account>(|this, cx| {
-                this.refresh_brief_after_account_or_client(false, cx);
-                cx.notify();
-            }),
-            cx.observe_global::<crate::product::cloud::attachments::AttachmentsSynced>(
-                |this, cx| {
-                    let generation = cx
-                        .try_global::<crate::product::cloud::attachments::AttachmentsSynced>()
-                        .map_or(0, |synced| synced.0);
-                    crate::editor::AttachmentService::notify_synced(generation);
-                    let service = crate::editor::AttachmentService::new(
-                        this.runtime.clone(),
-                        this.editor_vault.clone(),
-                    )
-                    .with_generation(generation);
-                    if let Some(editor) = &this.editor {
-                        let session_id = editor.read(cx).init.session_id.clone();
-                        editor.update(cx, |editor, cx| {
-                            editor.set_attachment_service(service.clone(), cx)
-                        });
-                        this.workspace.update(cx, |workspace, cx| {
-                            workspace.set_editor_content(&session_id, editor.clone().into(), cx)
-                        });
-                    }
-                    if cx.has_global::<MeetingServices>() {
-                        cx.update_global::<MeetingServices, _>(|_, _| {});
-                    }
-                    this.note_windows
-                        .retain(|_, window| window.read(cx).is_ok());
-                    for window in this.note_windows.values() {
-                        let _ = window.update(cx, |_, _, cx| cx.notify());
-                    }
-                    cx.refresh_windows();
-                    cx.notify();
-                },
-            ),
             cx.subscribe_in(
                 &automation,
                 window,
@@ -417,19 +345,6 @@ impl ApplicationView {
         let (effects, mut commands) = Effects::channel(runtime.clone());
         #[cfg(test)]
         let host_effects = effects.clone();
-        let flush_effects = effects.clone();
-        let instruction = cx.new(|cx| instruction::Instruction::new(window.window_handle(), cx));
-        subscriptions.push(
-            cx.subscribe_in(&instruction, window, |this, _, event, window, cx| {
-                this.instruction_event(event, window, cx)
-            }),
-        );
-        let card = instruction.downgrade();
-        let host = NativeHost::install(
-            cx,
-            move |_, _| flush_effects.flush_drafts(),
-            move |url, handoff, cx| instruction::hand_off(card.clone(), url, handoff, cx),
-        );
         cx.spawn(async move |this, cx| {
             while let Some(command) = commands.next().await {
                 match command {
@@ -522,11 +437,8 @@ impl ApplicationView {
                     crate::telemetry::sync_settings_properties(&snapshot);
                 }
             }
-            if let Some(mirror) = shipping_webview {
-                crate::shipping_webview::import(&mirror, &profile);
-            }
             let native =
-                NativeServices::new(startup_runtime.clone(), storage, effects.clone(), host).await;
+                NativeServices::new(startup_runtime.clone(), storage, effects.clone()).await;
             crate::telemetry::restore_identity_finished();
             crate::telemetry::track(
                 "app_started",
@@ -613,12 +525,6 @@ impl ApplicationView {
                     cx.set_global(services.clone());
                     cx.set_global(ai);
                     cx.set_global(native.providers.clone());
-                    this.subscriptions
-                        .push(crate::product::providers::configure_when_paid(
-                            native.providers.clone(),
-                            crate::product::processing::os_in_eu(),
-                            cx,
-                        ));
                     if let Some(dictation) = &this.dictation {
                         let voice = dictation.read(cx).voice(native.providers.clone());
                         cx.set_global(voice);
@@ -629,15 +535,10 @@ impl ApplicationView {
                     let calendar = crate::workspace::calendar_accounts::HostCalendarAccounts::new(
                         this.runtime.clone(),
                         native.local.clone(),
-                        native.cloud.service.clone(),
                     );
                     this.workspace.update(cx, |workspace, cx| {
                         workspace.set_calendar_accounts(Some(Arc::new(calendar)), cx)
                     });
-                    if let Some(cloud) = native.cloud.service.clone() {
-                        this.watch_cloud(cloud, cx);
-                    }
-                    cloud_api::start(&native, cx);
                     this.native = Some(native);
                     if let Some(pending) = this.pending_product.take()
                         && this.workspace.read(cx).current_route() == pending.workspace_route
@@ -680,24 +581,6 @@ impl ApplicationView {
             });
         })
         .detach();
-        let trial_dialogs = cx
-            .new(|cx| crate::product::trial::TrialDialogs::new(runtime.clone(), trial_mirror, cx));
-        subscriptions.push(cx.subscribe(
-            &trial_dialogs,
-            |this, _, _: &crate::product::trial::ReferFriend, cx| {
-                this.workspace.update(cx, |workspace, cx| {
-                    workspace.open_route(Route::settings("referrals"), true, cx)
-                })
-            },
-        ));
-        subscriptions.push(cx.subscribe(
-            &trial_dialogs,
-            |this, _, _: &crate::product::trial::OpenProviderSettings, cx| {
-                this.workspace.update(cx, |workspace, cx| {
-                    workspace.open_route(Route::settings("transcription"), true, cx)
-                })
-            },
-        ));
         #[cfg(not(target_os = "macos"))]
         cx.set_global(QuitDrainClosing(false));
         let app_weak = cx.weak_entity();
@@ -745,9 +628,6 @@ impl ApplicationView {
             product: None,
             pending_product: None,
             startup_error: None,
-            trial_dialogs,
-            device_approval,
-            instruction,
             services: None,
             native: None,
             storage_channel,
@@ -791,34 +671,7 @@ impl ApplicationView {
             NativeEvent::Quit => self.quit_now(window, cx),
             NativeEvent::Action(action) => self.lifecycle_action(action, window, cx),
             NativeEvent::DeepLink { raw, .. } => {
-                let link = desktop_runtime::deeplink::DeepLink::parse(&raw);
-                if let Ok(desktop_runtime::deeplink::DeepLink::Integration(callback)) = &link
-                    && !crate::product::cloud::accept_integration_callback(callback)
-                {
-                    tracing::warn!(
-                        "Ignored an integration callback for a page this app did not open"
-                    );
-                    return;
-                }
-                if let Ok(link) = &link
-                    && instruction::dismissed_by(link)
-                {
-                    self.instruction.update(cx, |card, cx| card.dismiss(cx));
-                    if let desktop_runtime::deeplink::DeepLink::Integration(callback) = link {
-                        self.workspace
-                            .update(cx, |view, cx| view.integrations_changed(cx));
-                        if callback.disconnected_connection_id.is_none() {
-                            self.refresh_brief_after_integrations_changed(cx);
-                        }
-                    }
-                }
-                match link {
-                    Ok(desktop_runtime::deeplink::DeepLink::ShareAccount { share_id }) => {
-                        self.open_shared(share_id, false, cx)
-                    }
-                    Ok(desktop_runtime::deeplink::DeepLink::ShareHandoff { request_id }) => {
-                        self.open_shared(request_id, true, cx)
-                    }
+                match desktop_runtime::deeplink::DeepLink::parse(&raw) {
                     Ok(desktop_runtime::deeplink::DeepLink::OnboardingComplete) => {
                         if let Some(session) = self
                             .services
@@ -828,161 +681,13 @@ impl ApplicationView {
                             self.stop_welcome_demo(session, cx)
                         }
                     }
-                    Ok(desktop_runtime::deeplink::DeepLink::Integration(callback)) => {
-                        let Some(native) = &self.native else {
-                            return;
-                        };
-                        let calendar = native.local.calendar.clone();
-                        let runtime = self.runtime.clone();
-                        let is_calendar = matches!(
-                            callback.integration_id.as_str(),
-                            "google-calendar" | "outlook"
-                        );
-                        let return_to = callback.return_to.clone();
-                        let job = runtime.clone().service(move |services| async move {
-                            calendar
-                                .reconcile(&runtime, callback, services.shutdown_requested)
-                                .await
-                        });
-                        cx.spawn(async move |this, cx| {
-                            let result = async { job?.receive().await }.await;
-                            let _ = this.update(cx, |this, cx| match result {
-                                Ok(()) => {
-                                    if is_calendar {
-                                        this.workspace.update(cx, |view, cx| {
-                                            view.refresh_calendar_accounts(cx)
-                                        });
-                                    }
-                                    if matches!(
-                                        return_to.as_deref(),
-                                        Some("calendar" | "settings-calendar")
-                                    ) {
-                                        this.leave_product(Route::Calendar, cx);
-                                    }
-                                    toasts::success("Integration refreshed.", cx);
-                                }
-                                Err(error) => this.status(&error.to_string(), cx),
-                            });
-                        })
-                        .detach();
-                    }
                     Ok(link) => {
-                        let cloud = self
-                            .native
-                            .as_ref()
-                            .and_then(|native| native.cloud.service.clone());
-                        let Some(cloud) = cloud else {
-                            self.status("Configure cloud sign-in before opening this link.", cx);
-                            return;
-                        };
-                        cx.spawn(async move |this, cx| {
-                            let is_auth =
-                                matches!(link, desktop_runtime::deeplink::DeepLink::Auth { .. });
-                            let billing =
-                                matches!(link, desktop_runtime::deeplink::DeepLink::BillingRefresh);
-                            let download_labels = match &link {
-                                desktop_runtime::deeplink::DeepLink::Auth(callback) => {
-                                    callback.download_labels()
-                                }
-                                _ => Vec::new(),
-                            };
-                            let result = match url::Url::parse(&raw) {
-                                Ok(url) if is_auth => {
-                                    use crate::product::processing;
-                                    let in_eu = processing::sign_in_country(&url)
-                                        .is_some_and(|country| processing::is_eu_country(&country));
-                                    if in_eu {
-                                        cx.update(|cx| {
-                                            cx.set_global(processing::SignedInFromEu(true))
-                                        });
-                                    }
-                                    cloud.handle_deep_link(url).await.map(|_| ())
-                                }
-                                Ok(_) => cloud.refresh(billing).await,
-                                Err(_) => Err(ServiceError::Failed("Invalid deep link".into())),
-                            };
-                            let _ = this.update(cx, |this, cx| match result {
-                                Ok(_) => {
-                                    if is_auth {
-                                        let properties = download_labels
-                                            .into_iter()
-                                            .map(|(key, value)| {
-                                                (key, serde_json::Value::String(value))
-                                            })
-                                            .collect::<Vec<_>>();
-                                        crate::telemetry::track("user_signed_in", &properties);
-                                    } else if !billing {
-                                        cloud.notify_manual_refresh(false);
-                                    }
-                                    cloud.publish_account(cx);
-                                    toasts::success("Account updated.", cx)
-                                }
-                                Err(error) => this.status(&error.to_string(), cx),
-                            });
-                        })
-                        .detach();
+                        tracing::warn!(?link, "Ignored a deep link this app does not handle")
                     }
                     Err(error) => self.status(&error.to_string(), cx),
                 }
             }
         }
-    }
-
-    fn open_shared(&mut self, id: String, handoff: bool, cx: &mut Context<Self>) {
-        if !self
-            .workspace
-            .update(cx, |workspace, cx| workspace.can_close(cx))
-        {
-            return;
-        }
-        if self
-            .editor
-            .as_ref()
-            .is_some_and(|editor| editor.read(cx).is_dirty())
-        {
-            self.status("Save the note before opening a shared note.", cx);
-            return;
-        }
-        if handoff {
-            self.leave_product(Route::SharedPreview(id.clone().into()), cx);
-            self.mount_shared(id, true, cx);
-            return;
-        }
-        let route = Route::SharedSession(id.clone().into());
-        let cloud = self
-            .native
-            .as_ref()
-            .and_then(|native| native.cloud.service.clone())
-            .filter(|_| crate::product::account::current(cx).signed_in());
-        let Some(cloud) = cloud else {
-            self.leave_product(route, cx);
-            return;
-        };
-        cx.spawn(async move |this, cx| {
-            let _ = cloud
-                .refresh_shared(id, desktop_runtime::CancellationToken::new())
-                .await;
-            let _ = this.update(cx, |this, cx| this.leave_product(route, cx));
-        })
-        .detach();
-    }
-
-    fn mount_shared(&mut self, id: String, preview: bool, cx: &mut Context<Self>) {
-        let route = if preview {
-            Route::SharedPreview(id.clone().into())
-        } else {
-            Route::SharedSession(id.clone().into())
-        };
-        if self.product.is_some() || self.workspace.read(cx).current_route() != route {
-            return;
-        }
-        let runtime = self.runtime.clone();
-        let view = cx.new(|cx| {
-            crate::product::sharing::shared_note::SharedNoteView::new(runtime, id, preview, cx)
-        });
-        self.workspace.update(cx, |workspace, cx| {
-            workspace.set_route_content(route, view.into(), cx)
-        });
     }
 
     fn summary_completed(&mut self, session: SessionId, title: &str, cx: &mut Context<Self>) {
@@ -1142,17 +847,6 @@ impl ApplicationView {
         note.update(cx, |note, cx| note.resume_summaries(cx));
         for window in self.note_windows.values() {
             let _ = window.update(cx, |view, _, cx| view.resume(cx));
-        }
-        if let Some(cloud) = self.native.as_ref().and_then(|n| n.cloud.service.clone()) {
-            cx.spawn(async move |this, cx| {
-                let paused = this
-                    .update(cx, |this, _| this.writers_paused || this.closing)
-                    .unwrap_or(true);
-                if !paused && cloud.refresh(false).await.is_ok() {
-                    cloud.notify_manual_refresh(false);
-                }
-            })
-            .detach();
         }
         cx.notify();
     }
@@ -1440,7 +1134,6 @@ impl ApplicationView {
         let drain_imports = crate::editor::AttachmentService::pause_imports(&self.editor_vault);
         let drain_timeout = cx.background_executor().timer(Duration::from_secs(10));
         let flush = self.start_draft_flushes(true, cx);
-        let cloud = self.native.as_ref().and_then(|n| n.cloud.service.clone());
         let runtime = self.runtime.clone();
         Box::pin(async move {
             let drain_background = futures::future::join3(
@@ -1471,9 +1164,6 @@ impl ApplicationView {
                 ));
             }
             flush.await?;
-            if let Some(cloud) = cloud {
-                cloud.shutdown().await?;
-            }
             runtime
                 .submit(|services| async move {
                     services
@@ -1486,67 +1176,6 @@ impl ApplicationView {
                 .receive()
                 .await
         })
-    }
-
-    fn watch_cloud(&mut self, cloud: crate::product::cloud::CloudServices, cx: &mut Context<Self>) {
-        self.trial_dialogs
-            .update(cx, |dialogs, _| dialogs.set_cloud(cloud.clone()));
-        enterprise_capture::watch(cloud.clone(), cx);
-        cx.set_global(crate::product::sharing::SharingCloud(cloud.clone()));
-        cx.set_global(crate::product::cloud::calls::AccountCloud(Arc::new(
-            cloud.clone(),
-        )));
-        team_invitations::watch(cx);
-        let session_audio_locks = self
-            .services
-            .as_ref()
-            .map(|services| services.capture.activities.session_audio_locks())
-            .unwrap_or_default();
-        attachment_sync::watch(
-            cloud.clone(),
-            self.editor_vault.clone(),
-            session_audio_locks,
-            cx,
-        );
-        shared_notes::watch(cloud.clone(), self.editor_vault.clone(), cx);
-        device_approval::watch(cloud.clone(), cx);
-        let mut identities = cloud.identities();
-        let identity_cloud = cloud.clone();
-        cx.spawn(async move |this, cx| {
-            loop {
-                let identity = identities.borrow_and_update().clone();
-                let client = identity_cloud
-                    .automation_client_for_identity(&identity)
-                    .ok();
-                let _ = this.update(cx, |this, cx| {
-                    let status = identity_cloud.clone();
-                    this.automation.update(cx, |automation, cx| {
-                        automation.set_account(
-                            identity.account_id.clone(),
-                            Some(Arc::new(move || status.sync_status().last_sync_at_ms)),
-                            cx,
-                        )
-                    });
-                    this.workspace.update(cx, |view, cx| {
-                        view.set_viewer(identity.account_id.clone(), cx);
-                        view.set_automation_client(client.clone(), cx);
-                    });
-                    if let Some(product) = &this.product {
-                        product.update(cx, |view, cx| view.set_scope(identity_cloud.scope(), cx));
-                    }
-                    identity_cloud.publish_account(cx);
-                    if client.is_some() {
-                        this.refresh_brief_after_account_or_client(true, cx);
-                    }
-                    cx.notify();
-                });
-                if identities.changed().await.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
-        account_refresh::watch(cloud, cx);
     }
 
     fn save_pins(&mut self, routes: Arc<[Route]>, cx: &mut Context<Self>) {
@@ -2064,8 +1693,6 @@ impl ApplicationView {
         };
         self.pending_product = None;
         let local = native.local.clone();
-        let cloud = native.cloud.service.clone();
-        let scope = cloud.as_ref().map(|c| c.scope()).unwrap_or_default();
         if self
             .product
             .as_ref()
@@ -2099,8 +1726,7 @@ impl ApplicationView {
                 },
                 route,
                 local,
-                cloud,
-                scope,
+                Default::default(),
                 window,
                 cx,
             )
@@ -2589,11 +2215,7 @@ impl ApplicationView {
                     }
                     return;
                 }
-                if this.gate_active
-                    || startup::is_active(cx)
-                    || lock::is_gated(cx)
-                    || this.instruction.read(cx).is_active()
-                {
+                if this.gate_active || startup::is_active(cx) || lock::is_gated(cx) {
                     if this.pre_gate_focus.is_none() {
                         this.pre_gate_focus = candidate;
                     }
@@ -2655,9 +2277,7 @@ impl Render for ApplicationView {
         self.sync_input_blocked(cx);
         let startup_active = startup::is_active(cx);
         let lock_gate = (!startup_active).then(|| lock::gate(window, cx)).flatten();
-        let instruction_active =
-            !startup_active && lock_gate.is_none() && self.instruction.read(cx).is_active();
-        let gate_active = startup_active || lock_gate.is_some() || instruction_active;
+        let gate_active = startup_active || lock_gate.is_some();
         if gate_active || input_blocked || self.product.is_some() {
             self.cancel_recording_reminder(cx);
         }
@@ -2728,8 +2348,6 @@ impl Render for ApplicationView {
             gate.into_any_element()
         } else if let Some(gate) = lock_gate {
             gate.into_any_element()
-        } else if instruction_active {
-            self.instruction_root(cx).into_any_element()
         } else {
             div()
                 .size_full()
@@ -2803,10 +2421,6 @@ impl Render for ApplicationView {
                     self.title_menu(window, cx).filter(|_| !input_blocked),
                     |view, menu| view.child(menu),
                 )
-                .when(!input_blocked, |view| {
-                    view.child(self.trial_dialogs.clone())
-                        .child(self.device_approval.clone())
-                })
                 .into_any_element()
         };
         let root = div()
@@ -5109,8 +4723,6 @@ mod attachment_pause_tests {
         let session = app.session_id.clone();
         let providers = ProviderServices {
             runtime: app.runtime.clone(),
-            api_url: "http://127.0.0.1:9".into(),
-            cloud: Arc::new(|| Box::pin(async { Err(ServiceError::Closed) })),
             local: Arc::new(|_| Box::pin(async { Ok("http://127.0.0.1:9".into()) })),
             on_device: Arc::new(|| {
                 Box::pin(async {

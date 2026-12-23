@@ -127,7 +127,6 @@ impl GenerateOutcome {
 #[derive(Clone, Copy, Default)]
 pub(super) struct ModelState {
     pub(super) configured: bool,
-    pub(super) hosted: bool,
     pub(super) local: bool,
 }
 
@@ -141,7 +140,6 @@ pub(super) fn load_model(runtime: &RuntimeHandle) -> Result<desktop_runtime::Rep
 
 fn model_state(settings: &crate::meeting::config::Preferences) -> ModelState {
     let provider = settings.text("current_llm_provider");
-    let hosted = matches!(provider.as_str(), "grail" | "hyprnote");
     let base_url =
         settings.provider(crate::meeting::config::ProviderKind::Llm, &provider)["base_url"]
             .as_str()
@@ -150,7 +148,6 @@ fn model_state(settings: &crate::meeting::config::Preferences) -> ModelState {
         configured: settings.value("intelligence_disabled") != &Value::Bool(true)
             && !provider.is_empty()
             && !settings.text("current_llm_model").is_empty(),
-        hosted,
         local: crate::meeting::provider::is_local_provider(&provider, base_url),
     }
 }
@@ -243,14 +240,13 @@ pub(super) async fn auto_summary(
     runtime: &RuntimeHandle,
     session: SessionId,
     if_empty: bool,
-    pro: bool,
 ) -> Result<AutoSummary> {
     let settings = crate::meeting::config::preferences(runtime).await?;
     if settings.value("auto_summarize_meetings") == &Value::Bool(false) {
         return Ok(AutoSummary::Skip);
     }
     let model = model_state(&settings);
-    if !model.configured || (model.hosted && !pro) {
+    if !model.configured {
         return Ok(AutoSummary::Skip);
     }
     let id = session.clone();
@@ -1104,9 +1100,8 @@ impl SummaryJobs {
                         continue;
                     };
                     let (generation, runtime, if_empty) = (*generation, runtime.clone(), *if_empty);
-                    let pro = crate::product::account::is_pro(cx);
                     cx.spawn(async move |this, cx| {
-                        let decision = auto_summary(&runtime, session.clone(), if_empty, pro)
+                        let decision = auto_summary(&runtime, session.clone(), if_empty)
                             .await
                             .unwrap_or(AutoSummary::Skip);
                         let decided = Event::Decided(session, generation, decision);
@@ -1644,10 +1639,7 @@ impl NoteView {
                 Slot::Claiming { .. } | Slot::Deferred { .. } | Slot::TooShort => {}
             }
         }
-        let pro = crate::product::account::is_pro(cx);
-        let config_error = self
-            .model
-            .is_some_and(|model| !model.configured || (model.hosted && !pro));
+        let config_error = self.model.is_some_and(|model| !model.configured);
         let short = self.details.has_transcript
             && SummaryJobs::try_global(cx).is_some_and(|jobs| jobs.read(cx).too_short(&session));
         match document {
@@ -1734,11 +1726,10 @@ impl NoteView {
     fn config_error(&self, colors: Theme, cx: &mut Context<Self>) -> AnyElement {
         let heading = crate::i18n::t_resolved("Set up AI summaries", cx);
         let description = crate::i18n::t_resolved(
-            "Start a Pro trial or add your own LLM API key to generate a summary from this transcript.",
+            "Choose a language model to generate a summary from this transcript.",
             cx,
         );
-        let get_pro = crate::i18n::t_resolved("Get Pro", cx);
-        let add_key = crate::i18n::t_resolved("Add API key", cx);
+        let choose = crate::i18n::t_resolved("Choose model", cx);
         centered()
             .min_h(px(504.))
             .flex()
@@ -1777,31 +1768,14 @@ impl NoteView {
                     ),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        Button::new("summary-get-pro", ButtonVariant::Primary, &colors)
-                            .large()
-                            .label(get_pro.text)
-                            .a11y_language(get_pro.locale)
-                            .shadow_none()
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(WorkspaceEvent::Product(ProductRoute::Billing))
-                            })),
-                    )
-                    .child(
-                        Button::new("summary-api-key", ButtonVariant::Outline, &colors)
-                            .text_color(colors.foreground)
-                            .large()
-                            .label(add_key.text)
-                            .a11y_language(add_key.locale)
-                            .shadow_none()
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(WorkspaceEvent::Product(ProductRoute::Intelligence))
-                            })),
-                    ),
+                Button::new("summary-choose-model", ButtonVariant::Primary, &colors)
+                    .large()
+                    .label(choose.text)
+                    .a11y_language(choose.locale)
+                    .shadow_none()
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(WorkspaceEvent::Product(ProductRoute::Intelligence))
+                    })),
             )
             .into_any_element()
     }
@@ -2426,8 +2400,7 @@ mod tests {
         )
         .await;
         let session = SessionId("s".into());
-        let decide =
-            |session: SessionId, if_empty: bool| auto_summary(&runtime, session, if_empty, false);
+        let decide = |session: SessionId, if_empty: bool| auto_summary(&runtime, session, if_empty);
         assert_eq!(
             decide(session.clone(), true).await.unwrap(),
             AutoSummary::Skip

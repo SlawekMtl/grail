@@ -1021,8 +1021,7 @@ impl Contacts {
     }
 
     pub(super) fn load_crm(&mut self, cx: &mut Context<Self>) {
-        let service = crate::product::integrations::installed(cx)
-            .filter(|_| crate::product::account::current(cx).signed_in());
+        let service = crate::product::integrations::installed(cx);
         let Some(service) = service else {
             self.crm.connected = Some(false);
             return;

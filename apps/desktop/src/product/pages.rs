@@ -953,7 +953,7 @@ impl PreferencesView {
         .detach();
     }
 
-    fn app_icons(&self, colors: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn app_icons(&self, _colors: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         const OPTIONS: [(&str, &str); 10] = [
             ("default", "Default"),
             ("stable", "Production"),
@@ -966,7 +966,6 @@ impl PreferencesView {
             ("typewriter-key", "Typewriter Key"),
             ("walnut", "Walnut"),
         ];
-        let pro = super::account::is_pro(cx);
         let stored = self.text("app_icon");
         let default = crate::platform::system_settings::DEFAULT_ICON;
         fn resolve(value: &'static str) -> &'static str {
@@ -988,7 +987,6 @@ impl PreferencesView {
             Hsla::from(gpui::rgb(if dark { dark_color } else { light })).opacity(alpha)
         };
         let writable = self.writable("app_icon");
-        let requires_pro = i18n::t_resolved("Requires Grail Pro", cx);
         div()
             .flex()
             .flex_col()
@@ -1002,7 +1000,6 @@ impl PreferencesView {
                         .map(|(value, _)| {
                             let name = resolve(value);
                             let selected = name == current;
-                            let locked = !pro && !selected;
                             let preview =
                                 if matches!(name, "stable" | "anagram" | "dev" | "staging") {
                                     format!(
@@ -1014,19 +1011,8 @@ impl PreferencesView {
                                 };
                             div()
                                 .id(SharedString::from(format!("app-icon-{value}")))
-                                .a11y_radio(
-                                    if locked {
-                                        format!("{name}, {}", requires_pro.text)
-                                    } else {
-                                        name.to_owned()
-                                    },
-                                    selected,
-                                )
-                                .a11y_language(if locked {
-                                    requires_pro.locale
-                                } else {
-                                    i18n::SOURCE_LOCALE
-                                })
+                                .a11y_radio(name.to_owned(), selected)
+                                .a11y_language(i18n::SOURCE_LOCALE)
                                 .group(SharedString::from(format!("app-icon-{value}")))
                                 .relative()
                                 .p(px(2.))
@@ -1086,32 +1072,8 @@ impl PreferencesView {
                                                 ),
                                         ),
                                 )
-                                .when(locked, |view| {
-                                    view.child(
-                                        div()
-                                            .absolute()
-                                            .right(px(4.))
-                                            .bottom(px(12.))
-                                            .size(px(20.))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .rounded(radius::FULL)
-                                            .border_1()
-                                            .border_color(colors.border)
-                                            .bg(colors.background)
-                                            .shadow_xs()
-                                            .child(controls::icon(
-                                                "product/LockPasswordIcon.svg",
-                                                12.,
-                                                colors.muted_foreground,
-                                            )),
-                                    )
-                                })
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if locked {
-                                        cx.emit(super::PlanRequired);
-                                    } else if writable {
+                                    if writable {
                                         this.set("app_icon", json!(value), cx);
                                     }
                                 }))
@@ -1239,14 +1201,6 @@ impl PreferencesView {
                         .flex()
                         .flex_col()
                         .gap_6()
-                        .child(self.switch_row(
-                            "notification_cloudsync_complete",
-                            i18n::t_resolved("Sync finished", cx),
-                            None,
-                            enabled,
-                            &colors,
-                            cx,
-                        ))
                         .when(bounce, |view| {
                             view.child(self.switch_row(
                                 "notification_bounce",
@@ -1577,7 +1531,6 @@ impl PreferencesView {
     pub(super) fn meetings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         const ACCESS_WIDTH: f32 = 240.;
         let colors = theme(window);
-        let pro = super::account::is_pro(cx);
         let macos = cfg!(target_os = "macos");
         let windows = cfg!(target_os = "windows");
         let share = self.text("default_meeting_share_access");
@@ -1649,15 +1602,6 @@ impl PreferencesView {
                 cx,
             ));
         }
-        let gated = |(row, toggle): (AnyElement, Option<controls::Handler>),
-                     cx: &mut Context<Self>| {
-            (
-                plan_gate(pro, div().w_full().child(row), cx)
-                    .w_full()
-                    .into_any_element(),
-                toggle,
-            )
-        };
         let upcoming = vec![
             self.grouped_switch_row(
                 "home_upcoming_meetings_only",
@@ -1681,28 +1625,20 @@ impl PreferencesView {
                 &colors,
                 cx,
             ),
-            gated(
-                self.grouped_gated_switch_row(
-                    "auto_start_scheduled_meetings",
-                    i18n::t_resolved("Record scheduled meetings automatically", cx),
-                    None,
-                    pro,
-                    true,
-                    &colors,
-                    cx,
-                ),
+            self.grouped_switch_row(
+                "auto_start_scheduled_meetings",
+                i18n::t_resolved("Record scheduled meetings automatically", cx),
+                None,
+                true,
+                &colors,
                 cx,
             ),
-            gated(
-                self.grouped_gated_switch_row(
-                    "auto_join_scheduled_meetings",
-                    i18n::t_resolved("Open the meeting link when recording starts", cx),
-                    None,
-                    pro,
-                    automatic,
-                    &colors,
-                    cx,
-                ),
+            self.grouped_switch_row(
+                "auto_join_scheduled_meetings",
+                i18n::t_resolved("Open the meeting link when recording starts", cx),
+                None,
+                automatic,
+                &colors,
                 cx,
             ),
         ];
@@ -2116,13 +2052,11 @@ impl PreferencesView {
 
     pub(super) fn dictation(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
-        let pro = super::account::is_pro(cx);
         let dictation = [
-            self.grouped_gated_switch_row(
+            self.grouped_switch_row(
                 "dictation_enabled",
                 i18n::t_resolved("Enable dictation", cx),
                 None,
-                pro,
                 true,
                 &colors,
                 cx,
@@ -2134,20 +2068,18 @@ impl PreferencesView {
                     .into_any_element(),
                 None,
             ),
-            self.grouped_gated_switch_row(
+            self.grouped_switch_row(
                 "dictation_live_preview",
                 i18n::t_resolved("Live transcript preview", cx),
                 None,
-                pro,
                 true,
                 &colors,
                 cx,
             ),
-            self.grouped_gated_switch_row(
+            self.grouped_switch_row(
                 "dictation_hands_free",
                 i18n::t_resolved("Hands-free dictation", cx),
                 None,
-                pro,
                 true,
                 &colors,
                 cx,
@@ -2161,8 +2093,7 @@ impl PreferencesView {
             (self.dictation_model_row(&colors, cx), None),
         ];
         page(32.)
-            .child(plan_gate(
-                pro,
+            .child(
                 div()
                     .flex()
                     .flex_col()
@@ -2207,8 +2138,7 @@ impl PreferencesView {
                             )
                     })
                     .children(self.last_dictation(&colors, cx)),
-                cx,
-            ))
+            )
             .into_any_element()
     }
 
@@ -2226,13 +2156,7 @@ impl PreferencesView {
         let change = i18n::t_resolved("Change", cx);
         setting_row(
             i18n::t_resolved("Speech-to-text", cx),
-            Some(
-                i18n::t(
-                    "Dictation uses the model you pick in Voice. If that model can't transcribe a dictation, Pro accounts may fall back to Pro cloud transcription.",
-                    cx,
-                )
-                .into(),
-            ),
+            Some(i18n::t("Dictation uses the model you pick in Voice.", cx).into()),
             false,
             div()
                 .flex()
@@ -2276,14 +2200,11 @@ impl PreferencesView {
         });
         let keys = self.dictation_keys(cx);
         let capturing = self.shortcut_capture == Some(ShortcutCapture::Dictation);
-        let enabled = super::account::is_pro(cx) && self.writable("dictation_shortcut");
+        let enabled = self.writable("dictation_shortcut");
         let shortcut_label = i18n::t_resolved("Dictation shortcut", cx);
         let press_shortcut = i18n::t_resolved("Press shortcut…", cx);
         let retry = status.zip(unavailable).filter(|_| {
-            !capturing
-                && self.section == "shortcuts"
-                && super::account::is_pro(cx)
-                && self.flag("dictation_enabled")
+            !capturing && self.section == "shortcuts" && self.flag("dictation_enabled")
         });
         let a11y = if capturing {
             (press_shortcut.text.to_owned(), press_shortcut.locale)
@@ -2412,7 +2333,6 @@ impl PreferencesView {
 
     pub(super) fn shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
-        let pro = super::account::is_pro(cx);
         let section = |title, group| div().child(section_title(title).mb_4()).child(group);
         let query = self.shortcut_query.trim().to_lowercase();
         let capture = self.shortcut_capture;
@@ -2423,7 +2343,7 @@ impl PreferencesView {
         let mut global = Vec::new();
         if dictation {
             global.push((
-                plan_gate(pro, self.dictation_shortcut_control(&colors, cx), cx)
+                self.dictation_shortcut_control(&colors, cx)
                     .w_full()
                     .into_any_element(),
                 None,
@@ -2688,15 +2608,13 @@ impl PreferencesView {
     pub(super) fn vocabulary(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
         let terms = stored_terms(&self.text("personalization_dictionary_terms"));
-        let enabled =
-            super::account::is_pro(cx) && self.writable("personalization_dictionary_terms");
+        let enabled = self.writable("personalization_dictionary_terms");
         div()
             .flex()
             .flex_col()
             .gap_4()
             .child(section_title(i18n::t_resolved("Vocabulary", cx)))
-            .child(plan_gate(
-                super::account::is_pro(cx),
+            .child(
                 div()
                     .flex()
                     .flex_col()
@@ -2855,8 +2773,7 @@ impl PreferencesView {
                                 })),
                         )
                     }),
-                cx,
-            ))
+            )
             .into_any_element()
     }
 
@@ -2991,8 +2908,7 @@ impl PreferencesView {
 
     pub(super) fn save_recording_shortcut(&mut self, shortcut: String, cx: &mut Context<Self>) {
         self.set_shortcut_capture(None, cx);
-        if super::account::is_pro(cx)
-            && self.flag("dictation_enabled")
+        if self.flag("dictation_enabled")
             && crate::recording_shortcut::hotkeys_conflict(
                 &shortcut,
                 &self.text("dictation_shortcut"),
@@ -3322,7 +3238,6 @@ fn preview_sound(name: &str) {
 }
 
 fn dictation_model_label(provider: &str, model: &str) -> Option<String> {
-    let model = super::provider_catalog::stt_model(provider, model);
     if provider.is_empty() || model.is_empty() {
         return None;
     }
@@ -3353,14 +3268,6 @@ fn dictation_status_label(
     }
 }
 
-fn plan_gate(allowed: bool, content: Div, cx: &mut Context<PreferencesView>) -> Div {
-    super::account_view::plan_gate(
-        allowed,
-        content,
-        cx.listener(|_, _, _, cx| cx.emit(super::PlanRequired)),
-    )
-}
-
 pub(super) fn stored_terms(stored: &str) -> Vec<String> {
     normalize_terms(serde_json::from_str::<Vec<String>>(stored).unwrap_or_default())
 }
@@ -3381,8 +3288,8 @@ mod tests {
     #[test]
     fn dictation_names_the_model_a_start_would_use() {
         assert_eq!(
-            dictation_model_label("grail", "").as_deref(),
-            Some("Grail · Pro (Cloud)")
+            dictation_model_label("deepgram", "nova-3").as_deref(),
+            Some("Deepgram · Nova 3")
         );
         assert_eq!(dictation_model_label("deepgram", ""), None);
         assert_eq!(dictation_model_label("", "nova-3"), None);
@@ -3404,9 +3311,7 @@ mod tests {
     #[test]
     fn dictionary_terms_normalize_like_shipping() {
         assert_eq!(
-            normalize_terms(
-                ["  Grail ", "grail", "a", "Linear   issue", "GPUI"].map(String::from)
-            ),
+            normalize_terms(["  Grail ", "grail", "a", "Linear   issue", "GPUI"].map(String::from)),
             ["Grail", "Linear issue", "GPUI"]
         );
         assert!(stored_terms("not json").is_empty());
@@ -3417,10 +3322,7 @@ mod tests {
         let home = std::path::Path::new("/Users/john");
         assert_eq!(tildify_path_in("/Users/john", Some(home)), "~");
         assert_eq!(
-            tildify_path_in(
-                "/Users/john/Library/Application Support/grail",
-                Some(home)
-            ),
+            tildify_path_in("/Users/john/Library/Application Support/grail", Some(home)),
             "~/Library/Application Support/grail"
         );
         assert_eq!(

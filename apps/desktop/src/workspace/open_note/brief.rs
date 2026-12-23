@@ -2342,7 +2342,6 @@ impl NoteView {
     }
 
     fn brief_available(&self, cx: &gpui::App) -> bool {
-        let pro = crate::product::account::is_pro(cx);
         self.mode == SessionMode::Inactive
             && !self.brief_job.is_generating()
             && !self.brief_preparing(cx)
@@ -2353,9 +2352,7 @@ impl NoteView {
                     .read(cx)
                     .is_locked_by_other_than(EditorReadOnlyReason::BriefGenerating, cx)
             })
-            && self
-                .model
-                .is_some_and(|model| model.configured && !(model.hosted && !pro))
+            && self.model.is_some_and(|model| model.configured)
             && self
                 .brief
                 .as_ref()
@@ -2790,7 +2787,7 @@ impl NoteView {
                         let provider = provider.clone();
                         Box::pin(async move { Ok(provider) })
                     }),
-                    crate::meeting::tools::executor(runtime.clone(), approvals.clone(), None),
+                    crate::meeting::tools::executor(runtime.clone(), approvals.clone()),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
@@ -2809,7 +2806,6 @@ impl NoteView {
     fn configure_test_brief(&mut self) {
         self.model = Some(super::summary::ModelState {
             configured: true,
-            hosted: false,
             local: false,
         });
         self.brief = Some(Arc::new(Brief {
@@ -3078,7 +3074,7 @@ mod tests {
                         let provider = provider_handle.clone();
                         Box::pin(async move { Ok(provider as Arc<dyn ProviderAdapter>) })
                     }),
-                    crate::meeting::tools::executor(runtime.clone(), approvals.clone(), None),
+                    crate::meeting::tools::executor(runtime.clone(), approvals.clone()),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
@@ -3149,7 +3145,6 @@ mod tests {
             note.set_content(&session, memo.clone().into(), cx);
             note.model = Some(crate::workspace::open_note::summary::ModelState {
                 configured: true,
-                hosted: false,
                 local: false,
             });
             note.brief = Some(upcoming);
@@ -3366,7 +3361,7 @@ mod tests {
                         let provider = provider_handle.clone();
                         Box::pin(async move { Ok(provider as Arc<dyn ProviderAdapter>) })
                     }),
-                    crate::meeting::tools::executor(runtime.clone(), approvals.clone(), None),
+                    crate::meeting::tools::executor(runtime.clone(), approvals.clone()),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
@@ -3543,7 +3538,7 @@ mod tests {
                         let provider = provider.clone();
                         Box::pin(async move { Ok(provider) })
                     }),
-                    crate::meeting::tools::executor(runtime.clone(), approvals.clone(), None),
+                    crate::meeting::tools::executor(runtime.clone(), approvals.clone()),
                     Arc::new(|_| false),
                 )
                 .unwrap(),

@@ -328,13 +328,6 @@ impl LocalSettingsView {
                 }
                 match result {
                     Ok(Outcome::OpenSession(id)) => cx.emit(ProductEvent::OpenSession(id)),
-                    Ok(Outcome::IdentityChanged(scope)) => {
-                        this.scope = scope.clone();
-                        this.panel = None;
-                        this.fields.clear();
-                        cx.emit(scope);
-                        this.reload(cx);
-                    }
                     Ok(Outcome::Refresh) => {
                         if this.surface == Surface::Models {
                             cx.emit(ModelsChanged);

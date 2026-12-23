@@ -15,7 +15,6 @@ const SETTINGS: Page = Page {
     label: "Settings",
     icon: "product/Settings02Icon.svg",
     terms: &[],
-    requires_pro: false,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -189,7 +188,6 @@ impl Row {
             Self::Note { note, recent } => match &note.route {
                 Route::Session(id) if *recent => format!("recent-{}", id.0),
                 Route::Session(id) => format!("session-{}", id.0),
-                Route::SharedSession(id) => format!("shared_session-{id}"),
                 _ => return None,
             },
             Self::Entity(entity) => format!("{}-{}", entity.kind.key(), entity.id),
@@ -422,11 +420,7 @@ mod tests {
     fn library() -> Vec<Note> {
         vec![
             note("a", "Weekly product sync"),
-            Note {
-                route: Route::SharedSession("share".into()),
-                title: "Shared roadmap".into(),
-                participants: "".into(),
-            },
+            note("d", "Shared roadmap"),
             note("b", "Customer call"),
             note("c", "Hiring debrief"),
         ]
@@ -489,11 +483,8 @@ mod tests {
     fn merged_settings_pages_are_found_by_their_former_labels() {
         for (query, page) in [
             ("appearance", "app"),
-            ("Billing", "plan"),
             ("account and billing", "profile"),
-            ("account and billing", "plan"),
             ("permissions", "privacy"),
-            ("notes and sync", "sync"),
             ("developers", "developers"),
             ("transcription", "transcription"),
             ("voice", "transcription"),
@@ -516,24 +507,18 @@ mod tests {
         let recent = [SessionId("a".into())];
         assert_eq!(
             outline(&rows(&library(), &recent, "SYNC")),
-            [
-                "Go to",
-                "page:sync",
-                "gap",
-                "--Recent",
-                "Weekly product sync"
-            ]
+            ["Recent", "Weekly product sync"]
         );
         assert_eq!(
-            outline(&rows(&library(), &recent, " sync ")),
-            ["Go to", "page:sync"]
+            outline(&rows(&library(), &recent, " voice ")),
+            ["Go to", "page:transcription"]
         );
         assert_eq!(
             outline(&rows(&library(), &recent, "roadmap")),
             ["All Notes", "Shared roadmap"]
         );
         let settings = rows(&library(), &[], "settings");
-        assert_eq!(settings.iter().filter(|row| row.selectable()).count(), 19);
+        assert_eq!(settings.iter().filter(|row| row.selectable()).count(), 15);
         assert_eq!(
             settings[1].destination(),
             Some((Route::Settings("app".into()), true))

@@ -341,6 +341,19 @@ impl Lifecycle {
 }
 
 impl ApplicationView {
+    pub fn main_window_hidden(&mut self, cx: &mut Context<Self>) {
+        if let Some(product) = &self.product {
+            product.update(cx, |product, cx| product.cancel_shortcut_capture(cx));
+        }
+    }
+
+    pub(super) fn sync_product_window_hidden(&self, cx: &mut Context<Self>) {
+        let hidden = !self.main_window_active;
+        if let Some(product) = &self.product {
+            product.update(cx, |product, cx| product.set_main_window_hidden(hidden, cx));
+        }
+    }
+
     fn capture_phase(&self) -> Option<(Phase, Option<SessionId>, bool)> {
         let update = self.services.as_ref()?.capture.take_update(u64::MAX);
         Some((update.phase, update.session, update.degraded.is_some()))
@@ -606,12 +619,7 @@ impl ApplicationView {
             self.status("Finish pending work before starting capture.", cx);
             return;
         }
-        let viewer = self
-            .native
-            .as_ref()
-            .and_then(|native| native.cloud.service.as_ref())
-            .and_then(|cloud| cloud.scope().account_id.clone());
-        let reply = crate::workspace::calendar::open_event(&self.runtime, id, viewer);
+        let reply = crate::workspace::calendar::open_event(&self.runtime, id, None);
         cx.spawn_in(window, async move |this, cx| {
             let result = async { reply?.receive().await }.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
@@ -4689,16 +4697,6 @@ mod tests {
 
         let provider_services = crate::meeting::config::ProviderServices {
             runtime: fixture.runtime.clone(),
-            api_url: stt_url.clone(),
-            cloud: Arc::new(|| {
-                Box::pin(async {
-                    Ok(crate::meeting::config::CloudAccess {
-                        access_token: "fixture-token".into(),
-                        user_id: "fixture-owner".into(),
-                        is_paid: true,
-                    })
-                })
-            }),
             local: Arc::new(move |_| {
                 let url = stt_url.clone();
                 Box::pin(async move { Ok(url) })
@@ -5175,14 +5173,6 @@ mod tests {
         let session = fixture.session_id.clone();
         let provider_services = crate::meeting::config::ProviderServices {
             runtime: fixture.runtime.clone(),
-            api_url: "http://127.0.0.1:9".into(),
-            cloud: Arc::new(|| {
-                Box::pin(async {
-                    Err(ServiceError::Failed(
-                        crate::meeting::config::SIGN_IN_FOR_AI.into(),
-                    ))
-                })
-            }),
             local: Arc::new(|_| {
                 Box::pin(async { Err(ServiceError::Unsupported("No on-device engine.".into())) })
             }),
@@ -8037,14 +8027,6 @@ mod tests {
         let session = fixture.session_id.clone();
         let provider_services = crate::meeting::config::ProviderServices {
             runtime: fixture.runtime.clone(),
-            api_url: "http://127.0.0.1:9".into(),
-            cloud: Arc::new(|| {
-                Box::pin(async {
-                    Err(ServiceError::Failed(
-                        crate::meeting::config::SIGN_IN_FOR_AI.into(),
-                    ))
-                })
-            }),
             local: Arc::new(|_| {
                 Box::pin(async { Err(ServiceError::Unsupported("No on-device engine.".into())) })
             }),
@@ -8134,14 +8116,6 @@ mod tests {
         .id;
         let provider_services = crate::meeting::config::ProviderServices {
             runtime: fixture.runtime.clone(),
-            api_url: "http://127.0.0.1:9".into(),
-            cloud: Arc::new(|| {
-                Box::pin(async {
-                    Err(ServiceError::Failed(
-                        crate::meeting::config::SIGN_IN_FOR_AI.into(),
-                    ))
-                })
-            }),
             local: Arc::new(|_| {
                 Box::pin(async { Err(ServiceError::Unsupported("No on-device engine.".into())) })
             }),
@@ -8447,14 +8421,6 @@ mod tests {
         }
         let provider_services = crate::meeting::config::ProviderServices {
             runtime: fixture.runtime.clone(),
-            api_url: "http://127.0.0.1:9".into(),
-            cloud: Arc::new(|| {
-                Box::pin(async {
-                    Err(ServiceError::Failed(
-                        crate::meeting::config::SIGN_IN_FOR_AI.into(),
-                    ))
-                })
-            }),
             local: Arc::new(|_| {
                 Box::pin(async { Err(ServiceError::Unsupported("No on-device engine.".into())) })
             }),

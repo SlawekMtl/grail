@@ -39,7 +39,6 @@ use crate::{
 #[derive(Clone)]
 pub enum WorkspaceAction {
     SidebarChanged,
-    OpenShared(Arc<str>),
     OpenNoteWindow(SessionId),
     PinnedChanged(Arc<[Route]>),
     OpenFloatingPanel,
@@ -133,7 +132,6 @@ pub struct WorkspaceView {
     pub(super) dirty: HashSet<SessionId>,
     pub(crate) saving: HashMap<SessionId, (Entity<crate::editor::EditorPane>, Vec<Subscription>)>,
     pub(super) recording: HashSet<SessionId>,
-    viewer: Option<Arc<str>>,
     auto_start: Option<SessionId>,
     pub(super) route_content: Option<(Route, AnyView)>,
     pub(super) title_bar: Option<AnyView>,
@@ -389,23 +387,14 @@ impl WorkspaceView {
         let folders = cx.new(|cx| FoldersView::new(context.runtime.clone(), cx));
         let templates_subscription = cx.subscribe(&templates, |this, _, event, cx| match event {
             TemplatesEvent::Back => this.leave_overlay(cx),
-            TemplatesEvent::Product(route) => cx.emit(WorkspaceEvent::Product(route.clone())),
-            TemplatesEvent::Navigate(route) => {
-                this.navigate(Navigate::Open(route.clone(), false), cx)
-            }
         });
         let automations = cx.new(|cx| AutomationsView::new(context.runtime.clone(), cx));
         let automations_subscription =
             cx.subscribe(&automations, |this, _, event, cx| match event {
                 AutomationsEvent::Back => this.leave_overlay(cx),
-                AutomationsEvent::Product(route) => cx.emit(WorkspaceEvent::Product(route.clone())),
-                AutomationsEvent::Navigate(route) => {
-                    this.navigate(Navigate::Open(route.clone(), false), cx)
-                }
             });
         let folders_subscription = cx.subscribe(&folders, |this, _, event, cx| match event {
             FoldersEvent::Back => this.leave_overlay(cx),
-            FoldersEvent::SignIn => cx.emit(WorkspaceEvent::Product(ProductRoute::Account)),
             FoldersEvent::Navigate(route) => {
                 this.navigate(Navigate::Open(route.clone(), false), cx)
             }
@@ -632,7 +621,6 @@ impl WorkspaceView {
             dirty: HashSet::new(),
             saving: HashMap::new(),
             recording: HashSet::new(),
-            viewer: None,
             auto_start: None,
             route_content: None,
             title_bar,
@@ -692,8 +680,7 @@ impl WorkspaceView {
                 if !self.may_leave(Leave::Navigate, cx) || self.library.read(cx).opening() {
                     return;
                 }
-                let reply =
-                    super::calendar::open_event(&self.runtime, event.clone(), self.viewer.clone());
+                let reply = super::calendar::open_event(&self.runtime, event.clone(), None);
                 self.library.update(cx, |library, cx| {
                     library.set_opening(Some(event.clone()), cx)
                 });
@@ -934,29 +921,6 @@ impl WorkspaceView {
             self.recording.remove(&id);
         }
         cx.notify();
-    }
-
-    pub fn set_viewer(&mut self, viewer: Option<Arc<str>>, cx: &mut Context<Self>) {
-        if self.viewer == viewer {
-            return;
-        }
-        self.viewer = viewer.clone();
-        self.set_automation_client(None, cx);
-        self.picker
-            .update(cx, |picker, cx| picker.set_viewer(viewer.clone(), cx));
-        self.calendar
-            .update(cx, |calendar, _| calendar.viewer = viewer.clone());
-        self.calendar_sidebar
-            .update(cx, |sidebar, cx| sidebar.set_viewer(viewer.clone(), cx));
-        self.templates.update(cx, |templates, cx| {
-            templates.set_signed_in(viewer.is_some(), cx)
-        });
-        self.folders.update(cx, |folders, cx| {
-            folders.set_signed_in(viewer.is_some(), cx)
-        });
-        if let Some(contacts) = &self.contacts {
-            contacts.update(cx, |contacts, cx| contacts.set_viewer(viewer.clone(), cx));
-        }
     }
 
     pub fn set_calendar_week_start(&mut self, week_start: u8, cx: &mut Context<Self>) {
@@ -1263,14 +1227,11 @@ impl WorkspaceView {
             .update(cx, |folders, cx| folders.set_route(folder, cx));
         match &route {
             Route::Settings(section) => cx.emit(WorkspaceEvent::Product(match section.as_ref() {
-                "billing" => ProductRoute::Billing,
                 "permissions" => ProductRoute::Permissions,
-                "sync" => ProductRoute::CloudSync,
                 "imports" => ProductRoute::Import,
                 _ => ProductRoute::Settings,
             })),
             Route::Onboarding => cx.emit(WorkspaceEvent::Product(ProductRoute::Onboarding)),
-            Route::SharedSession(id) => cx.emit(WorkspaceAction::OpenShared(id.clone())),
             _ => {}
         }
         self.titles.retain(|id, _| {
@@ -1298,9 +1259,6 @@ impl WorkspaceView {
             Some(contacts) => contacts.clone(),
             None => {
                 let contacts = cx.new(|cx| Contacts::new(self.runtime.clone(), cx));
-                contacts.update(cx, |contacts, cx| {
-                    contacts.set_viewer(self.viewer.clone(), cx)
-                });
                 self.subscriptions.push(cx.subscribe(
                     &contacts,
                     |this, _, event: &ContactsEvent, cx| match event {

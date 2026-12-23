@@ -1,7 +1,7 @@
 use std::{path::Path, sync::Arc};
 
-use grail_listener2_core::{BatchEvent, BatchParams, BatchProvider, BatchRuntime, run_batch};
 use desktop_runtime::{CancellationToken, Result, ServiceError};
+use grail_listener2_core::{BatchEvent, BatchParams, BatchProvider, BatchRuntime, run_batch};
 use owhisper_interface::batch::Response;
 
 use super::preview::PreviewConfig;
@@ -59,7 +59,6 @@ pub fn choose(selected: Selected, fallback: Option<Target>) -> Result<Target> {
                 "{} is not available for batch transcription. Using {} instead.",
                 selected.label,
                 match fallback.provider {
-                    BatchProvider::Grail => "Pro cloud transcription",
                     BatchProvider::Soniqo => "Soniqo batch transcription",
                     _ => "on-device transcription",
                 }
@@ -200,27 +199,13 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
                 })
             })
     } else {
-        let cloud = (services.cloud)()
-            .await
-            .ok()
-            .filter(|access| access.is_paid && !access.access_token.is_empty());
-        match cloud {
-            Some(access) => Some(Target {
-                provider: BatchProvider::Grail,
-                model: "cloud".into(),
-                base_url: format!("{}/stt", services.api_url.trim_end_matches('/')),
-                api_key: access.access_token,
-                replaced: None,
-            }),
-            None if LOCAL_AVAILABLE => Some(Target {
-                provider: BatchProvider::Soniqo,
-                model: "soniqo-parakeet-batch".into(),
-                base_url: "soniqo://local".into(),
-                api_key: String::new(),
-                replaced: None,
-            }),
-            None => None,
-        }
+        LOCAL_AVAILABLE.then(|| Target {
+            provider: BatchProvider::Soniqo,
+            model: "soniqo-parakeet-batch".into(),
+            base_url: "soniqo://local".into(),
+            api_key: String::new(),
+            replaced: None,
+        })
     };
     if setup == Some(Setup::Model)
         && is_local(&provider, &model)
@@ -363,25 +348,31 @@ mod tests {
     #[test]
     fn the_selected_provider_is_used_only_when_it_supports_the_languages() {
         let deepgram = target(BatchProvider::Deepgram, "nova-3");
-        let cloud = target(BatchProvider::Grail, "cloud");
+        let soniqo = target(BatchProvider::Soniqo, "soniqo-parakeet-batch");
         let model = |target: Result<Target>| target.unwrap().model;
         assert_eq!(
             model(choose(
                 selected(Some(deepgram.clone()), true),
-                Some(cloud.clone())
+                Some(soniqo.clone())
             )),
             "nova-3"
         );
-        let replaced =
-            choose(selected(Some(deepgram.clone()), false), Some(cloud.clone())).unwrap();
-        assert_eq!(replaced.model, "cloud");
+        let replaced = choose(
+            selected(Some(deepgram.clone()), false),
+            Some(soniqo.clone()),
+        )
+        .unwrap();
+        assert_eq!(replaced.model, "soniqo-parakeet-batch");
         assert_eq!(
             replaced.replaced.as_deref(),
             Some(
-                "nova-3 is not available for batch transcription. Using Pro cloud transcription instead."
+                "nova-3 is not available for batch transcription. Using Soniqo batch transcription instead."
             )
         );
-        assert_eq!(model(choose(selected(None, false), Some(cloud))), "cloud");
+        assert_eq!(
+            model(choose(selected(None, false), Some(soniqo))),
+            "soniqo-parakeet-batch"
+        );
         let error = choose(selected(Some(deepgram), false), None).unwrap_err();
         assert!(error.to_string().contains(
             "nova-3 is not available for batch transcription with the selected languages"

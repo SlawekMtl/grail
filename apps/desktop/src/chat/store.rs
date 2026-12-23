@@ -271,30 +271,29 @@ pub fn create_group(runtime: &RuntimeHandle, id: Arc<str>, title: String) -> Res
     })
 }
 
-pub fn model_configured(runtime: &RuntimeHandle) -> Result<Reply<(bool, bool)>> {
+pub fn model_configured(runtime: &RuntimeHandle) -> Result<Reply<bool>> {
     model_status(runtime, None)
 }
 
 pub fn model_status(
     runtime: &RuntimeHandle,
     secret: Option<SecretResolver>,
-) -> Result<Reply<(bool, bool)>> {
+) -> Result<Reply<bool>> {
     let runtime_for_read = runtime.clone();
     runtime.service(move |_| async move {
         let settings = crate::meeting::config::preferences(&runtime_for_read).await?;
         let provider = settings.text("current_llm_provider");
-        let hosted = matches!(provider.as_str(), "grail" | "hyprnote");
         let chosen = settings.value("intelligence_disabled") != &Value::Bool(true)
             && !provider.is_empty()
             && !settings.text("current_llm_model").is_empty();
-        if !chosen || hosted {
-            return Ok((chosen, hosted));
+        if !chosen {
+            return Ok(false);
         }
         let Some(info) = crate::product::provider_catalog::LLM
             .iter()
             .find(|info| info.id == provider)
         else {
-            return Ok((false, false));
+            return Ok(false);
         };
         let config = provider_config(&runtime_for_read, &provider).await?;
         let base_url = config["base_url"]
@@ -303,7 +302,7 @@ pub fn model_status(
             .trim()
             .to_owned();
         if info.needs_base_url && base_url.is_empty() && info.base_url.is_empty() {
-            return Ok((false, false));
+            return Ok(false);
         }
         if info.needs_api_key && !info.subscription {
             let stored = match &secret {
@@ -316,10 +315,10 @@ pub fn model_status(
             let key =
                 stored.unwrap_or_else(|| config["api_key"].as_str().unwrap_or_default().into());
             if key.trim().is_empty() {
-                return Ok((false, false));
+                return Ok(false);
             }
         }
-        Ok((true, false))
+        Ok(true)
     })
 }
 
@@ -476,7 +475,7 @@ mod tests {
             ready.receive().await.unwrap();
             assert_eq!(
                 model_configured(&runtime).unwrap().receive().await.unwrap(),
-                (false, false)
+                false
             );
             runtime
                 .submit(|services| async move {
@@ -541,7 +540,7 @@ mod tests {
             assert!(thread[0].user);
             assert_eq!(
                 model_configured(&runtime).unwrap().receive().await.unwrap(),
-                (true, false)
+                true
             );
             runtime
                 .submit(|services| async move {
@@ -553,7 +552,7 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 model_configured(&runtime).unwrap().receive().await.unwrap(),
-                (false, false)
+                false
             );
             let keyed: SecretResolver =
                 std::sync::Arc::new(|_, _| Box::pin(async { Ok(Some("sk-test".into())) }));
@@ -563,7 +562,7 @@ mod tests {
                     .receive()
                     .await
                     .unwrap(),
-                (true, false)
+                true
             );
             runtime.shutdown().await.unwrap();
         });

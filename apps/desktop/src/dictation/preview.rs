@@ -109,7 +109,6 @@ async fn run(
             ZoomScribeAdapter::configure_dictation(&mut config.params);
             listen::<ZoomScribeAdapter>(config, receiver, updates).await
         }
-        "grail" => listen::<GrailAdapter>(config, receiver, updates).await,
         "deepgram" if model.is_some_and(DeepgramFluxAdapter::is_model) => {
             listen::<DeepgramFluxAdapter>(config, receiver, updates).await
         }
@@ -152,15 +151,14 @@ async fn listen<A: RealtimeSttAdapter>(
             .then(|| config.params.model.clone().unwrap_or_default()),
         ..Default::default()
     };
-    let mut builder = ListenClient::builder()
+    let client = ListenClient::builder()
         .adapter::<A>()
         .api_base(config.base_url)
         .api_key(config.api_key)
-        .params(config.params);
-    if config.provider == "grail" {
-        builder = builder.request_headers(grail_host::usage_data_headers);
-    }
-    let client = builder.build_single().await.map_err(|_| ())?;
+        .params(config.params)
+        .build_single()
+        .await
+        .map_err(|_| ())?;
     let (ended_tx, mut ended_rx) = tokio::sync::oneshot::channel();
     let mut ended_tx = Some(ended_tx);
     let audio = futures::stream::poll_fn(move |cx| {
@@ -390,48 +388,5 @@ mod tests {
         );
         assert_eq!(runtime.block_on(preview.finish()), None);
         assert_eq!(receiver.try_recv(), Ok(Update::PreviewUnavailable));
-    }
-
-    #[test]
-    #[allow(
-        clippy::result_large_err,
-        reason = "Tungstenite requires an unboxed HTTP response in handshake callbacks"
-    )]
-    fn hosted_preview_handshake_omits_device_fingerprint() {
-        use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
-
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let socket = runtime
-            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
-            .unwrap();
-        let address = socket.local_addr().unwrap();
-        let preview = Preview::start(
-            runtime.handle(),
-            PreviewConfig {
-                provider: "grail".into(),
-                base_url: format!("http://{address}/stt"),
-                api_key: "hosted-token".into(),
-                params: ListenParams::default(),
-            },
-            std::sync::Arc::new(|_| {}),
-        );
-        let headers = runtime.block_on(async move {
-            let (stream, _) = socket.accept().await.unwrap();
-            let mut headers = None;
-            tokio_tungstenite::accept_hdr_async(stream, |request: &Request, response: Response| {
-                headers = Some(request.headers().clone());
-                Ok(response)
-            })
-            .await
-            .unwrap();
-            headers.unwrap()
-        });
-        drop(preview);
-
-        assert_eq!(headers["authorization"], "Bearer hosted-token");
-        assert!(!headers.contains_key("x-device-fingerprint"));
     }
 }

@@ -114,7 +114,6 @@ pub struct ChatView {
     history_open: bool,
     history_transition: Option<(std::time::Instant, f32)>,
     model_configured: Option<bool>,
-    hosted_model: bool,
     composer: Entity<Composer>,
     sent: SentHistory,
     phase: Phase,
@@ -213,7 +212,6 @@ impl ChatView {
             history_open: false,
             history_transition: None,
             model_configured: None,
-            hosted_model: false,
             composer,
             sent: SentHistory::default(),
             phase: Phase::Ready,
@@ -457,10 +455,8 @@ impl ChatView {
         .detach();
     }
 
-    fn model_ready(&self, cx: &gpui::App) -> Option<bool> {
-        self.model_configured.map(|configured| {
-            configured && (!self.hosted_model || crate::product::account::is_paid(cx))
-        })
+    fn model_ready(&self, _cx: &gpui::App) -> Option<bool> {
+        self.model_configured
     }
 
     fn refresh_model(&mut self, cx: &mut Context<Self>) {
@@ -469,12 +465,9 @@ impl ChatView {
             .map(|providers| providers.secret.clone());
         let reply = store::model_status(&self.runtime, secret);
         cx.spawn(async move |this, cx| {
-            let (configured, hosted) = async { reply?.receive().await }
-                .await
-                .unwrap_or((false, false));
+            let configured = async { reply?.receive().await }.await.unwrap_or(false);
             let _ = this.update(cx, |this, cx| {
                 this.model_configured = Some(configured);
-                this.hosted_model = hosted;
                 cx.notify();
             });
         })
@@ -745,7 +738,6 @@ impl ChatView {
                 .filter(|reference| reference.kind == MentionKind::Folder)
                 .map(|reference| reference.id.clone())
                 .collect(),
-            pro: crate::product::account::is_pro(cx),
             review: Some(Arc::new(move |id| reviews.unbounded_send(id).is_ok())),
             edit_request: self
                 .edit_requests
@@ -907,7 +899,7 @@ impl ChatView {
         })
     }
 
-    fn drain_tools(&mut self, cx: &mut gpui::App) -> bool {
+    fn drain_tools(&mut self, _cx: &mut gpui::App) -> bool {
         let updates = std::mem::take(
             &mut *self
                 .pending_tools
@@ -916,9 +908,6 @@ impl ChatView {
         );
         let changed = !updates.is_empty();
         for part in updates.iter().filter_map(ToolPart::from_part) {
-            if part.failed() && part.error.as_deref() == Some(crate::meeting::tools::PRO_REQUIRED) {
-                crate::product::account::notify_plan_required(cx);
-            }
             match self.stream_tools.iter_mut().find(|tool| tool.id == part.id) {
                 Some(tool) => *tool = part,
                 None => self.stream_tools.push(part),
@@ -1384,7 +1373,7 @@ mod tests {
                         let provider = provider.clone();
                         Box::pin(async move { Ok(Arc::new(provider) as Arc<dyn ProviderAdapter>) })
                     }),
-                    crate::meeting::tools::executor(runtime.clone(), approvals.clone(), None),
+                    crate::meeting::tools::executor(runtime.clone(), approvals.clone()),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
@@ -2609,7 +2598,7 @@ mod tests {
             edit_base: request.map(|_| summary_snapshot(runtime, session)),
             ..Default::default()
         };
-        let execute = crate::meeting::tools::executor(runtime.clone(), approvals, None);
+        let execute = crate::meeting::tools::executor(runtime.clone(), approvals);
         let tool = crate::meeting::ai::MeetingTool::EditSummary {
             session_id: None,
             enhanced_note_id: None,

@@ -104,13 +104,6 @@ pub enum MeetingTool {
         limit: Option<u32>,
     },
     #[serde(rename_all = "camelCase")]
-    WebSearch {
-        query: String,
-        include_domains: Option<Vec<String>>,
-        exclude_domains: Option<Vec<String>>,
-        limit: Option<u32>,
-    },
-    #[serde(rename_all = "camelCase")]
     EditMemo {
         session_id: Option<String>,
         content: String,
@@ -157,8 +150,7 @@ impl MeetingTool {
             | Self::FindRelatedMeetings { .. }
             | Self::SearchMeetings { .. }
             | Self::SearchContacts { .. }
-            | Self::SearchCalendarEvents { .. }
-            | Self::WebSearch { .. } => false,
+            | Self::SearchCalendarEvents { .. } => false,
         }
     }
 }
@@ -171,7 +163,6 @@ pub struct ToolContext {
     pub session: Option<String>,
     pub summary: Option<String>,
     pub folders: Vec<String>,
-    pub pro: bool,
     pub review: Option<ReviewOpener>,
     pub edit_request: Option<String>,
     pub edit_base: Option<DocumentSnapshot>,
@@ -1177,7 +1168,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pause_chat_cancels_read_only_web_search_immediately_while_draining_mutating_tool() {
+    async fn pause_chat_cancels_read_only_search_immediately_while_draining_mutating_tool() {
         struct ToolTurnProvider {
             step: AtomicUsize,
             tool_name: &'static str,
@@ -1239,7 +1230,7 @@ mod tests {
         let provider_slot: Arc<Mutex<Arc<dyn ProviderAdapter>>> =
             Arc::new(Mutex::new(Arc::new(ToolTurnProvider {
                 step: AtomicUsize::new(0),
-                tool_name: "web_search",
+                tool_name: "search_contacts",
                 tool_input: json!({"query": "grail"}),
             })));
         let (web_entered_tx, web_entered_rx) = oneshot::channel::<()>();
@@ -1264,7 +1255,7 @@ mod tests {
                     let mut_entered_tx = mut_entered_tx.clone();
                     let mut_release_rx = mut_release_rx.clone();
                     move |tool, _, _| match tool {
-                        MeetingTool::WebSearch { .. } => {
+                        MeetingTool::SearchContacts { .. } => {
                             if let Some(tx) = web_entered_tx.lock().unwrap().take() {
                                 let _ = tx.send(());
                             }
@@ -1299,7 +1290,7 @@ mod tests {
                     id: "u-web".into(),
                     role: Role::User,
                     parts: vec![Part::Text {
-                        text: "search web".into(),
+                        text: "search contacts".into(),
                     }],
                 },
                 vec![],
@@ -1310,12 +1301,12 @@ mod tests {
             .unwrap();
         tokio::time::timeout(Duration::from_secs(5), web_entered_rx)
             .await
-            .expect("web_search tool should start")
+            .expect("search_contacts tool should start")
             .unwrap();
 
         tokio::time::timeout(Duration::from_secs(2), ai.pause_chat())
             .await
-            .expect("pause_chat must not wait on a hung read-only web_search tool");
+            .expect("pause_chat must not wait on a hung read-only search_contacts tool");
         assert!(matches!(
             web_reply.await.unwrap(),
             Err(ServiceError::Cancelled)

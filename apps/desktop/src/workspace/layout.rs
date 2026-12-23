@@ -433,12 +433,9 @@ impl Render for WorkspaceView {
             self.note
                 .update(cx, |note, cx| note.set_bottom_inset(inset, cx));
         }
-        let drawer = (!self
-            .folders
-            .read(cx)
-            .modal_open(matches!(route, Route::Folder(_))))
-        .then(|| self.drawer(&route, window, cx))
-        .flatten();
+        let drawer = (!self.folders.read(cx).modal_open())
+            .then(|| self.drawer(&route, window, cx))
+            .flatten();
         let surface = div()
             .flex_1()
             .min_w_0()

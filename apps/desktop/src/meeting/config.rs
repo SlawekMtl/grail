@@ -31,13 +31,9 @@ impl ProviderKind {
     }
 }
 
-pub(crate) const SIGN_IN_FOR_AI: &str = "Sign in to use Grail AI";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setup {
     Provider,
-    SignIn,
-    Plan,
     ApiKey,
     Model,
 }
@@ -46,12 +42,6 @@ impl Setup {
     pub const fn message(self) -> &'static str {
         match self {
             Self::Provider => "Transcription isn't set up. Choose a provider in Settings.",
-            Self::SignIn => {
-                "Grail transcription needs you to sign in. Sign in, or choose another provider in Settings."
-            }
-            Self::Plan => {
-                "Grail transcription needs an active plan or trial. Choose on-device transcription or your own API key in Settings."
-            }
             Self::ApiKey => "Your transcription provider needs an API key. Add it in Settings.",
             Self::Model => {
                 "Your on-device transcription model isn't downloaded yet. Download it in Settings."
@@ -71,15 +61,9 @@ impl Setup {
         let ServiceError::Failed(message) = error else {
             return None;
         };
-        [
-            Self::Provider,
-            Self::SignIn,
-            Self::Plan,
-            Self::ApiKey,
-            Self::Model,
-        ]
-        .into_iter()
-        .find(|setup| setup.message() == message.as_ref())
+        [Self::Provider, Self::ApiKey, Self::Model]
+            .into_iter()
+            .find(|setup| setup.message() == message.as_ref())
     }
 }
 
@@ -87,12 +71,6 @@ impl From<Setup> for ServiceError {
     fn from(setup: Setup) -> Self {
         failure(setup.message())
     }
-}
-
-pub struct CloudAccess {
-    pub access_token: String,
-    pub user_id: String,
-    pub is_paid: bool,
 }
 
 pub struct LocalRequest {
@@ -112,7 +90,6 @@ pub struct OnDeviceStatus {
 
 pub type OnDeviceResolver = Arc<dyn Fn() -> BoxFuture<'static, OnDeviceStatus> + Send + Sync>;
 
-pub type CloudResolver = Arc<dyn Fn() -> BoxFuture<'static, Result<CloudAccess>> + Send + Sync>;
 pub type LocalResolver =
     Arc<dyn Fn(LocalRequest) -> BoxFuture<'static, Result<String>> + Send + Sync>;
 pub type SecretResolver =
@@ -121,8 +98,6 @@ pub type SecretResolver =
 #[derive(Clone)]
 pub struct ProviderServices {
     pub runtime: RuntimeHandle,
-    pub api_url: String,
-    pub cloud: CloudResolver,
     pub local: LocalResolver,
     pub on_device: OnDeviceResolver,
     pub secret: SecretResolver,
@@ -137,7 +112,6 @@ pub struct Connection {
     pub model: String,
     pub base_url: String,
     pub api_key: String,
-    pub self_human_id: Option<String>,
 }
 
 pub struct Preferences {
@@ -224,14 +198,7 @@ impl ProviderServices {
             ai: Arc::new(super::ai::AiServices::new(
                 self.runtime.clone(),
                 self.ai_resolver(),
-                super::tools::executor(
-                    self.runtime.clone(),
-                    approvals.clone(),
-                    Some(super::tools::WebAccess {
-                        api_url: self.api_url.clone(),
-                        cloud: self.cloud.clone(),
-                    }),
-                ),
+                super::tools::executor(self.runtime.clone(), approvals.clone()),
                 capture_active,
             )?),
             context: super::context::resolver(self.runtime.clone()),
@@ -262,10 +229,7 @@ impl ProviderServices {
         batch: bool,
     ) -> Result<Connection> {
         let provider = preferences.text(&format!("current_{}_provider", kind.key()));
-        let mut model = preferences.text(&format!("current_{}_model", kind.key()));
-        if matches!(kind, ProviderKind::Stt) {
-            model = crate::product::provider_catalog::stt_model(&provider, &model).into();
-        }
+        let model = preferences.text(&format!("current_{}_model", kind.key()));
         if provider.is_empty() || model.is_empty() {
             return Err(match kind {
                 ProviderKind::Stt => Setup::Provider.into(),
@@ -292,7 +256,6 @@ impl ProviderServices {
             model,
             base_url: String::new(),
             api_key: String::new(),
-            self_human_id: None,
         };
         let local = stt && is_local(&connection.provider, &connection.model)
             || !stt && connection.provider == "local";
@@ -330,32 +293,7 @@ impl ProviderServices {
             }
             return Ok(connection);
         }
-        if connection.provider == "grail" || connection.provider == "hyprnote" {
-            let access = (self.cloud)().await.map_err(|error| match &error {
-                ServiceError::Failed(message) if stt && message.as_ref() == SIGN_IN_FOR_AI => {
-                    Setup::SignIn.into()
-                }
-                _ => error,
-            })?;
-            if access.access_token.is_empty() {
-                return Err(if stt {
-                    Setup::SignIn.into()
-                } else {
-                    failure(SIGNED_OUT_CLOUD)
-                });
-            }
-            if !access.is_paid {
-                return Err(if stt {
-                    Setup::Plan.into()
-                } else {
-                    failure(PLAN_LAPSED)
-                });
-            }
-            connection.base_url = format!("{}/{}", self.api_url.trim_end_matches('/'), kind.key());
-            connection.api_key = access.access_token;
-            connection.self_human_id = Some(access.user_id);
-            connection.provider = "grail".into();
-        } else if connection.provider == super::openrouter::PROVIDER {
+        if connection.provider == super::openrouter::PROVIDER {
             let llm_row = preferences.provider(ProviderKind::Llm, &connection.provider);
             let stt_row = preferences.provider(ProviderKind::Stt, &connection.provider);
             connection.base_url = super::openrouter::base(kind, llm_row, stt_row);
@@ -476,8 +414,7 @@ impl ProviderServices {
             .submit(|services| async move { super::speaker::load_self_identity(&services).await })?
             .receive()
             .await?
-            .human_id
-            .or(connection.self_human_id);
+            .human_id;
         keywords.extend(preferences.strings("personalization_dictionary_terms")?);
         normalize_keywords(&mut keywords);
         let languages = transcription_languages(
@@ -708,8 +645,6 @@ pub(crate) fn transcription_languages(
 
 pub(crate) const NO_PROVIDER: &str = "Choose a provider and model in settings.";
 pub(crate) const NO_LOCAL_MODEL_FILE: &str = "Choose a local transcription model file.";
-pub(crate) const SIGNED_OUT_CLOUD: &str = "Sign in to use Grail AI.";
-pub(crate) const PLAN_LAPSED: &str = "Grail AI requires an active paid plan or trial.";
 pub(crate) const MISSING_BASE_URL: &str = "Configure this provider's base URL.";
 pub(crate) const MISSING_API_KEY: &str = "Save this provider's API key in secure settings.";
 pub(crate) const NVIDIA_ONE_LANGUAGE: &str =
@@ -772,7 +707,6 @@ pub(crate) fn batch_provider(provider: &str, model: &str) -> Result<BatchProvide
     }
     match provider {
         "custom" | "cloudflare_workers_ai" => Ok(BatchProvider::Deepgram),
-        "hyprnote" => Ok(BatchProvider::Grail),
         provider => provider.parse().map_err(failure),
     }
 }

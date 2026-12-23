@@ -138,7 +138,6 @@ enum Lifecycle {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
-    SignIn,
     Transcription,
     Intelligence,
     Download,
@@ -206,8 +205,6 @@ impl Notice {
 }
 
 struct Inputs<'a> {
-    signed_in: Option<bool>,
-    free: bool,
     stt: (&'a str, &'a str),
     llm: (&'a str, &'a str),
     section: Option<&'a str>,
@@ -227,8 +224,7 @@ fn configured_stt(provider: &str, model: &str) -> bool {
     }
     match provider {
         "grail" => {
-            model == "cloud"
-                || model.starts_with("soniqo-")
+            model.starts_with("soniqo-")
                 || model == "apple-speech"
                 || model.starts_with("am-")
                 || model.starts_with("Quantized")
@@ -333,15 +329,8 @@ fn update_notice(
 
 fn registry(inputs: &Inputs) -> Vec<Notice> {
     let locale = inputs.locale;
-    let loading = inputs.signed_in.is_none();
-    let authed = inputs.signed_in == Some(true);
-    let has_stt = configured_stt(inputs.stt.0, inputs.stt.1);
-    let has_llm = !inputs.llm.0.is_empty() && !inputs.llm.1.is_empty();
-    let pro_stt = matches!(inputs.stt, ("grail" | "hyprnote", "cloud"));
-    let pro_llm = inputs.llm.0 == "grail";
-    let usable_stt = has_stt && (!pro_stt || loading || (authed && !inputs.free));
-    let usable_llm = has_llm && (loading || authed || !pro_llm);
-    let signed_out = inputs.signed_in == Some(false);
+    let usable_stt = configured_stt(inputs.stt.0, inputs.stt.1);
+    let usable_llm = !inputs.llm.0.is_empty() && !inputs.llm.1.is_empty();
     let mut notices = Vec::new();
     if !inputs.downloads.is_empty() {
         let single = inputs.downloads.len() == 1;
@@ -401,19 +390,6 @@ fn registry(inputs: &Inputs) -> Vec<Notice> {
             )
         });
     }
-    if signed_out {
-        let message = crate::i18n::t_resolved_for(locale, "Sign in to get the most out of Grail");
-        notices.push(Notice {
-            dismissal: "auth-promotion".into(),
-            action: Some((crate::i18n::t_resolved_for(locale, "Sign in"), Act::SignIn)),
-            ..Notice::new(
-                "sign-in-benefits",
-                message.text,
-                message.locale,
-                Lifecycle::Permanent,
-            )
-        });
-    }
     if !usable_stt && inputs.section != Some("transcription") {
         let message = crate::i18n::t_resolved_for(locale, "Transcription provider needed");
         notices.push(Notice {
@@ -441,19 +417,6 @@ fn registry(inputs: &Inputs) -> Vec<Notice> {
                 message.text,
                 message.locale,
                 Lifecycle::Condition,
-            )
-        });
-    }
-    if signed_out && has_llm && has_stt && !pro_stt && !pro_llm {
-        let message = crate::i18n::t_resolved_for(locale, "Pro features available");
-        notices.push(Notice {
-            dismissal: "auth-promotion".into(),
-            action: Some((crate::i18n::t_resolved_for(locale, "Upgrade"), Act::SignIn)),
-            ..Notice::new(
-                "upgrade-to-pro",
-                message.text,
-                message.locale,
-                Lifecycle::Permanent,
             )
         });
     }
@@ -582,9 +545,6 @@ impl ApplicationView {
                                     choice(&snapshot, "week_start"),
                                     crate::product::locale::system_time_locale().as_deref(),
                                 );
-                                this.device_approval.update(cx, |approval, _| {
-                                    approval.set_clock(use_24_hour_time, timezone)
-                                });
                                 this.workspace.update(cx, |workspace, cx| {
                                     workspace.set_timeline_clock(use_24_hour_time, timezone, cx);
                                     workspace.set_timeline_metadata(
@@ -657,10 +617,7 @@ impl ApplicationView {
         if self.closing || self.writers_paused {
             return None;
         }
-        if super::startup::is_active(cx)
-            || super::lock::is_gated(cx)
-            || self.instruction.read(cx).is_active()
-        {
+        if super::startup::is_active(cx) || super::lock::is_gated(cx) {
             return None;
         }
         let snapshot = self.notifications.preferences.clone()?;
@@ -669,19 +626,6 @@ impl ApplicationView {
             return None;
         }
         let section = product.map(|product| product.active_section());
-        let cloud = self
-            .native
-            .as_ref()
-            .is_some_and(|native| native.cloud.service.is_some());
-        let account = cx
-            .try_global::<crate::product::account::Account>()
-            .filter(|_| cloud);
-        let signed_in = account.map(|account| account.signed_in());
-        let free = account.is_some_and(|account| {
-            account.signed_in()
-                && account.tier(crate::product::account::now())
-                    == Some(crate::product::account::Tier::Free)
-        });
         let downloads = self.notifications.downloads.clone();
         let update = self.update_menu();
         let failed = matches!(update, UpdateMenu::Failed(..));
@@ -707,14 +651,9 @@ impl ApplicationView {
                 .collect()
         } else {
             registry(&Inputs {
-                signed_in,
-                free,
                 stt: (
                     choice(&snapshot, "current_stt_provider"),
-                    crate::product::provider_catalog::stt_model(
-                        choice(&snapshot, "current_stt_provider"),
-                        choice(&snapshot, "current_stt_model"),
-                    ),
+                    choice(&snapshot, "current_stt_model"),
                 ),
                 llm: (
                     choice(&snapshot, "current_llm_provider"),
@@ -887,11 +826,7 @@ impl ApplicationView {
         let toast = toasts::Toast::warning(title.text)
             .locale(title.locale)
             .description(setup.saved_audio_message(cx));
-        if setup == Setup::SignIn {
-            self.setup_toast(toast, setup, cx);
-        } else {
-            toasts::show(toast.id(CAPTURE_SETUP_TOAST), cx);
-        }
+        toasts::show(toast.id(CAPTURE_SETUP_TOAST), cx);
     }
 
     pub(super) fn recording_without_transcript_failed(&mut self, cx: &mut Context<Self>) {
@@ -906,11 +841,8 @@ impl ApplicationView {
         self.setup_toast(toast, setup, cx);
     }
 
-    fn setup_toast(&mut self, toast: toasts::Toast, setup: Setup, cx: &mut Context<Self>) {
-        let (label, act) = match setup {
-            Setup::SignIn => ("Sign in", Act::SignIn),
-            _ => ("Open Settings", Act::Transcription),
-        };
+    fn setup_toast(&mut self, toast: toasts::Toast, _setup: Setup, cx: &mut Context<Self>) {
+        let (label, act) = ("Open Settings", Act::Transcription);
         let view = cx.entity().downgrade();
         toasts::show(
             toast.id(CAPTURE_SETUP_TOAST).localized_action(
@@ -925,20 +857,6 @@ impl ApplicationView {
 
     fn notice_action(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
-            Act::SignIn => {
-                if let Some(cloud) = self
-                    .native
-                    .as_ref()
-                    .and_then(|native| native.cloud.service.clone())
-                {
-                    cx.spawn(async move |this, cx| {
-                        if let Err(error) = cloud.sign_in().await {
-                            let _ = this.update(cx, |this, cx| this.status(&error.to_string(), cx));
-                        }
-                    })
-                    .detach();
-                }
-            }
             Act::Transcription => self.open_product(ProductRoute::Transcription, window, cx),
             Act::Intelligence => self.open_product(ProductRoute::Intelligence, window, cx),
             Act::Download => self.download_update(false, cx),
@@ -1039,8 +957,6 @@ mod tests {
 
     fn inputs<'a>(stt: (&'a str, &'a str), llm: (&'a str, &'a str)) -> Inputs<'a> {
         Inputs {
-            signed_in: None,
-            free: false,
             stt,
             llm,
             section: None,
@@ -1060,10 +976,9 @@ mod tests {
     }
 
     #[test]
-    fn registry_orders_notices_and_honors_auth_tabs_meetings_and_dismissals() {
+    fn registry_orders_notices_and_honors_tabs_meetings_and_dismissals() {
         let missing = ("", "");
-        let local = ("grail", "soniqo-parakeet-streaming");
-        let cloud = ("grail", "cloud");
+        let local = ("local_file", "whisper-base");
         let byok = ("openai", "gpt-4o");
         assert_eq!(ids(&registry(&inputs(missing, missing))), ["missing-stt"]);
         assert!(
@@ -1081,61 +996,35 @@ mod tests {
             .is_empty()
         );
         assert_eq!(ids(&registry(&inputs(local, missing))), ["missing-llm"]);
-        assert!(registry(&inputs(cloud, ("grail", "auto"))).is_empty());
-        let signed_out = Inputs {
-            signed_in: Some(false),
-            ..inputs(cloud, byok)
-        };
-        assert_eq!(
-            ids(&registry(&signed_out)),
-            ["sign-in-benefits", "missing-stt"]
-        );
-        assert_eq!(
-            ids(&registry(&Inputs {
-                signed_in: Some(false),
-                ..inputs(("hyprnote", "cloud"), byok)
-            })),
-            ["sign-in-benefits", "missing-stt"]
-        );
-        let free = Inputs {
-            signed_in: Some(true),
-            free: true,
-            ..inputs(cloud, byok)
-        };
-        assert_eq!(ids(&registry(&free)), ["missing-stt"]);
+        assert!(registry(&inputs(local, byok)).is_empty());
         let update = UpdateMenu::Available("1.2.0".into());
-        let downloads = [("Parakeet".to_owned(), 40)];
+        let downloads = [("Whisper Base".to_owned(), 40)];
         let busy = Inputs {
-            signed_in: Some(false),
             downloads: &downloads,
             update: &update,
-            ..inputs(local, byok)
+            ..inputs(missing, byok)
         };
         assert_eq!(
             ids(&registry(&busy)),
             [
                 "downloading-model",
                 "desktop-update:1.2.0:available",
-                "sign-in-benefits",
-                "upgrade-to-pro"
+                "missing-stt"
             ]
         );
-        assert_eq!(registry(&busy)[0].message, "Downloading Parakeet");
+        assert_eq!(registry(&busy)[0].message, "Downloading Whisper Base");
         let live = Inputs {
             live: true,
             downloads: &[],
             ..busy
         };
-        assert_eq!(
-            ids(&registry(&live)),
-            ["sign-in-benefits", "upgrade-to-pro"]
-        );
+        assert_eq!(ids(&registry(&live)), ["missing-stt"]);
 
         let mut notifications = Notifications::default();
         let now = now_ms();
         let notices = registry(&Inputs {
-            update: &update,
-            ..signed_out
+            downloads: &[],
+            ..busy
         });
         assert_eq!(
             notifications
@@ -1145,7 +1034,6 @@ mod tests {
             "persistent notices wait for stored dismissals"
         );
         notifications.stored = Some(Stored {
-            dismissed: vec!["auth-promotion".into()],
             snoozed: HashMap::from([("desktop-update:1.2.0:available".into(), now + DAY_MS)]),
             ..Stored::default()
         });
@@ -1162,7 +1050,7 @@ mod tests {
                 .map(|notice| notice.id),
             Some("desktop-update:1.2.0:available".into())
         );
-        for next in [Some("sign-in-benefits"), Some("missing-stt"), None] {
+        for next in [Some("missing-stt"), None] {
             let shown = notifications.current(notices.clone(), now).unwrap();
             notifications.timed_out(shown.dismissal);
             assert_eq!(
@@ -1265,10 +1153,7 @@ mod tests {
         Inputs {
             automatic: true,
             update,
-            ..inputs(
-                ("grail", "soniqo-parakeet-streaming"),
-                ("openai", "gpt-4o"),
-            )
+            ..inputs(("grail", "soniqo-parakeet-streaming"), ("openai", "gpt-4o"))
         }
     }
 
@@ -1285,7 +1170,6 @@ mod tests {
         assert_eq!(notices[0].lifecycle, Lifecycle::UntilNewer);
 
         let busy = Inputs {
-            signed_in: Some(false),
             updated: Some("1.1.0"),
             ..automatic(&older)
         };
@@ -1372,10 +1256,7 @@ mod tests {
             let manual = Inputs {
                 automatic,
                 update: &update,
-                ..inputs(
-                    ("grail", "soniqo-parakeet-streaming"),
-                    ("openai", "gpt-4o"),
-                )
+                ..inputs(("grail", "soniqo-parakeet-streaming"), ("openai", "gpt-4o"))
             };
             let notices = registry(&manual);
             assert_eq!(ids(&notices), ["desktop-update:1.2.0:ready"]);

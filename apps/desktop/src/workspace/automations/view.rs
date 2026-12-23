@@ -15,15 +15,6 @@ use super::{
 };
 use crate::ui::a11y::Accessible;
 use crate::{
-    contracts::ProductRoute,
-    product::{
-        account,
-        cloud::resources::ResourceKind,
-        sharing::{
-            resource_dialog::{ResourceDialogEvent, ResourceShareDialog},
-            shared_library::SharedLibrary,
-        },
-    },
     ui::{
         components::floating,
         input::{InputEvent, TextInput},
@@ -31,9 +22,7 @@ use crate::{
     },
     workspace::{
         automation_runner::{AutomationClient, Choice, Connection, TargetList},
-        catalog_icons,
-        navigation::Route,
-        resource_list as list,
+        catalog_icons, resource_list as list,
     },
 };
 
@@ -41,8 +30,6 @@ const STARTER_MENU: &str = "starter";
 
 pub enum AutomationsEvent {
     Back,
-    Product(ProductRoute),
-    Navigate(Route),
 }
 
 impl EventEmitter<AutomationsEvent> for AutomationsView {}
@@ -95,8 +82,6 @@ pub struct AutomationsView {
     targets: HashMap<TargetList, Load<Vec<Choice>>>,
     notion_queries: HashMap<Arc<str>, (Entity<TextInput>, Subscription)>,
     filenames: HashMap<Arc<str>, (Entity<TextInput>, Subscription)>,
-    sharing: Option<(Entity<ResourceShareDialog>, Subscription)>,
-    shared_library: Entity<SharedLibrary>,
     cancel: CancellationToken,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -127,14 +112,6 @@ impl AutomationsView {
             }
             cx.notify();
         });
-        let shared_library = cx.new(|cx| {
-            SharedLibrary::new(
-                runtime.clone(),
-                ResourceKind::Automation,
-                search.clone(),
-                cx,
-            )
-        });
         Self {
             runtime,
             settings: Arc::default(),
@@ -152,27 +129,10 @@ impl AutomationsView {
             targets: HashMap::new(),
             notion_queries: HashMap::new(),
             filenames: HashMap::new(),
-            sharing: None,
-            shared_library,
             cancel: CancellationToken::new(),
             focus: cx.focus_handle(),
             _subscriptions: vec![subscription, locale_subscription],
         }
-    }
-
-    fn share(&mut self, id: Arc<str>, title: Arc<str>, cx: &mut Context<Self>) {
-        let runtime = self.runtime.clone();
-        let dialog =
-            cx.new(|cx| ResourceShareDialog::new(runtime, ResourceKind::Automation, id, title, cx));
-        let subscription = cx.subscribe(&dialog, |this, _, event, cx| {
-            this.sharing = None;
-            if let ResourceDialogEvent::Navigate(route) = event {
-                cx.emit(AutomationsEvent::Navigate(route.clone()));
-            }
-            cx.notify();
-        });
-        self.sharing = Some((dialog, subscription));
-        cx.notify();
     }
 
     pub fn set_client(&mut self, client: Option<AutomationClient>, cx: &mut Context<Self>) {
@@ -261,11 +221,6 @@ impl AutomationsView {
             self.selection = None;
             self.show_preview = false;
         }
-    }
-
-    fn billing_ready(cx: &gpui::App) -> bool {
-        let account = account::current(cx);
-        account.signed_in() && account.claims.is_some()
     }
 
     fn write<T: 'static>(
@@ -400,10 +355,6 @@ impl AutomationsView {
     }
 
     fn set_enabled(&mut self, workflow: Workflow, enabled: bool, cx: &mut Context<Self>) {
-        if enabled && !account::is_pro(cx) {
-            self.notify_pro(cx);
-            return;
-        }
         let mut workflow = workflow;
         workflow.enabled = enabled;
         self.persist(workflow, cx);
@@ -529,57 +480,18 @@ impl AutomationsView {
 
     fn connect(
         &mut self,
-        integration: &'static str,
-        connection: Option<Connection>,
+        _integration: &'static str,
+        _connection: Option<Connection>,
         cx: &mut Context<Self>,
     ) {
-        if self.opening {
-            return;
-        }
-        let cloud = cx
-            .try_global::<crate::product::sharing::SharingCloud>()
-            .map(|cloud| cloud.0.clone())
-            .filter(|_| self.client.is_some());
-        let Some(cloud) = cloud else {
-            let message = if !self.signed_in {
-                crate::i18n::t("Sign in to continue", cx)
-            } else {
-                crate::i18n::t(crate::product::integrations::SETUP_ERROR, cx)
-            };
-            self.toast(Tone::Error, message, cx);
-            return;
-        };
-        let action = if connection.is_some() {
-            "reconnect"
-        } else {
-            "connect"
-        };
-        let job = cloud.open_integration(
-            integration.into(),
-            action,
-            connection.map(|connection| connection.id.to_string()),
-            None,
+        self.toast(
+            Tone::Error,
+            crate::i18n::t(
+                "Integrations connected through Grail cloud, which this app no longer includes.",
+                cx,
+            ),
+            cx,
         );
-        self.opening = true;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = job.await;
-            let _ = this.update(cx, |this, cx| {
-                this.opening = false;
-                if let Err(error) = result
-                    && !matches!(error, desktop_runtime::ServiceError::Cancelled)
-                {
-                    if crate::product::integrations::is_pro_required(&error) {
-                        this.notify_pro(cx);
-                    } else {
-                        let message = crate::product::integrations::setup_error_message(&error, cx);
-                        this.toast(Tone::Error, message, cx);
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     pub fn refresh_connections(&mut self, cx: &mut Context<Self>) {
@@ -644,18 +556,6 @@ impl AutomationsView {
             Tone::Success => crate::application::toasts::success(message, cx),
             Tone::Error => crate::application::toasts::error(message, cx),
         }
-    }
-
-    fn notify_pro(&mut self, cx: &mut Context<Self>) {
-        let view = cx.entity().downgrade();
-        crate::product::account::plan_required_toast(
-            move |_, cx| {
-                let _ = view.update(cx, |_, cx| {
-                    cx.emit(AutomationsEvent::Product(ProductRoute::Billing))
-                });
-            },
-            cx,
-        );
     }
 
     fn filename_input(
@@ -883,7 +783,6 @@ impl AutomationsView {
                                     }),
                                 ))
                             })
-                            .child(self.shared_library.clone())
                         }
                     })),
             )
@@ -1237,35 +1136,24 @@ impl AutomationsView {
                 )),
             ),
         };
-        let ready_billing = Self::billing_ready(cx);
-        let pro = account::is_pro(cx);
         let enabled = workflow.enabled;
         let toggle = workflow.clone();
-        let enable_disabled = !ready_billing || self.pending || (pro && !workflow.ready());
+        let enable_disabled = self.pending || !workflow.ready();
         let actions = div()
             .flex()
             .items_center()
             .gap_2()
-            .child(
-                list::share_button("automation-share", colors, cx).on_click({
-                    let (id, title): (Arc<str>, Arc<str>) = (
-                        workflow.id.clone(),
-                        workflow.localized_display_title(cx).into(),
-                    );
-                    cx.listener(move |this, _, _, cx| this.share(id.clone(), title.clone(), cx))
-                }),
-            )
             .child(if enabled {
                 button(
                     "automation-disable",
                     None,
                     crate::i18n::t("Disable", cx),
                     Variant::Outline,
-                    ready_billing && !self.pending,
+                    !self.pending,
                     colors,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if Self::billing_ready(cx) && !this.pending {
+                    if !this.pending {
                         this.set_enabled(toggle.clone(), false, cx)
                     }
                 }))
@@ -2870,10 +2758,8 @@ impl AutomationsView {
         let starter = super::starter(id);
         let enabled = self.settings.starter_enabled(id);
         let ready = self.settings.starter_ready(id);
-        let billing = Self::billing_ready(cx);
-        let pro = account::is_pro(cx);
         let pending = self.pending;
-        let enable_blocked = !billing || pending || (pro && !ready);
+        let enable_blocked = pending || !ready;
         let header = div()
             .px_5()
             .py_4()
@@ -2957,14 +2843,11 @@ impl AutomationsView {
                             Some(assets::path("FloppyDiskIcon").into()),
                             crate::i18n::t("Save draft", cx),
                             Variant::Primary,
-                            billing && !pending,
+                            !pending,
                             colors,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if !Self::billing_ready(cx) || this.pending {
-                            } else if !account::is_pro(cx) {
-                                this.notify_pro(cx);
-                            } else {
+                            if !this.pending {
                                 this.starter(id, StarterCommand::SaveDraft, cx);
                             }
                         })),
@@ -2975,11 +2858,11 @@ impl AutomationsView {
                             None,
                             crate::i18n::t("Disable", cx),
                             Variant::Outline,
-                            billing && !pending,
+                            !pending,
                             colors,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if Self::billing_ready(cx) && !this.pending {
+                            if !this.pending {
                                 this.starter(id, StarterCommand::SetEnabled(false), cx);
                             }
                         }))
@@ -2993,10 +2876,7 @@ impl AutomationsView {
                             colors,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if enable_blocked {
-                            } else if !account::is_pro(cx) {
-                                this.notify_pro(cx);
-                            } else {
+                            if !enable_blocked {
                                 this.starter(id, StarterCommand::SetEnabled(true), cx);
                             }
                         }))
@@ -3247,9 +3127,6 @@ impl Render for AutomationsView {
             .child(content)
             .when(current.is_none(), |view| {
                 view.children(crate::platform::windows::title_bar_strip(cx))
-            })
-            .when_some(self.sharing.as_ref(), |view, (dialog, _)| {
-                view.child(list::modal(window, dialog.clone().into_any_element()))
             })
     }
 }

@@ -7,23 +7,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-use grail_calendar::CalendarProviderType;
 use chrono::{DateTime, NaiveDate, Utc};
 use desktop_runtime::{Result, RuntimeHandle, ServiceError};
 use futures::future::BoxFuture;
 use gpui::{Context, Task};
+use grail_calendar::CalendarProviderType;
 use serde_json::Value;
 
 use super::{calendar_sidebar::Provider, mutations::failure};
 use crate::{
     platform::permissions::{Permission, Status},
-    product::{
-        cloud::CloudServices,
-        local::{
-            LocalServices,
-            calendar::{CalendarSyncIssue, ServerConnection, ServerConnections},
-        },
-    },
+    product::local::{LocalServices, calendar::CalendarSyncIssue},
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -77,16 +71,6 @@ pub enum Flow {
     Disconnect,
 }
 
-impl Flow {
-    fn action(self) -> &'static str {
-        match self {
-            Self::Connect => "connect",
-            Self::Reconnect => "reconnect",
-            Self::Disconnect => "disconnect",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppleAccess {
     Authorized,
@@ -116,20 +100,14 @@ pub trait CalendarAccounts: Send + Sync {
 pub struct HostCalendarAccounts {
     runtime: RuntimeHandle,
     local: Arc<LocalServices>,
-    cloud: Option<CloudServices>,
     apple_disconnected: Arc<AtomicBool>,
 }
 
 impl HostCalendarAccounts {
-    pub fn new(
-        runtime: RuntimeHandle,
-        local: Arc<LocalServices>,
-        cloud: Option<CloudServices>,
-    ) -> Self {
+    pub fn new(runtime: RuntimeHandle, local: Arc<LocalServices>) -> Self {
         Self {
             runtime,
             local,
-            cloud,
             apple_disconnected: Arc::default(),
         }
     }
@@ -152,59 +130,16 @@ fn system_apple_access() -> AppleAccess {
 
 impl CalendarAccounts for HostCalendarAccounts {
     fn connections(&self) -> BoxFuture<'static, Result<Vec<Connection>>> {
-        let cloud = self.cloud.clone();
-        let runtime = self.runtime.clone();
-        let calendar = self.local.calendar.clone();
-        Box::pin(async move {
-            let cloud = cloud.ok_or_else(|| failure("Cloud sign-in is not configured"))?;
-            let (account_id, entries) = cloud.integration_connections_with_account().await?;
-            let parsed = connections(&entries);
-            let snapshot = ServerConnections {
-                account_id: Some(account_id.to_string()),
-                connections: parsed
-                    .iter()
-                    .filter_map(|conn| {
-                        let provider = match conn.provider {
-                            Provider::Google => CalendarProviderType::Google,
-                            Provider::Outlook => CalendarProviderType::Outlook,
-                            Provider::Apple => return None,
-                        };
-                        Some(ServerConnection {
-                            provider,
-                            connection_id: conn.id.to_string(),
-                            account_identity: conn.account_identity.as_deref().map(str::to_owned),
-                        })
-                    })
-                    .collect(),
-            };
-            let _ = calendar.record_connection_owners(&runtime, &snapshot).await;
-            Ok(parsed)
-        })
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn open(
         &self,
-        provider: Provider,
-        flow: Flow,
-        connection: Option<Arc<str>>,
+        _provider: Provider,
+        _flow: Flow,
+        _connection: Option<Arc<str>>,
     ) -> BoxFuture<'static, Result<()>> {
-        let cloud = self.cloud.clone();
-        Box::pin(async move {
-            let integration = match provider {
-                Provider::Google => "google-calendar",
-                Provider::Outlook => "outlook",
-                Provider::Apple => return Err(ServiceError::Conflict),
-            };
-            cloud
-                .ok_or_else(|| failure("Cloud sign-in is not configured"))?
-                .open_integration(
-                    integration.into(),
-                    flow.action(),
-                    connection.map(|id| id.to_string()),
-                    Some("calendar"),
-                )
-                .await
-        })
+        Box::pin(async { Err(ServiceError::Conflict) })
     }
 
     fn apple_access(&self) -> AppleAccess {
@@ -268,35 +203,18 @@ impl CalendarAccounts for HostCalendarAccounts {
     ) -> BoxFuture<'static, Result<()>> {
         let calendar = self.local.calendar.clone();
         let runtime = self.runtime.clone();
-        let cloud = self.cloud.is_some();
         let apple = !self.apple_disconnected.load(Ordering::Acquire)
             && system_apple_access() == AppleAccess::Authorized;
-        let job =
-            self.runtime.service(move |services| async move {
-                let cancel = services.shutdown_requested;
-                let mut accounts = Vec::new();
-                if apple {
-                    accounts.push((CalendarProviderType::Apple, "apple".to_owned(), None));
-                }
-                if cloud && let Ok(snapshot) = calendar.server_connections(cancel.clone()).await {
-                    let (ready, deferred) = calendar
-                        .retire_missing_and_filter_connections(&runtime, &snapshot)
-                        .await?;
-                    for (provider, error) in deferred {
-                        tracing::warn!(
-                            ?provider,
-                            %error,
-                            "deferring calendar discovery until connection retirement succeeds"
-                        );
-                    }
-                    accounts.extend(ready.into_iter().map(|entry| {
-                        (entry.provider, entry.connection_id, entry.account_identity)
-                    }));
-                }
-                calendar
-                    .sync_accounts_with_identities(&runtime, accounts, range, cancel)
-                    .await
-            });
+        let job = self.runtime.service(move |services| async move {
+            let cancel = services.shutdown_requested;
+            let mut accounts = Vec::new();
+            if apple {
+                accounts.push((CalendarProviderType::Apple, "apple".to_owned(), None));
+            }
+            calendar
+                .sync_accounts_with_identities(&runtime, accounts, range, cancel)
+                .await
+        });
         Box::pin(async move { job?.receive().await })
     }
 
