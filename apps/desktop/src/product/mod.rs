@@ -1,16 +1,13 @@
 pub mod assets;
 mod controls;
-pub mod crm;
-pub(crate) mod dictation_shortcut;
 mod hub_view;
-mod insights;
-pub mod integrations;
 pub mod local;
 pub(crate) mod locale;
 pub(crate) mod navigation;
 pub mod onboarding;
 mod pages;
 mod preferences_view;
+mod shortcut_keys;
 pub(crate) use pages::binding_label;
 pub(crate) use preferences_view::GENERAL_SETTINGS_KEYS;
 mod profile;
@@ -47,8 +44,6 @@ use surface_view::SurfaceView;
 #[derive(Clone, Debug)]
 pub struct OpenWorkspaceSection(pub &'static str);
 
-pub struct OpenContact(pub Arc<str>);
-
 pub struct OpenSettingsPage(pub &'static str);
 
 pub struct RestartToUpdate;
@@ -69,13 +64,10 @@ pub struct ProductPane {
     local_models: Option<(Entity<local::view::LocalSettingsView>, [Subscription; 2])>,
     add_model: bool,
     active: navigation::Page,
-    profile: Option<(Entity<profile::ProfileCard>, [Subscription; 2])>,
+    profile: Option<(Entity<profile::ProfileCard>, Subscription)>,
     onboarding: Option<Entity<OnboardingView>>,
     onboarding_root: Option<Entity<crate::i18n::LocalizedRoot<OnboardingView>>>,
     notice: String,
-    insights: Option<Entity<insights::InsightsView>>,
-    imports: Option<Entity<local::imports_view::ImportsView>>,
-    crm: Option<Entity<crm::CrmView>>,
     _search_subscription: Subscription,
     _shortcut_search_subscriptions: [Subscription; 2],
     _download_subscriptions: Vec<Subscription>,
@@ -187,9 +179,6 @@ impl ProductPane {
             onboarding: None,
             onboarding_root: None,
             notice: String::new(),
-            insights: None,
-            imports: None,
-            crm: None,
             _search_subscription: subscription,
             _shortcut_search_subscriptions: shortcut_search_subscriptions,
             _download_subscriptions: download_subscriptions,
@@ -247,10 +236,7 @@ impl ProductPane {
 
     pub fn open_route(&mut self, route: ProductRoute, window: &mut Window, cx: &mut Context<Self>) {
         self.route = route.clone();
-        self.scope.session_id = match &route {
-            ProductRoute::Export(id) => Some(id.clone()),
-            _ => None,
-        };
+        self.scope.session_id = None;
         self.onboarding = None;
         self.onboarding_root = None;
         let (page, surface) = match route {
@@ -259,20 +245,9 @@ impl ProductPane {
             ProductRoute::Intelligence => ("intelligence", None),
             ProductRoute::Account => ("profile", None),
             ProductRoute::Permissions => ("privacy", None),
-            ProductRoute::Export(_) => ("app", Some(Surface::Exports)),
-            ProductRoute::Import => ("imports", None),
             ProductRoute::Models => ("transcription", None),
-            ProductRoute::Integrations => ("developers", Some(Surface::Developers)),
-            ProductRoute::Calendar => ("calendar", Some(Surface::Calendar)),
             ProductRoute::Onboarding => {
-                let view = cx.new(|cx| {
-                    OnboardingView::new(
-                        self.services.clone(),
-                        self.context.runtime.clone(),
-                        window,
-                        cx,
-                    )
-                });
+                let view = cx.new(|cx| OnboardingView::new(self.services.clone(), window, cx));
                 self.service_subscription =
                     Some(cx.subscribe(&view, |_, _, event: &ProductEvent, cx| {
                         cx.emit(event.clone())
@@ -537,28 +512,16 @@ impl ProductPane {
             cx.notify();
             return;
         }
-        self.insights = None;
-        self.imports = None;
-        self.crm = None;
-        let surface = match page.id {
-            "developers" => Some(Surface::Developers),
-            "changelog" => {
-                cx.emit(OpenWorkspaceSection("changelog"));
-                cx.notify();
-                return;
-            }
-            _ if navigation::opens_workspace(page) => {
-                cx.emit(OpenWorkspaceSection(page.id));
-                cx.notify();
-                return;
-            }
-            _ => None,
-        };
+        if navigation::opens_workspace(page) {
+            cx.emit(OpenWorkspaceSection(page.id));
+            cx.notify();
+            return;
+        }
         if page != self.active {
             self.clear_shortcut_search(cx);
         }
         self.active = page;
-        self.show_surface(surface, cx);
+        self.show_surface(None, cx);
         self.open_search_match(cx);
     }
 
@@ -569,9 +532,10 @@ impl ProductPane {
         if !navigation::opens_advanced(page, &query, locale) {
             return;
         }
-        if let Some(view) = &self.service {
-            view.update(cx, |view, cx| view.open_advanced(cx));
-        } else if let Some(view) = &self.preferences {
+        if self.service.is_some() {
+            return;
+        }
+        if let Some(view) = &self.preferences {
             view.update(cx, |view, cx| view.open_advanced(page.id, cx));
         }
     }
@@ -580,7 +544,6 @@ impl ProductPane {
 impl EventEmitter<ProductEvent> for ProductPane {}
 impl EventEmitter<Scope> for ProductPane {}
 impl EventEmitter<OpenWorkspaceSection> for ProductPane {}
-impl EventEmitter<OpenContact> for ProductPane {}
 impl EventEmitter<RestartToUpdate> for ProductPane {}
 
 const SIDEBAR_WIDTH: Pixels = px(224.);
@@ -637,7 +600,6 @@ impl ProductPane {
         for page in navigation::PAGES
             .iter()
             .copied()
-            .filter(|page| navigation::in_sidebar(*page))
             .filter(|page| searching || page.id != "profile")
             .filter(|page| navigation::matches(*page, &query, locale))
         {
@@ -867,10 +829,7 @@ impl ProductPane {
     fn title(&self, cx: &gpui::App) -> &'static str {
         match self.service.as_ref().map(|view| view.read(cx).surface) {
             Some(surface) => surface.title(),
-            None => match self.active.id {
-                "insights" => "Your insights",
-                _ => self.active.label,
-            },
+            None => self.active.label,
         }
     }
 
@@ -894,8 +853,7 @@ impl ProductPane {
                     .into_any_element(),
             )
         } else {
-            (self.active.id == "imports" && self.service.is_none())
-                .then(|| local::imports_view::documentation_button(colors, cx).into_any_element())
+            None
         };
         let (action, stacked) = if self.service.is_none() && self.active.id == "shortcuts" {
             let (action, stacked) = self.shortcut_search(colors, window, cx);
@@ -1093,10 +1051,7 @@ impl ProductPane {
 
     fn page(&mut self, colors: &Theme, cx: &mut Context<Self>) -> Div {
         let preferences = self.service.is_none()
-            && matches!(
-                self.active.id,
-                "app" | "notifications" | "shortcuts" | "meetings" | "privacy" | "dictation"
-            );
+            && matches!(self.active.id, "app" | "shortcuts" | "meetings" | "privacy");
         if preferences && let Some(view) = self.preferences.clone() {
             let permissions = self.permissions.as_ref().map(|(view, _)| view.clone());
             let notice = self.notice(colors);
@@ -1106,9 +1061,8 @@ impl ProductPane {
             }
             return page.child(view).children(notice).children(permissions);
         }
-        let surface = self.service.as_ref().map(|view| view.read(cx).surface);
-        if matches!(surface, None | Some(Surface::Developers))
-            && let Some(page) = self.hub_page(colors, cx)
+        if self.service.is_none()
+            && let Some(page) = self.hub_page(cx)
         {
             return page;
         }
@@ -1365,72 +1319,6 @@ mod tests {
     use super::*;
 
     #[gpui::test]
-    fn about_whats_new_opens_changelog_from_general(cx: &mut TestAppContext) {
-        cx.executor().allow_parking();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-
-        let (pane, cx) = cx.add_window_view(|window, cx| {
-            ProductPane::new(
-                LaneContext {
-                    runtime: runtime.clone(),
-                },
-                ProductRoute::Settings,
-                window,
-                cx,
-            )
-        });
-        let opened = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let recorded = opened.clone();
-        let _subscription = cx.update(|_, cx| {
-            cx.subscribe(&pane, move |_, OpenWorkspaceSection(section), _| {
-                recorded.lock().unwrap().push(*section);
-            })
-        });
-        cx.simulate_resize(gpui::size(px(900.), px(1600.)));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.run_until_parked();
-        for _ in 0..400 {
-            if cx.debug_bounds("settings-whats-new").is_some() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-            cx.run_until_parked();
-        }
-
-        let back = cx.debug_bounds("settings-back").expect("the back arrow");
-        let title = cx
-            .debug_bounds("settings-title")
-            .expect("the header's title");
-        assert_eq!(
-            title.center().y,
-            back.center().y,
-            "{title:?} beside {back:?}"
-        );
-        assert!(title.left() > back.right());
-        assert_eq!(
-            back.left(),
-            cx.update(|_, cx| crate::zoom::window_controls_gutter(cx))
-        );
-
-        let button = cx
-            .debug_bounds("settings-whats-new")
-            .expect("About's What's new button");
-        cx.simulate_click(button.center(), Modifiers::none());
-        cx.run_until_parked();
-        assert_eq!(*opened.lock().unwrap(), vec!["changelog"]);
-
-        drop(pane);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
     fn privacy_and_data_shows_why_leaving_was_blocked(cx: &mut TestAppContext) {
         cx.executor().allow_parking();
         cx.update(crate::ui::theme::UiFonts::init);
@@ -1470,103 +1358,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn hub_pages_open_their_linked_pages(cx: &mut TestAppContext) {
-        cx.executor().allow_parking();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-
-        for (route, hub, link, selector) in [
-            (
-                ProductRoute::Account,
-                "profile",
-                "insights",
-                "page-link-insights",
-            ),
-            (
-                ProductRoute::Integrations,
-                "developers",
-                "calendar",
-                "page-link-calendar",
-            ),
-            (
-                ProductRoute::Integrations,
-                "developers",
-                "crm",
-                "page-link-crm",
-            ),
-            (
-                ProductRoute::Integrations,
-                "developers",
-                "imports",
-                "page-link-imports",
-            ),
-            (
-                ProductRoute::Integrations,
-                "developers",
-                "automations",
-                "page-link-automations",
-            ),
-        ] {
-            let (pane, cx) = cx.add_window_view(|window, cx| {
-                ProductPane::new(
-                    LaneContext {
-                        runtime: runtime.clone(),
-                    },
-                    route,
-                    window,
-                    cx,
-                )
-            });
-            let opened = Arc::new(std::sync::Mutex::new(Vec::new()));
-            let recorded = opened.clone();
-            let _subscription = cx.update(|_, cx| {
-                cx.subscribe(&pane, move |_, OpenWorkspaceSection(section), _| {
-                    recorded.lock().unwrap().push(*section);
-                })
-            });
-            cx.simulate_resize(gpui::size(px(900.), px(4000.)));
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-            cx.run_until_parked();
-            assert_eq!(pane.read_with(cx, |pane, _| pane.active.id), hub);
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            while !pane.read_with(cx, |pane, cx| {
-                pane.profile
-                    .as_ref()
-                    .is_none_or(|(card, _)| card.read(cx).loaded_for_test())
-            }) {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "timed out waiting for Your info"
-                );
-                cx.run_until_parked();
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-
-            let button = cx
-                .debug_bounds(selector)
-                .unwrap_or_else(|| panic!("{hub} links to {link}"));
-            cx.simulate_click(button.center(), Modifiers::none());
-            cx.run_until_parked();
-            if navigation::opens_workspace(navigation::page(link)) {
-                assert_eq!(*opened.lock().unwrap(), vec![link]);
-                assert_eq!(pane.read_with(cx, |pane, _| pane.active.id), hub);
-            } else {
-                assert_eq!(pane.read_with(cx, |pane, _| pane.active.id), link);
-            }
-            drop(pane);
-        }
-
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn searching_for_webhooks_opens_integrations_advanced_group(cx: &mut TestAppContext) {
+    fn shortcut_search_filters_the_shortcuts_page(cx: &mut TestAppContext) {
         cx.executor().allow_parking();
         cx.update(crate::ui::theme::UiFonts::init);
         let directory = tempfile::tempdir().unwrap();
@@ -1581,7 +1373,7 @@ mod tests {
                 LaneContext {
                     runtime: runtime.clone(),
                 },
-                ProductRoute::Integrations,
+                ProductRoute::Settings,
                 window,
                 cx,
             )
@@ -1589,16 +1381,6 @@ mod tests {
         cx.simulate_resize(gpui::size(px(900.), px(4000.)));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
-        assert!(cx.debug_bounds("integrations-advanced").is_none());
-
-        pane.update(cx, |pane, cx| {
-            pane.search
-                .update(cx, |search, cx| search.set_text("webhooks".into(), cx));
-            pane.open_search_match(cx);
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("integrations-advanced").is_some());
 
         pane.update(cx, |pane, cx| {
             pane.search

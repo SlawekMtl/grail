@@ -461,7 +461,7 @@ mod tests {
                 }
             }
         }
-        assert!(checked > 80, "found only {checked} tracked events");
+        assert!(checked > 50, "found only {checked} tracked events");
         assert!(
             unlisted.is_empty(),
             "add these to telemetry/schema.rs and EVENTS.md, or stop sending them:\n{}",

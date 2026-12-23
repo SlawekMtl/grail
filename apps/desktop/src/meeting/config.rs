@@ -164,16 +164,12 @@ impl ProviderServices {
         &self,
         capture_active: super::ai::CaptureActivity,
     ) -> Result<super::ai_view::AiViewServices> {
-        let approvals = super::tools::Approvals::default();
         Ok(super::ai_view::AiViewServices {
             ai: Arc::new(super::ai::AiServices::new(
                 self.runtime.clone(),
                 self.ai_resolver(),
-                super::tools::executor(self.runtime.clone(), approvals.clone()),
                 capture_active,
             )?),
-            context: super::context::resolver(self.runtime.clone()),
-            approvals,
         })
     }
 

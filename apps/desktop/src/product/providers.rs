@@ -60,51 +60,6 @@ fn failure(message: impl ToString) -> ServiceError {
     ServiceError::Failed(message.to_string().into())
 }
 
-fn is_private_ipv4(ip: std::net::Ipv4Addr) -> bool {
-    let [a, b, _, _] = ip.octets();
-    ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || (a == 100 && (64..=127).contains(&b))
-}
-
-fn is_private_ipv6(ip: std::net::Ipv6Addr) -> bool {
-    if ip.is_loopback() {
-        return true;
-    }
-    if let Some(mapped) = ip.to_ipv4_mapped() {
-        return is_private_ipv4(mapped);
-    }
-    let first = ip.segments()[0];
-    (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
-}
-
-pub(crate) fn is_private_network_host(host: &str) -> bool {
-    let trimmed = host.trim().trim_end_matches('.');
-    let lower = trimmed.to_ascii_lowercase();
-    if lower == "localhost" || lower.ends_with(".localhost") {
-        return true;
-    }
-    if lower.ends_with(".local") && lower.len() > ".local".len() {
-        return true;
-    }
-    let unbracketed = lower
-        .strip_prefix('[')
-        .and_then(|value| value.strip_suffix(']'))
-        .unwrap_or(&lower);
-    if let Ok(ip) = unbracketed.parse::<std::net::Ipv4Addr>() {
-        return is_private_ipv4(ip);
-    }
-    if let Ok(ip) = unbracketed.parse::<std::net::Ipv6Addr>() {
-        return is_private_ipv6(ip);
-    }
-    false
-}
-
-pub(crate) fn is_private_network_url(url: &reqwest::Url) -> bool {
-    url.host_str().is_some_and(is_private_network_host)
-}
-
 fn catalog(kind: ProviderKind) -> &'static ProviderInfo {
     match kind {
         ProviderKind::Stt => &provider_catalog::STT[0],

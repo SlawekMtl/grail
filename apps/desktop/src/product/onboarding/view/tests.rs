@@ -4,7 +4,7 @@ use std::sync::{
     mpsc,
 };
 
-use desktop_runtime::{Profile, Result};
+use desktop_runtime::{Profile, Result, RuntimeHandle};
 use futures::{channel::oneshot, future::BoxFuture};
 use gpui::{Role, px, size};
 
@@ -137,8 +137,7 @@ fn untrusted_accessibility_opens_settings_and_advances_when_granted() {
         },
         {
             let services = services.clone();
-            let runtime = runtime.clone();
-            move |window, cx| OnboardingView::new(services, runtime, window, cx)
+            move |window, cx| OnboardingView::new(services, window, cx)
         },
     );
     window.update_view(|view, _, cx| {
@@ -190,7 +189,7 @@ fn untrusted_accessibility_opens_settings_and_advances_when_granted() {
     assert!(
         window
             .draw_tree()
-            .try_find(Role::Heading, "Connect calendar")
+            .try_find(Role::Heading, "Ready to go")
             .is_none()
     );
     services.busy.store(true, Ordering::Relaxed);
@@ -202,7 +201,7 @@ fn untrusted_accessibility_opens_settings_and_advances_when_granted() {
         .unwrap()
         .insert(Permission::Accessibility);
     poll();
-    window.draw_tree().find(Role::Heading, "Connect calendar");
+    window.draw_tree().find(Role::Heading, "Ready to go");
 
     futures::executor::block_on(runtime.shutdown()).unwrap();
 }

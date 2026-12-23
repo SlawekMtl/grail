@@ -1,4 +1,4 @@
-mod schedule;
+mod menu_bar;
 
 use std::{
     borrow::Cow,
@@ -11,7 +11,7 @@ use std::{
 
 use desktop_runtime::{Result, ServiceError};
 
-pub use schedule::{ScheduleEvent, agenda_sections, menu_bar_title};
+pub use menu_bar::menu_bar_title;
 
 const TRAY_ID: &str = "grail-tray";
 
@@ -49,18 +49,14 @@ pub(crate) fn menu_event(event: tray_icon::menu::MenuEvent) {
 
 const QUIT_ID: &str = "grail_tray_quit";
 
-const AGENDA_PREFIX: &str = "grail_tray_agenda_";
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrayAction {
     Open,
     StartMeeting,
     Settings,
-    ToggleShowEvents,
     CheckUpdate,
     Hide,
     Quit,
-    Agenda(Arc<str>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -100,8 +96,6 @@ pub struct TrayState {
     pub recording: bool,
     pub degraded: bool,
     pub update: UpdateMenu,
-    pub show_events: bool,
-    pub schedule: Arc<[ScheduleEvent]>,
     pub recording_title: Option<Arc<str>>,
 }
 
@@ -115,16 +109,10 @@ pub enum TrayIcon {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TrayItem {
-    Heading(String),
     Item {
         id: String,
         label: String,
         enabled: bool,
-    },
-    Check {
-        id: String,
-        label: String,
-        checked: bool,
     },
     Separator,
 }
@@ -163,22 +151,7 @@ impl TrayModel {
     pub fn new_for_locale(state: &TrayState, now_ms: f64, locale: &str) -> Self {
         let tr = |msgid: &str| crate::i18n::t_for(locale, msgid);
         let mut items = Vec::new();
-        for section in agenda_sections(&state.schedule, now_ms, state.show_events) {
-            items.push(TrayItem::Heading(tr(section.label).into_owned()));
-            items.extend(
-                section
-                    .events
-                    .into_iter()
-                    .map(|event| item(&format!("{AGENDA_PREFIX}{}", event.id), event.label, true)),
-            );
-        }
         items.extend([
-            TrayItem::Check {
-                id: "grail_tray_show_events".into(),
-                label: tr("Show events in menu bar").into_owned(),
-                checked: state.show_events,
-            },
-            TrayItem::Separator,
             item("grail_tray_open", tr("Open Grail"), true),
             item(
                 "grail_tray_start",
@@ -208,13 +181,7 @@ impl TrayModel {
         };
         Self {
             items,
-            title: menu_bar_title(
-                &state.schedule,
-                now_ms,
-                state.show_events,
-                state.recording,
-                state.recording_title.as_deref(),
-            ),
+            title: menu_bar_title(state.recording, state.recording_title.as_deref()),
             icon,
         }
     }
@@ -225,17 +192,12 @@ pub fn action_for(model: &TrayModel, id: &str) -> Option<TrayAction> {
         TrayItem::Item {
             id: item, enabled, ..
         } => item == id && *enabled,
-        TrayItem::Check { id: item, .. } => item == id,
         _ => false,
     });
     if !enabled {
         return None;
     }
-    if let Some(event) = id.strip_prefix(AGENDA_PREFIX) {
-        return Some(TrayAction::Agenda(event.into()));
-    }
     Some(match id {
-        "grail_tray_show_events" => TrayAction::ToggleShowEvents,
         "grail_tray_open" => TrayAction::Open,
         "grail_tray_start" => TrayAction::StartMeeting,
         "grail_tray_settings" => TrayAction::Settings,
@@ -280,7 +242,6 @@ fn native_icon(icon: TrayIcon) -> Result<tray_icon::Icon> {
 
 enum LiveItem {
     Item(tray_icon::menu::MenuItem),
-    Check(tray_icon::menu::CheckMenuItem),
 }
 
 struct LiveMenu {
@@ -291,18 +252,15 @@ struct LiveMenu {
 fn same_layout(a: &[TrayItem], b: &[TrayItem]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|pair| match pair {
-            (TrayItem::Heading(_), TrayItem::Heading(_))
-            | (TrayItem::Separator, TrayItem::Separator) => true,
-            (TrayItem::Item { id: a, .. }, TrayItem::Item { id: b, .. })
-            | (TrayItem::Check { id: a, .. }, TrayItem::Check { id: b, .. }) => a == b,
+            (TrayItem::Separator, TrayItem::Separator) => true,
+            (TrayItem::Item { id: a, .. }, TrayItem::Item { id: b, .. }) => a == b,
             _ => false,
         })
 }
 
 fn same_row(a: &TrayItem, b: &TrayItem) -> bool {
     match (a, b) {
-        (TrayItem::Item { id: a, .. }, TrayItem::Item { id: b, .. })
-        | (TrayItem::Check { id: a, .. }, TrayItem::Check { id: b, .. }) => a == b,
+        (TrayItem::Item { id: a, .. }, TrayItem::Item { id: b, .. }) => a == b,
         _ => false,
     }
 }
@@ -320,14 +278,9 @@ impl LiveMenu {
                 continue;
             };
             match (live, new) {
-                (Some(LiveItem::Item(item)), TrayItem::Heading(label)) => item.set_text(label),
                 (Some(LiveItem::Item(item)), TrayItem::Item { label, enabled, .. }) => {
                     item.set_text(label);
                     item.set_enabled(*enabled);
-                }
-                (Some(LiveItem::Check(item)), TrayItem::Check { label, checked, .. }) => {
-                    item.set_text(label);
-                    item.set_checked(*checked);
                 }
                 _ => {}
             }
@@ -338,32 +291,15 @@ impl LiveMenu {
 }
 
 fn native_menu(items: &[TrayItem]) -> Result<(tray_icon::menu::Menu, LiveMenu)> {
-    use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+    use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
     let menu = Menu::new();
     let mut live = Vec::with_capacity(items.len());
-    for (index, entry) in items.iter().enumerate() {
+    for entry in items {
         let appended = match entry {
-            TrayItem::Heading(label) => {
-                let item = MenuItem::with_id(
-                    format!("{AGENDA_PREFIX}section_{index}"),
-                    label,
-                    false,
-                    None,
-                );
-                let appended = menu.append(&item);
-                live.push(Some(LiveItem::Item(item)));
-                appended
-            }
             TrayItem::Item { id, label, enabled } => {
                 let item = MenuItem::with_id(id.as_str(), label, *enabled, None);
                 let appended = menu.append(&item);
                 live.push(Some(LiveItem::Item(item)));
-                appended
-            }
-            TrayItem::Check { id, label, checked } => {
-                let item = CheckMenuItem::with_id(id.as_str(), label, true, *checked, None);
-                let appended = menu.append(&item);
-                live.push(Some(LiveItem::Check(item)));
                 appended
             }
             TrayItem::Separator => {
@@ -625,10 +561,7 @@ mod tests {
 
     #[test]
     fn tray_disables_start_while_recording_and_shows_the_recording_or_update_icon() {
-        let idle = TrayState {
-            show_events: true,
-            ..Default::default()
-        };
+        let idle = TrayState::default();
         let model = TrayModel::new(&idle, 0.);
         assert_eq!(model.icon, TrayIcon::Default);
         assert_eq!(
@@ -715,69 +648,6 @@ mod tests {
                 "{update:?}"
             );
         }
-
-        let downloading = UpdateMenu::Downloading("2.0.20".into(), None);
-        let with_agenda = TrayModel::new_for_locale(
-            &TrayState {
-                update: downloading.clone(),
-                show_events: true,
-                schedule: Arc::from([ScheduleEvent {
-                    id: "event-1".into(),
-                    title: "Standup".into(),
-                    meeting_link: None,
-                    starts_at_ms: 60_000.,
-                    ends_at_ms: None,
-                    day_start_ms: 0.,
-                    previous_day_start_ms: -86_400_000.,
-                    time_label: "9:00 AM".into(),
-                }]),
-                ..Default::default()
-            },
-            0.,
-            "ko",
-        );
-        assert!(
-            !live.refresh(&with_agenda.items),
-            "new agenda rows need a rebuilt menu"
-        );
-        assert_eq!(
-            row(&menu),
-            (downloading.label_for("ko").into_owned(), false),
-            "the menu that is still attached keeps its update row current"
-        );
-    }
-
-    #[test]
-    fn agenda_items_open_their_event() {
-        let state = TrayState {
-            show_events: true,
-            schedule: Arc::from([ScheduleEvent {
-                id: "event-1".into(),
-                title: "Standup".into(),
-                meeting_link: None,
-                starts_at_ms: 60_000.,
-                ends_at_ms: None,
-                day_start_ms: 0.,
-                previous_day_start_ms: -86_400_000.,
-                time_label: "9:00 AM".into(),
-            }]),
-            ..Default::default()
-        };
-        let model = TrayModel::new(&state, 0.);
-        assert_eq!(
-            action_for(&model, "grail_tray_agenda_event-1"),
-            Some(TrayAction::Agenda("event-1".into()))
-        );
-        assert_eq!(model.title.as_deref(), Some("Standup • in 1m"));
-        let hidden = TrayModel::new(
-            &TrayState {
-                show_events: false,
-                ..state
-            },
-            0.,
-        );
-        assert_eq!(action_for(&hidden, "grail_tray_agenda_event-1"), None);
-        assert_eq!(hidden.title, None);
     }
 
     #[test]
@@ -824,7 +694,6 @@ mod tests {
         fn label<'a>(model: &'a TrayModel, target_id: &str) -> Option<&'a str> {
             model.items.iter().find_map(|item| match item {
                 TrayItem::Item { id, label, .. } if id == target_id => Some(label.as_str()),
-                TrayItem::Check { id, label, .. } if id == target_id => Some(label.as_str()),
                 _ => None,
             })
         }
@@ -834,10 +703,6 @@ mod tests {
             Some("Restart to Apply Update")
         );
         assert_eq!(label(&ko, "grail_tray_settings"), Some("설정"));
-        assert_eq!(
-            label(&ko, "grail_tray_show_events"),
-            Some("메뉴 막대에 일정 표시")
-        );
         assert_eq!(label(&ko, "grail_tray_open"), Some("Grail 열기"));
         assert_eq!(label(&ko, "grail_tray_start"), Some("새 회의 시작"));
         assert_eq!(

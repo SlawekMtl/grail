@@ -1,7 +1,4 @@
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 use desktop_runtime::{Result, RuntimeHandle, ServiceError};
 use futures::{
@@ -16,10 +13,7 @@ use crate::{
     meeting::{MeetingServices, config::ProviderServices},
     platform::permissions::NativePermissions,
     product::local::{
-        HostEffects, LocalServices,
-        calendar::CalendarService,
-        developers::DeveloperTools,
-        failure,
+        HostEffects, LocalServices, failure,
         models::{EngineResources, ModelService},
     },
 };
@@ -150,10 +144,6 @@ impl NativeServices {
                 .map(|resources| resources.executable(name))
                 .unwrap_or_default()
         };
-        let home = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map(PathBuf::from)
-            .ok_or_else(|| failure("No home directory configured"))?;
         let capture_effects = Arc::downgrade(&effects);
         let languages_runtime = runtime.clone();
         let models = Arc::new(
@@ -241,14 +231,6 @@ impl NativeServices {
             host: effects,
             permissions: NativePermissions::new(Arc::new(grail_audio_actual::ActualAudio)),
             models,
-            calendar: CalendarService::new(),
-            developers: DeveloperTools {
-                bundled_cli: executable("grail-cli"),
-                home,
-                command_name: crate::platform::package::channel()
-                    .map_or("grail", grail_desktop_identity::Channel::executable),
-                version: crate::platform::package::VERSION,
-            },
             storage_root: profile,
             database_dir: storage.database_dir.clone(),
             storage_pointer: storage.pointer,

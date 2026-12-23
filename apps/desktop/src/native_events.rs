@@ -2,14 +2,14 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     rc::Rc,
-    sync::{Arc, Mutex, atomic::AtomicBool, mpsc},
+    sync::{Arc, Mutex, mpsc},
 };
 
 use desktop_runtime::Result;
 use futures::StreamExt;
 use gpui::{
     Action, App, Application, KeyBinding, KeyBindingContextPredicate, Keystroke, Menu, MenuItem,
-    OsAction, SharedString, Subscription, Task, WindowHandle,
+    OsAction, SharedString, Subscription, WindowHandle,
 };
 
 use crate::{
@@ -173,16 +173,15 @@ fn menu_bindings() -> Vec<KeyBinding> {
 
 pub fn workspace_bindings(cx: &App) -> Vec<KeyBinding> {
     use crate::workspace::{
-        GoBack, GoForward, KEY_CONTEXT, OpenPicker, StartMeeting, ToggleChat, ToggleSidebar,
+        GoBack, GoForward, KEY_CONTEXT, OpenPicker, StartMeeting, ToggleSidebar,
     };
     let context = Some(Rc::new(KeyBindingContextPredicate::Identifier(
         KEY_CONTEXT.into(),
     )));
-    let bindings: [(&str, Box<dyn Action>); 8] = [
+    let bindings: [(&str, Box<dyn Action>); 7] = [
         ("secondary-n", Box::new(NewNote)),
         ("secondary-shift-n", Box::new(StartMeeting)),
         ("secondary-k", Box::new(OpenPicker)),
-        ("secondary-j", Box::new(ToggleChat)),
         ("secondary-,", Box::new(Settings)),
         ("secondary-\\", Box::new(ToggleSidebar)),
         ("secondary-[", Box::new(GoBack)),
@@ -245,7 +244,6 @@ pub struct NativeEvents {
 pub struct NativeHandles {
     pub tray: Option<NativeTray>,
     _shortcuts: Option<Rc<RefCell<ShortcutHub<NativeShortcuts>>>>,
-    _portal_outcomes: Option<Task<()>>,
     menus: Rc<RefCell<Option<MenuState>>>,
     update_menu: Rc<RefCell<UpdateMenu>>,
     _locale_subscription: Option<Subscription>,
@@ -429,22 +427,10 @@ impl NativeEvents {
             }
         };
         let sender = self.sender.clone();
-        let (dictation, dictation_events) = crate::dictation::shortcut::channel();
         let portal_mode = crate::platform::shortcuts::uses_portal();
-        let armed_gate = portal_mode.then(|| Arc::new(std::sync::Mutex::new(None::<Arc<str>>)));
-        let cancel_active = portal_mode.then(|| Arc::new(AtomicBool::new(false)));
-        let dictation_configured = portal_mode.then(|| Arc::new(AtomicBool::new(false)));
         let record_gate = portal_mode.then(|| Arc::new(std::sync::Mutex::new(None::<Arc<str>>)));
-        let dictation_route = crate::dictation::shortcut::router_with_gates(
-            dictation.clone(),
-            armed_gate.clone(),
-            cancel_active.clone(),
-        );
         let record_route_gate = record_gate.clone();
         let shortcuts: Result<NativeShortcuts> = NativeShortcuts::new(move |id, pressed| {
-            if dictation_route(&id, pressed) {
-                return;
-            }
             if pressed && is_record_shortcut_id(&id) {
                 if let Some(gate) = &record_route_gate {
                     let active = gate.lock().unwrap_or_else(|e| e.into_inner());
@@ -455,46 +441,19 @@ impl NativeEvents {
                 let _ = sender.try_send(NativeEvent::Action(TrayAction::StartMeeting));
             }
         });
-        let (shortcuts, portal_outcomes_task) = match shortcuts {
+        let shortcuts = match shortcuts {
             Ok(mut shortcuts) => {
-                let raw_portal_outcomes = shortcuts.take_portal_outcomes();
-                let hub = Rc::new(RefCell::new(ShortcutHub::new(
-                    shortcuts,
-                    record_gate,
-                    dictation_configured,
-                )));
-                let (recording_portal_outcomes, dictation_portal_outcomes, fanout_task) =
-                    match raw_portal_outcomes {
-                        Some(mut raw_outcomes) => {
-                            let (recording_tx, recording_rx) = futures::channel::mpsc::unbounded();
-                            let (dictation_tx, dictation_rx) = futures::channel::mpsc::unbounded();
-                            let task = cx.spawn(async move |_| {
-                                while let Some(outcome) = raw_outcomes.next().await {
-                                    let _ = recording_tx.unbounded_send(outcome.clone());
-                                    let _ = dictation_tx.unbounded_send(outcome);
-                                }
-                            });
-                            (Some(recording_rx), Some(dictation_rx), Some(task))
-                        }
-                        None => (None, None, None),
-                    };
+                let portal_outcomes = shortcuts.take_portal_outcomes();
+                let hub = Rc::new(RefCell::new(ShortcutHub::new(shortcuts, record_gate)));
                 cx.set_global(RecordingHotkeys {
                     hub: hub.clone(),
-                    portal_outcomes: recording_portal_outcomes,
+                    portal_outcomes,
                 });
-                cx.set_global(crate::dictation::shortcut::NativeHotkeys {
-                    hub: hub.clone(),
-                    sender: dictation,
-                    events: dictation_events,
-                    portal_outcomes: dictation_portal_outcomes,
-                    armed_gate,
-                    cancel_active,
-                });
-                (Some(hub), fanout_task)
+                Some(hub)
             }
             Err(error) => {
                 errors.push(format!("Global shortcuts: {error}"));
-                (None, None)
+                None
             }
         };
         self.install_menu_actions(cx);
@@ -530,7 +489,6 @@ impl NativeEvents {
             NativeHandles {
                 tray,
                 _shortcuts: shortcuts,
-                _portal_outcomes: portal_outcomes_task,
                 menus,
                 update_menu,
                 _locale_subscription: Some(locale_subscription),

@@ -1,16 +1,13 @@
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
-use desktop_runtime::RuntimeHandle;
 use gpui::{
-    App, BorderStyle, Bounds, Context, CursorStyle, DispatchPhase, FontWeight, Global, Hitbox,
-    HitboxBehavior, Hsla, ImgResourceLoader, IntoElement, MouseMoveEvent, Pixels, Point, Resource,
-    ShapedLine, Styled, TextAlign, TextRun, TransformationMatrix, Window, canvas, point, px, quad,
-    rgb, size,
+    App, BorderStyle, Bounds, CursorStyle, DispatchPhase, FontWeight, Hitbox, HitboxBehavior, Hsla,
+    ImgResourceLoader, IntoElement, MouseMoveEvent, Pixels, Point, Resource, ShapedLine, Styled,
+    TextAlign, TextRun, TransformationMatrix, Window, canvas, point, px, quad, rgb, size,
 };
 use serde_json::Value;
 
 use super::{
-    EditorPane,
     document::NodeRef,
     surface::{Row, Span, VisibleLayout},
 };
@@ -213,68 +210,10 @@ fn attrs(node: &NodeRef) -> &Value {
     node.fields.get("attrs").unwrap_or(&Value::Null)
 }
 
-fn issue_path(node: &NodeRef) -> Option<String> {
-    let attrs = attrs(node);
-    if node.kind() != "appLink"
-        || attrs["provider"] != "github"
-        || !matches!(attrs["kind"].as_str(), Some("issue" | "pull_request"))
-    {
-        return None;
-    }
-    Some(format!(
-        "/repos/{}/{}/issues/{}",
-        attrs["owner"].as_str().filter(|owner| !owner.is_empty())?,
-        attrs["repo"].as_str().filter(|repo| !repo.is_empty())?,
-        attrs["number"].as_u64().filter(|number| *number > 0)?
-    ))
-}
-
-#[derive(Default)]
-struct GithubStates(HashMap<String, Option<bool>>);
-
-impl Global for GithubStates {}
-
-pub fn load_states<'a>(
-    rows: impl IntoIterator<Item = &'a Arc<Row>>,
-    runtime: &RuntimeHandle,
-    cx: &mut Context<EditorPane>,
-) {
-    for path in rows
-        .into_iter()
-        .flat_map(|row| &row.spans)
-        .filter_map(|span| issue_path(&span.node))
-    {
-        let states = &mut cx.default_global::<GithubStates>().0;
-        if states.contains_key(&path) {
-            continue;
-        }
-        states.insert(path.clone(), None);
-        let github = crate::workspace::task::github(runtime, cx);
-        cx.spawn(async move |pane, cx| {
-            let done = github.get(path.clone()).await.ok().map(|issue| {
-                issue["state"] == "closed" || !issue["pull_request"]["merged_at"].is_null()
-            });
-            let _ = pane.update(cx, |_, cx| {
-                cx.default_global::<GithubStates>().0.insert(path, done);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-}
-
-fn done(node: &NodeRef, cx: &App) -> bool {
-    issue_path(node)
-        .and_then(|path| cx.try_global::<GithubStates>()?.0.get(&path).copied())
-        .flatten()
-        .unwrap_or(false)
-}
-
 pub struct Chip {
     position: usize,
     units: usize,
     mark: Mark,
-    done: bool,
     header: ShapedLine,
     subline: ShapedLine,
 }
@@ -330,7 +269,6 @@ pub fn reserve(
                 position: span.position,
                 units: span.units,
                 mark: mark(attrs),
-                done: done(&span.node, cx),
                 header: shape(header, px(14.), MEDIUM, colors.foreground),
                 subline: shape(
                     subline,
@@ -457,11 +395,7 @@ fn paint_chip(hitbox: &Hitbox, chip: &Chip, colors: Theme, window: &mut Window, 
     };
     match chip.mark {
         Mark::Checkbox => {
-            let (fill, border) = if chip.done {
-                (colors.muted_foreground, colors.muted_foreground)
-            } else {
-                (colors.card, colors.border)
-            };
+            let (fill, border) = (colors.card, colors.border);
             let checkbox = square(x, 20.);
             window.paint_quad(
                 quad(
@@ -474,16 +408,6 @@ fn paint_chip(hitbox: &Hitbox, chip: &Chip, colors: Theme, window: &mut Window, 
                 )
                 .corner_smoothing(radius::SMOOTHING),
             );
-            if chip.done {
-                let _ = window.paint_svg(
-                    square(x + px(3.), 14.),
-                    "editor/CheckIcon.svg".into(),
-                    None,
-                    TransformationMatrix::unit(),
-                    colors.primary_foreground,
-                    cx,
-                );
-            }
             x += px(20.);
         }
         Mark::Muted(path) | Mark::Text(path) | Mark::Brand(path, _) => {

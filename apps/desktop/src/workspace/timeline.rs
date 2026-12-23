@@ -1,157 +1,14 @@
 use std::{sync::Arc, time::Duration};
 
-use grail_fs_sync_core::normalize_folder_path;
 use chrono::{
     DateTime, Datelike, FixedOffset, Local, NaiveDate, NaiveDateTime, TimeDelta, TimeZone, Utc,
 };
 use chrono_tz::Tz;
-use desktop_runtime::{
-    CancellationToken, QueryWatch, Reply, Result, RuntimeHandle, SessionId, SessionSummary,
-};
-use serde_json::Value;
-
-use super::mutations::failure;
+use desktop_runtime::{SessionId, SessionSummary};
+use grail_fs_sync_core::normalize_folder_path;
 
 const UPCOMING_WINDOW_MS: i64 = 5 * 60 * 1000;
 const UPCOMING_DAYS: u64 = 4;
-
-macro_rules! event_filter {
-    () => {
-        "e.deleted_at IS NULL
-        AND COALESCE(CASE WHEN json_valid(e.attendance_json) THEN json_extract(e.attendance_json,'$.self_status') END,'')
-            NOT IN ('pending','tentative','declined')
-        AND NOT EXISTS(
-            SELECT 1 FROM app_settings a,
-                json_each(CASE WHEN json_valid(a.value_json) AND json_type(a.value_json) = 'array' THEN a.value_json ELSE '[]' END) ignored
-            WHERE e.tracking_id_event <> '' AND ignored.type = 'object' AND (
-                (a.id = 'ignored_events' AND json_extract(ignored.value,'$.tracking_id') = e.tracking_id_event)
-                OR (a.id = 'ignored_recurring_series' AND e.recurrence_series_id <> ''
-                    AND json_extract(ignored.value,'$.id') = e.recurrence_series_id)))"
-    };
-}
-
-const EVENT_QUERY: &str = concat!(
-    "SELECT EXISTS(SELECT 1 FROM calendars WHERE enabled = 1 AND deleted_at IS NULL) AS connected,
-        e.* FROM (SELECT 1) LEFT JOIN (
-    SELECT e.id, substr(e.title,1,4096) AS title, e.started_at, e.ended_at, e.is_all_day,
-        e.tracking_id_event AS tracking, e.recurrence_series_id AS series,
-        COALESCE(c.color,'') AS color, trim(e.meeting_link) <> '' AS has_link,
-        e.participants_json AS participants
-    FROM events e LEFT JOIN calendars c ON c.id = e.calendar_id AND c.deleted_at IS NULL WHERE ",
-    event_filter!(),
-    " AND NOT EXISTS(SELECT 1 FROM sessions s LEFT JOIN events linked ON linked.id = s.event_id
-        WHERE s.deleted_at IS NULL AND (s.event_id = e.id
-        OR (e.tracking_id_event <> '' AND s.external_event_id = '' AND CASE WHEN json_valid(s.event_json)
-            THEN json_extract(s.event_json,'$.tracking_id') = e.tracking_id_event
-                AND COALESCE(NULLIF(linked.calendar_id,''),
-                    NULLIF(json_extract(s.event_json,'$.calendar_id'),''),
-                    e.calendar_id) = e.calendar_id END)))
-    AND NOT EXISTS(SELECT 1 ",
-    super::calendar::note_by_identity!(),
-    ")
-    AND CASE WHEN e.is_all_day = 1
-        THEN max(COALESCE(date(substr(e.ended_at,1,19),'-1 second'),''),
-            date(substr(e.started_at,1,10))) >= ?1
-        ELSE julianday(COALESCE(NULLIF(e.ended_at,''), e.started_at)) > julianday('now') END
-    AND julianday(e.started_at) < julianday('now','+5 days')
-    ORDER BY e.started_at, e.id LIMIT 200) e ON 1
-    ORDER BY e.started_at, e.id"
-);
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct TimelineEvent {
-    pub id: Arc<str>,
-    pub title: Arc<str>,
-    pub start: DateTime<Utc>,
-    pub end: Option<DateTime<Utc>>,
-    pub all_day: bool,
-    pub tracking: Arc<str>,
-    pub series: Arc<str>,
-    pub color: Arc<str>,
-    pub meeting: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct EventWindow {
-    pub events: Arc<[TimelineEvent]>,
-    pub connected: bool,
-}
-
-pub fn load_events(
-    runtime: &RuntimeHandle,
-    cancel: CancellationToken,
-    today: NaiveDate,
-) -> Result<Reply<EventWindow>> {
-    runtime.read(cancel, move |services| async move {
-        let rows = services
-            .executor
-            .execute(EVENT_QUERY.into(), vec![Value::from(today.to_string())])
-            .await
-            .map_err(failure)?;
-        Ok(EventWindow {
-            connected: rows
-                .first()
-                .and_then(|row| row.get("connected"))
-                .and_then(Value::as_i64)
-                == Some(1),
-            events: rows.iter().filter_map(event_row).collect(),
-        })
-    })
-}
-
-pub fn watch_events(runtime: &RuntimeHandle, today: NaiveDate) -> Result<Reply<QueryWatch>> {
-    runtime.watch_query(EVENT_QUERY.into(), vec![Value::from(today.to_string())])
-}
-
-fn event_row(row: &Value) -> Option<TimelineEvent> {
-    let text = |key: &str| row.get(key).and_then(Value::as_str).unwrap_or_default();
-    let all_day = row.get("is_all_day").and_then(Value::as_i64) == Some(1);
-    let (start, end) = if all_day {
-        let (start, end) = all_day_span(text("started_at"), text("ended_at"))?;
-        (start, Some(end))
-    } else {
-        (
-            parse_time(text("started_at"))?,
-            parse_time(text("ended_at")),
-        )
-    };
-    Some(TimelineEvent {
-        id: text("id").into(),
-        title: text("title").into(),
-        start,
-        end,
-        all_day,
-        tracking: text("tracking").into(),
-        series: text("series").into(),
-        color: text("color").into(),
-        meeting: row.get("has_link").and_then(Value::as_i64) == Some(1)
-            || crate::meeting::schedule::brief_schedule::has_other_attendees(text("participants")),
-    })
-}
-
-pub fn event_menu_labels_for(recurring: bool, locale: &str) -> Vec<String> {
-    if recurring {
-        vec![
-            crate::i18n::t_for(locale, "Delete This Event").into_owned(),
-            crate::i18n::t_for(locale, "Delete All Recurring Events").into_owned(),
-        ]
-    } else {
-        vec![crate::i18n::t_for(locale, "Delete Event").into_owned()]
-    }
-}
-
-pub fn ignore(
-    runtime: &RuntimeHandle,
-    kind: grail_db_app::IgnoredCalendarItemKind,
-    id: Arc<str>,
-) -> Result<Reply<()>> {
-    runtime.submit(move |services| async move {
-        let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-        grail_db_app::update_ignored_calendar_item(services.db.pool(), kind, &id, true, &now)
-            .await
-            .map_err(failure)
-    })
-}
 
 pub fn parse_time(value: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(value)
@@ -361,7 +218,6 @@ fn day_label(day: NaiveDate, current_year: i32) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Session(usize),
-    Event(usize),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -521,30 +377,17 @@ fn activity(session: &SessionSummary) -> SessionActivity<'_> {
 }
 
 #[cfg(test)]
-pub fn build(
-    sessions: &[SessionSummary],
-    events: &EventWindow,
-    now: DateTime<Utc>,
-    timezone: Option<Tz>,
-) -> Timeline {
-    build_for_locale(
-        sessions,
-        events,
-        now,
-        timezone,
-        crate::i18n::SOURCE_LOCALE,
-        false,
-        |_| false,
-    )
+pub fn build(sessions: &[SessionSummary], now: DateTime<Utc>, timezone: Option<Tz>) -> Timeline {
+    build_for_locale(sessions, now, timezone, crate::i18n::SOURCE_LOCALE, |_| {
+        false
+    })
 }
 
 pub fn build_for_locale(
     sessions: &[SessionSummary],
-    events: &EventWindow,
     now: DateTime<Utc>,
     timezone: Option<Tz>,
     locale: &str,
-    meetings_only: bool,
     keep_empty: impl Fn(&SessionId) -> bool,
 ) -> Timeline {
     let today = local_time(now, timezone).date_naive();
@@ -603,28 +446,12 @@ pub fn build_for_locale(
         }
         items.push(item);
     }
-    for (index, event) in events.events.iter().enumerate() {
-        let item = Item {
-            source: Source::Event(index),
-            start: Some(event.start),
-            end: event.end,
-            precision: Precision::Time,
-        };
-        if ahead(&item, event.all_day) && soon(&item, event.all_day) {
-            if event.meeting || !meetings_only {
-                upcoming.push(items.len());
-            }
-            items.push(item);
-        }
-    }
     let title = |item: &Item| -> &str {
         match item.source {
             Source::Session(index) => &sessions[index].title,
-            Source::Event(index) => &events.events[index].title,
         }
     };
     let all_day = |item: &Item| match item.source {
-        Source::Event(index) => events.events[index].all_day,
         Source::Session(index) => sessions[index].event_all_day,
     };
     let date = |item: &Item, start: DateTime<Utc>| {
@@ -697,7 +524,7 @@ pub fn build_for_locale(
             locale: label.locale,
         }
     };
-    let upcoming = (events.connected || !days.is_empty()).then_some(days);
+    let upcoming = (!days.is_empty()).then_some(days);
     let mut rows = Vec::new();
     if upcoming.is_some() {
         rows.extend([section("Upcoming"), Row::Upcoming]);
@@ -791,35 +618,9 @@ mod tests {
         }
     }
 
-    fn event(id: &str, start: &str, end: &str) -> TimelineEvent {
-        TimelineEvent {
-            id: id.into(),
-            title: id.into(),
-            start: at(start),
-            end: parse_time(end),
-            all_day: false,
-            tracking: "".into(),
-            series: "".into(),
-            color: "".into(),
-            meeting: true,
-        }
-    }
-
-    fn window(events: Vec<TimelineEvent>) -> EventWindow {
-        EventWindow {
-            events: events.into(),
-            connected: false,
-        }
-    }
-
-    fn labels(
-        timeline: &Timeline,
-        sessions: &[SessionSummary],
-        events: &EventWindow,
-    ) -> Vec<String> {
+    fn labels(timeline: &Timeline, sessions: &[SessionSummary]) -> Vec<String> {
         let title = |item: usize| match timeline.items[item].source {
             Source::Session(index) => sessions[index].title.to_string(),
-            Source::Event(index) => events.events[index].title.to_string(),
         };
         timeline
             .rows
@@ -847,7 +648,7 @@ mod tests {
     const UTC: Option<Tz> = Some(chrono_tz::UTC);
 
     #[test]
-    fn upcoming_lists_events_and_future_notes_by_day_and_past_notes_only_started_ones() {
+    fn upcoming_lists_future_notes_by_day_and_past_notes_only_started_ones() {
         let now = at("2026-11-16T12:00:00Z");
         let mut prep = session("c", "Prep notes", "2026-11-10T09:00:00Z", "");
         prep.event_start = "2026-11-17T08:00:00Z".into();
@@ -860,22 +661,12 @@ mod tests {
             prep,
             offsite,
         ];
-        let events = window(vec![
-            event("Review", "2026-11-16T14:00:00Z", "2026-11-16T15:00:00Z"),
-            event("Standup", "2026-11-17T09:30:00Z", "2026-11-17T09:45:00Z"),
-            event("Planning", "2026-11-19T23:00:00Z", "2026-11-19T23:30:00Z"),
-            event("Retro", "2026-11-20T09:00:00Z", "2026-11-20T10:00:00Z"),
-            event("Finished", "2026-11-16T08:00:00Z", "2026-11-16T09:00:00Z"),
-        ]);
-        let timeline = build(&sessions, &events, now, UTC);
+        let timeline = build(&sessions, now, UTC);
         assert_eq!(
-            labels(&timeline, &sessions, &events),
+            labels(&timeline, &sessions),
             [
                 "## Upcoming",
-                "11-16 Review",
                 "11-17 Prep notes",
-                "11-17 Standup",
-                "11-19 Planning",
                 "# Today",
                 "Morning notes",
                 "# a week ago",
@@ -892,30 +683,24 @@ mod tests {
         design.event_start = "2026-11-16T11:00:00Z".into();
         design.event_end = "2026-11-16T12:30:00Z".into();
         let sessions = [design];
-        let mut all_hands = event("All hands", "2026-11-16", "2026-11-17");
-        all_hands.all_day = true;
-        let events = window(vec![
-            all_hands,
-            event("Early", "2026-11-16T09:00:00Z", "2026-11-16T09:30:00Z"),
-            event("Lunch", "2026-11-16T12:30:00Z", "2026-11-16T13:00:00Z"),
-            event("Sync", "2026-11-16T12:00:00Z", "2026-11-16T13:00:00Z"),
-        ]);
-        let timeline = build(&sessions, &events, now, UTC);
+        let mut lunch = session("b", "Lunch notes", "2026-11-16T10:00:00Z", "");
+        lunch.event_start = "2026-11-16T12:30:00Z".into();
+        lunch.event_end = "2026-11-16T13:00:00Z".into();
+        let sessions = [lunch, sessions[0].clone()];
+        let timeline = build(&sessions, now, UTC);
         assert_eq!(
-            labels(&timeline, &sessions, &events),
+            labels(&timeline, &sessions),
             [
                 "## Upcoming",
                 "11-16 Design review notes",
-                "11-16 Sync",
-                "11-16 All hands",
-                "11-16 Lunch",
+                "11-16 Lunch notes",
             ]
         );
-        assert_eq!(timeline.meeting, Some(0));
+        assert_eq!(timeline.meeting, Some(1));
     }
 
     #[test]
-    fn all_day_events_and_their_notes_keep_their_dates_outside_utc() {
+    fn all_day_notes_keep_their_dates_outside_utc() {
         let los_angeles = Some(chrono_tz::America::Los_Angeles);
         let now = at("2026-12-11T07:00:00Z");
         let mut retreat = session("a", "Retreat notes", "2026-12-01T10:00:00Z", "");
@@ -924,19 +709,10 @@ mod tests {
         retreat.event_start = "2026-12-11T00:00:00+00:00".into();
         retreat.event_end = "2026-12-12T00:00:00+00:00".into();
         let sessions = [retreat];
-        let holiday = event_row(&serde_json::json!({
-            "id": "holiday",
-            "title": "Holiday",
-            "started_at": "2026-12-10",
-            "ended_at": "2026-12-11",
-            "is_all_day": 1,
-        }))
-        .unwrap();
-        let events = window(vec![holiday]);
-        let timeline = build(&sessions, &events, now, los_angeles);
+        let timeline = build(&sessions, now, los_angeles);
         assert_eq!(
-            labels(&timeline, &sessions, &events),
-            ["## Upcoming", "12-10 Holiday", "12-11 Retreat notes"]
+            labels(&timeline, &sessions),
+            ["## Upcoming", "12-11 Retreat notes"]
         );
     }
 
@@ -955,10 +731,9 @@ mod tests {
             note.event_end = end.into();
             note
         });
-        let events = window(vec![]);
         let shown = |now: &str| {
-            let timeline = build(&sessions, &events, at(now), los_angeles);
-            labels(&timeline, &sessions, &events)
+            let timeline = build(&sessions, at(now), los_angeles);
+            labels(&timeline, &sessions)
         };
         assert_eq!(
             shown("2026-12-11T07:59:59Z"),
@@ -995,10 +770,9 @@ mod tests {
             note.event_end = end.into();
             note
         });
-        let events = window(vec![]);
-        let timeline = build(&sessions, &events, now, los_angeles);
+        let timeline = build(&sessions, now, los_angeles);
         assert_eq!(
-            labels(&timeline, &sessions, &events),
+            labels(&timeline, &sessions),
             [
                 "# 2 days ago",
                 "Morning",
@@ -1021,288 +795,48 @@ mod tests {
         );
     }
 
-    fn events_after(statements: &[&'static str]) -> Vec<String> {
-        events_on(Utc::now().date_naive(), statements)
-    }
-
-    fn events_on(today: NaiveDate, statements: &[&'static str]) -> Vec<String> {
-        window_on(today, statements)
-            .events
-            .iter()
-            .map(|event| event.title.to_string())
-            .collect()
-    }
-
-    fn window_on(today: NaiveDate, statements: &[&'static str]) -> EventWindow {
-        use futures::executor::block_on;
-
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        block_on(ready.receive()).unwrap();
-        for &statement in statements {
-            let reply = runtime.submit(move |services| async move {
-                services
-                    .executor
-                    .execute(statement.into(), vec![])
-                    .await
-                    .map_err(failure)
-            });
-            block_on(reply.unwrap().receive()).unwrap();
-        }
-        let events = block_on(
-            load_events(&runtime, CancellationToken::new(), today)
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        block_on(runtime.shutdown()).unwrap();
-        events
-    }
-
-    #[test]
-    fn meetings_only_upcoming_hides_personal_events_without_leaving_empty_days() {
-        let events = window_on(
-            Utc::now().date_naive(),
-            &[
-                "INSERT INTO calendars (id, tracking_id_calendar, enabled, provider)
-                 VALUES ('cal', 'me@example.com', 1, 'google')",
-                r#"INSERT INTO events (id, tracking_id_event, calendar_id, provider, title, started_at, ended_at, is_all_day, meeting_link, participants_json)
-                 VALUES
-                    ('in-person', 'a', 'cal', 'google', 'Design review',
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours'), 0, '',
-                        '[{"name":"Me","email":"me@example.com","is_current_user":true},{"name":"Ana","email":"ana@example.com","is_current_user":false}]'),
-                    ('call', 'b', 'cal', 'google', 'Focus call',
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+3 hours'),
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+4 hours'), 0,
-                        'https://meet.google.com/abc-defg-hij',
-                        '[{"name":"Me","email":"me@example.com","is_current_user":true}]'),
-                    ('flight', 'c', 'cal', 'google', 'Flight',
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 day', '+5 hours'),
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 day', '+7 hours'), 0, '',
-                        '[{"name":"Me","email":"me@example.com","is_organizer":true,"is_current_user":true}]'),
-                    ('gym', 'd', 'cal', 'google', 'Gym',
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 days'),
-                        strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 days', '+1 hour'), 0, '', NULL),
-                    ('holiday', 'e', 'cal', 'google', 'Holiday',
-                        date('now', '+3 days'), date('now', '+4 days'), 1, '', '[]'),
-                    ('offsite', 'f', 'cal', 'google', 'Offsite',
-                        date('now', '+3 days'), date('now', '+4 days'), 1, '',
-                        '[{"email":"team@example.com"}]')"#,
-            ],
-        );
-        let now = Utc::now();
-        let upcoming = |meetings_only: bool| {
-            let timeline = build_for_locale(
-                &[],
-                &events,
-                now,
-                UTC,
-                crate::i18n::SOURCE_LOCALE,
-                meetings_only,
-                |_| false,
-            );
-            let days = timeline.upcoming.clone().unwrap();
-            assert!(days.iter().all(|day| !day.items.is_empty()));
-            days.iter()
-                .flat_map(|day| &day.items)
-                .map(|&item| match timeline.items[item].source {
-                    Source::Event(index) => events.events[index].title.to_string(),
-                    Source::Session(_) => unreachable!(),
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(upcoming(true), ["Design review", "Focus call", "Offsite"]);
-        assert_eq!(
-            upcoming(false),
-            [
-                "Design review",
-                "Focus call",
-                "Flight",
-                "Gym",
-                "Holiday",
-                "Offsite"
-            ]
-        );
-
-        let personal = EventWindow {
-            events: events
-                .events
-                .iter()
-                .filter(|event| !event.meeting)
-                .cloned()
-                .collect(),
-            connected: true,
-        };
-        let timeline = build_for_locale(
-            &[],
-            &personal,
-            now,
-            UTC,
-            crate::i18n::SOURCE_LOCALE,
-            true,
-            |_| false,
-        );
-        assert_eq!(timeline.upcoming, Some(Vec::new()));
-    }
-
-    #[test]
-    fn a_note_hides_only_its_own_event_when_calendars_share_a_tracking_id() {
-        let titles = events_after(&[
-            "INSERT INTO calendars (id, tracking_id_calendar, enabled, provider) VALUES
-                ('cal-work', 'work@example.com', 1, 'google'),
-                ('cal-home', 'home@example.com', 1, 'google')",
-            "INSERT INTO events (id, tracking_id_event, calendar_id, provider, title, started_at, ended_at)
-             VALUES
-                ('evt-work', 'shared', 'cal-work', 'google', 'Work review',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours')),
-                ('evt-home', 'shared', 'cal-home', 'google', 'Home review',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours')),
-                ('evt-gym', 'gym', 'cal-home', 'google', 'Gym',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+3 hours'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+4 hours')),
-                ('evt-linked-work', 'linked', 'cal-work', 'google', 'Linked work',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours')),
-                ('evt-linked-home', 'linked', 'cal-home', 'google', 'Linked home',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours')),
-                ('evt-saved-work', 'saved', 'cal-work', 'google', 'Saved work',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours')),
-                ('evt-saved-home', 'saved', 'cal-home', 'google', 'Saved home',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours'))",
-            "INSERT INTO sessions (id, title, event_id, external_event_id, external_provider, event_json)
-             VALUES
-                ('work-notes', 'Work review', 'evt-work', 'shared', 'google',
-                    '{\"tracking_id\":\"shared\",\"calendar_id\":\"cal-work\"}'),
-                ('gym-notes', 'Gym', '', 'gym', 'google',
-                    '{\"tracking_id\":\"gym\",\"calendar_id\":\"cal-home\"}')",
-            "INSERT INTO sessions (id, title, event_id, event_json) VALUES
-                ('linked-notes', 'Linked work', 'evt-linked-work', '{\"tracking_id\":\"linked\"}'),
-                ('saved-notes', 'Saved work', '',
-                    '{\"tracking_id\":\"saved\",\"calendar_id\":\"cal-work\"}')",
-        ]);
-        assert_eq!(titles, ["Home review", "Linked home", "Saved home"]);
-    }
-
-    #[test]
-    fn finished_events_do_not_crowd_the_next_one_out_of_upcoming() {
-        let titles = events_after(&[
-            "INSERT INTO events (id, title, started_at, ended_at)
-             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
-             SELECT 'done-' || i, 'Done',
-                strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 hours'),
-                strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 hours')
-             FROM n",
-            "INSERT INTO events (id, title, started_at, ended_at) VALUES
-                ('next', 'Next',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours'))",
-        ]);
-        assert_eq!(titles, ["Next"]);
-    }
-
-    #[test]
-    fn ended_all_day_events_do_not_crowd_the_next_one_out_of_upcoming() {
-        let titles = events_after(&[
-            "INSERT INTO events (id, title, is_all_day, started_at, ended_at)
-             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
-             SELECT 'over-' || i, 'Over', 1,
-                date('now', '-12 hours', '-1 day'), date('now', '-12 hours')
-             FROM n",
-            "INSERT INTO events (id, title, started_at, ended_at) VALUES
-                ('next', 'Next',
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 hour'),
-                    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+2 hours'))",
-        ]);
-        assert_eq!(titles, ["Next"]);
-    }
-
-    #[test]
-    fn all_day_events_over_on_the_viewers_date_do_not_crowd_out_its_meetings() {
-        let today = Utc::now().date_naive() + chrono::Days::new(1);
-        let titles = events_on(
-            today,
-            &[
-                "INSERT INTO events (id, title, is_all_day, started_at, ended_at)
-                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
-                 SELECT 'over-' || i, 'Over', 1, date('now'), date('now', '+1 day') FROM n",
-                "INSERT INTO events (id, title, started_at, ended_at) VALUES
-                    ('meeting', 'Meeting',
-                        strftime('%Y-%m-%dT14:00:00Z', 'now', '+1 day'),
-                        strftime('%Y-%m-%dT15:00:00Z', 'now', '+1 day'))",
-            ],
-        );
-        assert_eq!(titles, ["Meeting"]);
-    }
-
-    #[test]
-    fn an_all_day_event_without_an_end_stays_through_its_start_day() {
-        let titles = events_after(&[
-            "INSERT INTO events (id, title, is_all_day, started_at, ended_at)
-             VALUES ('open', 'Open', 1, date('now'), '')",
-        ]);
-        assert_eq!(titles, ["Open"]);
-    }
-
     #[test]
     fn meetings_within_five_minutes_mark_the_upcoming_meeting() {
         let now = at("2026-11-16T11:55:30Z");
-        let events = window(vec![
-            event("Soon", "2026-11-16T11:59:00Z", "2026-11-16T12:30:00Z"),
-            event("Later", "2026-11-16T12:01:00Z", "2026-11-16T12:30:00Z"),
-        ]);
-        let timeline = build(&[], &events, now, UTC);
+        let sessions = [
+            ("a", "Soon", "2026-11-16T11:59:00Z"),
+            ("b", "Later", "2026-11-16T12:01:00Z"),
+        ]
+        .map(|(id, title, start)| {
+            let mut note = session(id, title, "2026-11-16T09:00:00Z", "");
+            note.event_start = start.into();
+            note.event_end = "2026-11-16T12:30:00Z".into();
+            note
+        });
+        let timeline = build(&sessions, now, UTC);
         assert_eq!(
             timeline.items[timeline.meeting.unwrap()].start,
             Some(at("2026-11-16T11:59:00Z"))
         );
         assert_eq!(timeline.next_refresh(), Duration::from_secs(30));
 
-        let quiet = build(&[], &EventWindow::default(), now, UTC);
+        let quiet = build(&[], now, UTC);
         assert_eq!(quiet.meeting, None);
         assert_eq!(quiet.next_refresh(), Duration::from_millis(30_100));
     }
 
     #[test]
-    fn upcoming_shows_while_a_calendar_is_connected_or_something_is_upcoming() {
+    fn upcoming_shows_only_while_something_is_upcoming() {
         let now = at("2026-11-16T12:00:00Z");
         let past = [session("a", "Morning notes", "2026-11-16T09:00:00Z", "")];
-        let nothing = EventWindow::default();
-        let connected = EventWindow {
-            connected: true,
-            ..EventWindow::default()
-        };
 
-        let notes_only = build(&past, &nothing, now, UTC);
+        let notes_only = build(&past, now, UTC);
         assert_eq!(notes_only.upcoming, None);
-        assert_eq!(
-            labels(&notes_only, &past, &nothing),
-            ["# Today", "Morning notes"]
-        );
+        assert_eq!(labels(&notes_only, &past), ["# Today", "Morning notes"]);
 
-        let quiet_calendar = build(&[], &connected, now, UTC);
-        assert_eq!(
-            labels(&quiet_calendar, &[], &connected),
-            ["## Upcoming", "(nothing upcoming)"]
-        );
+        assert!(build(&[], now, UTC).rows.is_empty());
 
-        assert!(build(&[], &nothing, now, UTC).rows.is_empty());
-
-        let events = window(vec![event(
-            "Standup",
-            "2026-11-18T09:30:00Z",
-            "2026-11-18T09:45:00Z",
-        )]);
+        let mut standup = session("b", "Standup", "2026-11-16T09:00:00Z", "");
+        standup.event_start = "2026-11-18T09:30:00Z".into();
+        standup.event_end = "2026-11-18T09:45:00Z".into();
+        let upcoming = [standup];
         assert_eq!(
-            labels(&build(&[], &events, now, UTC), &[], &events),
+            labels(&build(&upcoming, now, UTC), &upcoming),
             ["## Upcoming", "11-18 Standup"]
         );
     }
@@ -1314,21 +848,10 @@ mod tests {
             session("a", "Yesterday note", "2026-11-15T09:00:00Z", ""),
             session("b", "Older", "2026-11-12T09:00:00Z", ""),
         ];
-        let events = EventWindow {
-            connected: true,
-            ..EventWindow::default()
-        };
-        let timeline = build(&sessions, &events, now, UTC);
+        let timeline = build(&sessions, now, UTC);
         assert_eq!(
-            labels(&timeline, &sessions, &events),
-            [
-                "## Upcoming",
-                "(nothing upcoming)",
-                "# Yesterday",
-                "Yesterday note",
-                "# 4 days ago",
-                "Older"
-            ]
+            labels(&timeline, &sessions),
+            ["# Yesterday", "Yesterday note", "# 4 days ago", "Older"]
         );
         let sticky = |row| {
             let (index, label) = timeline.label_for(row).unwrap();
@@ -1337,9 +860,8 @@ mod tests {
                 timeline.label_after(index).map(|(i, _)| i),
             )
         };
-        assert_eq!(sticky(1), ("Upcoming".into(), Some(2)));
-        assert_eq!(sticky(3), ("Yesterday".into(), Some(4)));
-        assert_eq!(sticky(5), ("4 days ago".into(), None));
+        assert_eq!(sticky(1), ("Yesterday".into(), Some(2)));
+        assert_eq!(sticky(3), ("4 days ago".into(), None));
     }
 
     #[test]
@@ -1434,20 +956,19 @@ mod tests {
             session("a", "Morning notes", "2026-11-16T09:00:00Z", ""),
             session("b", "Last week", "2026-11-09T09:00:00Z", ""),
         ];
-        let events = window(vec![
-            event("Review", "2026-11-16T14:00:00Z", "2026-11-16T15:00:00Z"),
-            event("Standup", "2026-11-17T09:30:00Z", "2026-11-17T09:45:00Z"),
-        ]);
+        let mut review = session("c", "Review", "2026-11-10T09:00:00Z", "");
+        review.event_start = "2026-11-16T14:00:00Z".into();
+        review.event_end = "2026-11-16T15:00:00Z".into();
+        let sessions = [review, sessions[0].clone(), sessions[1].clone()];
         for (locale, upcoming, today) in
             [("ko", "## 예정", "# 오늘"), ("es", "## Próximos", "# Hoy")]
         {
-            let timeline = build_for_locale(&sessions, &events, now, UTC, locale, false, |_| false);
+            let timeline = build_for_locale(&sessions, now, UTC, locale, |_| false);
             assert_eq!(
-                labels(&timeline, &sessions, &events),
+                labels(&timeline, &sessions),
                 [
                     upcoming,
                     "11-16 Review",
-                    "11-17 Standup",
                     today,
                     "Morning notes",
                     "# a week ago",
@@ -1489,11 +1010,10 @@ mod tests {
             past_untitled,
             past_titled,
         ];
-        let events = EventWindow::default();
 
-        let date_timeline = build(&sessions, &events, now, UTC);
+        let date_timeline = build(&sessions, now, UTC);
         assert_eq!(
-            labels(&date_timeline, &sessions, &events),
+            labels(&date_timeline, &sessions),
             [
                 "## Upcoming",
                 "11-16 DEFCON 1",
@@ -1505,17 +1025,12 @@ mod tests {
         );
 
         let active_id = SessionId("past-empty".into());
-        let kept_while_active = build_for_locale(
-            &sessions,
-            &events,
-            now,
-            UTC,
-            crate::i18n::SOURCE_LOCALE,
-            false,
-            |id| id == &active_id,
-        );
+        let kept_while_active =
+            build_for_locale(&sessions, now, UTC, crate::i18n::SOURCE_LOCALE, |id| {
+                id == &active_id
+            });
         assert_eq!(
-            labels(&kept_while_active, &sessions, &events)
+            labels(&kept_while_active, &sessions)
                 .iter()
                 .filter(|label| label.ends_with("DEFCON 1"))
                 .count(),

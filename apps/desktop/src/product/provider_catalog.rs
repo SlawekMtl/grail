@@ -1,16 +1,11 @@
 pub struct ProviderInfo {
     pub id: &'static str,
-    pub name: &'static str,
 }
 
-pub const STT: &[ProviderInfo] = &[ProviderInfo {
-    id: "local_file",
-    name: "Whisper",
-}];
+pub const STT: &[ProviderInfo] = &[ProviderInfo { id: "local_file" }];
 
 pub const LLM: &[ProviderInfo] = &[ProviderInfo {
     id: crate::meeting::claude_code::PROVIDER,
-    name: "Claude Code",
 }];
 
 pub fn stt_models(provider: &str) -> &'static [&'static str] {

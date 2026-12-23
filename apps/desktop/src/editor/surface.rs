@@ -418,10 +418,6 @@ impl VisibleLayout {
         (self.block_start + self.row.position(byte), wrap_end)
     }
 
-    pub fn position(&self, point: Point<Pixels>) -> usize {
-        self.position_with_affinity(point).0
-    }
-
     pub fn glyph_position_at(&self, point: Point<Pixels>) -> Option<usize> {
         let lines = self.layout.line_layouts();
         let bounds = self.layout.bounds();

@@ -1,27 +1,18 @@
-pub mod calendar;
 pub mod data;
-pub mod developers;
-pub mod developers_view;
-pub mod export;
-pub mod imports;
-pub mod imports_view;
 pub mod models;
 pub mod storage;
 #[cfg(test)]
 mod tests;
-mod transcript;
 pub mod view;
-pub mod webhooks;
 pub mod whisper;
 
 use std::{path::PathBuf, sync::Arc};
 
 use desktop_runtime::{Result, RuntimeHandle, ServiceError};
 use futures::future::BoxFuture;
-use grail_calendar::CalendarProviderType;
 
 use super::services::{
-    Action, Field, Mutation, Operation, Outcome, Panel, ProductServices, Request, Row, Surface,
+    Action, Mutation, Operation, Outcome, Panel, ProductServices, Request, Row, Surface,
 };
 use crate::platform::permissions::{NativePermissions, Permission, Status};
 
@@ -50,8 +41,6 @@ pub struct LocalServices {
     pub host: Arc<dyn HostEffects>,
     pub permissions: NativePermissions,
     pub models: Arc<models::ModelService>,
-    pub calendar: calendar::CalendarService,
-    pub developers: developers::DeveloperTools,
     pub storage_root: PathBuf,
     pub database_dir: PathBuf,
     pub storage_pointer: Option<PathBuf>,
@@ -109,7 +98,6 @@ impl LocalServices {
         }
         let mut rows = Vec::new();
         let mut actions = Vec::new();
-        let mut fields = Vec::new();
         let mut permissions_ready = false;
         match surface {
             Surface::Permissions => {
@@ -119,7 +107,7 @@ impl LocalServices {
                     .map_err(failure)?;
                 permissions_ready = states
                     .iter()
-                    .filter(|(id, _, _)| !matches!(id.as_str(), "calendar" | "screen_recording"))
+                    .filter(|(id, _, _)| id != "screen_recording")
                     .all(|(_, _, status)| matches!(status, Status::Granted | Status::NotRequired));
                 for (id, title, status) in states {
                     let detail = match status {
@@ -156,25 +144,6 @@ impl LocalServices {
                     Action::CompleteOnboarding,
                     None,
                 ));
-            }
-            Surface::Imports => {
-                rows.push(row("files", "Import from files", "Choose meeting JSON, CSV, Markdown, text, SRT or VTT. Up to 20 MB per file and 100 MB total. All selected meetings are committed together."));
-                actions.push(operation(
-                    "import",
-                    "Choose files",
-                    Action::ImportFiles,
-                    None,
-                ));
-            }
-            Surface::Exports => {
-                rows.push(row("formats", "Export meeting", "Export your summary, memo and transcript. Canonical JSON preserves unknown document nodes and original transcript data."));
-                fields.extend([
-                    field("format", "Format", "pdf"),
-                    field("memo", "Include memo", "false"),
-                    field("summary", "Include summary", "true"),
-                    field("transcript", "Include transcript", "false"),
-                ]);
-                actions.push(operation("export", "Export", Action::Export, None));
             }
             Surface::Models => {
                 let prefs = crate::meeting::config::preferences(&self.runtime).await?;
@@ -284,131 +253,6 @@ impl LocalServices {
                     }
                 }
             }
-            Surface::Calendar => {
-                let offset = self.calendar.page(&request.scope)?;
-                let mut discovered = Vec::new();
-                let provider = CalendarProviderType::Apple;
-                if grail_calendar::available_providers().contains(&provider) {
-                    let id = provider_id(provider);
-                    rows.push(row(
-                        id,
-                        "Apple Calendar",
-                        "Connect your calendar to see upcoming meetings",
-                    ));
-                    actions.push(operation(
-                        &format!("{id}:connect"),
-                        "Connect",
-                        Action::ConnectCalendar,
-                        Some(id),
-                    ));
-                    {
-                        let connection = id.to_owned();
-                        match self
-                            .calendar
-                            .discover(
-                                &self.runtime,
-                                provider,
-                                connection.clone(),
-                                request.cancel.clone(),
-                            )
-                            .await
-                        {
-                            Ok(calendars) => {
-                                self.calendar.record_discovery_success(
-                                    provider,
-                                    &connection,
-                                    &calendars,
-                                );
-                                discovered.extend(calendars);
-                            }
-                            Err(ServiceError::Cancelled) => return Err(ServiceError::Cancelled),
-                            Err(error) => {
-                                let issue = calendar::CalendarSyncIssue::from_error(&error);
-                                self.calendar.set_discovery_issue(
-                                    provider,
-                                    &connection,
-                                    Some(issue),
-                                );
-                                rows.push(row(
-                                    &format!("{id}:{connection}"),
-                                    "Calendar connection",
-                                    issue.message(),
-                                ));
-                            }
-                        }
-                    }
-                }
-                discovered.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
-                let offset = offset.min(discovered.len().saturating_sub(1) / 24 * 24);
-                for calendar in discovered.iter().skip(offset).take(24) {
-                    let key = calendar["id"].as_str().ok_or(ServiceError::Conflict)?;
-                    let enabled = calendar["enabled"].as_bool().unwrap_or(false);
-                    if enabled {
-                        match self
-                            .calendar
-                            .refresh(&self.runtime, key.into(), None, request.cancel.clone())
-                            .await
-                        {
-                            Ok(()) => {
-                                if let (Ok(provider), Some(connection)) = (
-                                    parse_provider(calendar["provider"].as_str().unwrap_or("")),
-                                    calendar["connection"].as_str(),
-                                ) {
-                                    self.calendar
-                                        .set_calendar_issue(provider, connection, key, None);
-                                }
-                            }
-                            Err(ServiceError::Cancelled) => return Err(ServiceError::Cancelled),
-                            Err(error) => {
-                                let issue = calendar::CalendarSyncIssue::from_error(&error);
-                                if let (Ok(provider), Some(connection)) = (
-                                    parse_provider(calendar["provider"].as_str().unwrap_or("")),
-                                    calendar["connection"].as_str(),
-                                ) {
-                                    self.calendar.set_calendar_issue(
-                                        provider,
-                                        connection,
-                                        key,
-                                        Some(issue),
-                                    );
-                                }
-                                rows.push(row(
-                                    &format!("calendar-error:{key}"),
-                                    calendar["name"].as_str().unwrap_or("Calendar"),
-                                    issue.message(),
-                                ));
-                            }
-                        }
-                    }
-                    rows.push(row(
-                        key,
-                        calendar["name"].as_str().unwrap_or("Untitled"),
-                        if enabled { "Enabled" } else { "Disabled" },
-                    ));
-                    actions.push(operation(
-                        key,
-                        if enabled { "Disable" } else { "Enable" },
-                        Action::SelectProvider,
-                        Some(key),
-                    ));
-                }
-                if offset > 0 {
-                    actions.push(operation(
-                        "previous-calendars",
-                        "Previous",
-                        Action::NextPage,
-                        Some(&offset.saturating_sub(24).to_string()),
-                    ));
-                }
-                if offset + 24 < discovered.len() {
-                    actions.push(operation(
-                        "next-calendars",
-                        "Next",
-                        Action::NextPage,
-                        Some(&(offset + 24).to_string()),
-                    ));
-                }
-            }
             Surface::Storage => {
                 rows.push(row(
                     "storage",
@@ -420,13 +264,12 @@ impl LocalServices {
                     actions.push(operation("move", "Change", Action::MoveStorage, None));
                 }
             }
-            _ => return Err(ServiceError::Conflict),
         }
         Ok(Panel {
             scope: request.scope,
             status: "".into(),
             rows: rows.into(),
-            fields: fields.into(),
+            fields: Vec::new().into(),
             operations: actions.into(),
             permissions_ready,
         })
@@ -467,71 +310,6 @@ impl LocalServices {
                 .await
                 .map_err(failure)??;
             }
-            (Surface::Imports, Action::ImportFiles | Action::RetryImport) => {
-                let files = crate::platform::os::dialog(|| {
-                    crate::platform::os::file_dialog()
-                        .set_title("Import meetings")
-                        .add_filter(
-                            "Meeting exports",
-                            &["json", "csv", "md", "markdown", "txt", "srt", "vtt"],
-                        )
-                        .pick_files()
-                })
-                .await
-                .ok_or(ServiceError::Cancelled)?;
-                let ids = data::import_files(
-                    &self.runtime,
-                    files.iter().map(|file| file.path().to_owned()).collect(),
-                    request.cancel,
-                )
-                .await?;
-                if let Some(id) = ids.into_iter().next() {
-                    return Ok(Outcome::OpenSession(id));
-                }
-            }
-            (Surface::Exports, Action::Export) => {
-                self.host.flush_drafts().await?;
-                let id = request
-                    .scope
-                    .session_id
-                    .ok_or_else(|| failure("Open a meeting before exporting"))?;
-                let options = export::ExportOptions {
-                    format: match field_value(&mutation, "format") {
-                        "pdf" => export::Format::Pdf,
-                        "md" => export::Format::Markdown,
-                        "txt" => export::Format::Text,
-                        "org" => export::Format::Org,
-                        "json" => export::Format::Canonical,
-                        _ => return Err(failure("Unknown export format")),
-                    },
-                    memo: field_value(&mutation, "memo") == "true",
-                    summary: field_value(&mutation, "summary") != "false",
-                    transcript: field_value(&mutation, "transcript") == "true",
-                    summary_id: None,
-                };
-                let meeting = data::snapshot(&self.runtime, id).await?;
-                let file = crate::platform::os::dialog(|| {
-                    crate::platform::os::file_dialog()
-                        .set_title("Export meeting")
-                        .set_file_name(format!(
-                            "{}.{}",
-                            grail_meeting_import::safe_file_component(meeting.title()),
-                            options.format.extension()
-                        ))
-                        .add_filter("Export", &[options.format.extension()])
-                        .save_file()
-                })
-                .await
-                .ok_or(ServiceError::Cancelled)?;
-                if request.cancel.is_cancelled() {
-                    return Err(ServiceError::Cancelled);
-                }
-                tokio::task::spawn_blocking(move || {
-                    export::export(&meeting, &options, file.path())
-                })
-                .await
-                .map_err(failure)??;
-            }
             (Surface::Models, action) => {
                 let model = models::ModelService::resolve(target)?;
                 match action {
@@ -551,28 +329,6 @@ impl LocalServices {
                     Action::StopModel => self.models.stop().await?,
                     _ => return Err(ServiceError::Conflict),
                 }
-            }
-            (Surface::Calendar, Action::ConnectCalendar) => {
-                if parse_provider(target)? != CalendarProviderType::Apple {
-                    return Err(ServiceError::Conflict);
-                }
-                let permissions = self.permissions.clone();
-                let status =
-                    tokio::task::spawn_blocking(move || permissions.request(Permission::Calendar))
-                        .await
-                        .map_err(failure)?;
-                if let Status::Denied(error) = status {
-                    return Err(failure(error));
-                }
-            }
-            (Surface::Calendar, Action::SelectProvider) => {
-                self.calendar
-                    .toggle(&self.runtime, target.into(), request.cancel)
-                    .await?;
-            }
-            (Surface::Calendar, Action::NextPage) => {
-                self.calendar
-                    .set_page(request.scope.clone(), target.parse().map_err(failure)?)?;
             }
             (Surface::Storage, Action::MoveStorage) => {
                 let pointer = self.storage_pointer.clone().ok_or(ServiceError::Conflict)?;
@@ -623,15 +379,6 @@ impl LocalServices {
     }
 }
 
-fn field_value<'a>(mutation: &'a Mutation, key: &str) -> &'a str {
-    mutation
-        .fields
-        .iter()
-        .find(|(id, _)| id.as_ref() == key)
-        .map(|(_, value)| value.as_ref())
-        .unwrap_or("")
-}
-
 pub fn operation(id: &str, label: &str, action: Action, target: Option<&str>) -> Operation {
     let confirmation = action.requires_confirmation().then(|| {
         format!("{label}? This changes your local installation or stored settings.").into()
@@ -653,14 +400,6 @@ fn row(id: &str, title: &str, detail: &str) -> Row {
         detail: detail.into(),
     }
 }
-fn field(id: &str, label: &str, value: &str) -> Field {
-    Field {
-        id: id.into(),
-        label: label.into(),
-        value: value.into(),
-    }
-}
-
 fn permission(id: &str) -> Result<Permission> {
     match id {
         "microphone" => Ok(Permission::Microphone),
@@ -668,7 +407,6 @@ fn permission(id: &str) -> Result<Permission> {
         #[cfg(target_os = "macos")]
         "screen_recording" => Ok(Permission::ScreenRecording),
         "accessibility" => Ok(Permission::Accessibility),
-        "calendar" => Ok(Permission::Calendar),
         _ => Err(ServiceError::Conflict),
     }
 }
@@ -684,26 +422,8 @@ fn permission_rows(permissions: &NativePermissions) -> Vec<(String, &'static str
             Permission::ScreenRecording,
         ),
         ("accessibility", "Accessibility", Permission::Accessibility),
-        ("calendar", "Calendar", Permission::Calendar),
     ]
     .into_iter()
     .map(|(id, title, permission)| (id.into(), title, permissions.check(permission)))
     .collect()
-}
-
-fn provider_id(provider: CalendarProviderType) -> &'static str {
-    match provider {
-        CalendarProviderType::Apple => "apple",
-        CalendarProviderType::Google => "google",
-        CalendarProviderType::Outlook => "outlook",
-    }
-}
-
-fn parse_provider(value: &str) -> Result<CalendarProviderType> {
-    match value {
-        "apple" => Ok(CalendarProviderType::Apple),
-        "google" => Ok(CalendarProviderType::Google),
-        "outlook" => Ok(CalendarProviderType::Outlook),
-        _ => Err(failure("Unknown calendar provider")),
-    }
 }

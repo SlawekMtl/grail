@@ -2,8 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use desktop_runtime::{CancellationToken, RuntimeHandle, ServiceError};
 use gpui::{
-    Context, Div, Entity, EventEmitter, FontWeight, SharedString, Subscription, Task, Window, div,
-    prelude::*, px,
+    Context, Div, Entity, FontWeight, SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -37,8 +36,6 @@ enum Save {
     Failed,
 }
 
-pub struct OpenOwnContact(pub Arc<str>);
-
 pub struct ProfileCard {
     runtime: RuntimeHandle,
     human_id: Option<Arc<str>>,
@@ -46,7 +43,6 @@ pub struct ProfileCard {
     email: String,
     photo: Option<SharedString>,
     exists: bool,
-    open_after_save: bool,
     name_edited: bool,
     load: Load,
     save: Save,
@@ -56,14 +52,7 @@ pub struct ProfileCard {
     _subscription: Subscription,
 }
 
-impl EventEmitter<OpenOwnContact> for ProfileCard {}
-
 impl ProfileCard {
-    #[cfg(test)]
-    pub(super) fn loaded_for_test(&self) -> bool {
-        !matches!(self.load, Load::Loading)
-    }
-
     pub fn new(runtime: RuntimeHandle, cx: &mut Context<Self>) -> Self {
         let label = crate::i18n::t("Name", cx);
         let name = cx.new(|cx| TextInput::new(label, cx).inline().label(label));
@@ -79,7 +68,6 @@ impl ProfileCard {
             email: String::new(),
             photo: None,
             exists: false,
-            open_after_save: false,
             name_edited: false,
             load: Load::Loading,
             save: Save::Idle,
@@ -181,14 +169,6 @@ impl ProfileCard {
         if self.dirty {
             self.save_now(cx);
         }
-    }
-
-    fn open_in_contacts(&mut self, cx: &mut Context<Self>) {
-        if !matches!(self.load, Load::Ready) {
-            return;
-        }
-        self.open_after_save = true;
-        self.save_now(cx);
     }
 
     fn save_now(&mut self, cx: &mut Context<Self>) {
@@ -300,7 +280,7 @@ impl ProfileCard {
             };
             crate::log_err!(result.as_ref());
             let _ = this.update(cx, |this, cx| {
-                if let Ok((target, exists)) = result {
+                if let Ok((_, exists)) = result {
                     if exists {
                         this.exists = true;
                         this.save = Save::Saved;
@@ -308,11 +288,7 @@ impl ProfileCard {
                     if !this.dirty {
                         this.name_edited = false;
                     }
-                    if std::mem::take(&mut this.open_after_save) && !this.dirty {
-                        cx.emit(OpenOwnContact(target));
-                    }
                 } else {
-                    this.open_after_save = false;
                     this.save = Save::Failed;
                 }
                 cx.notify();
@@ -378,7 +354,6 @@ impl Render for ProfileCard {
             Load::Ready => {}
         }
         let label = self.label(cx);
-        let edit = crate::i18n::t_resolved("Edit in Contacts", cx);
         div()
             .flex()
             .flex_col()
@@ -404,21 +379,7 @@ impl Render for ProfileCard {
                             .border_color(colors.input)
                             .text_sm()
                             .child(div().w_full().child(self.name.clone())),
-                    )
-                    .child(crate::i18n::locale_scope(
-                        "locale:profile-edit-in-contacts",
-                        edit.locale,
-                        controls::outline_button(
-                            "profile-edit-in-contacts",
-                            edit.text,
-                            true,
-                            &colors,
-                            Some(Box::new(
-                                cx.listener(|this, _, _, cx| this.open_in_contacts(cx)),
-                            )),
-                        )
-                        .debug_selector(|| "profile-edit-in-contacts".into()),
-                    )),
+                    ),
             )
             .when(self.save == Save::Failed, |view| {
                 let retry = crate::i18n::t_resolved("Retry", cx);

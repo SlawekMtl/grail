@@ -8,7 +8,7 @@ use grail_listener_core::LiveTranscriptDelta;
 use grail_transcript::{FinalizedWord, WordState};
 use serde_json::{Value, json};
 
-use super::ai::{AiServices, Message, Part, ProviderAdapter, ProviderEvent, Request, Role};
+use super::ai::{AiServices, Part, ProviderAdapter, ProviderEvent, Request};
 use super::model::{Interval, MAX_TEXT, Retention, Word, recovered_additions, validate_delta};
 use super::persistence::{Persistence, coalesce};
 use super::retention::Activities;
@@ -257,10 +257,10 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
         audio_only(services.capture(fixture.session.clone()).await.unwrap()),
         Some(Setup::Provider)
     );
-    let request = crate::dictation::transcribe::Request {
+    let request = super::batch_target::Request {
         preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
     };
-    let error = crate::dictation::transcribe::target(&services, &request)
+    let error = super::batch_target::target(&services, &request)
         .await
         .err()
         .unwrap();
@@ -418,161 +418,6 @@ async fn a_saved_summary_completes_the_meeting_note_or_the_welcome_demo() {
             .await,
         None
     );
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn context_preview_preserves_rows_and_summary_preparation_reuses_its_document() {
-    let fixture = Fixture::new().await;
-    let resolver = super::context::resolver(fixture.runtime.clone());
-    let documents = fixture
-        .sql("SELECT * FROM session_documents ORDER BY id", vec![])
-        .await;
-    for _ in 0..2 {
-        let context = resolver(
-            fixture.session.clone(),
-            super::ai_view::ContextPurpose::Preview,
-        )
-        .await
-        .unwrap();
-        assert!(context.summary.is_none());
-        assert!(context.history[0].role == Role::System);
-        assert_eq!(
-            fixture
-                .sql("SELECT * FROM session_documents ORDER BY id", vec![])
-                .await,
-            documents
-        );
-        assert!(
-            fixture
-                .sql("SELECT * FROM chat_groups", vec![])
-                .await
-                .is_empty()
-        );
-    }
-    let prepared = resolver(
-        fixture.session.clone(),
-        super::ai_view::ContextPurpose::Summarize,
-    )
-    .await
-    .unwrap()
-    .summary
-    .unwrap()
-    .0;
-    for purpose in [
-        super::ai_view::ContextPurpose::Preview,
-        super::ai_view::ContextPurpose::Summarize,
-    ] {
-        let summary = resolver(fixture.session.clone(), purpose)
-            .await
-            .unwrap()
-            .summary
-            .unwrap()
-            .0;
-        assert_eq!(summary.id, prepared.id);
-        assert_eq!(summary.body, prepared.body);
-        assert_eq!(summary.updated_at, prepared.updated_at);
-    }
-    assert_eq!(
-        fixture
-            .sql("SELECT id FROM session_documents", vec![])
-            .await
-            .len(),
-        documents.len() + 1
-    );
-    assert!(
-        fixture
-            .sql("SELECT * FROM chat_groups", vec![])
-            .await
-            .is_empty()
-    );
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn first_chat_send_creates_its_group_without_creating_a_summary() {
-    let fixture = Fixture::new().await;
-    let provider: Arc<dyn ProviderAdapter> =
-        Arc::new(FixtureProvider(Arc::new(AtomicBool::new(false))));
-    let ai = Arc::new(
-        AiServices::new(
-            fixture.runtime.clone(),
-            Arc::new(move |_| {
-                let provider = provider.clone();
-                Box::pin(async move { Ok(provider) })
-            }),
-            Arc::new(|_, _, _| Box::pin(async { Err(super::model::failure("No fixture tools")) })),
-            Arc::new(|_| false),
-        )
-        .unwrap(),
-    );
-    let chat = ai
-        .chat(fixture.session.clone(), fixture.session.0.clone())
-        .unwrap();
-    assert!(
-        fixture
-            .sql("SELECT * FROM chat_groups", vec![])
-            .await
-            .is_empty()
-    );
-    let user = Message {
-        id: "first-message".into(),
-        role: Role::User,
-        parts: vec![Part::Text {
-            text: "question".into(),
-        }],
-    };
-    chat.send(user.clone(), vec![], None, Arc::new(|_| {}))
-        .await
-        .unwrap();
-    assert_eq!(
-        fixture
-            .sql("SELECT id FROM chat_groups", vec![])
-            .await
-            .len(),
-        1
-    );
-    assert_eq!(
-        fixture
-            .sql("SELECT id FROM chat_messages", vec![])
-            .await
-            .len(),
-        2
-    );
-    assert!(
-        fixture
-            .sql(
-                "SELECT id FROM session_documents WHERE kind = 'summary'",
-                vec![]
-            )
-            .await
-            .is_empty()
-    );
-    fixture
-        .sql("UPDATE chat_groups SET deleted_at = 'deleted'", vec![])
-        .await;
-    assert!(
-        chat.send(user, vec![], None, Arc::new(|_| {}))
-            .await
-            .is_err()
-    );
-    assert_eq!(
-        fixture
-            .sql("SELECT id FROM chat_messages", vec![])
-            .await
-            .len(),
-        2
-    );
-    assert!(
-        fixture
-            .sql(
-                "SELECT id FROM chat_groups WHERE deleted_at IS NULL",
-                vec![]
-            )
-            .await
-            .is_empty()
-    );
-    chat.flush().await;
     fixture.close().await;
 }
 
@@ -3826,10 +3671,10 @@ async fn transcribe_now_without_a_provider_choice_does_not_upload_to_pro_cloud()
     let fixture = Fixture::new().await;
     fixture.setting("current_stt_provider", json!("")).await;
     let services = fixture.providers("http://cloud.invalid");
-    let request = crate::dictation::transcribe::Request {
+    let request = super::batch_target::Request {
         preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
     };
-    let error = crate::dictation::transcribe::target(&services, &request)
+    let error = super::batch_target::target(&services, &request)
         .await
         .map(|target| target.provider)
         .unwrap_err();
@@ -3862,10 +3707,10 @@ async fn dictation_keeps_an_undownloaded_on_device_model_off_pro_cloud() {
             ))
         })
     });
-    let request = crate::dictation::transcribe::Request {
+    let request = super::batch_target::Request {
         preferences: super::config::preferences(&fixture.runtime).await.unwrap(),
     };
-    let error = crate::dictation::transcribe::target(&services, &request)
+    let error = super::batch_target::target(&services, &request)
         .await
         .map(|target| target.provider)
         .unwrap_err();
@@ -6725,106 +6570,6 @@ impl ProviderAdapter for FixtureProvider {
 }
 
 #[tokio::test]
-async fn chat_repairs_user_row_rejects_orphans_and_preserves_failed_regeneration() {
-    let fixture = Fixture::new().await;
-    fixture
-        .sql("INSERT INTO chat_groups (id) VALUES ('group')", vec![])
-        .await;
-    let fail = Arc::new(AtomicBool::new(false));
-    let provider: Arc<dyn ProviderAdapter> = Arc::new(FixtureProvider(fail.clone()));
-    let ai = Arc::new(
-        AiServices::new(
-            fixture.runtime.clone(),
-            Arc::new(move |_| {
-                let provider = provider.clone();
-                Box::pin(async move { Ok(provider) })
-            }),
-            Arc::new(|_, _, _| Box::pin(async { Err(super::model::failure("No fixture tools")) })),
-            Arc::new(|_| false),
-        )
-        .unwrap(),
-    );
-    let chat = ai.chat(fixture.session.clone(), "group".into()).unwrap();
-    assert!(Arc::ptr_eq(
-        &chat,
-        &ai.chat(fixture.session.clone(), "group".into()).unwrap()
-    ));
-    let user = Message {
-        id: "user".into(),
-        role: Role::User,
-        parts: vec![Part::Text {
-            text: "question".into(),
-        }],
-    };
-    let assistant = chat
-        .queue_send(user.clone(), Vec::new(), None, Arc::new(|_| {}))
-        .unwrap()
-        .await
-        .unwrap()
-        .unwrap();
-    let rows = fixture.sql("SELECT role, content FROM chat_messages WHERE deleted_at IS NULL ORDER BY created_at, id", vec![]).await;
-    assert_eq!(rows.len(), 2);
-    assert!(rows.iter().any(|row| row["role"] == "user"));
-    assert!(rows.iter().any(|row| row["content"] == "answer completed"));
-    fail.store(true, Ordering::Release);
-    assert!(
-        chat.queue_send(
-            user.clone(),
-            Vec::new(),
-            Some(assistant.id.clone()),
-            Arc::new(|_| {})
-        )
-        .unwrap()
-        .await
-        .unwrap()
-        .is_err()
-    );
-    assert_eq!(
-        fixture
-            .sql(
-                "SELECT id FROM chat_messages WHERE id = ? AND deleted_at IS NULL",
-                vec![json!(assistant.id)]
-            )
-            .await
-            .len(),
-        1
-    );
-    fixture
-        .sql(
-            "UPDATE chat_groups SET deleted_at = 'deleted' WHERE id = 'group'",
-            vec![],
-        )
-        .await;
-    assert!(
-        chat.queue_send(user, Vec::new(), None, Arc::new(|_| {}))
-            .unwrap()
-            .await
-            .unwrap()
-            .is_err()
-    );
-    chat.flush().await;
-    fixture.close().await;
-}
-
-#[test]
-fn history_window_retains_the_user_that_started_the_tool_chain() {
-    let history = (0..30)
-        .map(|index| Message {
-            id: index.to_string(),
-            role: if index % 3 == 0 {
-                Role::User
-            } else {
-                Role::Assistant
-            },
-            parts: vec![],
-        })
-        .collect();
-    let window = super::ai::window_history(history);
-    assert_eq!(window[0].id, "9");
-    assert_eq!(window.last().unwrap().id, "29");
-}
-
-#[tokio::test]
 async fn provider_corrections_preserve_unknown_word_metadata() {
     let fixture = Fixture::new().await;
     let mut original = word("word", 0);
@@ -7419,7 +7164,6 @@ async fn summaries_reject_notes_active_capture_and_stale_targets() {
             let provider = provider.clone();
             Box::pin(async move { Ok(provider) })
         }),
-        Arc::new(|_, _, _| Box::pin(async { Ok(json!({})) })),
         Arc::new(move |_| recording.load(Ordering::Acquire)),
     )
     .unwrap();
@@ -7545,7 +7289,6 @@ async fn small_context_models_summarize_hour_long_meetings_from_condensed_parts(
                 let provider = provider.clone();
                 Box::pin(async move { Ok(provider) })
             }),
-            Arc::new(|_, _, _| Box::pin(async { Ok(json!({})) })),
             Arc::new(|_| false),
         )
         .unwrap()
@@ -7649,151 +7392,6 @@ fn generated_summaries_leave_a_blank_line_before_each_section_that_follows_conte
         grail_tiptap::md_to_tiptap_json(&exported).unwrap(),
         grail_tiptap::md_to_tiptap_json(markdown).unwrap()
     );
-}
-
-struct ToolProvider;
-impl ProviderAdapter for ToolProvider {
-    fn stream(
-        &self,
-        request: Request,
-    ) -> BoxFuture<
-        'static,
-        desktop_runtime::Result<BoxStream<'static, desktop_runtime::Result<ProviderEvent>>>,
-    > {
-        Box::pin(async move {
-            let event = if request.tools_allowed {
-                ProviderEvent::Tool {
-                    call_id: uuid::Uuid::new_v4().to_string(),
-                    name: "get_meeting".into(),
-                    input: json!({"meeting_id": request.session.0}),
-                }
-            } else {
-                ProviderEvent::Text("Final report".into())
-            };
-            Ok(futures::stream::iter([Ok(event)]).boxed())
-        })
-    }
-}
-
-#[tokio::test]
-async fn tool_loop_executes_five_typed_calls_then_a_final_report() {
-    let fixture = Fixture::new().await;
-    fixture
-        .sql("INSERT INTO chat_groups (id) VALUES ('tools')", vec![])
-        .await;
-    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let observed = calls.clone();
-    let ai = Arc::new(
-        AiServices::new(
-            fixture.runtime.clone(),
-            Arc::new(|_| {
-                Box::pin(async { Ok(Arc::new(ToolProvider) as Arc<dyn ProviderAdapter>) })
-            }),
-            Arc::new(move |tool, _, _| {
-                assert!(matches!(tool, super::ai::MeetingTool::GetMeeting(_)));
-                observed.fetch_add(1, Ordering::AcqRel);
-                Box::pin(async { Ok(json!({"title": "Meeting fixture"})) })
-            }),
-            Arc::new(|_| false),
-        )
-        .unwrap(),
-    );
-    let chat = ai.chat(fixture.session.clone(), "tools".into()).unwrap();
-    let answer = chat
-        .queue_send(
-            Message {
-                id: "question".into(),
-                role: Role::User,
-                parts: vec![Part::Text {
-                    text: "Find this meeting".into(),
-                }],
-            },
-            Vec::new(),
-            None,
-            Arc::new(|_| {}),
-        )
-        .unwrap()
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(calls.load(Ordering::Acquire), 5);
-    assert!(matches!(answer.parts.last(), Some(Part::Text { text }) if text == "Final report"));
-    assert_eq!(
-        answer
-            .parts
-            .iter()
-            .filter(|part| matches!(part, Part::Tool { .. }))
-            .count(),
-        5
-    );
-    let stored = fixture
-        .sql(
-            "SELECT parts_json FROM chat_messages WHERE chat_group_id = 'tools' AND role = 'assistant'",
-            vec![],
-        )
-        .await;
-    let parts: Vec<Value> =
-        serde_json::from_str(stored[0]["parts_json"].as_str().unwrap()).unwrap();
-    assert_eq!(parts[0]["type"], "tool-get_meeting");
-    assert!(parts[0].get("toolName").is_none());
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn cancelling_queued_chat_prevents_provider_calls_and_persistence() {
-    let fixture = Fixture::new().await;
-    fixture
-        .sql("INSERT INTO chat_groups (id) VALUES ('cancelled')", vec![])
-        .await;
-    let (release, blocked) = tokio::sync::oneshot::channel();
-    let ai = Arc::new(
-        AiServices::new(
-            fixture.runtime.clone(),
-            Arc::new(|_| {
-                Box::pin(async { panic!("Cancelled queued work must never request a provider") })
-            }),
-            Arc::new(|_, _, _| Box::pin(async { Ok(json!({})) })),
-            Arc::new(|_| false),
-        )
-        .unwrap(),
-    );
-    let blocker = ai
-        .enqueue(Box::pin(async move {
-            blocked.await.map_err(super::model::failure)
-        }))
-        .unwrap();
-    let chat = ai
-        .chat(fixture.session.clone(), "cancelled".into())
-        .unwrap();
-    let answer = chat
-        .queue_send(
-            Message {
-                id: "cancelled".into(),
-                role: Role::User,
-                parts: vec![Part::Text {
-                    text: "queued".into(),
-                }],
-            },
-            Vec::new(),
-            None,
-            Arc::new(|_| {}),
-        )
-        .unwrap();
-    chat.cancel().unwrap();
-    release.send(()).unwrap();
-    blocker.await.unwrap().unwrap();
-    assert!(matches!(
-        answer.await.unwrap(),
-        Err(ServiceError::Cancelled)
-    ));
-    assert!(
-        fixture
-            .sql("SELECT * FROM chat_messages", vec![])
-            .await
-            .is_empty()
-    );
-    ai.flush().await.unwrap();
-    fixture.close().await;
 }
 
 #[test]

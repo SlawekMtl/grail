@@ -3,11 +3,10 @@ use gpui::{Context, MouseButton, Pixels, Render, SharedString, Window, div, prel
 use super::{
     navigation::Route,
     shell::{
-        GoBack, GoForward, KEY_CONTEXT, Navigate, OpenPicker, StartMeeting, ToggleChat,
-        ToggleSidebar, WorkspaceAction, WorkspaceView,
+        GoBack, GoForward, KEY_CONTEXT, Navigate, OpenPicker, StartMeeting, ToggleSidebar,
+        WorkspaceAction, WorkspaceView,
     },
 };
-use crate::chat::state::ChatEvent;
 use crate::native_events::{NewNote, Settings};
 use crate::ui::a11y::Accessible;
 use crate::ui::theme::{monospace_font, radius, system_font, theme};
@@ -98,11 +97,6 @@ impl WorkspaceView {
         let colors = theme(window);
         let column = div().size_full().flex().justify_center();
         let timeline = self.home_shows_timeline(cx);
-        let card = timeline
-            .then(|| self.star_prompt_card(window, cx))
-            .flatten();
-        self.library
-            .update(cx, |library, _| library.set_banner(card));
         if !timeline {
             let header = div()
                 .absolute()
@@ -153,7 +147,7 @@ impl WorkspaceView {
                 .flex()
                 .flex_col()
                 .px_2()
-                .pb(px(crate::chat::home_inset(&self.chat, cx)))
+                .pb(px(super::dock::home_inset()))
                 .child(
                     div()
                         .flex_1()
@@ -165,8 +159,8 @@ impl WorkspaceView {
         )
     }
 
-    fn home_title_inset(&self, chat_width: f32, window: &Window, cx: &Context<Self>) -> Pixels {
-        let surface = window.viewport_size().width - px(chat_width);
+    fn home_title_inset(&self, window: &Window, cx: &Context<Self>) -> Pixels {
+        let surface = window.viewport_size().width;
         let column = ((surface - px(HOME_COLUMN_WIDTH)) / 2.).max(px(0.)) + px(8.);
         let controls =
             crate::zoom::window_controls_gutter(cx) + px(super::sidebar::CHROME_BUTTON_SIZE + 8.);
@@ -257,25 +251,6 @@ impl WorkspaceView {
         .into_any_element()
     }
 }
-impl WorkspaceView {
-    fn edit_review(
-        &mut self,
-        id: std::sync::Arc<str>,
-        cx: &mut Context<Self>,
-    ) -> gpui::Entity<super::edit_review::EditReview> {
-        if let Some(review) = self
-            .edit_review
-            .as_ref()
-            .filter(|review| review.read(cx).id == id)
-        {
-            return review.clone();
-        }
-        let (runtime, workspace) = (self.runtime.clone(), cx.weak_entity());
-        let review = cx.new(|cx| super::edit_review::EditReview::new(id, runtime, workspace, cx));
-        self.edit_review = Some(review.clone());
-        review
-    }
-}
 impl Render for WorkspaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.page.is_some() {
@@ -288,34 +263,16 @@ impl Render for WorkspaceView {
             .map(|tab| tab.route.clone())
             .unwrap_or(Route::Home);
         let column = route.custom_sidebar();
-        let chat_width = crate::chat::reserved_width(&self.chat, window, cx);
         let resource_nav = match route {
             Route::Templates => Some(
                 self.templates
                     .update(cx, |templates, cx| templates.render_nav(window, cx)),
             ),
-            Route::Folders => Some(
-                self.folders
-                    .update(cx, |folders, cx| folders.render_nav(window, cx)),
-            ),
-            Route::Automations => Some(
-                self.automations
-                    .update(cx, |automations, cx| automations.render_nav(window, cx)),
-            ),
             _ => None,
         };
-        let contacts = self.contacts.clone().filter(|_| route.contacts());
         let sidebar_width = f32::from(crate::zoom::sidebar_min_width(cx));
         let sidebar = if !column {
             None
-        } else if route == Route::Calendar {
-            Some(
-                div()
-                    .w(px(sidebar_width))
-                    .h_full()
-                    .flex_shrink_0()
-                    .child(self.calendar_sidebar.clone()),
-            )
         } else if let Some(nav) = resource_nav {
             Some(
                 div()
@@ -323,16 +280,6 @@ impl Render for WorkspaceView {
                     .h_full()
                     .flex_shrink_0()
                     .child(nav),
-            )
-        } else if let Some(contacts) = &contacts {
-            let list = contacts.read(cx).list();
-            list.update(cx, |list, cx| list.set_width(sidebar_width, cx));
-            Some(
-                div()
-                    .w(px(sidebar_width))
-                    .h_full()
-                    .flex_shrink_0()
-                    .child(list),
             )
         } else {
             Some(
@@ -344,20 +291,18 @@ impl Render for WorkspaceView {
         };
         let header_in_title_bar = self.route_content.is_none()
             && match &route {
-                Route::Session(_) | Route::Changelog => true,
-                Route::Folder(_) => self.folders.read(cx).in_title_bar(),
+                Route::Session(_) => true,
                 _ => false,
             };
         let top_row = self
             .top_row(!column, false, px(0.), window, cx)
             .filter(|_| !header_in_title_bar);
-        let home_in_title_bar =
-            route == Route::Home && self.route_content.is_none() && contacts.is_none();
+        let home_in_title_bar = route == Route::Home && self.route_content.is_none();
         if route == Route::Home {
             let title_row = home_in_title_bar.then(|| {
                 (
                     crate::zoom::title_bar_height(cx),
-                    self.home_title_inset(chat_width, window, cx),
+                    self.home_title_inset(window, cx),
                 )
             });
             self.library
@@ -393,49 +338,18 @@ impl Render for WorkspaceView {
         } else {
             let label = crate::i18n::t_resolved("Record", cx);
             let shortcut = super::shortcut_hint(&StartMeeting, window);
-            let on_mic =
-                crate::meeting::automation::MeetingAutomation::global(cx).and_then(|automation| {
-                    let automation = automation.read(cx);
-                    automation
-                        .app_on_mic()
-                        .map(crate::meeting::automation::apps::display_name)
-                });
             Some(
-                crate::chat::dock_button(
-                    "chat-new-note",
-                    label,
-                    false,
-                    true,
-                    on_mic.as_deref(),
-                    shortcut,
-                    window,
-                    cx,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.create(true, cx))),
+                super::dock::dock_button("dock-new-note", label, false, true, shortcut, window)
+                    .on_click(cx.listener(|this, _, _, cx| this.create(true, cx))),
             )
         };
-        let overlay = crate::chat::overlay(
-            &self.chat,
-            &route,
-            dock_button,
-            super::shortcut_hint(&ToggleChat, window),
-            window,
-            cx,
-        );
-        let folder_dialog = (!matches!(route, Route::Folders | Route::Folder(_)))
-            .then(|| {
-                self.folders
-                    .update(cx, |folders, cx| folders.dialog_overlay(window, cx))
-            })
-            .flatten();
+        let overlay = super::dock::overlay(&route, dock_button, cx);
         if matches!(route, Route::Session(_)) {
-            let inset = crate::chat::overlay_inset(&self.chat, &overlay, window, cx);
+            let inset = super::dock::overlay_inset(&overlay);
             self.note
                 .update(cx, |note, cx| note.set_bottom_inset(inset, cx));
         }
-        let drawer = (!self.folders.read(cx).modal_open())
-            .then(|| self.drawer(&route, window, cx))
-            .flatten();
+        let drawer = self.drawer(&route, window, cx);
         let surface = div()
             .flex_1()
             .min_w_0()
@@ -470,15 +384,8 @@ impl Render for WorkspaceView {
                         |view, content| view.child(content),
                     )
                     .when(self.route_content.is_none(), |view| match &route {
-                        _ if contacts.is_some() => view.child(contacts.clone().unwrap()),
                         Route::Session(_) => view.child(self.note.clone()),
-                        Route::Calendar => view.child(self.calendar.clone()),
                         Route::Templates => view.child(self.templates.clone()),
-                        Route::Folders | Route::Folder(_) => view.child(self.folders.clone()),
-                        Route::Automations => view.child(self.automations.clone()),
-                        Route::DailySummary(_) => view,
-                        Route::Edit(id) => view.child(self.edit_review(id.clone(), cx)),
-                        Route::Changelog => view.child(self.changelog(window, cx)),
                         Route::Home => view.child(self.home(window, cx)),
                         Route::Settings(_) => match self.native_startup.clone() {
                             Some(Err(error)) => {
@@ -552,8 +459,7 @@ impl Render for WorkspaceView {
                     }),
             )
             .children(title_controls)
-            .children(overlay)
-            .children(folder_dialog);
+            .children(overlay);
         div()
             .id("workspace")
             .size_full()
@@ -568,17 +474,12 @@ impl Render for WorkspaceView {
             .track_focus(&self.focus)
             .when(
                 self.confirm_delete.is_none()
-                    && !self.editing_folder(cx)
                     && !crate::ui::a11y::is_window_input_blocked(window, cx),
                 |view| view.key_context(KEY_CONTEXT),
             )
             .on_action(cx.listener(|this, _: &NewNote, _, cx| this.create(false, cx)))
             .on_action(cx.listener(|this, _: &StartMeeting, _, cx| this.create(true, cx)))
             .on_action(cx.listener(|this, _: &OpenPicker, window, cx| this.show_picker(window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleChat, window, cx| {
-                this.chat
-                    .update(cx, |chat, cx| chat.event(ChatEvent::Toggle, window, cx))
-            }))
             .on_action(cx.listener(|this, _: &Settings, _, cx| {
                 this.navigate(Navigate::Open(Route::settings("app"), false), cx)
             }))
@@ -593,17 +494,8 @@ impl Render for WorkspaceView {
             )
             .capture_key_down(cx.listener(Self::shortcuts))
             .on_key_down(cx.listener(Self::dismiss_overlay))
-            .on_key_down(cx.listener(Self::tab_through_star_prompt))
             .children(sidebar)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .child(surface)
-                    .children(crate::chat::right_panel(&self.chat, window, cx)),
-            )
+            .child(div().flex_1().min_w_0().h_full().flex().child(surface))
             .children(drawer)
             .when_some(
                 self.confirm_delete.as_ref().map(|ids| ids.len()),

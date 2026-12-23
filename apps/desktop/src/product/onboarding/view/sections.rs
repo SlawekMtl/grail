@@ -4,7 +4,7 @@ use gpui::{
     Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, Hsla,
     InteractiveElement, IntoElement, ParentElement, Render, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Transformation, Window, div, img, linear_color_stop,
-    linear_gradient, percentage, point, prelude::FluentBuilder, px, relative, rgb, rgba,
+    linear_gradient, percentage, point, prelude::FluentBuilder, px, relative, rgb,
 };
 
 use super::OnboardingView;
@@ -14,13 +14,9 @@ use crate::ui::a11y::Accessible;
 use crate::{
     product::{
         controls::icon,
-        onboarding::{Access, Permission, Section, Step, optional_completed_title, section},
+        onboarding::{Access, Permission, Section, Step, section},
     },
     ui::theme::{Theme, radius, system_font, theme},
-    workspace::{
-        calendar,
-        calendar_sidebar::{self, Provider},
-    },
 };
 
 const GREEN_600: u32 = 0x00a63e;
@@ -81,34 +77,6 @@ fn primary_button(id: impl Into<ElementId>, colors: &Theme) -> Stateful<Div> {
             shadow(SHADOW, 0.65, 10., 18., -10.),
         ])
         .hover(|style| style.bg(colors.primary.opacity(0.9)))
-}
-
-fn secondary_button(id: impl Into<ElementId>, colors: &Theme) -> Stateful<Div> {
-    let muted = colors.muted_foreground;
-    let foreground = colors.foreground;
-    let card = colors.card;
-    div()
-        .id(id)
-        .flex_none()
-        .px_6()
-        .py_2()
-        .rounded(radius::FULL)
-        .border_1()
-        .border_color(colors.border.opacity(0.6))
-        .bg(card.opacity(0.55))
-        .text_color(muted)
-        .text_size(px(14.))
-        .line_height(px(20.))
-        .font_weight(crate::ui::theme::MEDIUM)
-        .shadow(vec![BoxShadow {
-            color: rgba(0xffffff8c).into(),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        }])
-        .cursor_pointer()
-        .hover(move |style| style.bg(card.opacity(0.75)).text_color(foreground))
 }
 
 struct Heading {
@@ -350,326 +318,6 @@ impl OnboardingView {
             .into_any_element()
     }
 
-    fn calendar(&self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let outline = |id: &'static str| {
-            let accent = colors.accent;
-            button(id)
-                .w_full()
-                .h_full()
-                .justify_center()
-                .gap_3()
-                .border_1()
-                .border_color(colors.border)
-                .bg(colors.card)
-                .text_color(colors.foreground)
-                .shadow(vec![
-                    shadow(SHADOW, 0.08, 2., 6., 0.),
-                    shadow(SHADOW, 0.22, 10., 18., -10.),
-                ])
-                .hover(move |style| style.bg(accent))
-        };
-        let apple_authorized = self.state.calendar == Access::Authorized;
-        let apple_pending = self.state.pending == Some(Permission::Calendar);
-        let apple_a11y = i18n::t_resolved(
-            if apple_authorized {
-                "Apple Calendar connected"
-            } else {
-                "Connect Apple Calendar"
-            },
-            cx,
-        );
-        let continue_label = i18n::t_resolved("Continue", cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .child(div().flex().flex_wrap().items_stretch().gap_3().when(
-                cfg!(target_os = "macos"),
-                |row| {
-                    row.child(
-                        div().flex().flex_1().min_w(px(224.)).child(
-                            outline("onboarding-calendar-apple")
-                                .a11y_button(apple_a11y.text)
-                                .a11y_disabled_language(apple_pending, apple_a11y.locale)
-                                .when(apple_pending, |button| button.opacity(0.6))
-                                .on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.connect_apple(cx)
-                                    }),
-                                )
-                                .child(img("workspace/AppleCalendar.png").size(px(24.)))
-                                .child(i18n::t("Connect calendar", cx)),
-                        ),
-                    )
-                },
-            ))
-            .when(!self.state.calendars.is_empty(), |column| {
-                column.child(self.calendar_selection(colors, cx))
-            })
-            .when(self.state.enabled_calendars > 0, |column| {
-                column.child(
-                    div().flex().child(
-                        primary_button("onboarding-calendar-continue", colors)
-                            .a11y_button(continue_label.text)
-                            .a11y_language(continue_label.locale)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.advance(cx)))
-                            .child(continue_label.text),
-                    ),
-                )
-            })
-            .when(self.state.troubleshooting && !apple_authorized, |column| {
-                column.child(self.troubleshooting(colors, cx))
-            })
-            .into_any_element()
-    }
-
-    fn calendar_selection(&self, colors: &Theme, cx: &mut Context<Self>) -> Div {
-        let untitled = i18n::t_resolved("Untitled", cx);
-        let mut list = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .rounded(radius::LG)
-            .border_1()
-            .border_color(colors.border);
-        for provider in Provider::visible() {
-            for group in calendar_sidebar::groups(*provider, &self.state.calendars) {
-                list = list.child(
-                    text(13., 18.)
-                        .font(crate::ui::theme::heading_font())
-                        .text_color(colors.muted_foreground)
-                        .child(group.source.to_string()),
-                );
-                for row in group.calendars {
-                    let (name, name_locale) = if row.name.is_empty() {
-                        (SharedString::from(untitled.text), untitled.locale)
-                    } else {
-                        (
-                            SharedString::from(row.name.to_string()),
-                            i18n::SOURCE_LOCALE,
-                        )
-                    };
-                    let color =
-                        calendar::parse_color(&row.color).unwrap_or_else(|| rgb(0x888888).into());
-                    let id = row.id.clone();
-                    list = list.child(
-                        div()
-                            .id(SharedString::from(format!(
-                                "onboarding-calendar:{}",
-                                row.id
-                            )))
-                            .a11y_checkbox(name.clone(), row.enabled)
-                            .a11y_language(name_locale)
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.toggle_calendar(id.clone(), cx)
-                            }))
-                            .child(
-                                div()
-                                    .size(px(16.))
-                                    .flex_shrink_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(radius::SM)
-                                    .border_1()
-                                    .border_color(color)
-                                    .when(row.enabled, |check| {
-                                        check.bg(color).child(
-                                            gpui::svg()
-                                                .path("workspace/CheckIcon.svg")
-                                                .size(px(12.))
-                                                .text_color(Theme::light().primary_foreground),
-                                        )
-                                    }),
-                            )
-                            .child(
-                                text(14., 20.)
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(colors.foreground)
-                                    .child(name),
-                            ),
-                    );
-                }
-            }
-        }
-        list
-    }
-
-    fn troubleshooting(&self, colors: &Theme, cx: &mut Context<Self>) -> Div {
-        let foreground = colors.foreground;
-        let link = |id: &'static str, label: &'static str, cx: &App| {
-            let resolved = i18n::t_resolved(label, cx);
-            div()
-                .id(id)
-                .a11y_button(resolved.text)
-                .a11y_language(resolved.locale)
-                .underline()
-                .cursor_pointer()
-                .hover(move |style| style.text_color(foreground))
-                .child(resolved.text)
-        };
-        let row = text(14., 20.).text_color(colors.muted_foreground);
-        if !self.troubleshooting_actions {
-            return row.child(
-                link("onboarding-calendar-trouble", "Having trouble?", cx).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.troubleshooting_actions = true;
-                        cx.notify();
-                    },
-                )),
-            );
-        }
-        row.flex()
-            .flex_wrap()
-            .gap_1()
-            .child(i18n::t("You can", cx))
-            .child(
-                link("onboarding-calendar-request", "Request", cx).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        if this.live && this.state.pending.is_none() {
-                            this.request_calendar(cx)
-                        }
-                    },
-                )),
-            )
-            .child(i18n::t("or", cx))
-            .child(link("onboarding-calendar-open", "Open", cx).on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| this.open_calendar_settings(cx)),
-            ))
-            .child(i18n::t("permission panel.", cx))
-            .child(
-                link("onboarding-calendar-back", "Back", cx).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.troubleshooting_actions = false;
-                        cx.notify();
-                    },
-                )),
-            )
-    }
-
-    fn imports(&self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let muted = colors.muted_foreground;
-        let use_files = i18n::t_resolved("Use files", cx);
-        let continue_label = i18n::t_resolved("Continue", cx);
-        let skip_for_now = i18n::t_resolved("Skip for now", cx);
-        let use_files_button = secondary_button("onboarding-import-use-files", colors)
-            .a11y_button(use_files.text)
-            .a11y_language(use_files.locale)
-            .when(self.state.importing, |button| button.opacity(0.7))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.import_files(cx)))
-            .child(icon("product/Download01Icon.svg", 16., colors.foreground))
-            .child(use_files.text);
-        div()
-            .max_w(px(768.))
-            .flex()
-            .flex_col()
-            .gap_4()
-            .child(
-                div()
-                    .rounded(radius::LG)
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(colors.border)
-                    .bg(colors.card)
-                    .child(
-                        div()
-                            .min_h(px(64.))
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .px_4()
-                            .py_3()
-                            .child(
-                                div()
-                                    .id("onboarding-import-google-meet")
-                                    .a11y_button("Google Meet")
-                                    .a11y_language(i18n::SOURCE_LOCALE)
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap_3()
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.imports_open = !this.imports_open;
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        div()
-                                            .size(px(32.))
-                                            .flex_none()
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .child(img("product/GoogleMeet.png").size(px(32.))),
-                                    )
-                                    .child(
-                                        text(14., 20.)
-                                            .truncate()
-                                            .font_weight(crate::ui::theme::MEDIUM)
-                                            .child("Google Meet"),
-                                    )
-                                    .child(icon("product/ArrowDown01Icon.svg", 14., muted).when(
-                                        self.imports_open,
-                                        |icon| {
-                                            icon.with_transformation(Transformation::rotate(
-                                                percentage(0.5),
-                                            ))
-                                        },
-                                    )),
-                            )
-                            .child(use_files_button),
-                    )
-                    .when(self.imports_open, |card| {
-                        card.child(
-                            text(12., 16.)
-                                .px_4()
-                                .pb_4()
-                                .pl(px(60.))
-                                .mt_1()
-                                .text_color(muted)
-                                .child(
-                                    self.state
-                                        .imported
-                                        .clone()
-                                        .unwrap_or_else(|| i18n::t_shared("No imports yet.", cx)),
-                                ),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .when(self.state.imported.is_some(), |row| {
-                        row.child(
-                            primary_button("onboarding-imports-continue", colors)
-                                .a11y_button(continue_label.text)
-                                .a11y_language(continue_label.locale)
-                                .on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| this.advance(cx)),
-                                )
-                                .child(continue_label.text),
-                        )
-                    })
-                    .child(
-                        secondary_button("onboarding-imports-skip", colors)
-                            .a11y_button(skip_for_now.text)
-                            .a11y_language(skip_for_now.locale)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.skip(cx)))
-                            .child(skip_for_now.text),
-                    ),
-            )
-            .into_any_element()
-    }
-
     fn final_description(&self, colors: &Theme, cx: &App) -> AnyElement {
         let social = |id: &'static str, path: &'static str, size: f32, url: &'static str| {
             div()
@@ -817,12 +465,6 @@ impl Render for OnboardingView {
             )
             .into_any_element()
         });
-        let calendar_description =
-            i18n::t("Grail will sync your calendar to get meeting reminders", cx);
-        let imports_description = i18n::t(
-            "Import notes and transcripts from the meeting apps you already use.",
-            cx,
-        );
         let mute_label = i18n::t_resolved(if self.state.muted { "Unmute" } else { "Mute" }, cx);
         let sections = [
             self.section(
@@ -836,36 +478,6 @@ impl Render for OnboardingView {
                 &colors,
                 cx,
                 |this, colors, cx| this.permissions(colors, cx),
-            ),
-            self.section(
-                Step::Calendar,
-                Heading {
-                    title: "Connect calendar",
-                    completed: optional_completed_title(
-                        self.state.enabled_calendars > 0,
-                        "Calendar connected",
-                    ),
-                    description: Some(calendar_description.into_any_element()),
-                    skippable: true,
-                },
-                &colors,
-                cx,
-                |this, colors, cx| this.calendar(colors, cx),
-            ),
-            self.section(
-                Step::Imports,
-                Heading {
-                    title: "Bring your meeting history",
-                    completed: optional_completed_title(
-                        self.state.imported.is_some(),
-                        "Meeting history imported",
-                    ),
-                    description: Some(imports_description.into_any_element()),
-                    skippable: true,
-                },
-                &colors,
-                cx,
-                |this, colors, cx| this.imports(colors, cx),
             ),
             self.section(
                 Step::Final,

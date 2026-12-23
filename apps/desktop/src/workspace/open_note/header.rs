@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, App, Context, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px,
 };
 
-use super::{MenuAction, NoteEvent, NoteView, Route, Theme, folder_label, icon};
+use super::{MenuAction, NoteView, Theme, icon};
 use crate::{
     i18n,
     ui::{
@@ -43,7 +43,6 @@ impl NoteView {
         colors: Theme,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let folder = folder_label(&self.details.folder_path);
         let metadata = &self.details.metadata;
         let date = metadata.date(self.clock, cx);
         let people = &metadata.people;
@@ -116,15 +115,7 @@ impl NoteView {
                                     .gap_1()
                                     .text_color(colors.foreground)
                                     .when(!human.is_empty(), |v| {
-                                        v.a11y_link(name.clone())
-                                            .cursor_pointer()
-                                            .hover(|s| s.underline())
-                                            .on_click(cx.listener(move |_, _, _, cx| {
-                                                cx.emit(NoteEvent::Open(Route::Human(
-                                                    human.clone(),
-                                                )))
-                                            }))
-                                            .child(facehash(&name, 14.))
+                                        v.a11y_text(name.clone()).child(facehash(&name, 14.))
                                     })
                                     .child(div().min_w_0().truncate().child(
                                         if index == 0 && people.len() > 1 {
@@ -157,22 +148,6 @@ impl NoteView {
             .when_some(date.filter(|_| event.is_some()), |row, time| {
                 let label: SharedString = i18n::tf("at {time}", &[("time", &time)], cx).into();
                 row.child(info("note-time", label.clone()).child(label))
-            })
-            .when(!folder.is_empty() && self.tabs().len() == 1, |row| {
-                row.child("·").child(
-                    div()
-                        .id("note-breadcrumb-folder")
-                        .debug_selector(|| "note-breadcrumb-folder".into())
-                        .a11y_link(folder.clone())
-                        .max_w(px(144.))
-                        .truncate()
-                        .hover(|view| view.text_color(colors.foreground))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            cx.emit(NoteEvent::Open(this.folder_route()))
-                        }))
-                        .child(folder),
-                )
             });
         div()
             .debug_selector(|| "note-body-header".into())

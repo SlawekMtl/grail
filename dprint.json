@@ -2,8 +2,7 @@
   "markdown": {
     "associations": [
       "**/*.jinja",
-      "docs/**/*.md",
-      "skills/**/*.md"
+      "docs/**/*.md"
     ]
   },
   "markup": {

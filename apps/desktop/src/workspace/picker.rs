@@ -14,7 +14,7 @@ use serde_json::json;
 use super::{
     mutations::failure,
     navigation::Route,
-    search::{self, Kind, MAX_RECENT, Move, Note, Row},
+    search::{self, MAX_RECENT, Move, Note, Row},
 };
 use crate::shipping_store::{DESKTOP, RECENTLY_OPENED_SESSIONS};
 use crate::ui::a11y::Accessible;
@@ -83,20 +83,6 @@ SELECT kind, id, title, created_at, event_start, event_end, has_event, has_relat
     FROM local_sessions s
 ) ORDER BY julianday(date) DESC, source, date DESC, id";
 
-pub(super) const ENTITIES_QUERY: &str = "SELECT * FROM (
-SELECT 'person' AS kind, id, name, email FROM humans
-WHERE deleted_at IS NULL AND id <> COALESCE((SELECT user_id FROM (
-    SELECT owner_user_id AS user_id, updated_at, 0 AS source_priority FROM sessions
-      WHERE owner_user_id <> '' AND deleted_at IS NULL
-    UNION ALL SELECT id, updated_at, 1 FROM humans
-      WHERE id = owner_user_id AND id <> '' AND deleted_at IS NULL
-    UNION ALL SELECT owner_user_id, updated_at, 2 FROM chat_groups
-      WHERE owner_user_id <> '' AND deleted_at IS NULL
-  ) ORDER BY source_priority, updated_at DESC, user_id LIMIT 1), '00000000-0000-0000-0000-000000000000')
-UNION ALL SELECT 'organization', id, name, '' FROM organizations WHERE deleted_at IS NULL
-UNION ALL SELECT 'folder', id, path, '' FROM folders WHERE deleted_at IS NULL AND path <> ''
-) ORDER BY CASE WHEN name <> '' THEN name ELSE email END COLLATE NOCASE, id";
-
 const RECENT_KEY: &str = "gpui_recent_sessions";
 
 #[derive(Clone)]
@@ -109,7 +95,6 @@ pub struct NotePicker {
     runtime: RuntimeHandle,
     input: Entity<TextInput>,
     notes: Arc<[Note]>,
-    entities: Arc<[search::Entity]>,
     recent: VecDeque<SessionId>,
     shipping: Option<Arc<StoreJson>>,
     restored: bool,
@@ -158,7 +143,6 @@ impl NotePicker {
             runtime,
             input,
             notes: Arc::from([]),
-            entities: Arc::from([]),
             recent: VecDeque::new(),
             shipping: crate::shipping_store::ShippingStore::get(cx),
             restored: false,
@@ -220,11 +204,6 @@ impl NotePicker {
                     .execute(NOTES_QUERY.into(), vec![])
                     .await
                     .map_err(failure)?;
-                let entities = services
-                    .executor
-                    .execute(ENTITIES_QUERY.into(), vec![])
-                    .await
-                    .map_err(failure)?;
                 let notes = rows
                     .iter()
                     .filter(|row| {
@@ -252,13 +231,7 @@ impl NotePicker {
                     })
                     .map(note)
                     .collect::<Arc<[Note]>>();
-                Ok((
-                    notes,
-                    entities
-                        .iter()
-                        .map(entity)
-                        .collect::<Arc<[search::Entity]>>(),
-                ))
+                Ok(notes)
             });
         let stored = (!self.restored)
             .then(|| load_recent(&self.runtime, self.shipping.clone(), self.cancel.clone()));
@@ -294,10 +267,7 @@ impl NotePicker {
                     }
                 }
                 match notes {
-                    Ok((notes, entities)) => {
-                        this.notes = notes;
-                        this.entities = entities;
-                    }
+                    Ok(notes) => this.notes = notes,
                     Err(ServiceError::Cancelled) => return,
                     Err(error) => tracing::warn!(%error, "open-note dialog could not read notes"),
                 }
@@ -329,7 +299,6 @@ impl NotePicker {
         let recent = self.recent.iter().cloned().collect::<Vec<_>>();
         let rows = search::rows_for_locale(
             &self.notes,
-            &self.entities,
             &recent,
             &self.input.read(cx).buffer.text,
             crate::i18n::current_locale(cx),
@@ -368,10 +337,6 @@ impl NotePicker {
                                 Row::Note { .. } => {
                                     result_count += 1;
                                     entity_types.insert("session");
-                                }
-                                Row::Entity(entity) => {
-                                    result_count += 1;
-                                    entity_types.insert(entity.kind.key());
                                 }
                                 Row::Heading { .. } | Row::Gap => {}
                             }
@@ -412,7 +377,6 @@ impl NotePicker {
             let result_type = match row {
                 Row::Page(_) => "page",
                 Row::Note { .. } => "session",
-                Row::Entity(entity) => entity.kind.key(),
                 Row::Heading { .. } | Row::Gap => "unknown",
             };
             let had_query = !self.input.read(cx).buffer.text.trim().is_empty();
@@ -510,22 +474,10 @@ impl NotePicker {
                     };
                     ("workspace/FileTextIcon.svg", note_title, locale, None)
                 }
-                Row::Entity(entity) => (
-                    entity.kind.icon(),
-                    entity.label.clone().into(),
-                    crate::i18n::SOURCE_LOCALE,
-                    (!entity.hint.is_empty()).then(|| entity.hint.clone().into()),
-                ),
             };
         div()
             .id(index)
-            .a11y_option(
-                match &self.rows[index] {
-                    Row::Entity(entity) => SharedString::from(entity.spoken_label()),
-                    _ => title.clone(),
-                },
-                self.selected == Some(index),
-            )
+            .a11y_option(title.clone(), self.selected == Some(index))
             .a11y_language(title_locale)
             .w_full()
             .flex()
@@ -584,30 +536,6 @@ pub(super) fn note(row: &serde_json::Value) -> Note {
     }
 }
 
-pub(super) fn entity(row: &serde_json::Value) -> search::Entity {
-    let name = row["name"].as_str().unwrap_or_default();
-    let email = row["email"].as_str().unwrap_or_default();
-    let (kind, label, hint) = match row["kind"].as_str() {
-        Some("folder") => {
-            let (parent, folder) = name.rsplit_once('/').unwrap_or(("", name));
-            (Kind::Folder, folder, parent)
-        }
-        Some("organization") => (Kind::Organization, name, ""),
-        _ if name.is_empty() => (Kind::Person, email, ""),
-        _ => (Kind::Person, name, email),
-    };
-    search::Entity {
-        kind,
-        id: row["id"].as_str().unwrap_or_default().into(),
-        label: label.into(),
-        hint: hint.into(),
-        words: search::participant_words(&match kind {
-            Kind::Person => format!("{label} {hint}"),
-            _ => format!("{label} {hint}").replace('@', " "),
-        }),
-    }
-}
-
 fn tracked(text: &str, size: f32, window: &Window) -> Vec<gpui::Div> {
     let font = heading_font();
     text.chars()
@@ -633,7 +561,7 @@ fn tracked(text: &str, size: f32, window: &Window) -> Vec<gpui::Div> {
 fn row_height(row: &Row) -> f32 {
     match row {
         Row::Heading { separator, .. } => 28. + if *separator { 13. } else { 0. },
-        Row::Page(_) | Row::Note { .. } | Row::Entity(_) => 40.,
+        Row::Page(_) | Row::Note { .. } => 40.,
         Row::Gap => 6.,
     }
 }
@@ -796,7 +724,6 @@ impl Render for NotePicker {
             } else {
                 SharedString::from(note.title.clone())
             }),
-            Row::Entity(entity) => Some(SharedString::from(entity.spoken_label())),
             _ => None,
         });
         let dialog_title = crate::i18n::t_resolved("Search notes and pages...", cx);

@@ -6891,13 +6891,6 @@ impl CaptureService {
     }
 
     #[cfg(test)]
-    pub(crate) fn hold_finish(&self) -> oneshot::Sender<()> {
-        let (release, gate) = oneshot::channel();
-        self.state.lock().unwrap().finish_gate = Some(gate);
-        release
-    }
-
-    #[cfg(test)]
     pub(crate) async fn stop_and_wait_settled_for_test(&self) {
         if let Ok(reply) = self.stop() {
             let _ = reply.await;
@@ -7342,10 +7335,6 @@ async fn start(
             .unwrap_or(started)
             .min(started);
         let _ = meeting_runtime.set_transcript_start(capture_guard.identity(), started as i64);
-        let hook_directory = directory.clone();
-        if let Ok(vault_base) = storage.vault_base() {
-            super::hooks::before_listening_started(&vault_base, &hook_directory).await;
-        }
         #[cfg(test)]
         if let Some(hook) = shared
             .lock()
@@ -8512,12 +8501,6 @@ async fn finish_inner(
             Event::Finished(Ok((status, audio_stopped_at_ms))),
         );
     drop(ended);
-    if let Ok(vault_base) = storage.vault_base()
-        && let Ok(directory) =
-            session_directory(&vault_base, &SessionId(session_id.as_str().into()))
-    {
-        super::hooks::spawn_after_listening_stopped(vault_base, directory);
-    }
     emit_capture_finish_events(snapshot, None);
     Ok(())
 }

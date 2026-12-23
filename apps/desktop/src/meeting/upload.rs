@@ -138,10 +138,10 @@ pub fn provider_transcriber(services: ProviderServices) -> Transcriber {
                 let mut provider = None;
                 let mut kind = None;
                 let result = async {
-                    let request = crate::dictation::transcribe::Request {
+                    let request = super::batch_target::Request {
                         preferences: config::preferences(&services.runtime).await?,
                     };
-                    let target = crate::dictation::transcribe::target(&services, &request).await?;
+                    let target = super::batch_target::target(&services, &request).await?;
                     let name = target.provider.to_string();
                     provider = Some(name.clone());
                     if let Some(replaced) = &target.replaced {

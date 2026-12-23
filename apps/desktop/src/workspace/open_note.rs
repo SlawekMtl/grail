@@ -1,16 +1,12 @@
 mod auto_title;
-pub(super) mod brief;
-mod event_contacts;
-mod export_modal;
 mod header;
 mod meeting_info;
-pub(super) mod meeting_records;
 mod memo;
 mod summary;
 mod versions;
 
 pub use meeting_info::Clock;
-pub(crate) use summary::{SummaryEvent, SummaryJobs};
+pub(crate) use summary::SummaryJobs;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -30,8 +26,7 @@ use gpui::{
 use serde_json::{Value, json};
 
 use super::{
-    folder_picker::{FolderPicker, FolderPickerEvent},
-    library::{OpenNote, folder_label},
+    library::OpenNote,
     navigation::Route,
     resource_list,
     templates::{self, Library, Template},
@@ -62,7 +57,6 @@ use crate::{
         theme::{Theme, radius, theme},
     },
 };
-use export_modal::{ExportEvent, ExportModal};
 use meeting_info::{MeetingInfo, MeetingInfoEvent};
 
 const RECORD_RED: u32 = 0xef4444;
@@ -184,24 +178,17 @@ pub struct NoteView {
     memo_template: Option<(SessionId, Arc<str>)>,
     memo_saved: Option<Subscription>,
     edited_notes: HashSet<SessionId>,
-    folder_picker: Entity<FolderPicker>,
-    folder_open: bool,
     clock: Clock,
     floating_bar_enabled: bool,
     always_on_top: Option<bool>,
     meeting_info: Option<(Entity<MeetingInfo>, Subscription)>,
     window: gpui::AnyWindowHandle,
     menu_bounds: Option<gpui::Bounds<Pixels>>,
-    export: Option<(Entity<ExportModal>, Subscription)>,
     tab_menu: Option<(Point<Pixels>, TabMenu)>,
-    pending_edits: Entity<super::edit_review::PendingEdits>,
     versions: versions::Versions,
     standalone: bool,
     title_bar: Option<AnyView>,
     find: Entity<FindBar>,
-    brief: Option<Arc<brief::Brief>>,
-    brief_job: brief::BriefJob,
-    automation_client: Option<super::automation_runner::AutomationClient>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -233,7 +220,6 @@ pub enum NoteEvent {
     OpenTemplates,
     Open(Route),
     OpenFloatingPanel,
-    OpenReview(Arc<str>),
 }
 
 impl EventEmitter<NoteEvent> for NoteView {}
@@ -241,8 +227,6 @@ impl EventEmitter<NoteEvent> for NoteView {}
 #[derive(Default)]
 struct Details {
     metadata: meeting_info::Metadata,
-    folder_path: Arc<str>,
-    folder_id: Option<Arc<str>>,
     memo: (String, String),
     event_ended: bool,
     has_transcript: bool,
@@ -438,14 +422,12 @@ fn summary_document_has_body(mut document: Value, title: &str) -> bool {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum MenuAction {
     MeetingInfo,
-    MoveTo,
     VersionHistory,
     Listen { start: bool },
     Retranscribe,
     UploadAudio,
     UploadTranscript,
     ShowAudio,
-    Export,
     OpenWindow,
     FloatingPanel,
     AlwaysOnTop,
@@ -603,7 +585,6 @@ impl NoteView {
             }),
             cx.observe_global::<MeetingServices>(|this, cx| this.load_audio(cx)),
             cx.observe_global::<NoteHolds>(|this, cx| this.hold_title(cx)),
-            cx.observe_global::<super::automation_runner::PreparingBrief>(|_, cx| cx.notify()),
             cx.observe(&uploads, |this, _, cx| this.sync_batch(cx)),
             cx.subscribe(&uploads, |this, _, event, cx| match event {
                 UploadEvent::AudioChanged(session) => {
@@ -648,20 +629,6 @@ impl NoteView {
         if let Some(live) = LiveState::global(cx) {
             subscriptions.push(cx.observe(&live, |this, _, cx| this.live_changed(cx)));
         }
-        let folder_picker =
-            cx.new(|cx| FolderPicker::new(runtime.clone(), floating::panel_radius(), cx));
-        subscriptions.push(cx.subscribe_in(
-            &folder_picker,
-            window,
-            |this, _, event, window, cx| this.folder_picked(event, window, cx),
-        ));
-        let pending_edits = cx.new(|cx| super::edit_review::PendingEdits::new(runtime.clone(), cx));
-        subscriptions.push(cx.subscribe(
-            &pending_edits,
-            |_, _, event: &super::edit_review::OpenReview, cx| {
-                cx.emit(NoteEvent::OpenReview(event.0.clone()))
-            },
-        ));
         let templates_cancel = CancellationToken::new();
         resource_list::watch(
             &runtime,
@@ -713,33 +680,19 @@ impl NoteView {
             memo_template: None,
             memo_saved: None,
             edited_notes: HashSet::new(),
-            folder_picker,
-            folder_open: false,
             clock: Clock::default(),
             floating_bar_enabled: true,
             always_on_top: None,
             meeting_info: None,
             window: window.window_handle(),
             menu_bounds: None,
-            export: None,
             tab_menu: None,
-            pending_edits,
             versions: Default::default(),
             standalone: false,
             title_bar: None,
             find: cx.new(FindBar::new),
-            brief: None,
-            brief_job: brief::BriefJob::default(),
-            automation_client: None,
             _subscriptions: subscriptions,
         }
-    }
-
-    pub(super) fn set_automation_client(
-        &mut self,
-        client: Option<super::automation_runner::AutomationClient>,
-    ) {
-        self.automation_client = client;
     }
 
     pub fn set_standalone(&mut self, main: Option<&Entity<Self>>, cx: &mut Context<Self>) {
@@ -874,7 +827,6 @@ impl NoteView {
             if let Ok(editor) = content.clone().downcast::<EditorPane>() {
                 let header = self.note_header(false, cx);
                 editor.update(cx, |editor, _| editor.set_first_block(header));
-                self.adopt_brief_editor(&editor, cx);
                 if let Some(service) = editor.read(cx).attachment_service() {
                     for summary in self.summary_editors.values() {
                         summary.editor.update(cx, |summary, cx| {
@@ -931,7 +883,6 @@ impl NoteView {
     }
 
     pub fn remove_sessions(&mut self, ids: &[SessionId], cx: &mut Context<Self>) {
-        let _ = self.cancel_brief(ids, &[], cx);
         if let Some(jobs) = summary::SummaryJobs::try_global(cx) {
             jobs.update(cx, |jobs, cx| jobs.cancel_sessions(ids, cx));
         }
@@ -958,9 +909,7 @@ impl NoteView {
     }
 
     fn reset_details(&mut self) {
-        self.folder_open = false;
         self.meeting_info = None;
-        self.export = None;
         self.tab_menu = None;
         self.details = Details::default();
         self.details_task = None;
@@ -975,7 +924,6 @@ impl NoteView {
         self.player = None;
         self.picker = None;
         self.versions.reset();
-        self.brief = None;
     }
 
     fn restore_title(&mut self, cx: &mut Context<Self>) {
@@ -1150,7 +1098,6 @@ impl NoteView {
         self.content = None;
         self.menu = false;
         self.reset_details();
-        self.details.folder_path = session.summary.folder_path.clone();
         self.watch_details(session.summary.id.clone(), cx);
         self.watch_conflicts(session.summary.id.clone(), cx);
         let session = Arc::new(session);
@@ -1167,15 +1114,11 @@ impl NoteView {
         });
         self.message.clear();
         self.mode = LiveState::mode(cx, &session.summary.id);
-        let id = session.summary.id.0.clone();
-        self.pending_edits
-            .update(cx, |banner, cx| banner.set_session(Some(id), cx));
         self.current = Some(session);
         self.hold_title(cx);
         self.sync_batch(cx);
         self.load_audio(cx);
         self.load_model(cx);
-        self.load_brief(cx);
         cx.notify();
     }
 
@@ -1199,8 +1142,6 @@ impl NoteView {
         self.details_pending = true;
         let reply = self.runtime.watch_query(
             format!("SELECT s.*,
-               (SELECT f.id FROM folders f WHERE f.path = s.folder_path AND f.deleted_at IS NULL
-                 LIMIT 1) AS folder_id,
                EXISTS (SELECT 1 FROM transcripts t WHERE t.session_id = s.id AND t.deleted_at IS NULL
                  AND CASE WHEN json_valid(t.words_json) THEN json_array_length(t.words_json) ELSE 0 END > 0
                ) AS has_transcript,
@@ -1297,7 +1238,6 @@ impl NoteView {
             .as_str()
             .and_then(|memo| serde_json::from_str::<Value>(memo).ok())
             .unwrap_or_default();
-        let folder_path: Arc<str> = row["folder_path"].as_str().unwrap_or_default().into();
         let summaries: Vec<DocumentSnapshot> = summaries
             .into_iter()
             .filter(|row| {
@@ -1309,8 +1249,6 @@ impl NoteView {
             .collect();
         self.details = Details {
             metadata: meeting_info::Metadata::from_row(row),
-            folder_id: row["folder_id"].as_str().map(Into::into),
-            folder_path,
             memo: (
                 memo["body"].as_str().unwrap_or_default().to_owned(),
                 memo["body_format"].as_str().unwrap_or_default().to_owned(),
@@ -1406,11 +1344,6 @@ impl NoteView {
         ))
     }
 
-    #[cfg(test)]
-    pub(super) fn memo_editor_for_test(&self) -> Option<Entity<EditorPane>> {
-        self.memo_editor()
-    }
-
     pub fn dirty_memo(&self, cx: &gpui::App) -> Option<(SessionId, Entity<EditorPane>)> {
         self.session_id().cloned().zip(
             self.memo_editor()
@@ -1418,21 +1351,13 @@ impl NoteView {
         )
     }
 
-    pub fn flush_drafts(
-        &mut self,
-        ids: &[SessionId],
-        dirty_memos: &[(SessionId, Entity<EditorPane>)],
-        cx: &mut Context<Self>,
-    ) -> Vec<Flush> {
+    pub fn flush_drafts(&mut self, ids: &[SessionId], cx: &mut Context<Self>) -> Vec<Flush> {
         let mut flushes = Vec::new();
         if self.session_id().is_some_and(|id| ids.contains(id)) && self.versions.is_busy() {
             let (tx, rx) = futures::channel::oneshot::channel();
             let _ = tx.send(Err(desktop_runtime::ServiceError::Busy));
             flushes.push(rx);
             return flushes;
-        }
-        if let Some(flush) = self.cancel_brief(ids, dirty_memos, cx) {
-            flushes.push(flush);
         }
         if !self.session_id().is_some_and(|id| ids.contains(id)) {
             return flushes;
@@ -1505,14 +1430,6 @@ impl NoteView {
                 cx,
             )
         });
-        if let Some(id) = self
-            .brief_job
-            .session()
-            .cloned()
-            .filter(|id| NoteHolds::held(cx, id))
-        {
-            let _ = self.cancel_brief(std::slice::from_ref(&id), &[], cx);
-        }
         if !deletion_held {
             self.apply_saved_summary_headings(false, cx);
         }
@@ -1717,21 +1634,6 @@ impl NoteView {
             .chain(self.recording_menu_items(cx))
             .collect(),
             [
-                Some(MenuItem::new(
-                    MoveTo,
-                    "workspace/Folder01Icon.svg",
-                    crate::i18n::t("Move to", cx),
-                )),
-                Some(MenuItem::new(
-                    Export,
-                    "editor/FileDownloadIcon.svg",
-                    crate::i18n::t("Export", cx),
-                )),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            [
                 (!self.standalone).then(|| {
                     MenuItem::new(
                         OpenWindow,
@@ -1742,7 +1644,7 @@ impl NoteView {
                 (self.floating_bar_enabled && self.mode == SessionMode::Active).then(|| {
                     MenuItem::new(
                         FloatingPanel,
-                        "chat/PictureInPictureIcon.svg",
+                        "workspace/PictureInPictureIcon.svg",
                         crate::i18n::t("Open floating panel", cx),
                     )
                 }),
@@ -1797,51 +1699,18 @@ impl NoteView {
         let window = self.window;
         let info = cx.new(|cx| MeetingInfo::new(runtime, session, clock, window, cx));
         let subscription = cx.subscribe(&info, |this, _, event, cx| match event {
-            MeetingInfoEvent::OpenContact(human) => {
-                this.menu = false;
-                this.meeting_info = None;
-                cx.emit(NoteEvent::Open(Route::Human(human.clone())));
-                cx.notify();
-            }
-            MeetingInfoEvent::OpenTemplates => {
-                this.menu = false;
-                this.meeting_info = None;
-                cx.emit(NoteEvent::OpenTemplates);
-                cx.notify();
-            }
             MeetingInfoEvent::DateChanged => this.refresh_session(None, cx),
         });
         self.meeting_info = Some((info, subscription));
         cx.notify();
     }
 
-    fn folder_route(&self) -> Route {
-        match &self.details.folder_id {
-            Some(id) => Route::Folder(id.clone()),
-            None => Route::Folders,
-        }
-    }
-
-    fn open_move_to(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.folder_open || self.current.is_none() {
-            return;
-        }
-        self.meeting_info = None;
-        self.folder_open = true;
-        let path = self.details.folder_path.clone();
-        self.folder_picker
-            .update(cx, |picker, cx| picker.open(path, window, cx));
-        cx.notify();
-    }
-
     fn close_submenus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let moving = std::mem::take(&mut self.folder_open);
         let info = self.meeting_info.take();
-        if info.is_some() || moving {
-            if moving
-                || info
-                    .as_ref()
-                    .is_some_and(|(info, _)| info.focus_handle(cx).contains_focused(window, cx))
+        if info.is_some() {
+            if info
+                .as_ref()
+                .is_some_and(|(info, _)| info.focus_handle(cx).contains_focused(window, cx))
             {
                 self.menu_focus.focus(window, cx);
             }
@@ -1852,20 +1721,13 @@ impl NoteView {
     fn submenu_open(&self, action: MenuAction) -> Option<bool> {
         match action {
             MenuAction::MeetingInfo => Some(self.meeting_info.is_some()),
-            MenuAction::MoveTo => Some(self.folder_open),
             _ => None,
         }
     }
 
-    fn open_submenu(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_submenu(&mut self, action: MenuAction, _window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            MenuAction::MeetingInfo => {
-                if self.folder_open {
-                    self.close_submenus(window, cx);
-                }
-                self.open_meeting_info(cx)
-            }
-            MenuAction::MoveTo => self.open_move_to(window, cx),
+            MenuAction::MeetingInfo => self.open_meeting_info(cx),
             _ => {}
         }
     }
@@ -1941,79 +1803,6 @@ impl NoteView {
         match levels.set_always_on_top(window, !previous) {
             Ok(()) => self.always_on_top = Some(!previous),
             Err(error) => tracing::warn!(%error, "always on top failed"),
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn open_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.current.clone() else {
-            return;
-        };
-        let tabs = self.tabs();
-        let summary = match current_tab(self.view.as_ref(), self.mode == SessionMode::Active, &tabs)
-        {
-            NoteTab::Summary(id)
-                if self
-                    .details
-                    .summaries
-                    .iter()
-                    .any(|summary| summary.id.0 == id) =>
-            {
-                Some(DocumentId(id))
-            }
-            _ => None,
-        };
-        let runtime = self.runtime.clone();
-        let editors = self
-            .editors()
-            .iter()
-            .map(|editor| editor.downgrade())
-            .collect();
-        let modal = cx.new(|cx| {
-            ExportModal::new(
-                runtime,
-                session.summary.id.clone(),
-                session.summary.title.clone(),
-                summary,
-                editors,
-                window,
-                cx,
-            )
-        });
-        let subscription = cx.subscribe_in(&modal, window, |this, _, event, window, cx| {
-            let ExportEvent::Close = event;
-            this.export = None;
-            if let Some(focus) = this.return_focus.take() {
-                focus.focus(window, cx);
-            }
-            cx.notify();
-        });
-        self.export = Some((modal, subscription));
-        cx.notify();
-    }
-
-    fn folder_picked(
-        &mut self,
-        event: &FolderPickerEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.close_menu(window, cx);
-        match event {
-            FolderPickerEvent::Choose { path, create } => {
-                if let Some(session) = &self.current {
-                    cx.emit(NoteEvent::Request(OpenNote::Move {
-                        ids: vec![session.summary.id.clone()].into(),
-                        folder: path.clone(),
-                        create: *create,
-                    }));
-                }
-            }
-            FolderPickerEvent::SeeAll => cx.emit(NoteEvent::Open(self.folder_route())),
-            FolderPickerEvent::Dismiss => {}
-        }
-        if let Some(focus) = self.return_focus.take() {
-            focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -2285,10 +2074,7 @@ impl NoteView {
 
     fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = false;
-        self.folder_open = false;
-        if self.meeting_info.take().is_some() {
-            self.load_brief(cx);
-        }
+        self.meeting_info = None;
         if self.menu_focus.contains_focused(window, cx)
             && let Some(focus) = self.return_focus.take()
         {
@@ -2299,18 +2085,11 @@ impl NoteView {
 
     fn choose_menu(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            MenuAction::MeetingInfo | MenuAction::MoveTo => {
-                return self.open_submenu(action, window, cx);
-            }
+            MenuAction::MeetingInfo => return self.open_submenu(action, window, cx),
             MenuAction::AlwaysOnTop => return self.toggle_always_on_top(window, cx),
             _ => {}
         }
-        let keep_focus = action == MenuAction::Export;
-        let return_focus = keep_focus.then(|| self.return_focus.clone()).flatten();
         self.close_menu(window, cx);
-        if keep_focus {
-            self.return_focus = return_focus;
-        }
         let Some(session) = &self.current else {
             return;
         };
@@ -2336,7 +2115,6 @@ impl NoteView {
             MenuAction::ShowAudio => {
                 Uploads::global(cx).update(cx, |uploads, cx| uploads.show_audio(id, cx));
             }
-            MenuAction::Export => self.open_export(window, cx),
             MenuAction::OpenWindow => cx.emit(NoteEvent::Request(OpenNote::Window(id))),
             MenuAction::FloatingPanel => cx.emit(NoteEvent::OpenFloatingPanel),
             MenuAction::VersionHistory => self.open_history(window, cx),
@@ -2350,7 +2128,7 @@ impl NoteView {
                 }
             }
             MenuAction::Lock => super::note_lock::toggle_from_menu(id, cx),
-            MenuAction::MeetingInfo | MenuAction::MoveTo | MenuAction::AlwaysOnTop => {}
+            MenuAction::MeetingInfo | MenuAction::AlwaysOnTop => {}
         }
     }
 
@@ -2625,12 +2403,6 @@ impl NoteView {
 
     pub fn lock_summaries(&mut self, reason: EditorReadOnlyReason, cx: &mut Context<Self>) {
         self.summary_locks.insert(reason);
-        if matches!(
-            reason,
-            EditorReadOnlyReason::WritersPaused | EditorReadOnlyReason::WindowClosing
-        ) {
-            self.abort_brief(cx);
-        }
         for summary in self.summary_editors.values() {
             summary
                 .editor
@@ -2723,12 +2495,6 @@ impl NoteView {
 
     pub fn is_renaming(&self) -> bool {
         self.rename_state.is_saving()
-    }
-
-    pub(crate) fn summary_editor_for(&self, id: &str) -> Option<Entity<EditorPane>> {
-        self.summary_editors
-            .get(&DocumentId(id.into()))
-            .map(|summary| summary.editor.clone())
     }
 
     #[cfg(test)]
@@ -3103,15 +2869,13 @@ impl NoteView {
             cx,
         );
         Some(
-            crate::chat::dock_button(
+            super::dock::dock_button(
                 "record-note",
                 label,
                 recording || finalizing,
                 !finalizing,
                 None,
-                None,
                 window,
-                cx,
             )
             .when(!finalizing, |button| {
                 button
@@ -3232,7 +2996,6 @@ impl NoteView {
         let red = neutral(colors, 0xdc2626, 0xf87171);
         let submenu = self.meeting_info.as_ref().map(|(info, _)| info.clone());
         let meeting_info_top = menu_row_top(&items, MenuAction::MeetingInfo);
-        let move_to_top = menu_row_top(&items, MenuAction::MoveTo).filter(|_| self.folder_open);
         floating::ring(colors)
             .id("note-actions")
             .debug_selector(|| "note-actions".into())
@@ -3407,31 +3170,6 @@ impl NoteView {
                         .w_full()
                         .occlude()
                         .child(info),
-                ))
-            })
-            .when_some(move_to_top, |view, top| {
-                let select_folder = crate::i18n::t_resolved("Select folder", cx);
-                view.child(note_submenu(
-                    top,
-                    224.,
-                    room,
-                    crate::i18n::locale_scope(
-                        "note-folder-picker-locale",
-                        select_folder.locale,
-                        floating::ring(colors)
-                            .w_full()
-                            .id("note-folder-picker")
-                            .debug_selector(|| "note-folder-picker".into())
-                            .a11y_dialog(select_folder.text)
-                            .pb_0()
-                            .occlude()
-                            .on_key_down(|event: &gpui::KeyDownEvent, _, cx| {
-                                if event.keystroke.key != "escape" {
-                                    cx.stop_propagation();
-                                }
-                            })
-                            .child(self.folder_picker.clone()),
-                    ),
                 ))
             })
     }
@@ -3756,7 +3494,6 @@ impl Render for NoteView {
                     ))
                 },
             )
-            .when(ready, |view| view.child(self.pending_edits.clone()))
             .when(find_shown, |view| {
                 view.child(div().px_3().pt_1().child(self.find.clone()))
             })
@@ -3821,10 +3558,6 @@ impl Render for NoteView {
             .when_some(self.tab_menu.clone(), |view, (position, menu)| {
                 view.child(self.tab_menu_view(position, menu, colors, cx))
             })
-            .when_some(
-                self.export.as_ref().map(|(modal, _)| modal.clone()),
-                |view, modal| view.child(modal),
-            )
             .children(self.history_dialog(colors, window, cx))
     }
 }
@@ -3833,7 +3566,7 @@ impl Render for NoteView {
 mod tests {
     use std::time::Duration;
 
-    use super::*;
+    use super::{summary::SummaryEvent, *};
 
     #[test]
     fn a_summary_with_only_its_heading_is_not_counted_as_viewed() {
@@ -3925,7 +3658,7 @@ mod tests {
         let rows = menu_rows(vec![
             vec![row(MenuAction::MeetingInfo)],
             vec![],
-            vec![row(MenuAction::Export), row(MenuAction::OpenWindow)],
+            vec![row(MenuAction::Delete), row(MenuAction::OpenWindow)],
         ]);
         assert_eq!(
             rows.iter()
@@ -3933,7 +3666,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 (MenuAction::MeetingInfo, false),
-                (MenuAction::Export, true),
+                (MenuAction::Delete, true),
                 (MenuAction::OpenWindow, false)
             ]
         );
@@ -4100,10 +3833,6 @@ mod tests {
                         "INSERT INTO transcripts (id, session_id, words_json) VALUES ('planning-transcript', ?, ?)",
                         vec![json!(id), json!(words)],
                     ),
-                    (
-                        "UPDATE sessions SET folder_path = 'Clients/Northwind enterprise renewals' WHERE id = ?",
-                        vec![json!(id)],
-                    ),
                 ] {
                     services
                         .executor
@@ -4130,15 +3859,13 @@ mod tests {
         for _ in 0..400 {
             cx.update(|window, cx| window.draw(cx).clear(cx));
             cx.run_until_parked();
-            settled = note.read_with(cx, |note, _| {
-                note.tabs().len() == 3 && !note.details.folder_path.is_empty()
-            });
+            settled = note.read_with(cx, |note, _| note.tabs().len() == 3);
             if settled {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(settled, "the note opens with three tabs and a folder");
+        assert!(settled, "the note opens with three tabs");
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let more = cx.debug_bounds("note-more").expect("the header shows More");
         assert!(
@@ -4322,98 +4049,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_dock_centers_standalone_actions_and_hides_record_after_capture(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use crate::chat::state::ChatEvent;
-        use futures::executor::block_on;
-
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, workspace, cx) = recording_workspace(cx, directory.path());
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        let (chat, note) =
-            workspace.read_with(cx, |view, _| (view.chat().clone(), view.note().clone()));
-        let switch = |cx: &mut gpui::VisualTestContext, event| {
-            chat.update_in(cx, |chat, window, cx| chat.event(event, window, cx));
-            settle(cx, |_| true);
-        };
-        let centered = |cx: &mut gpui::VisualTestContext, selector| {
-            let panel = cx.debug_bounds("chat-right-panel").unwrap();
-            let button = cx.debug_bounds(selector).unwrap();
-            assert!((button.center().x - panel.left() / 2.).abs() <= px(1.));
-            assert!(button.right() < panel.left());
-            assert!(cx.debug_bounds("chat-cta").is_none());
-        };
-        assert!(cx.debug_bounds("chat-new-note").is_some());
-        assert!(cx.debug_bounds("chat-cta").is_some());
-        switch(cx, ChatEvent::OpenRightPanel);
-        centered(cx, "chat-new-note");
-        switch(cx, ChatEvent::Close);
-        let session =
-            block_on(runtime.create_note("Weekly sync".into()).unwrap().receive()).unwrap();
-        workspace.update(cx, |view, cx| {
-            view.open_session(session.summary.id.clone(), cx)
-        });
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| {
-                note.current.is_some() && !note.details_pending
-            })
-        });
-        assert!(cx.debug_bounds("record-note").is_none());
-        install_recording_services(&runtime, directory.path(), cx);
-        settle(cx, |cx| cx.debug_bounds("record-note").is_some());
-        let record = cx.debug_bounds("record-note").unwrap();
-        let ask = cx.debug_bounds("chat-cta").unwrap();
-        assert!(record.right() < ask.left());
-        switch(cx, ChatEvent::OpenRightPanel);
-        centered(cx, "record-note");
-        let recorded = block_on(runtime.create_note("Recorded".into()).unwrap().receive()).unwrap();
-        let audio =
-            crate::meeting::retention::session_directory(directory.path(), &recorded.summary.id)
-                .unwrap();
-        std::fs::create_dir_all(&audio).unwrap();
-        std::fs::write(audio.join("audio.wav"), []).unwrap();
-        note.update(cx, |note, cx| {
-            note.show(recorded.clone(), cx);
-            note.show(session.clone(), cx);
-        });
-        settle(cx, |cx| cx.debug_bounds("record-note").is_some());
-        note.update(cx, |note, cx| note.show(recorded, cx));
-        settle(cx, |cx| note.read_with(cx, |note, _| note.audio.is_some()));
-        assert!(cx.debug_bounds("record-note").is_none());
-        assert!(cx.debug_bounds("chat-cta").is_none());
-        switch(cx, ChatEvent::Close);
-        let full = cx.debug_bounds("chat-cta").unwrap();
-        assert_eq!((full.left(), full.right()), (record.left(), ask.right()));
-        switch(cx, ChatEvent::Open);
-        assert!(cx.debug_bounds("chat-cta").is_none());
-        assert!(cx.debug_bounds("record-note").is_none());
-        execute(
-            &runtime,
-            "INSERT INTO transcripts (id, session_id, words_json) VALUES ('t', ?, ?)",
-            vec![json!(session.summary.id.0), json!(r#"[{"text":"Hello"}]"#)],
-        );
-        note.update_in(cx, |note, window, cx| {
-            note.show(session, cx);
-            assert!(note.dock_record(window, cx).is_none());
-        });
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.details.has_transcript)
-        });
-        switch(cx, ChatEvent::OpenRightPanel);
-        assert!(cx.debug_bounds("record-note").is_none());
-        for mode in [SessionMode::Active, SessionMode::Finalizing] {
-            note.update(cx, |note, cx| {
-                note.mode = mode;
-                cx.notify();
-            });
-            settle(cx, |_| true);
-            centered(cx, "record-note");
-        }
-        block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
     fn recording_controls_send_the_action_they_show(cx: &mut gpui::TestAppContext) {
         let directory = tempfile::tempdir().unwrap();
         let (runtime, workspace, cx) = recording_workspace(cx, directory.path());
@@ -4510,305 +4145,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn move_to_in_the_more_menu_files_the_note(cx: &mut gpui::TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let create = |title: &str| {
-            futures::executor::block_on(runtime.create_note(title.into()).unwrap().receive())
-                .unwrap()
-        };
-        let filed = create("Pricing review").summary.id;
-        for folder in (1..=12)
-            .map(|n| format!("Team {n:02}"))
-            .chain(["Clients".into()])
-        {
-            futures::executor::block_on(super::super::folder_picker::move_notes(
-                &runtime,
-                vec![filed.clone()].into(),
-                folder.into(),
-                true,
-            ))
-            .unwrap();
-        }
-        let id = create("Quarterly planning").summary.id;
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        let moves = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        cx.update(|_, cx| {
-            let moves = moves.clone();
-            cx.subscribe(&note, move |_, event: &NoteEvent, _| {
-                if let NoteEvent::Request(OpenNote::Move {
-                    ids,
-                    folder,
-                    create,
-                }) = event
-                {
-                    moves
-                        .borrow_mut()
-                        .push((ids.clone(), folder.clone(), *create));
-                }
-            })
-            .detach();
-        });
-        note.update(cx, |note, cx| note.open(id.clone(), cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.current.is_some())
-        });
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let menu = cx.debug_bounds("note-actions").unwrap();
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_click(move_to, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        let picker = cx.debug_bounds("note-folder-picker").unwrap();
-        assert!(
-            !picker.intersects(&menu),
-            "the folder picker {picker:?} covers the menu {menu:?}"
-        );
-        settle(cx, |cx| cx.debug_bounds("folder-picker:Clients").is_some());
-        assert_eq!(
-            cx.debug_bounds("folder-picker:Clients")
-                .unwrap()
-                .size
-                .height,
-            px(28.),
-            "a list longer than the picker scrolls instead of squeezing its rows"
-        );
-        cx.simulate_input("Clients");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        let (ids, folder, create) = moves.borrow_mut().pop().expect("picking a folder moves");
-        assert_eq!(
-            (&*ids, &*folder, create),
-            (&[id.clone()][..], "Clients", false)
-        );
-        assert!(note.read_with(cx, |note, _| !note.menu && !note.folder_open));
-        futures::executor::block_on(super::super::folder_picker::move_notes(
-            &runtime, ids, folder, create,
-        ))
-        .unwrap();
-        assert_eq!(
-            execute(
-                &runtime,
-                "SELECT folder_path FROM sessions WHERE id = ?",
-                vec![json!(id.0.as_ref())],
-            )[0]["folder_path"],
-            json!("Clients")
-        );
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    fn menu_row(
-        note: &Entity<NoteView>,
-        action: MenuAction,
-        cx: &mut gpui::VisualTestContext,
-    ) -> gpui::Point<Pixels> {
-        let menu = cx.debug_bounds("note-actions").unwrap();
-        let top = note
-            .read_with(cx, |note, cx| menu_row_top(&note.menu_items(cx), action))
-            .unwrap();
-        gpui::point(menu.left() + px(40.), menu.top() + top + px(16.))
-    }
-
-    #[gpui::test]
-    fn hovering_from_move_to_to_meeting_info_keeps_the_menu_focused(cx: &mut gpui::TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let open = futures::executor::block_on(
-            runtime
-                .create_note("Quarterly planning".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        note.update(cx, |note, cx| note.open(open.summary.id.clone(), cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.current.is_some())
-        });
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_mouse_move(move_to, None, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        let meeting_info = menu_row(&note, MenuAction::MeetingInfo, cx);
-        cx.simulate_mouse_move(meeting_info, None, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("meeting-info-submenu").is_some());
-        assert!(
-            cx.update(|window, cx| note.read(cx).menu_focus.is_focused(window)),
-            "the menu lost focus"
-        );
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
-        assert!(note.read_with(cx, |note, _| !note.menu && note.current.is_some()));
-
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        cx.simulate_keystrokes("down right");
-        settle(cx, |cx| cx.debug_bounds("meeting-info-submenu").is_some());
-        let selected = note.read_with(cx, |note, _| note.menu_index);
-        assert!(
-            cx.update(|window, cx| !note.read(cx).menu_focus.is_focused(window)),
-            "focus stayed on the menu"
-        );
-        cx.simulate_keystrokes("up enter");
-        cx.run_until_parked();
-        assert!(note.read_with(cx, |note, _| note.menu
-            && note.menu_index == selected
-            && note.meeting_info.is_some()));
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn pressing_outside_move_to_hands_focus_back(cx: &mut gpui::TestAppContext) {
-        struct Pane {
-            note: Entity<NoteView>,
-            focus: FocusHandle,
-        }
-        impl Render for Pane {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div()
-                    .size_full()
-                    .track_focus(&self.focus)
-                    .child(self.note.clone())
-            }
-        }
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let open = futures::executor::block_on(
-            runtime
-                .create_note("Quarterly planning".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (pane, cx) = cx.add_window_view(|window, cx| Pane {
-            note: cx.new(|cx| NoteView::new(runtime.clone(), window, cx)),
-            focus: cx.focus_handle(),
-        });
-        let (note, focus) = pane.read_with(cx, |pane, _| (pane.note.clone(), pane.focus.clone()));
-        note.update(cx, |note, cx| note.open(open.summary.id.clone(), cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.current.is_some())
-        });
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_mouse_move(move_to, None, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        assert!(!cx.update(|window, _| focus.is_focused(window)));
-        cx.simulate_click(gpui::point(px(40.), px(500.)), gpui::Modifiers::none());
-        cx.run_until_parked();
-        assert!(note.read_with(cx, |note, _| !note.menu && !note.folder_open));
-        assert!(
-            cx.update(|window, _| focus.is_focused(window)),
-            "focus did not return to the pane"
-        );
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn see_all_folders_and_the_breadcrumb_open_the_notes_folder(cx: &mut gpui::TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let id = futures::executor::block_on(
-            runtime
-                .create_note("Weekly product sync".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap()
-        .summary
-        .id;
-        futures::executor::block_on(super::super::folder_picker::move_notes(
-            &runtime,
-            vec![id.clone()].into(),
-            "Research".into(),
-            true,
-        ))
-        .unwrap();
-        let folder: Arc<str> = execute(
-            &runtime,
-            "SELECT id FROM folders WHERE path = 'Research'",
-            vec![],
-        )[0]["id"]
-            .as_str()
-            .unwrap()
-            .into();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        let routes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        cx.update(|_, cx| {
-            let routes = routes.clone();
-            cx.subscribe(&note, move |_, event: &NoteEvent, _| {
-                if let NoteEvent::Open(route) = event {
-                    routes.borrow_mut().push(route.clone());
-                }
-            })
-            .detach();
-        });
-        note.update(cx, |note, cx| note.open(id, cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.details.folder_id.is_some())
-                && cx.debug_bounds("note-breadcrumb-folder").is_some()
-        });
-        let breadcrumb = cx.debug_bounds("note-breadcrumb-folder").unwrap();
-        cx.simulate_click(breadcrumb.center(), gpui::Modifiers::none());
-        cx.run_until_parked();
-        assert_eq!(
-            routes.borrow_mut().pop(),
-            Some(Route::Folder(folder.clone()))
-        );
-
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_click(move_to, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        let picker = cx.debug_bounds("note-folder-picker").unwrap();
-        cx.simulate_click(
-            gpui::point(picker.center().x, picker.bottom() - px(12.)),
-            gpui::Modifiers::none(),
-        );
-        cx.run_until_parked();
-        assert_eq!(routes.borrow_mut().pop(), Some(Route::Folder(folder)));
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
     fn a_streaming_summary_scrolls_with_the_wheel(cx: &mut gpui::TestAppContext) {
         use futures::StreamExt;
 
@@ -4893,17 +4229,12 @@ mod tests {
                         async move { Ok(provider as Arc<dyn crate::meeting::ai::ProviderAdapter>) },
                     )
                 }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
                 Arc::new(|_| false),
             )
             .unwrap(),
         );
         cx.update(|cx| {
-            cx.set_global(crate::meeting::ai_view::AiViewServices {
-                ai,
-                context: crate::meeting::context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
+            cx.set_global(crate::meeting::ai_view::AiViewServices { ai });
             crate::ui::theme::UiFonts::init(cx);
         });
         let (note, cx) =
@@ -5844,23 +5175,21 @@ mod tests {
         note.update(cx, |note, cx| note.set_content(&session, memo.into(), cx));
         let summary = summary_editor(&note, "summary", cx);
         assert!(summary.read_with(cx, |summary, _| summary.attachment_service().is_some()));
-        let mentioned = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         cx.update(|_, cx| {
-            let mentioned = mentioned.clone();
+            let opened = opened.clone();
             cx.subscribe(&note, move |_, event: &EditorEvent, _| {
-                if let EditorEvent::MentionHuman(id) = event {
-                    mentioned.borrow_mut().push(id.clone());
+                if let EditorEvent::OpenLink(link) = event {
+                    opened.borrow_mut().push(link.clone());
                 }
             })
             .detach();
         });
         summary.update(cx, |_, cx| {
-            cx.emit(EditorEvent::MentionHuman(desktop_runtime::HumanId(
-                "maya".into(),
-            )))
+            cx.emit(EditorEvent::OpenLink("https://example.com".into()))
         });
         cx.run_until_parked();
-        assert_eq!(mentioned.borrow().len(), 1);
+        assert_eq!(opened.borrow().len(), 1);
     }
 
     #[test]
@@ -6480,94 +5809,6 @@ mod tests {
         save_draft(cx);
         note.read_with(cx, |note, _| assert!(note.rename_state.is_failed()));
         assert_eq!(stored(&id), json!("Other window"));
-
-        drop(note);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn title_saves_after_the_note_is_filed_or_its_recording_notes_the_meeting_app(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        cx.executor().allow_parking();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let session = futures::executor::block_on(
-            runtime
-                .create_note("Untitled note".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let id = session.summary.id.clone();
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        note.update(cx, |note, cx| note.show(session, cx));
-        let file = |folder: &str| {
-            std::thread::sleep(Duration::from_millis(2));
-            futures::executor::block_on(super::super::folder_picker::move_notes(
-                &runtime,
-                vec![id.clone()].into(),
-                folder.into(),
-                true,
-            ))
-            .unwrap();
-        };
-        let save = |cx: &mut gpui::VisualTestContext, title: &str| {
-            note.update(cx, |note, cx| {
-                note.edit_title_draft(title.into(), cx);
-                note.rename(cx);
-            });
-            settle(cx, |cx| note.read_with(cx, |note, _| !note.is_renaming()));
-            note.read_with(cx, |note, _| {
-                assert!(!note.rename_state.is_failed(), "{}", note.message)
-            });
-        };
-        let stored = || {
-            let row = &execute(
-                &runtime,
-                "SELECT title, folder_path FROM sessions WHERE id = ?",
-                vec![json!(id.0.as_ref())],
-            )[0];
-            (row["title"].clone(), row["folder_path"].clone())
-        };
-
-        file("Clients");
-        save(cx, "Acme kickoff");
-        assert_eq!(stored(), (json!("Acme kickoff"), json!("Clients")));
-
-        file("Clients/Acme");
-        assert_eq!(stored(), (json!("Acme kickoff"), json!("Clients/Acme")));
-        save(cx, "Acme kickoff review");
-        assert_eq!(
-            stored(),
-            (json!("Acme kickoff review"), json!("Clients/Acme"))
-        );
-
-        std::thread::sleep(Duration::from_millis(2));
-        futures::executor::block_on(
-            crate::meeting::automation::apps::record_source_apps(
-                &runtime,
-                id.clone(),
-                vec![crate::meeting::automation::apps::MicApp::new(
-                    "us.zoom.xos",
-                    "zoom.us",
-                )],
-            )
-            .unwrap()
-            .receive(),
-        )
-        .unwrap();
-        save(cx, "Acme kickoff call");
-        assert_eq!(
-            stored(),
-            (json!("Acme kickoff call"), json!("Clients/Acme"))
-        );
 
         drop(note);
         futures::executor::block_on(runtime.shutdown()).unwrap();

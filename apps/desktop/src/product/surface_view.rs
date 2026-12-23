@@ -5,14 +5,13 @@ use gpui::{Context, Entity, EventEmitter, Render, Subscription, Window, div, pre
 use crate::contracts::ProductEvent;
 
 use super::{
-    local::{developers_view::DevelopersView, view::LocalSettingsView},
+    local::view::LocalSettingsView,
     service_view::ServiceView,
     services::{ProductServices, Scope, Surface},
 };
 
 enum Mounted {
     Local(Entity<LocalSettingsView>),
-    Developers(Entity<DevelopersView>),
     Generic(Entity<ServiceView>),
 }
 
@@ -32,17 +31,9 @@ impl SurfaceView {
         scope: Scope,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (mounted, subscriptions) = if surface == Surface::Developers {
-            (Mounted::Developers(cx.new(DevelopersView::new)), vec![])
-        } else if matches!(
+        let (mounted, subscriptions) = if matches!(
             surface,
-            Surface::Onboarding
-                | Surface::Permissions
-                | Surface::Imports
-                | Surface::Exports
-                | Surface::Models
-                | Surface::Calendar
-                | Surface::Storage
+            Surface::Onboarding | Surface::Permissions | Surface::Models | Surface::Storage
         ) {
             let view = cx.new(|cx| LocalSettingsView::new(services, surface, scope, cx));
             let subscriptions = vec![
@@ -72,21 +63,13 @@ impl SurfaceView {
     pub fn has_unsaved(&self, cx: &gpui::App) -> bool {
         match &self.mounted {
             Mounted::Local(view) => view.read(cx).has_unsaved(),
-            Mounted::Developers(_) => false,
             Mounted::Generic(view) => view.read(cx).has_unsaved(),
-        }
-    }
-
-    pub fn open_advanced(&mut self, cx: &mut Context<Self>) {
-        if let Mounted::Developers(view) = &self.mounted {
-            view.update(cx, |view, cx| view.open_advanced(cx));
         }
     }
 
     pub fn suspend(&mut self, cx: &mut Context<Self>) {
         match &self.mounted {
             Mounted::Local(view) => view.update(cx, |view, _| view.suspend()),
-            Mounted::Developers(_) => {}
             Mounted::Generic(view) => view.update(cx, |view, _| view.suspend()),
         }
     }
@@ -94,7 +77,6 @@ impl SurfaceView {
     pub fn change_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
         match &self.mounted {
             Mounted::Local(view) => view.update(cx, |view, cx| view.change_scope(scope, cx)),
-            Mounted::Developers(_) => {}
             Mounted::Generic(view) => view.update(cx, |view, cx| view.change_scope(scope, cx)),
         }
     }
@@ -104,7 +86,6 @@ impl Render for SurfaceView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         match &self.mounted {
             Mounted::Local(view) => div().child(view.clone()),
-            Mounted::Developers(view) => div().child(view.clone()),
             Mounted::Generic(view) => div().child(view.clone()),
         }
     }

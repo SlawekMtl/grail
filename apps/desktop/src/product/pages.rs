@@ -6,12 +6,8 @@ use serde_json::json;
 
 use crate::{
     application::toasts,
-    dictation::controller::Phase,
     i18n,
-    ui::{
-        components::floating,
-        theme::{Theme, inset, radius, theme},
-    },
+    ui::theme::{Theme, radius, theme},
 };
 
 use super::{
@@ -97,9 +93,6 @@ impl PreferencesView {
                 locale: i18n::SOURCE_LOCALE,
             })
             .collect();
-        let week_start = Some(self.text("week_start"))
-            .filter(|day| !day.is_empty())
-            .unwrap_or_else(|| locale::system_week_start().into());
         let theme_choice = match self.text("theme").as_str() {
             "light" => "light",
             "dark" => "dark",
@@ -228,38 +221,6 @@ impl PreferencesView {
                 .into_any_element(),
                 None,
             ),
-            (
-                setting_row(
-                    i18n::t_resolved("Week starts on", cx),
-                    None,
-                    true,
-                    self.dropdown_select(
-                        "week_start",
-                        vec![
-                            SelectOption::localized("sunday", i18n::t_resolved("Sunday", cx)),
-                            SelectOption::localized("monday", i18n::t_resolved("Monday", cx)),
-                        ],
-                        &week_start,
-                        i18n::t_resolved("Select day", cx),
-                        self.writable("week_start"),
-                        false,
-                        controls::CONTROL_WIDTH,
-                        |this, value, cx| {
-                            let value = if value == locale::system_week_start() {
-                                String::new()
-                            } else {
-                                value
-                            };
-                            this.set("week_start", json!(value), cx)
-                        },
-                        window,
-                        cx,
-                    ),
-                    &colors,
-                )
-                .into_any_element(),
-                None,
-            ),
             self.grouped_switch_row(
                 "use_24_hour_time",
                 i18n::t_resolved("Use 24-hour time", cx),
@@ -297,23 +258,12 @@ impl PreferencesView {
             ),
             &colors,
         );
-        let whats_new = i18n::t_resolved("What's new", cx);
         let mut about = vec![(
             controls::setting_row(
                 format!("Grail {}", crate::platform::package::VERSION),
                 None,
                 false,
-                controls::outline_button(
-                    "settings-whats-new",
-                    whats_new.text,
-                    true,
-                    &colors,
-                    Some(Box::new(cx.listener(|_, _, _, cx| {
-                        cx.emit(super::OpenSettingsPage("changelog"))
-                    }))),
-                )
-                .a11y_language(whats_new.locale)
-                .debug_selector(|| "settings-whats-new".into()),
+                div(),
                 &colors,
             )
             .into_any_element(),
@@ -1082,629 +1032,17 @@ impl PreferencesView {
             )
     }
 
-    pub(super) fn notifications(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let colors = theme(window);
-        let enabled = !self.flag("notification_disabled");
-        let sound = match self.text("notification_completion_sound_name").as_str() {
-            sound @ ("ready" | "success" | "chime" | "sparkle" | "bloom") => sound.to_owned(),
-            _ => "ready".to_owned(),
-        };
-        let bounce = !cfg!(target_os = "macos") || self.flag("show_app_in_dock");
-        let detect = self.flag("notification_detect");
-        let mut rows = vec![
-            self.grouped_inverted_switch_row(
-                "notification_disabled",
-                i18n::t_resolved("Allow notifications", cx),
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "notification_summary_complete",
-                i18n::t_resolved("Summary ready", cx),
-                None,
-                enabled,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "notification_event",
-                i18n::t_resolved("Upcoming meetings", cx),
-                None,
-                enabled,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "notification_recording",
-                i18n::t_resolved("Recording reminders", cx),
-                None,
-                enabled,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "notification_completion_sound",
-                i18n::t_resolved("Play a sound when a summary or sync finishes", cx),
-                None,
-                enabled,
-                &colors,
-                cx,
-            ),
-        ];
-        if self.flag("notification_completion_sound") {
-            let preview_label = i18n::t_resolved("Preview", cx);
-            rows.push((
-                setting_row(
-                    i18n::t_resolved("Sound", cx),
-                    None,
-                    true,
-                    div()
-                        .w_full()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(div().flex_1().min_w_0().child(self.dropdown_select(
-                            "notification_completion_sound_name",
-                            vec![
-                                SelectOption::localized("ready", i18n::t_resolved("Ready", cx)),
-                                SelectOption::localized("success", i18n::t_resolved("Success", cx)),
-                                SelectOption::localized("chime", i18n::t_resolved("Chime", cx)),
-                                SelectOption::localized("sparkle", i18n::t_resolved("Sparkle", cx)),
-                                SelectOption::localized("bloom", i18n::t_resolved("Bloom", cx)),
-                            ],
-                            &sound,
-                            i18n::t_resolved("Select sound", cx),
-                            enabled && self.writable("notification_completion_sound_name"),
-                            false,
-                            controls::CONTROL_WIDTH - 72.,
-                            |this, value, cx| {
-                                preview_sound(&value);
-                                this.set("notification_completion_sound_name", json!(value), cx)
-                            },
-                            window,
-                            cx,
-                        )))
-                        .child(i18n::locale_scope(
-                            "locale:preview-sound",
-                            preview_label.locale,
-                            controls::outline_button(
-                                "preview-sound",
-                                preview_label.text,
-                                enabled,
-                                &colors,
-                                Some(Box::new(move |_, _, _| preview_sound(&sound))),
-                            ),
-                        )),
-                    &colors,
-                )
-                .into_any_element(),
-                None,
-            ));
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(controls::settings_group(
-                "notification-settings",
-                rows,
-                &colors,
-            ))
-            .child(controls::disclosure_section(
-                self.advanced_toggle(&colors, cx),
-                self.advanced_open().then(|| {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_6()
-                        .when(bounce, |view| {
-                            view.child(self.switch_row(
-                                "notification_bounce",
-                                i18n::t_resolved("Bounce the app icon", cx),
-                                None,
-                                enabled,
-                                &colors,
-                                cx,
-                            ))
-                        })
-                        .when(cfg!(target_os = "macos"), |view| {
-                            view.child(self.switch_row(
-                                "respect_dnd",
-                                i18n::t_resolved("Stay quiet during Do Not Disturb", cx),
-                                None,
-                                enabled && (self.flag("notification_event") || detect),
-                                &colors,
-                                cx,
-                            ))
-                        })
-                }),
-            ))
-            .into_any_element()
-    }
-
-    fn detection_settings(
-        &self,
-        enabled: bool,
-        colors: &Theme,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
-        let threshold = self
-            .value("mic_active_threshold")
-            .as_f64()
-            .map(|value| (value as i64).to_string())
-            .unwrap_or_default();
-        let delay = setting_row(
-            i18n::t_resolved("Ask after the microphone is in use for", cx),
-            None,
-            true,
-            self.dropdown_select(
-                "mic_active_threshold",
-                [
-                    ("5", i18n::t_resolved("5 sec", cx)),
-                    ("10", i18n::t_resolved("10 sec", cx)),
-                    ("15", i18n::t_resolved("15 sec", cx)),
-                    ("30", i18n::t_resolved("30 sec", cx)),
-                    ("60", i18n::t_resolved("1 min", cx)),
-                    ("120", i18n::t_resolved("2 min", cx)),
-                ]
-                .into_iter()
-                .map(|(value, label)| SelectOption::localized(value, label))
-                .collect(),
-                &threshold,
-                i18n::LocalizedText::english(""),
-                enabled && self.writable("mic_active_threshold"),
-                false,
-                controls::CONTROL_WIDTH,
-                |this, value, cx| {
-                    if let Ok(seconds) = value.parse::<u64>() {
-                        this.set("mic_active_threshold", json!(seconds), cx)
-                    }
-                },
-                window,
-                cx,
-            ),
-            colors,
-        );
-        let ignored = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .when(!enabled, |view| view.opacity(0.5))
-            .child({
-                let exclude_label = i18n::t_resolved("Apps to ignore", cx);
-                div()
-                    .id("exclude-apps-label")
-                    .a11y_text(exclude_label.text)
-                    .a11y_language(exclude_label.locale)
-                    .text_sm()
-                    .font_weight(crate::ui::theme::MEDIUM)
-                    .child(exclude_label.text)
-            })
-            .child(self.excluded_apps(enabled, colors, window, cx));
-        controls::settings_group(
-            "detection-settings",
-            [
-                (delay.into_any_element(), None),
-                (ignored.into_any_element(), None),
-            ],
-            colors,
-        )
-    }
-
-    fn excluded_apps(
-        &self,
-        enabled: bool,
-        colors: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        use crate::meeting::automation::detect;
-        const MENU: &str = "excluded-apps";
-        let installed = crate::meeting::automation::installed_apps(cx);
-        let ignored = detect::parse_ids(&self.text("ignored_platforms"));
-        let included = detect::parse_ids(&self.text("included_platforms"));
-        let writable =
-            enabled && self.writable("ignored_platforms") && self.writable("included_platforms");
-        self.close_disabled_menu(MENU, writable, window, cx);
-        let open = writable && self.menu == Some(MENU);
-        let name = |id: &str| {
-            installed
-                .iter()
-                .find(|app| app.id == id)
-                .map_or_else(|| id.to_owned(), |app| app.name.clone())
-        };
-        let default_badge = i18n::t_resolved("(default)", cx);
-        let search_apps = i18n::t_resolved("Search installed apps...", cx);
-        let no_apps = i18n::t_resolved("No apps found.", cx);
-        let badges = detect::excluded_ids(&installed, &ignored, &included)
-            .into_iter()
-            .enumerate()
-            .map(|(index, id)| {
-                let default = detect::DEFAULT_IGNORED.contains(&id.as_str());
-                let text = if default {
-                    colors.muted_foreground
-                } else {
-                    colors.secondary_foreground
-                };
-                let (remove_label, remove_locale) =
-                    i18n::tf_resolved("Remove {0}", &[("0", &name(&id))], cx);
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .px_2()
-                    .py(px(2.))
-                    .rounded(radius::FULL)
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .bg(if default { colors.accent } else { colors.muted })
-                    .text_xs()
-                    .line_height(px(16.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(text)
-                    .child(name(&id))
-                    .when(default, |view| {
-                        view.child(
-                            div()
-                                .text_size(px(10.))
-                                .opacity(0.7)
-                                .child(default_badge.text),
-                        )
-                    })
-                    .child(i18n::locale_scope(
-                        ("locale:excluded-app-remove", index),
-                        remove_locale,
-                        div()
-                            .id(("excluded-app-remove", index))
-                            .a11y_button(remove_label)
-                            .a11y_disabled(!writable)
-                            .ml(px(2.))
-                            .size(px(12.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .child(controls::icon("chat/XIcon.svg", 10., text))
-                            .when(writable, |view| {
-                                view.on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.toggle_excluded(&id, cx);
-                                }))
-                            }),
-                    ))
-            });
-        let trigger = div()
-            .id(MENU)
-            .role(gpui::Role::ComboBox)
-            .aria_label(search_apps.text)
-            .aria_expanded(open)
-            .a11y_disabled_language(!writable, search_apps.locale)
-            .min_h(px(38.))
-            .w_full()
-            .p_2()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .rounded(radius::WRAPPING_FIELD)
-            .border_1()
-            .border_color(colors.border)
-            .cursor_text()
-            .children(badges)
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(colors.muted_foreground)
-                    .child(search_apps.text),
-            )
-            .when(writable, |view| {
-                view.on_click(cx.listener(move |this, _, window, cx| {
-                    this.menu = Some(MENU);
-                    this.menu_search.update(cx, |search, cx| {
-                        search.set_placeholder(search_apps.text);
-                        search.set_text(String::new(), cx);
-                        search.focus_handle(cx).focus(window, cx);
-                    });
-                    cx.notify();
-                }))
-            });
-        let menu = open.then(|| {
-            let query = self.menu_search.read(cx).buffer.text.clone();
-            let apps = detect::excludable(&installed, &ignored, &included, &query);
-            let empty = apps.is_empty();
-            floating::ring(*colors).occlude().child(
-                floating::panel(*colors)
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .h(px(40.))
-                            .px_3()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .border_b_1()
-                            .border_color(colors.border)
-                            .text_sm()
-                            .child(controls::icon(
-                                "Search01Icon.svg",
-                                16.,
-                                colors.foreground.opacity(0.5),
-                            ))
-                            .child(div().flex_1().h(px(20.)).child(self.menu_search.clone())),
-                    )
-                    .when(empty, |view| {
-                        view.child(
-                            div().py_6().flex().justify_center().child(
-                                div()
-                                    .id("no-excluded-apps")
-                                    .a11y_text(no_apps.text)
-                                    .a11y_language(no_apps.locale)
-                                    .px_2()
-                                    .py(px(6.))
-                                    .text_sm()
-                                    .text_color(colors.muted_foreground)
-                                    .child(no_apps.text),
-                            ),
-                        )
-                    })
-                    .when(!empty, |view| {
-                        view.child(
-                            div()
-                                .id("excluded-apps-options")
-                                .max_h(px(250.))
-                                .overflow_y_scroll()
-                                .p(inset::MENU)
-                                .flex()
-                                .flex_col()
-                                .children(apps.into_iter().enumerate().map(|(index, app)| {
-                                    let hover = colors.accent;
-                                    div()
-                                        .id(("excluded-app-option", index))
-                                        .a11y_option(app.name.clone(), false)
-                                        .px_3()
-                                        .py(px(6.))
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .rounded(floating::inner_radius(inset::MENU))
-                                        .text_sm()
-                                        .cursor_pointer()
-                                        .hover(move |style| style.bg(hover))
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .truncate()
-                                                .child(app.name.clone()),
-                                        )
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.toggle_excluded(&app.id, cx)
-                                        }))
-                                })),
-                        )
-                    }),
-            )
-        });
-        div()
-            .relative()
-            .w_full()
-            .child(trigger)
-            .when_some(menu, |view, menu| {
-                view.child(controls::backdrop(
-                    |this: &mut Self| this.menu = None,
-                    window,
-                    cx,
-                ))
-                .child(
-                    deferred(
-                        div()
-                            .absolute()
-                            .top_full()
-                            .left_0()
-                            .right_0()
-                            .mt_1()
-                            .child(menu),
-                    )
-                    .with_priority(1),
-                )
-            })
-    }
-
-    fn toggle_excluded(&mut self, id: &str, cx: &mut Context<Self>) {
-        use crate::meeting::automation::detect;
-        let (ignored, included) = detect::toggle_excluded(
-            id,
-            &detect::parse_ids(&self.text("ignored_platforms")),
-            &detect::parse_ids(&self.text("included_platforms")),
-        );
-        self.menu = None;
-        self.set("ignored_platforms", json!(json!(ignored).to_string()), cx);
-        self.set("included_platforms", json!(json!(included).to_string()), cx);
-    }
-
     pub(super) fn meetings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        const ACCESS_WIDTH: f32 = 240.;
         let colors = theme(window);
-        let macos = cfg!(target_os = "macos");
-        let windows = cfg!(target_os = "windows");
-        let share = self.text("default_meeting_share_access");
-        let only_me = i18n::t_resolved("Only me", cx);
-        let notify = !self.flag("notification_disabled");
-        let detect = self.flag("notification_detect");
-        let automatic = self.flag("auto_start_scheduled_meetings");
-        let reminders = detect && notify && self.flag("notification_recording");
-        let countdown_detail = if !automatic {
-            i18n::t("Inactive because automatic recording is disabled.", cx)
-        } else if !reminders {
-            i18n::t(
-                "Inactive because call detection or recording notifications are off.",
-                cx,
-            )
-        } else {
-            i18n::t(
-                "When another app uses the microphone, you have 5 seconds to cancel before recording starts.",
-                cx,
-            )
-        };
         let section = |title, group| div().child(section_title(title).mb_4()).child(group);
-        let access = self.dropdown_select(
-            "default_meeting_share_access",
-            vec![
-                SelectOption::localized("me", only_me),
-                SelectOption::localized(
-                    "participants",
-                    i18n::t_resolved("People in the meeting", cx),
-                ),
-                SelectOption::localized(
-                    "workspace",
-                    i18n::t_resolved("Everyone in the workspace", cx),
-                ),
-            ],
-            &share,
-            only_me,
-            self.writable("default_meeting_share_access"),
-            false,
-            ACCESS_WIDTH,
-            |this, value, cx| this.set("default_meeting_share_access", json!(value), cx),
-            window,
-            cx,
-        );
-        let narrow = window.viewport_size().width < px(640.);
-        let mut privacy = vec![(
-            setting_row(
-                i18n::t_resolved("Who can open new meeting notes", cx),
-                None,
-                false,
-                div()
-                    .when(narrow, |view| view.w_full())
-                    .child(div().w(px(ACCESS_WIDTH)).max_w_full().child(access)),
-                &colors,
-            )
-            .when(narrow, |row| {
-                row.flex_col().flex_nowrap().items_stretch().gap_2()
-            })
-            .into_any_element(),
-            None,
-        )];
-        if !windows {
-            privacy.push(self.grouped_switch_row(
-                "consent_auto_send_chat",
-                i18n::t_resolved("Post a recording notice in the meeting chat", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ));
-        }
-        let upcoming = vec![
-            self.grouped_switch_row(
-                "home_upcoming_meetings_only",
-                i18n::t_resolved("Show only meetings in Upcoming", cx),
-                Some(i18n::t(
-                    "Hides events without other attendees or a meeting link. Calendar still shows every event.",
-                    cx,
-                )),
-                true,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "auto_pre_meeting_brief",
-                i18n::t_resolved("Prepare a brief before meetings", cx),
-                Some(i18n::t(
-                    "An hour before a meeting, writes a short brief from related earlier notes, such as past meetings with the same people or the same recurring series. Your AI model receives the meeting's details and those notes.",
-                    cx,
-                )),
-                true,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "auto_start_scheduled_meetings",
-                i18n::t_resolved("Record scheduled meetings automatically", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "auto_join_scheduled_meetings",
-                i18n::t_resolved("Open the meeting link when recording starts", cx),
-                None,
-                automatic,
-                &colors,
-                cx,
-            ),
-        ];
-        let mut recording = Vec::new();
-        if !windows {
-            recording.push(self.grouped_switch_row(
-                "notification_detect",
-                i18n::t_resolved("Ask to record when a call starts", cx),
-                (!notify).then(|| {
-                    i18n::t(
-                        "Turn on notifications in Notifications to get this prompt.",
-                        cx,
-                    )
-                }),
-                notify,
-                &colors,
-                cx,
-            ));
-        }
-        recording.push(self.grouped_switch_row(
-            "auto_start_open_note",
-            i18n::t_resolved("Record calls automatically in new notes", cx),
-            Some(countdown_detail),
-            self.flag("auto_start_open_note") || (reminders && automatic),
-            &colors,
-            cx,
-        ));
-        if !windows {
-            recording.push(self.grouped_switch_row(
-                "auto_stop_meetings",
-                i18n::t_resolved("Stop recording when the meeting ends", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ));
-        }
-        recording.push(self.grouped_switch_row(
+        let recording = [self.grouped_switch_row(
             "floating_bar_enabled",
             i18n::t_resolved("Show the floating recording bar", cx),
             None,
             true,
             &colors,
             cx,
-        ));
-        let mut memos = Vec::new();
-        if !windows {
-            memos.push(self.grouped_switch_row(
-                "capture_meeting_chat",
-                i18n::t_resolved("Save the meeting chat to Memos", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ));
-        }
-        if macos || windows {
-            memos.push(self.grouped_switch_row(
-                "capture_shared_screens",
-                i18n::t_resolved("Save shared screens to Memos", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ));
-        }
+        )];
         let summary = self.grouped_switch_row(
             "auto_summarize_meetings",
             i18n::t_resolved("Summarize meetings automatically", cx),
@@ -1717,62 +1055,22 @@ impl PreferencesView {
             cx,
         );
         page(32.)
-            .children(self.lock_banner(
-                &["auto_start_scheduled_meetings", "auto_pre_meeting_brief"],
-                &colors,
-                cx,
-            ))
-            .child(section(
-                i18n::t_resolved("Privacy", cx),
-                controls::settings_group("meeting-privacy-settings", privacy, &colors),
-            ))
-            .child(section(
-                i18n::t_resolved("Upcoming meetings", cx),
-                controls::settings_group("upcoming-meetings-settings", upcoming, &colors),
-            ))
             .child(section(
                 i18n::t_resolved("Recording", cx),
                 controls::settings_group("recording-settings", recording, &colors),
             ))
             .child(section(
-                i18n::t_resolved("Memos", cx),
-                controls::settings_group("memos-settings", memos, &colors),
-            ))
-            .child(section(
                 i18n::t_resolved("Summary", cx),
                 controls::settings_group("summary-settings", [summary], &colors),
             ))
-            .child(
-                section(
-                    i18n::t_resolved("Audio", cx),
-                    controls::settings_group(
-                        "audio-settings",
-                        [(
-                            self.microphone_row("Also used for dictation.", window, cx),
-                            None,
-                        )],
-                        &colors,
-                    ),
-                )
-                .when(!windows, |view| {
-                    view.child(controls::disclosure_section(
-                        self.advanced_toggle(&colors, cx),
-                        self.advanced_open().then(|| {
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_8()
-                                .child(self.detection_settings(
-                                    detect && notify,
-                                    &colors,
-                                    window,
-                                    cx,
-                                ))
-                                .children(self.camera_section(window, cx))
-                        }),
-                    ))
-                }),
-            )
+            .child(section(
+                i18n::t_resolved("Audio", cx),
+                controls::settings_group(
+                    "audio-settings",
+                    [(self.microphone_row(window, cx), None)],
+                    &colors,
+                ),
+            ))
             .into_any_element()
     }
 
@@ -1784,21 +1082,8 @@ impl PreferencesView {
         let assigned = crate::recording_shortcut::RecordingShortcutStatus::global(cx)
             .and_then(|status| status.read(cx).assigned_shortcut.clone());
         match assigned.as_deref() {
-            Some(assigned) if !assigned.is_empty() => {
-                super::dictation_shortcut::portal_labels(assigned)
-            }
-            _ => super::dictation_shortcut::labels(&stored),
-        }
-    }
-
-    fn dictation_keys(&self, cx: &gpui::App) -> Vec<String> {
-        let assigned = crate::dictation::DictationStatus::global(cx)
-            .and_then(|status| status.read(cx).assigned_shortcut.clone());
-        match assigned.as_deref() {
-            Some(assigned) if !assigned.is_empty() => {
-                super::dictation_shortcut::portal_labels(assigned)
-            }
-            _ => super::dictation_shortcut::labels(&self.text("dictation_shortcut")),
+            Some(assigned) if !assigned.is_empty() => super::shortcut_keys::portal_labels(assigned),
+            _ => super::shortcut_keys::labels(&stored),
         }
     }
 
@@ -1885,12 +1170,7 @@ impl PreferencesView {
             .into_any_element()
     }
 
-    fn microphone_row(
-        &self,
-        note: &'static str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn microphone_row(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
         let stored = self.text("microphone_device");
         let mut devices = self.microphones.clone();
@@ -1914,7 +1194,7 @@ impl PreferencesView {
             .collect();
         setting_row(
             i18n::t_resolved("Microphone", cx),
-            Some(i18n::t(note, cx).into()),
+            None,
             true,
             self.dropdown_select(
                 "microphone_device",
@@ -2050,233 +1330,6 @@ impl PreferencesView {
             .into_any_element()
     }
 
-    pub(super) fn dictation(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let colors = theme(window);
-        let dictation = [
-            self.grouped_switch_row(
-                "dictation_enabled",
-                i18n::t_resolved("Enable dictation", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ),
-            (
-                div()
-                    .w_full()
-                    .child(self.dictation_shortcut_control(&colors, cx))
-                    .into_any_element(),
-                None,
-            ),
-            self.grouped_switch_row(
-                "dictation_live_preview",
-                i18n::t_resolved("Live transcript preview", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ),
-            self.grouped_switch_row(
-                "dictation_hands_free",
-                i18n::t_resolved("Hands-free dictation", cx),
-                None,
-                true,
-                &colors,
-                cx,
-            ),
-        ];
-        let audio = [
-            (
-                self.microphone_row("Also used for meetings.", window, cx),
-                None,
-            ),
-            (self.dictation_model_row(&colors, cx), None),
-        ];
-        page(32.)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_8()
-                    .child(controls::settings_group(
-                        "dictation-settings",
-                        dictation,
-                        &colors,
-                    ))
-                    .child(controls::settings_group(
-                        "dictation-audio-settings",
-                        audio,
-                        &colors,
-                    ))
-                    .when(self.flag("dictation_enabled"), |view| {
-                        view.child(self.dictation_status(&colors, cx))
-                    })
-                    .child({
-                        let try_label = i18n::t_resolved("Try dictation", cx);
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_2()
-                            .text_sm()
-                            .child(
-                                div()
-                                    .id("try-dictation-label")
-                                    .a11y_text(try_label.text)
-                                    .a11y_language(try_label.locale)
-                                    .child(try_label.text),
-                            )
-                            .child(
-                                div()
-                                    .min_h(px(64.))
-                                    .px_3()
-                                    .py_2()
-                                    .rounded(radius::WRAPPING_FIELD)
-                                    .border_1()
-                                    .border_color(colors.input)
-                                    .shadow_xs()
-                                    .child(self.dictation_try.clone()),
-                            )
-                    })
-                    .children(self.last_dictation(&colors, cx)),
-            )
-            .into_any_element()
-    }
-
-    fn dictation_model_row(&self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let (value, value_locale): (SharedString, _) = match dictation_model_label(
-            &self.text("current_stt_provider"),
-            &self.text("current_stt_model"),
-        ) {
-            Some(label) => (label.into(), i18n::SOURCE_LOCALE),
-            None => {
-                let unset = i18n::t_resolved("Not set up", cx);
-                (unset.text.into(), unset.locale)
-            }
-        };
-        let change = i18n::t_resolved("Change", cx);
-        setting_row(
-            i18n::t_resolved("Speech-to-text", cx),
-            Some(i18n::t("Dictation uses the model you pick in Voice.", cx).into()),
-            false,
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(
-                    div()
-                        .id("dictation-model")
-                        .a11y_text(value.clone())
-                        .a11y_language(value_locale)
-                        .text_sm()
-                        .text_color(colors.muted_foreground)
-                        .child(value),
-                )
-                .child(i18n::locale_scope(
-                    "locale:dictation-model-change",
-                    change.locale,
-                    controls::outline_button(
-                        "dictation-model-change",
-                        change.text,
-                        true,
-                        colors,
-                        Some(Box::new(cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
-                            cx.emit(super::OpenSettingsPage("transcription"))
-                        }))),
-                    ),
-                )),
-            colors,
-        )
-        .into_any_element()
-    }
-
-    fn dictation_shortcut_control(&self, colors: &Theme, cx: &mut Context<Self>) -> Div {
-        let status = crate::dictation::DictationStatus::global(cx);
-        let unavailable = status.as_ref().and_then(|status| {
-            let current = status.read(cx);
-            current
-                .error
-                .clone()
-                .filter(|_| !current.ready && current.phase == Phase::Idle)
-        });
-        let keys = self.dictation_keys(cx);
-        let capturing = self.shortcut_capture == Some(ShortcutCapture::Dictation);
-        let enabled = self.writable("dictation_shortcut");
-        let shortcut_label = i18n::t_resolved("Dictation shortcut", cx);
-        let press_shortcut = i18n::t_resolved("Press shortcut…", cx);
-        let retry = status.zip(unavailable).filter(|_| {
-            !capturing && self.section == "shortcuts" && self.flag("dictation_enabled")
-        });
-        let a11y = if capturing {
-            (press_shortcut.text.to_owned(), press_shortcut.locale)
-        } else {
-            (
-                format!("{}, {}", shortcut_label.text, keys.join(" ")),
-                shortcut_label.locale,
-            )
-        };
-        let managed = !self.writable("dictation_shortcut");
-        let button = shortcut_button(
-            "dictation-shortcut",
-            &self.dictation_shortcut_focus.clone().tab_stop(enabled),
-            a11y,
-            managed,
-            capturing.then_some(press_shortcut.text),
-            keys,
-            "",
-            colors,
-        )
-        .when(!managed, |view| {
-            view.on_click(
-                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                    if enabled || !event.is_keyboard() {
-                        this.toggle_shortcut_capture(ShortcutCapture::Dictation, window, cx)
-                    }
-                }),
-            )
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.record_shortcut(ShortcutCapture::Dictation, event, window, cx)
-            }))
-        });
-        let presets = [
-            ("Fn", i18n::t_resolved("Fn / Globe", cx)),
-            ("RightCommand", i18n::t_resolved("Right Command", cx)),
-        ]
-        .into_iter()
-        .filter(|_| capturing && cfg!(target_os = "macos"))
-        .enumerate()
-        .map(|(index, (value, label))| {
-            self.recorder_button(
-                ShortcutCapture::Dictation,
-                index,
-                value,
-                label,
-                div().px_1().text_xs().child(label.text).into_any_element(),
-                colors,
-                cx,
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.save_dictation_shortcut(value.into(), cx);
-                this.dictation_shortcut_focus.focus(window, cx);
-            }))
-            .into_any_element()
-        })
-        .collect::<Vec<_>>();
-        let control = shortcut_controls(
-            button,
-            retry.map(|(status, error)| {
-                shortcut_retry("dictation-shortcut-retry", error, colors, cx, move |cx| {
-                    status.update(cx, |status, cx| status.retry(cx))
-                })
-            }),
-            capturing.then(|| self.shortcut_cancel(colors, cx)),
-            presets,
-        );
-        div()
-            .w_full()
-            .child(setting_row(shortcut_label, None, false, control, colors))
-    }
-
-    #[allow(clippy::too_many_arguments)]
     fn recorder_button(
         &self,
         target: ShortcutCapture,
@@ -2336,19 +1389,9 @@ impl PreferencesView {
         let section = |title, group| div().child(section_title(title).mb_4()).child(group);
         let query = self.shortcut_query.trim().to_lowercase();
         let capture = self.shortcut_capture;
-        let dictation = capture == Some(ShortcutCapture::Dictation)
-            || shortcut_matches(&query, "Dictation shortcut", &self.dictation_keys(cx), cx);
         let recording = capture == Some(ShortcutCapture::Recording)
             || shortcut_matches(&query, "Recording shortcut", &self.recording_keys(cx), cx);
         let mut global = Vec::new();
-        if dictation {
-            global.push((
-                self.dictation_shortcut_control(&colors, cx)
-                    .w_full()
-                    .into_any_element(),
-                None,
-            ));
-        }
         if recording {
             global.push((self.recording_shortcut_row(window, cx), None));
         }
@@ -2412,197 +1455,6 @@ impl PreferencesView {
             })
             .children(fixed)
             .into_any_element()
-    }
-
-    fn dictation_status(&self, colors: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        use crate::dictation::DictationStatus;
-        let Some(status) = DictationStatus::global(cx) else {
-            return div().into_any_element();
-        };
-        let current = status.read(cx);
-        let label = i18n::t_resolved(
-            dictation_status_label(
-                current.phase,
-                current.ready,
-                current.error.is_some(),
-                self.dictation_access_missing
-                    .contains(&crate::platform::permissions::Permission::Microphone),
-            ),
-            cx,
-        );
-        let error = current.error.clone();
-        let cancel_unavailable =
-            current.ready && current.cancel_shortcut_unavailable && error.is_none();
-        let missing = self
-            .dictation_access_missing
-            .iter()
-            .map(|permission| {
-                i18n::t_resolved(
-                    match permission {
-                        crate::platform::permissions::Permission::Microphone => {
-                            "Allow microphone access to dictate."
-                        }
-                        _ => "Allow Accessibility access so dictation can type into other apps.",
-                    },
-                    cx,
-                )
-            })
-            .collect::<Vec<_>>();
-        let open_permissions = i18n::t_resolved("Open Permissions", cx);
-        let active = current.phase != Phase::Idle;
-        let retry = status.clone();
-        let cancel = status.clone();
-        let retry_label = i18n::t_resolved("Retry setup", cx);
-        let cancel_label = i18n::t_resolved("Cancel dictation", cx);
-        let cancel_hint = i18n::t_resolved(
-            "Keyboard cancel shortcut is not assigned by your desktop. Use the Cancel button to cancel dictation.",
-            cx,
-        );
-        div()
-            .id("dictation-status")
-            .a11y_status_language(label.text, false, label.locale)
-            .p_4()
-            .rounded(radius::GROUP)
-            .border_1()
-            .border_color(colors.border)
-            .text_sm()
-            .child(label.text)
-            .when(!missing.is_empty(), |view| {
-                view.children(missing.into_iter().map(|line| {
-                    div()
-                        .id(line.text)
-                        .a11y_text(line.text)
-                        .a11y_language(line.locale)
-                        .mt_2()
-                        .text_color(colors.destructive)
-                        .child(line.text)
-                }))
-                .child(i18n::locale_scope(
-                    "locale:dictation-open-permissions",
-                    open_permissions.locale,
-                    controls::outline_button(
-                        "dictation-open-permissions",
-                        open_permissions.text,
-                        true,
-                        colors,
-                        Some(Box::new(cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
-                            cx.emit(super::OpenSettingsPage("permissions"))
-                        }))),
-                    )
-                    .mt_2(),
-                ))
-            })
-            .when(cancel_unavailable, |view| {
-                view.child(
-                    div()
-                        .id("dictation-cancel-unavailable")
-                        .a11y_text(cancel_hint.text)
-                        .a11y_language(cancel_hint.locale)
-                        .mt_2()
-                        .text_color(colors.muted_foreground)
-                        .child(cancel_hint.text),
-                )
-            })
-            .when_some(error, |view, error| {
-                view.child(i18n::locale_scope(
-                    "locale:dictation-retry",
-                    retry_label.locale,
-                    controls::outline_button(
-                        "dictation-retry",
-                        retry_label.text,
-                        true,
-                        colors,
-                        Some(Box::new(move |_, _, cx| {
-                            retry.update(cx, |status, cx| status.retry(cx))
-                        })),
-                    )
-                    .aria_description(error.clone())
-                    .tooltip(crate::ui::components::tooltip(error))
-                    .mt_2(),
-                ))
-            })
-            .when(active, |view| {
-                view.child(i18n::locale_scope(
-                    "locale:dictation-cancel",
-                    cancel_label.locale,
-                    controls::outline_button(
-                        "dictation-cancel",
-                        cancel_label.text,
-                        true,
-                        colors,
-                        Some(Box::new(move |_, _, cx| {
-                            cancel.update(cx, |status, cx| status.cancel(cx))
-                        })),
-                    )
-                    .mt_2(),
-                ))
-            })
-            .into_any_element()
-    }
-
-    fn last_dictation(&self, colors: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let transcript = crate::dictation::DictationStatus::global(cx)?
-            .read(cx)
-            .last_transcript
-            .clone();
-        if transcript.is_empty() {
-            return None;
-        }
-        let copied = self.dictation_copied.as_ref() == Some(&transcript);
-        let copy = transcript.clone();
-        let copy_label = i18n::t_resolved(
-            if copied {
-                "Copied"
-            } else {
-                "Copy last dictation"
-            },
-            cx,
-        );
-        let last_label = i18n::t_resolved("Last dictation", cx);
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .child(
-                    div()
-                        .id("last-dictation-label")
-                        .a11y_text(last_label.text)
-                        .a11y_language(last_label.locale)
-                        .text_sm()
-                        .font_weight(crate::ui::theme::MEDIUM)
-                        .child(last_label.text),
-                )
-                .child(
-                    div()
-                        .p_4()
-                        .rounded(radius::GROUP)
-                        .border_1()
-                        .border_color(colors.border)
-                        .text_sm()
-                        .child(transcript),
-                )
-                .child(div().flex().child(i18n::locale_scope(
-                    "locale:dictation-copy",
-                    copy_label.locale,
-                    controls::outline_button(
-                        "dictation-copy",
-                        copy_label.text,
-                        true,
-                        colors,
-                        Some(Box::new(cx.listener(
-                            move |this, _: &gpui::ClickEvent, _, cx| {
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                    copy.to_string(),
-                                ));
-                                this.dictation_copied = Some(copy.clone());
-                                cx.notify();
-                            },
-                        ))),
-                    ),
-                )))
-                .into_any_element(),
-        )
     }
 
     pub(super) fn vocabulary(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -2791,10 +1643,6 @@ impl PreferencesView {
         self.set_shortcut_capture(next, cx);
         if let Some(target) = next {
             match target {
-                ShortcutCapture::Dictation => {
-                    toasts::dismiss(DICTATION_SHORTCUT_INVALID, cx);
-                    self.dictation_shortcut_focus.focus(window, cx);
-                }
                 ShortcutCapture::Recording => {
                     toasts::dismiss(RECORDING_SHORTCUT_INVALID, cx);
                     self.recording_shortcut_focus.focus(window, cx);
@@ -2811,7 +1659,7 @@ impl PreferencesView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use super::dictation_shortcut::{Recorded, record};
+        use super::shortcut_keys::{Recorded, record};
         if self.shortcut_capture != Some(target) {
             return;
         }
@@ -2831,7 +1679,6 @@ impl PreferencesView {
             }
             Recorded::Ignore => {}
             Recorded::Shortcut(shortcut) => match target {
-                ShortcutCapture::Dictation => self.save_dictation_shortcut(shortcut, cx),
                 ShortcutCapture::Recording => self.save_recording_shortcut(shortcut, cx),
             },
         }
@@ -2839,8 +1686,6 @@ impl PreferencesView {
 
     fn recorder_stops(&self, target: ShortcutCapture) -> usize {
         match target {
-            ShortcutCapture::Dictation if cfg!(target_os = "macos") => 2,
-            ShortcutCapture::Dictation => 0,
             ShortcutCapture::Recording => usize::from(
                 self.writable("recording_shortcut")
                     && !self.text("recording_shortcut").trim().is_empty(),
@@ -2860,7 +1705,6 @@ impl PreferencesView {
             return;
         }
         let field = match target {
-            ShortcutCapture::Dictation => self.dictation_shortcut_focus.clone(),
             ShortcutCapture::Recording => self.recording_shortcut_focus.clone(),
         };
         let stroke = &event.keystroke;
@@ -2884,44 +1728,8 @@ impl PreferencesView {
         cx.notify();
     }
 
-    fn save_dictation_shortcut(&mut self, shortcut: String, cx: &mut Context<Self>) {
-        self.set_shortcut_capture(None, cx);
-        if crate::recording_shortcut::hotkeys_conflict(&shortcut, &self.text("recording_shortcut"))
-        {
-            invalid_shortcut(
-                DICTATION_SHORTCUT_INVALID,
-                "This shortcut is already used for meeting recording. Choose another shortcut.",
-                cx,
-            );
-            cx.notify();
-            return;
-        }
-        match crate::dictation::shortcut::validate(&shortcut) {
-            Ok(()) => {
-                toasts::dismiss(DICTATION_SHORTCUT_INVALID, cx);
-                self.set("dictation_shortcut", json!(shortcut), cx);
-            }
-            Err(error) => invalid_shortcut(DICTATION_SHORTCUT_INVALID, error.to_string(), cx),
-        }
-        cx.notify();
-    }
-
     pub(super) fn save_recording_shortcut(&mut self, shortcut: String, cx: &mut Context<Self>) {
         self.set_shortcut_capture(None, cx);
-        if self.flag("dictation_enabled")
-            && crate::recording_shortcut::hotkeys_conflict(
-                &shortcut,
-                &self.text("dictation_shortcut"),
-            )
-        {
-            invalid_shortcut(
-                RECORDING_SHORTCUT_INVALID,
-                "This shortcut is already used for dictation. Choose another shortcut.",
-                cx,
-            );
-            cx.notify();
-            return;
-        }
         match crate::recording_shortcut::validate(&shortcut) {
             Ok(()) => {
                 toasts::dismiss(RECORDING_SHORTCUT_INVALID, cx);
@@ -2960,7 +1768,6 @@ impl PreferencesView {
     }
 }
 
-pub(super) const DICTATION_SHORTCUT_INVALID: &str = "dictation-shortcut-invalid";
 pub(super) const RECORDING_SHORTCUT_INVALID: &str = "recording-shortcut-invalid";
 
 fn invalid_shortcut(id: &'static str, message: impl Into<SharedString>, cx: &mut gpui::App) {
@@ -2980,7 +1787,6 @@ const FIXED_SHORTCUTS: [(&str, &[FixedShortcut]); 3] = [
             ("New note", SECONDARY, "N"),
             ("New note and start recording", SECONDARY | SHIFT, "N"),
             ("Search", SECONDARY, "K"),
-            ("Show or hide chat", SECONDARY, "J"),
             ("Settings", SECONDARY, ","),
             ("Show or hide the sidebar", SECONDARY, "\\"),
             ("Back", SECONDARY, "["),
@@ -3228,46 +2034,6 @@ fn shortcut_controls(
         .children(cancel)
 }
 
-fn preview_sound(name: &str) {
-    if let Some(name) = crate::platform::sounds::COMPLETION_SOUNDS
-        .into_iter()
-        .find(|sound| *sound == name)
-    {
-        crate::platform::sounds::play_completion(name);
-    }
-}
-
-fn dictation_model_label(provider: &str, model: &str) -> Option<String> {
-    if provider.is_empty() || model.is_empty() {
-        return None;
-    }
-    let name = super::provider_catalog::STT
-        .iter()
-        .find(|info| info.id == provider)
-        .map_or(provider, |info| info.name);
-    Some(format!(
-        "{name} · {}",
-        super::provider_catalog::stt_model_label(model)
-    ))
-}
-
-fn dictation_status_label(
-    phase: crate::dictation::controller::Phase,
-    ready: bool,
-    error: bool,
-    microphone_missing: bool,
-) -> &'static str {
-    match phase {
-        Phase::Recording => "Listening…",
-        Phase::Transcribing => "Transcribing…",
-        Phase::Starting => "Starting microphone…",
-        Phase::Idle if ready && microphone_missing => "Dictation needs microphone access",
-        Phase::Idle if ready => "Ready to dictate",
-        Phase::Idle if error => "Dictation shortcut unavailable",
-        Phase::Idle => "Setting up dictation…",
-    }
-}
-
 pub(super) fn stored_terms(stored: &str) -> Vec<String> {
     normalize_terms(serde_json::from_str::<Vec<String>>(stored).unwrap_or_default())
 }
@@ -3284,29 +2050,6 @@ fn normalize_terms(terms: impl IntoIterator<Item = String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn dictation_names_the_model_a_start_would_use() {
-        assert_eq!(
-            dictation_model_label("local_file", "whisper-small").as_deref(),
-            Some("Whisper · Whisper Small (Multilingual)")
-        );
-        assert_eq!(dictation_model_label("local_file", ""), None);
-        assert_eq!(dictation_model_label("", "whisper-small"), None);
-    }
-
-    #[test]
-    fn dictation_is_not_ready_without_the_microphone() {
-        use crate::dictation::controller::Phase;
-        assert_eq!(
-            dictation_status_label(Phase::Idle, true, false, true),
-            "Dictation needs microphone access"
-        );
-        assert_eq!(
-            dictation_status_label(Phase::Idle, true, false, false),
-            "Ready to dictate"
-        );
-    }
 
     #[test]
     fn dictionary_terms_normalize_like_shipping() {

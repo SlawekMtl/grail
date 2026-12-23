@@ -2057,23 +2057,20 @@ mod tests {
     }
 
     #[test]
-    fn wayland_portal_delivers_buffered_activate_deactivate_activate_in_bus_order_for_hands_free() {
-        let (dictation_tx, mut dictation_rx) = crate::dictation::shortcut::channel();
-        let route = crate::dictation::shortcut::router(dictation_tx);
+    fn wayland_portal_delivers_buffered_activate_deactivate_activate_in_bus_order() {
         let raw_notifications = Arc::new(Mutex::new(Vec::<(Arc<str>, bool)>::new()));
         let raw_sink = raw_notifications.clone();
         let (mut backend, mut outcomes, harness) =
             test_portal(fast_timeouts(), move |id, pressed| {
-                raw_sink.lock().unwrap().push((id.clone(), pressed));
-                let _ = route(&id, pressed);
+                raw_sink.lock().unwrap().push((id, pressed));
             });
 
-        let dictation = vec![Shortcut {
-            id: "dictation-trigger-CTRL-ALT-space".into(),
-            accelerator: "Control+Alt+Space".into(),
+        let record = vec![Shortcut {
+            id: "record".into(),
+            accelerator: "CommandOrControl+Shift+KeyR".into(),
             active_during_capture_only: false,
         }];
-        let ReplaceOutcome::Pending { request_id } = backend.replace(&dictation, false).unwrap()
+        let ReplaceOutcome::Pending { request_id } = backend.replace(&record, false).unwrap()
         else {
             panic!("expected pending portal request");
         };
@@ -2083,7 +2080,7 @@ mod tests {
         ));
 
         let session = "/org/freedesktop/portal/desktop/session/test/1".to_owned();
-        let shortcut_id: Arc<str> = "dictation-trigger-CTRL-ALT-space".into();
+        let shortcut_id: Arc<str> = "record".into();
         harness
             .signal_tx
             .unbounded_send(PortalSignal::Activated {
@@ -2113,15 +2110,13 @@ mod tests {
             })
             .unwrap();
 
-        let mut events = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(2);
-        while events.len() < 3 {
-            if let Ok(event) = dictation_rx.try_recv() {
-                events.push(event);
-            } else {
-                assert!(Instant::now() < deadline, "only received {events:?}");
-                std::thread::sleep(Duration::from_millis(5));
-            }
+        while raw_notifications.lock().unwrap().len() < 3 {
+            assert!(
+                Instant::now() < deadline,
+                "only received {raw_notifications:?}"
+            );
+            std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(
             *raw_notifications.lock().unwrap(),
@@ -2130,26 +2125,6 @@ mod tests {
                 (shortcut_id.clone(), false),
                 (shortcut_id, true),
             ]
-        );
-        assert_eq!(
-            events,
-            vec![
-                crate::dictation::shortcut::ShortcutEvent::Pressed,
-                crate::dictation::shortcut::ShortcutEvent::Released,
-                crate::dictation::shortcut::ShortcutEvent::Pressed,
-            ]
-        );
-
-        let mut controller = crate::dictation::controller::Controller::new(true);
-        assert_eq!(
-            controller.press(),
-            Some(crate::dictation::controller::Effect::Start)
-        );
-        assert_eq!(controller.started(true), None);
-        assert_eq!(controller.release(false), None);
-        assert_eq!(
-            controller.press(),
-            Some(crate::dictation::controller::Effect::Finish)
         );
     }
 

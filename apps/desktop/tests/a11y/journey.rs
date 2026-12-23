@@ -376,7 +376,6 @@ fn use_model(app: &Harness, model: Arc<FakeModel>) {
         "meeting services never started"
     );
     app.app.update(|cx| {
-        let approvals = tools::Approvals::default();
         cx.set_global(AiViewServices {
             ai: Arc::new(
                 ai::AiServices::new(
@@ -385,13 +384,10 @@ fn use_model(app: &Harness, model: Arc<FakeModel>) {
                         let model = model.clone();
                         Box::pin(async move { Ok(model as Arc<dyn ai::ProviderAdapter>) })
                     }),
-                    tools::executor(app.runtime.clone(), approvals.clone(), None),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
             ),
-            context: context::resolver(app.runtime.clone()),
-            approvals,
         });
     });
 }

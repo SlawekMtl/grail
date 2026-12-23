@@ -4,11 +4,10 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-use chrono::{DateTime, FixedOffset, Local, NaiveDate, TimeZone, Utc};
-use chrono_tz::Tz;
+use chrono::Utc;
 use desktop_runtime::{
     CancellationToken, ServiceError, SessionId,
     updater::{InstallConditions, NativeUpdater, ResolvedRelease, VerifiedUpdate},
@@ -23,17 +22,15 @@ pub use quit::{QuitKeys, QuitSignal};
 
 use super::ApplicationView;
 use crate::{
-    contracts::{MeetingIntent, ProductRoute, ReadyUpdate},
+    contracts::{ProductRoute, ReadyUpdate},
     meeting::capture::Phase,
     platform::{
-        tray::{ScheduleEvent, TrayAction, TrayModel, TrayState, UpdateMenu},
+        tray::{TrayAction, TrayModel, TrayState, UpdateMenu},
         updater::{NativeInstaller, pending},
         windows::Restart,
     },
-    product::settings,
 };
 
-const SCHEDULE_HORIZON_DAYS: i64 = 7;
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
 const INSTALL_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const FEED_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -165,146 +162,9 @@ async fn update_pass(
     Some(())
 }
 
-const SCHEDULE_QUERY: &str = "SELECT e.id, substr(e.title,1,4096) AS title, e.meeting_link,
-        e.started_at, e.ended_at, e.is_all_day
-    FROM events e WHERE e.deleted_at IS NULL
-    AND NOT EXISTS(
-        SELECT 1 FROM app_settings a,
-            json_each(CASE WHEN json_valid(a.value_json) AND json_type(a.value_json) = 'array' THEN a.value_json ELSE '[]' END) ignored
-        WHERE e.tracking_id_event <> '' AND ignored.type = 'object' AND (
-            (a.id = 'ignored_events' AND json_extract(ignored.value,'$.tracking_id') = e.tracking_id_event)
-            OR (a.id = 'ignored_recurring_series' AND e.recurrence_series_id <> ''
-                AND json_extract(ignored.value,'$.id') = e.recurrence_series_id)))
-    AND julianday(COALESCE(NULLIF(e.ended_at,''), e.started_at)) > julianday('now')
-    AND julianday(e.started_at) < julianday('now','+7 days')
-    ORDER BY e.started_at, e.id LIMIT 200";
-
-fn parse_time(value: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(value)
-        .ok()
-        .map(|date| date.with_timezone(&Utc))
-}
-
-fn local_time(date: DateTime<Utc>, timezone: Option<Tz>) -> DateTime<FixedOffset> {
-    match timezone {
-        Some(timezone) => date.with_timezone(&timezone).fixed_offset(),
-        None => date.with_timezone(&Local).fixed_offset(),
-    }
-}
-
-fn midnight(date: NaiveDate, timezone: Option<Tz>) -> Option<f64> {
-    let naive = date.and_hms_opt(0, 0, 0)?;
-    let start = match timezone {
-        Some(timezone) => timezone
-            .from_local_datetime(&naive)
-            .earliest()?
-            .with_timezone(&Utc),
-        None => Local
-            .from_local_datetime(&naive)
-            .earliest()?
-            .with_timezone(&Utc),
-    };
-    Some(start.timestamp_millis() as f64)
-}
-
-pub fn build_schedule(
-    rows: &[Value],
-    now: DateTime<Utc>,
-    timezone: Option<Tz>,
-    use_24_hour_time: bool,
-) -> Arc<[ScheduleEvent]> {
-    let format = if use_24_hour_time {
-        "%H:%M"
-    } else {
-        "%-I:%M %p"
-    };
-    let time = |at: DateTime<Utc>| local_time(at, timezone).format(format).to_string();
-    let horizon = now + chrono::Duration::days(SCHEDULE_HORIZON_DAYS);
-    let mut events = rows
-        .iter()
-        .filter(|row| row["is_all_day"].as_i64() != Some(1))
-        .filter_map(|row| {
-            let text = |key: &str| row[key].as_str().unwrap_or_default();
-            let start = parse_time(text("started_at"))?;
-            let end = parse_time(text("ended_at")).filter(|end| *end > start);
-            if end.map_or(start <= now, |end| end <= now) || start > horizon {
-                return None;
-            }
-            let day = local_time(start, timezone).date_naive();
-            let title = text("title").trim();
-            Some(ScheduleEvent {
-                id: text("id").into(),
-                title: if title.is_empty() {
-                    "Untitled event".into()
-                } else {
-                    title.into()
-                },
-                meeting_link: Some(text("meeting_link"))
-                    .filter(|link| !link.is_empty())
-                    .map(Into::into),
-                starts_at_ms: start.timestamp_millis() as f64,
-                ends_at_ms: end.map(|end| end.timestamp_millis() as f64),
-                day_start_ms: midnight(day, timezone)?,
-                previous_day_start_ms: midnight(day.pred_opt()?, timezone)?,
-                time_label: match end {
-                    Some(end) => format!("{} – {}", time(start), time(end)),
-                    None => time(start),
-                }
-                .into(),
-            })
-        })
-        .collect::<Vec<_>>();
-    events.sort_by(|a, b| {
-        a.starts_at_ms
-            .total_cmp(&b.starts_at_ms)
-            .then_with(|| a.title.cmp(&b.title))
-    });
-    events.into()
-}
-
-#[derive(Clone)]
-pub(crate) enum TraySettings {
-    File(PathBuf),
-    Shipping(Arc<grail_desktop_identity::store_json::StoreJson>),
-}
-
-impl TraySettings {
-    pub(crate) fn show_events(&self) -> bool {
-        use crate::shipping_store::{SHOW_EVENTS_IN_MENU_BAR, TRAY};
-        let stored = match self {
-            Self::File(path) => std::fs::read(path)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                .and_then(|value| value[SHOW_EVENTS_IN_MENU_BAR].as_bool()),
-            Self::Shipping(store) => match store.get(TRAY, SHOW_EVENTS_IN_MENU_BAR) {
-                Ok(value) => value.and_then(|value| value.as_bool()),
-                Err(error) => {
-                    tracing::warn!(%error, "failed to load tray event visibility");
-                    None
-                }
-            },
-        };
-        stored.unwrap_or(true)
-    }
-
-    pub(crate) fn set_show_events(&self, show: bool) -> std::io::Result<()> {
-        use crate::shipping_store::{SHOW_EVENTS_IN_MENU_BAR, TRAY};
-        match self {
-            Self::File(path) => {
-                std::fs::write(path, json!({ SHOW_EVENTS_IN_MENU_BAR: show }).to_string())
-            }
-            Self::Shipping(store) => store.set(TRAY, SHOW_EVENTS_IN_MENU_BAR, json!(show)),
-        }
-    }
-}
-
 pub(super) struct Lifecycle {
-    tray_settings: TraySettings,
-    show_events: bool,
-    schedule: Arc<[ScheduleEvent]>,
     recording_title: Option<(SessionId, Option<Arc<str>>)>,
     title_task: Option<Task<()>>,
-    schedule_task: Option<Task<()>>,
     update_task: Option<Task<()>>,
     update: UpdateMenu,
     checking: bool,
@@ -318,14 +178,10 @@ pub(super) struct Lifecycle {
 }
 
 impl Lifecycle {
-    pub(super) fn new(tray_settings: TraySettings, pending_dir: PathBuf) -> Self {
+    pub(super) fn new(pending_dir: PathBuf) -> Self {
         Self {
-            tray_settings,
-            show_events: true,
-            schedule: Arc::from([]),
             recording_title: None,
             title_task: None,
-            schedule_task: None,
             update_task: None,
             update: UpdateMenu::default(),
             checking: false,
@@ -409,8 +265,6 @@ impl ApplicationView {
                 recording,
                 degraded: recording && degraded,
                 update: self.lifecycle.update.clone(),
-                show_events: self.lifecycle.show_events,
-                schedule: self.lifecycle.schedule.clone(),
                 recording_title,
             },
             now_ms,
@@ -546,18 +400,6 @@ impl ApplicationView {
                 self.show_main(window, cx);
                 self.open_product(ProductRoute::Settings, window, cx);
             }
-            TrayAction::ToggleShowEvents => {
-                let show = !self.lifecycle.show_events;
-                self.lifecycle.show_events = show;
-                let settings = self.lifecycle.tray_settings.clone();
-                cx.background_executor()
-                    .spawn(async move {
-                        if let Err(error) = settings.set_show_events(show) {
-                            tracing::warn!(%error, "failed to persist tray event visibility");
-                        }
-                    })
-                    .detach();
-            }
             TrayAction::CheckUpdate => self.check_for_updates(cx),
             TrayAction::Hide => {
                 self.main_window_hidden(cx);
@@ -571,7 +413,6 @@ impl ApplicationView {
                 }
             }
             TrayAction::Quit => self.quit_now(window, cx),
-            TrayAction::Agenda(id) => self.open_agenda_event(id, window, cx),
         }
     }
 
@@ -588,46 +429,6 @@ impl ApplicationView {
             if alert(title, &message, Some((copy, cancel))).await {
                 cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(message)));
             }
-        })
-        .detach();
-    }
-
-    fn open_agenda_event(&mut self, id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(link) = self
-            .lifecycle
-            .schedule
-            .iter()
-            .find(|event| event.id == id)
-            .map(|event| event.meeting_link.clone())
-        else {
-            return;
-        };
-        self.show_main(window, cx);
-        if let Some(link) = link.filter(|link| !link.trim().is_empty()) {
-            cx.open_url(&link);
-        }
-        if self.writers_paused || self.closing {
-            self.status("Finish pending work before starting capture.", cx);
-            return;
-        }
-        let reply = crate::workspace::calendar::open_event(&self.runtime, id, None);
-        cx.spawn_in(window, async move |this, cx| {
-            let result = async { reply?.receive().await }.await;
-            let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(session) => {
-                    this.workspace.update(cx, |workspace, cx| {
-                        workspace.open_session(session.clone(), cx)
-                    });
-                    this.open_meeting(
-                        MeetingIntent::Start {
-                            session_id: session,
-                        },
-                        window,
-                        cx,
-                    );
-                }
-                Err(error) => this.status(&format!("Note not created: {error}"), cx),
-            });
         })
         .detach();
     }
@@ -677,85 +478,6 @@ impl ApplicationView {
                 }
             }
             let _ = watch.unsubscribe().await;
-        }));
-    }
-
-    pub(super) fn start_lifecycle(&mut self, cx: &mut Context<Self>) {
-        let settings = self.lifecycle.tray_settings.clone();
-        cx.spawn(async move |this, cx| {
-            let show = cx
-                .background_executor()
-                .spawn(async move { settings.show_events() })
-                .await;
-            let _ = this.update(cx, |this, _| this.lifecycle.show_events = show);
-        })
-        .detach();
-        let runtime = self.runtime.clone();
-        let events = runtime.watch_query(SCHEDULE_QUERY.into(), vec![]);
-        let preferences = settings::watch(&runtime);
-        self.lifecycle.schedule_task = Some(cx.spawn(async move |this, cx| {
-            let watches = async {
-                Ok::<_, ServiceError>((events?.receive().await?, preferences?.receive().await?))
-            }
-            .await;
-            let (mut events, mut preferences) = match watches {
-                Ok(watches) => watches,
-                Err(error) => {
-                    tracing::warn!(%error, "tray schedule is unavailable");
-                    return;
-                }
-            };
-            let mut loaded: Option<Instant> = None;
-            loop {
-                let (changed, preferences_changed) = (
-                    events.snapshots.has_changed(),
-                    preferences.snapshots.has_changed(),
-                );
-                if changed.is_err()
-                    || preferences_changed.is_err()
-                    || events.terminal_error().is_some()
-                {
-                    break;
-                }
-                let stale = loaded.is_none_or(|at| at.elapsed() >= Duration::from_secs(300));
-                if stale || changed.is_ok_and(|c| c) || preferences_changed.is_ok_and(|c| c) {
-                    events.snapshots.mark_unchanged();
-                    let rows = preferences.snapshots.borrow_and_update().rows.clone();
-                    let snapshot = settings::decode(&rows).unwrap_or_default();
-                    let use_24_hour_time = snapshot
-                        .get("use_24_hour_time")
-                        .and_then(|setting| setting.value.as_bool())
-                        .unwrap_or(false);
-                    let timezone = snapshot
-                        .get("timezone")
-                        .and_then(|setting| setting.value.as_str())
-                        .and_then(|timezone| timezone.parse::<Tz>().ok());
-                    let read = runtime.read(CancellationToken::new(), move |services| async move {
-                        services
-                            .executor
-                            .execute(SCHEDULE_QUERY.into(), vec![])
-                            .await
-                            .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                    });
-                    match async { read?.receive().await }.await {
-                        Ok(rows) => {
-                            let schedule =
-                                build_schedule(&rows, Utc::now(), timezone, use_24_hour_time);
-                            if this
-                                .update(cx, |this, _| this.lifecycle.schedule = schedule)
-                                .is_err()
-                            {
-                                break;
-                            }
-                        }
-                        Err(error) => tracing::warn!(%error, "tray schedule read failed"),
-                    }
-                    loaded = Some(Instant::now());
-                }
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-            }
-            let _ = events.unsubscribe().await;
-            let _ = preferences.unsubscribe().await;
         }));
     }
 
@@ -1451,58 +1173,6 @@ mod tests {
         assert_eq!(result, InstallOutcome::Installed(Restart::App));
         assert_eq!(checks.load(Ordering::SeqCst), 2);
         assert!(paused.load(Ordering::SeqCst));
-    }
-
-    #[test]
-    fn channel_tray_toggle_lives_in_shipping_store_json() {
-        let root = tempfile::tempdir().unwrap();
-        let store = Arc::new(grail_desktop_identity::store_json::StoreJson::at(
-            root.path().join("store.json"),
-        ));
-        let settings = TraySettings::Shipping(store.clone());
-        assert!(settings.show_events());
-        store
-            .set("tray", "show_events_in_menu_bar", json!(false))
-            .unwrap();
-        assert!(!settings.show_events());
-
-        settings.set_show_events(true).unwrap();
-        assert_eq!(
-            store.get("tray", "show_events_in_menu_bar").unwrap(),
-            Some(json!(true))
-        );
-    }
-
-    #[test]
-    fn tray_schedule_skips_all_day_and_finished_events_and_labels_local_days() {
-        let now = DateTime::parse_from_rfc3339("2026-11-17T08:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        let rows = [
-            json!({"id":"later","title":"  ","started_at":"2026-11-18T01:00:00Z","ended_at":"","is_all_day":0,"meeting_link":"https://meet.example/x"}),
-            json!({"id":"standup","title":"Standup","started_at":"2026-11-17T09:00:00Z","ended_at":"2026-11-17T09:30:00Z","is_all_day":0,"meeting_link":""}),
-            json!({"id":"done","title":"Done","started_at":"2026-11-17T06:00:00Z","ended_at":"2026-11-17T07:00:00Z","is_all_day":0}),
-            json!({"id":"holiday","title":"Holiday","started_at":"2026-11-17T00:00:00Z","ended_at":"2026-11-18T00:00:00Z","is_all_day":1}),
-        ];
-        let seoul: Tz = "Asia/Seoul".parse().unwrap();
-        let schedule = build_schedule(&rows, now, Some(seoul), false);
-        let ids = schedule.iter().map(|event| &*event.id).collect::<Vec<_>>();
-        assert_eq!(ids, ["standup", "later"]);
-        assert_eq!(&*schedule[0].time_label, "6:00 PM – 6:30 PM");
-        assert_eq!(&*schedule[1].title, "Untitled event");
-        assert_eq!(
-            schedule[1].meeting_link.as_deref(),
-            Some("https://meet.example/x")
-        );
-        let sections =
-            crate::platform::tray::agenda_sections(&schedule, now.timestamp_millis() as f64, true);
-        assert_eq!(
-            sections
-                .iter()
-                .map(|section| section.label)
-                .collect::<Vec<_>>(),
-            ["Today", "Tomorrow"]
-        );
     }
 
     fn wait_until(
@@ -2698,7 +2368,6 @@ mod tests {
 
     struct GatedCapture {
         capture: crate::meeting::capture::CaptureService,
-        resolver_calls: Arc<std::sync::atomic::AtomicUsize>,
         resolver_started_rx: futures::channel::oneshot::Receiver<()>,
         resolver_release_tx: Option<futures::channel::oneshot::Sender<()>>,
     }
@@ -2707,25 +2376,18 @@ mod tests {
         fixture: &DetachedNoteFixture,
         cx: &mut gpui::TestAppContext,
     ) -> GatedCapture {
-        use std::sync::{
-            Mutex,
-            atomic::{AtomicUsize, Ordering},
-        };
+        use std::sync::Mutex;
 
         use futures::channel::oneshot;
 
-        let resolver_calls = Arc::new(AtomicUsize::new(0));
         let (started_tx, started_rx) = oneshot::channel::<()>();
         let (release_tx, release_rx) = oneshot::channel::<()>();
-        let calls_for_resolver = resolver_calls.clone();
         let started_tx = Arc::new(Mutex::new(Some(started_tx)));
         let release_rx = Arc::new(Mutex::new(Some(release_rx)));
         let resolver: crate::meeting::capture::StartResolver = Arc::new(move |_| {
-            let calls = calls_for_resolver.clone();
             let started = started_tx.clone();
             let release = release_rx.clone();
             Box::pin(async move {
-                calls.fetch_add(1, Ordering::SeqCst);
                 let tx = started.lock().unwrap().take();
                 if let Some(tx) = tx {
                     let _ = tx.send(());
@@ -2758,318 +2420,8 @@ mod tests {
         wait_until(cx, |_| ready_rx.try_recv().is_ok());
         GatedCapture {
             capture,
-            resolver_calls,
             resolver_started_rx: started_rx,
             resolver_release_tx: Some(release_tx),
-        }
-    }
-
-    #[gpui::test]
-    fn capture_guards_block_start_during_pause_or_quit_and_defer_manual_update(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use std::sync::{
-            Mutex,
-            atomic::{AtomicBool, AtomicUsize, Ordering},
-        };
-
-        use futures::channel::oneshot;
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-            let mut gated = install_gated_capture(&fixture, cx);
-
-            let pause = cx.update(|cx| {
-                fixture
-                    .app_entity
-                    .update(cx, |app, cx| app.pause_writers(cx))
-            });
-            let (pause_tx, mut pause_rx) = oneshot::channel();
-            cx.spawn(async move |_| {
-                let _ = pause_tx.send(pause.await);
-            })
-            .detach();
-            wait_until(cx, |_| {
-                pause_rx
-                    .try_recv()
-                    .ok()
-                    .flatten()
-                    .transpose()
-                    .unwrap()
-                    .is_some()
-            });
-
-            cx.update(|cx| {
-                cx.update_window(fixture.main_window, |_, window, cx| {
-                    fixture.app_entity.update(cx, |app, cx| {
-                        app.automation_request(
-                            &crate::meeting::automation::Request::OpenSession {
-                                session: fixture.session_id.clone(),
-                                listen: true,
-                            },
-                            window,
-                            cx,
-                        );
-                    });
-                })
-                .unwrap();
-            });
-            let mut devices_rx = gated.capture.devices().unwrap();
-            wait_until(cx, |_| devices_rx.try_recv().is_ok());
-            assert_eq!(gated.resolver_calls.load(Ordering::SeqCst), 0);
-            cx.read(|cx| assert!(!fixture.app_entity.read(cx).meeting_live()));
-
-            cx.update(|cx| {
-                fixture
-                    .app_entity
-                    .update(cx, |app, cx| app.resume_writers(cx));
-            });
-
-            let (flush_started_tx, mut flush_started_rx) = oneshot::channel::<()>();
-            let (release_flush, held_flush) = oneshot::channel::<()>();
-            let flush_started_tx = Arc::new(Mutex::new(Some(flush_started_tx)));
-            futures::executor::block_on(
-                fixture
-                    .runtime
-                    .register_flush(Box::new(move || {
-                        let started = flush_started_tx.clone();
-                        let held = held_flush;
-                        Box::pin(async move {
-                            let tx = started.lock().unwrap().take();
-                            if let Some(tx) = tx {
-                                let _ = tx.send(());
-                            }
-                            let _ = held.await;
-                            Ok(())
-                        })
-                    }))
-                    .unwrap()
-                    .receive(),
-            )
-            .unwrap();
-
-            let (save_gate_started_tx, mut save_gate_started_rx) = oneshot::channel::<()>();
-            let (save_gate_release_tx, save_gate_release_rx) = oneshot::channel::<()>();
-            fixture
-                .runtime
-                .submit(move |_| async move {
-                    let _ = save_gate_started_tx.send(());
-                    let _ = save_gate_release_rx.await;
-                    Ok(())
-                })
-                .unwrap();
-            wait_until(cx, |_| {
-                save_gate_started_rx.try_recv().ok().flatten().is_some()
-            });
-
-            assert!(try_edit(
-                fixture.detached_window,
-                &fixture.detached_memo,
-                " quit-draft",
-                cx
-            ));
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    app.request_quit(cx);
-                    assert!(
-                        app.closing && !app.shutdown_begun() && !app.writers_paused && !app.drained
-                    );
-                });
-            });
-
-            cx.update(|cx| {
-                cx.update_window(fixture.main_window, |_, window, cx| {
-                    fixture.app_entity.update(cx, |app, cx| {
-                        app.automation_request(
-                            &crate::meeting::automation::Request::OpenSession {
-                                session: fixture.session_id.clone(),
-                                listen: true,
-                            },
-                            window,
-                            cx,
-                        );
-                        app.open_meeting(
-                            MeetingIntent::Start {
-                                session_id: fixture.session_id.clone(),
-                            },
-                            window,
-                            cx,
-                        );
-                    });
-                })
-                .unwrap();
-            });
-            let mut devices_rx = gated.capture.devices().unwrap();
-            wait_until(cx, |_| devices_rx.try_recv().is_ok());
-            assert_eq!(gated.resolver_calls.load(Ordering::SeqCst), 0);
-            cx.read(|cx| {
-                let app = fixture.app_entity.read(cx);
-                assert!(!app.meeting_live());
-                assert!(app.closing && !app.shutdown_begun());
-            });
-
-            save_gate_release_tx.send(()).unwrap();
-            wait_until(cx, |_| flush_started_rx.try_recv().ok().flatten().is_some());
-            cx.read(|cx| {
-                let app = fixture.app_entity.read(cx);
-                assert!(app.closing && app.shutdown_begun());
-            });
-
-            cx.update(|cx| {
-                cx.update_window(fixture.main_window, |_, window, cx| {
-                    fixture.app_entity.update(cx, |app, cx| {
-                        app.automation_request(
-                            &crate::meeting::automation::Request::OpenSession {
-                                session: fixture.session_id.clone(),
-                                listen: true,
-                            },
-                            window,
-                            cx,
-                        );
-                        app.open_meeting(
-                            MeetingIntent::Start {
-                                session_id: fixture.session_id.clone(),
-                            },
-                            window,
-                            cx,
-                        );
-                    });
-                })
-                .unwrap();
-            });
-            let mut devices_rx = gated.capture.devices().unwrap();
-            wait_until(cx, |_| devices_rx.try_recv().is_ok());
-            assert_eq!(gated.resolver_calls.load(Ordering::SeqCst), 0);
-            cx.read(|cx| assert!(!fixture.app_entity.read(cx).meeting_live()));
-
-            release_flush.send(()).unwrap();
-            wait_until(cx, |cx| cx.read(|cx| fixture.app_entity.read(cx).drained));
-
-            cx.update(|cx| {
-                cx.update_window(fixture.main_window, |_, window, cx| {
-                    fixture.app_entity.update(cx, |app, cx| {
-                        app.open_meeting(
-                            MeetingIntent::Start {
-                                session_id: fixture.session_id.clone(),
-                            },
-                            window,
-                            cx,
-                        );
-                    });
-                })
-                .unwrap();
-            });
-            let mut devices_rx = gated.capture.devices().unwrap();
-            wait_until(cx, |_| devices_rx.try_recv().is_ok());
-            assert_eq!(gated.resolver_calls.load(Ordering::SeqCst), 0);
-            cx.read(|cx| assert!(!fixture.app_entity.read(cx).meeting_live()));
-
-            drop(gated.resolver_release_tx.take());
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
-        }
-
-        {
-            let fixture = open_app_with_detached_note(cx);
-            let mut gated = install_gated_capture(&fixture, cx);
-
-            let (check2_started_tx, mut check2_started_rx) = oneshot::channel::<()>();
-            let (check2_release_tx, check2_release_rx) = oneshot::channel::<()>();
-            let check2_started_tx = Arc::new(Mutex::new(Some(check2_started_tx)));
-            let check2_release_rx = Arc::new(Mutex::new(Some(check2_release_rx)));
-            let checks = Arc::new(AtomicUsize::new(0));
-            let done = Arc::new(AtomicBool::new(false));
-            let done_flag = done.clone();
-            let app_for_task = fixture.app_entity.downgrade();
-
-            let _install_task = cx.spawn(async move |mut cx| {
-                let outcome = install_if_still_offered(
-                    &"1.5.0",
-                    "bytes",
-                    &mut cx,
-                    || {
-                        let attempt = checks.fetch_add(1, Ordering::SeqCst);
-                        let started = check2_started_tx.clone();
-                        let release = check2_release_rx.clone();
-                        async move {
-                            if attempt == 0 {
-                                Ok(Some("1.5.0"))
-                            } else {
-                                let tx = started.lock().unwrap().take();
-                                if let Some(tx) = tx {
-                                    let _ = tx.send(());
-                                }
-                                let rx = release.lock().unwrap().take();
-                                if let Some(rx) = rx {
-                                    let _ = rx.await;
-                                }
-                                Ok(Some("1.5.0"))
-                            }
-                        }
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| {
-                                this.can_install_now(cx).then(|| this.pause_writers(cx))
-                            })
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |cx| {
-                        app_for_task
-                            .update(cx, |this, cx| this.can_install_now(cx))
-                            .map_err(|_| ServiceError::Closed)
-                    },
-                    |_| async { panic!("manual install must defer when capture goes live") },
-                )
-                .await
-                .unwrap();
-                assert_eq!(outcome, InstallOutcome::Deferred("bytes"));
-                app_for_task
-                    .update(&mut cx, |this, cx| {
-                        if this.writers_paused {
-                            this.resume_writers(cx);
-                        }
-                    })
-                    .unwrap();
-                done_flag.store(true, Ordering::SeqCst);
-            });
-
-            wait_until(cx, |_| {
-                check2_started_rx.try_recv().ok().flatten().is_some()
-            });
-            cx.update(|cx| {
-                fixture
-                    .app_entity
-                    .update(cx, |app, cx| assert!(app.can_install_now(cx)));
-            });
-
-            let mut start_rx = gated.capture.start(fixture.session_id.clone()).unwrap();
-            wait_until(cx, |cx| {
-                gated
-                    .resolver_started_rx
-                    .try_recv()
-                    .ok()
-                    .flatten()
-                    .is_some()
-                    && cx.read(|cx| fixture.app_entity.read(cx).meeting_live())
-            });
-            cx.update(|cx| {
-                fixture.app_entity.update(cx, |app, cx| {
-                    assert!(!app.can_install_now(cx));
-                });
-            });
-
-            check2_release_tx.send(()).unwrap();
-            wait_until(cx, |_| done.load(Ordering::SeqCst));
-
-            if let Some(release) = gated.resolver_release_tx.take() {
-                let _ = release.send(());
-            }
-            wait_until(cx, |cx| {
-                matches!(start_rx.try_recv(), Ok(Err(_)))
-                    && !cx.read(|cx| fixture.app_entity.read(cx).meeting_live())
-            });
-            verify_editable_and_flush(&fixture, "manual-defer", cx);
-            let _ = futures::executor::block_on(fixture.runtime.shutdown());
         }
     }
 
@@ -3129,9 +2481,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn an_update_launch_offers_whats_new_without_opening_it_and_settings_restart_installs(
-        cx: &mut gpui::TestAppContext,
-    ) {
+    fn a_settings_restart_installs_the_ready_update(cx: &mut gpui::TestAppContext) {
         let _quit_guard = QUIT_TEST_LOCK
             .lock()
             .unwrap_or_else(|error| error.into_inner());
@@ -3153,14 +2503,12 @@ mod tests {
         futures::executor::block_on(
             runtime
                 .submit(|services| async move {
-                    sqlx::query(
-                        "INSERT INTO app_settings (id, value_json) VALUES (?, 'false'), ('gpui_last_seen_version', '\"0.0.1\"')",
-                    )
-                    .bind(crate::product::onboarding::NEEDED_KEY)
-                    .execute(services.db.pool())
-                    .await
-                    .map(|_| ())
-                    .map_err(|error| ServiceError::Failed(error.to_string().into()))
+                    sqlx::query("INSERT INTO app_settings (id, value_json) VALUES (?, 'false')")
+                        .bind(crate::product::onboarding::NEEDED_KEY)
+                        .execute(services.db.pool())
+                        .await
+                        .map(|_| ())
+                        .map_err(|error| ServiceError::Failed(error.to_string().into()))
                 })
                 .unwrap()
                 .receive(),
@@ -3182,23 +2530,6 @@ mod tests {
             )
         });
         let app = window.update(cx, |_, _, cx| cx.entity()).unwrap();
-
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(5));
-            cx.read(|cx| app.read(cx).notifications.updated.is_some())
-        });
-        cx.read(|cx| {
-            let app = app.read(cx);
-            assert_eq!(
-                app.notifications.updated,
-                Some(crate::workspace::changelog::current_version())
-            );
-            assert_ne!(
-                app.workspace.read(cx).current_route(),
-                crate::workspace::navigation::Route::Changelog,
-                "What's new waits for the notice's link"
-            );
-        });
 
         cx.update(|cx| app.update(cx, |app, cx| app.show_ready_update("9.9.9", cx)));
         cx.run_until_parked();
@@ -3227,21 +2558,6 @@ mod tests {
         );
         wait_until(cx, |cx| {
             cx.read(|cx| crate::application::toasts::is_showing(&failed, cx))
-        });
-
-        cx.update(|cx| {
-            app.update(cx, |app, cx| {
-                crate::application::release_notes::open_whats_new(app, cx)
-            })
-        });
-        cx.read(|cx| {
-            let app = app.read(cx);
-            assert!(app.product.is_none(), "What's new leaves Settings");
-            assert_eq!(
-                app.workspace.read(cx).current_route(),
-                crate::workspace::navigation::Route::Changelog
-            );
-            assert_eq!(app.notifications.updated, None);
         });
 
         let main_window: gpui::AnyWindowHandle = window.into();
@@ -3683,7 +2999,7 @@ mod tests {
                             .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
                         let pinned = crate::workspace::pins::encode(&[
                             crate::workspace::navigation::Route::settings("general"),
-                            crate::workspace::navigation::Route::Calendar,
+                            crate::workspace::navigation::Route::Templates,
                         ])
                         .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
                         sqlx::query(
@@ -3836,7 +3152,7 @@ mod tests {
                         assert!(app.pending_product.is_some());
                         app.workspace.update(cx, |workspace, cx| {
                             workspace.open_route(
-                                crate::workspace::navigation::Route::Calendar,
+                                crate::workspace::navigation::Route::Templates,
                                 false,
                                 cx,
                             );
@@ -3856,101 +3172,7 @@ mod tests {
                 assert!(app.read(cx).product.is_none());
                 assert_eq!(
                     app.read(cx).workspace.read(cx).current_route(),
-                    crate::workspace::navigation::Route::Calendar
-                );
-            });
-            let _ = cx
-                .update(|cx| cx.update_window(main_window, |_, window, _| window.remove_window()));
-            let _ = futures::executor::block_on(runtime.shutdown());
-        }
-
-        {
-            let _quit_guard = QUIT_TEST_LOCK
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            let (_profile, runtime, window, app) = start_app(cx);
-            let main_window: gpui::AnyWindowHandle = window.into();
-            cx.update(|cx| {
-                app.update(cx, |app, cx| {
-                    assert!(!app.native_ready());
-                    app.workspace.update(cx, |workspace, cx| {
-                        workspace.open_route(
-                            crate::workspace::navigation::Route::settings("ai"),
-                            false,
-                            cx,
-                        );
-                    });
-                });
-            });
-            cx.read(|cx| {
-                assert!(app.read(cx).pending_product.is_some());
-            });
-            cx.update(|cx| {
-                app.update(cx, |app, cx| {
-                    crate::application::release_notes::open_changelog_route(app, cx);
-                });
-            });
-            cx.read(|cx| {
-                let app = app.read(cx);
-                assert_eq!(
-                    app.workspace.read(cx).current_route(),
-                    crate::workspace::navigation::Route::Changelog
-                );
-                assert!(app.pending_product.is_some());
-            });
-            wait_until(cx, |cx| {
-                cx.executor().advance_clock(Duration::from_millis(5));
-                cx.read(|cx| {
-                    let app = app.read(cx);
-                    app.native_ready() && app.product.is_some()
-                })
-            });
-            cx.read(|cx| {
-                let app = app.read(cx);
-                let product = app.product.as_ref().unwrap().read(cx);
-                assert_eq!(product.active_section(), "transcription");
-            });
-            let _ = cx
-                .update(|cx| cx.update_window(main_window, |_, window, _| window.remove_window()));
-            let _ = futures::executor::block_on(runtime.shutdown());
-        }
-
-        {
-            let _quit_guard = QUIT_TEST_LOCK
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            let (_profile, runtime, window, app) = start_app(cx);
-            let main_window: gpui::AnyWindowHandle = window.into();
-            cx.update(|cx| {
-                app.update(cx, |app, cx| {
-                    assert!(!app.native_ready());
-                    app.workspace.update(cx, |workspace, cx| {
-                        workspace.open_route(
-                            crate::workspace::navigation::Route::settings("ai"),
-                            false,
-                            cx,
-                        );
-                    });
-                });
-            });
-            cx.read(|cx| {
-                assert!(app.read(cx).pending_product.is_some());
-            });
-            cx.update(|cx| {
-                app.update(cx, |app, cx| {
-                    crate::application::release_notes::open_whats_new(app, cx);
-                });
-            });
-            wait_until(cx, |cx| {
-                cx.executor().advance_clock(Duration::from_millis(5));
-                cx.read(|cx| app.read(cx).native_ready())
-            });
-            cx.read(|cx| {
-                let app = app.read(cx);
-                assert!(app.product.is_none() && app.pending_product.is_none());
-                assert_eq!(
-                    app.workspace.read(cx).current_route(),
-                    crate::workspace::navigation::Route::Changelog
+                    crate::workspace::navigation::Route::Templates
                 );
             });
             let _ = cx
@@ -4251,19 +3473,13 @@ mod tests {
     }
 
     #[gpui::test]
-    fn capture_stop_runs_auto_summary_after_standalone_close_and_dispatches_note_enhanced(
-        cx: &mut gpui::TestAppContext,
-    ) {
+    fn capture_stop_runs_auto_summary_after_standalone_close(cx: &mut gpui::TestAppContext) {
         use std::sync::{
             Mutex,
             atomic::{AtomicBool, AtomicUsize, Ordering},
         };
 
         use futures::{SinkExt, StreamExt, channel::oneshot};
-        use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{header, method},
-        };
 
         struct AbortOnDrop(tokio::task::JoinHandle<()>);
         impl Drop for AbortOnDrop {
@@ -4275,8 +3491,6 @@ mod tests {
         let _capture_lock =
             futures::executor::block_on(crate::meeting::capture::CAPTURE_TEST_LOCK.lock());
         let fixture = open_app_with_detached_note(cx);
-        let delivered = Arc::new(AtomicUsize::new(0));
-        let delivered_hook = delivered.clone();
         let closing_session = SessionId("closing-eligible-session".into());
         let finalized_sentence = "We agreed to ship the pricing update next Tuesday after legal and finance finish signing off on every enterprise billing clause across all regions and notify customers immediately after launch.";
         let closing_transcript = json!(
@@ -4304,7 +3518,7 @@ mod tests {
         let finalized_sent_ws = finalized_sent.clone();
         let closing_sid = closing_session.clone();
 
-        let (server, stt_url, _stt_task) = futures::executor::block_on(
+        let (stt_url, _stt_task) = futures::executor::block_on(
             fixture
                 .runtime
                 .service(move |services| async move {
@@ -4483,27 +3697,7 @@ mod tests {
                         )
                         .await
                         .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-
-                    let server = MockServer::start().await;
-                    Mock::given(method("POST"))
-                        .and(header("x-grail-event", "note.enhanced"))
-                        .respond_with(move |_: &wiremock::Request| {
-                            delivered_hook.fetch_add(1, Ordering::SeqCst);
-                            ResponseTemplate::new(204)
-                        })
-                        .mount(&server)
-                        .await;
-                    let secret = grail_db_app::generate_webhook_secret();
-                    grail_db_app::insert_webhook_endpoint(
-                        services.db.pool(),
-                        "hook-note-enhanced",
-                        &server.uri(),
-                        &secret,
-                        r#"["note.enhanced"]"#,
-                    )
-                    .await
-                    .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-                    Ok((server, stt_url, AbortOnDrop(stt_task)))
+                    Ok((stt_url, AbortOnDrop(stt_task)))
                 })
                 .unwrap()
                 .receive(),
@@ -4605,9 +3799,6 @@ mod tests {
                 app.services.as_mut().unwrap().capture = capture.clone();
             });
             cx.global_mut::<crate::meeting::MeetingServices>().capture = capture.clone();
-            let existing = cx
-                .global::<crate::meeting::ai_view::AiViewServices>()
-                .clone();
             let ai = Arc::new(
                 crate::meeting::ai::AiServices::new(
                     fixture.runtime.clone(),
@@ -4615,16 +3806,11 @@ mod tests {
                         let provider = provider.clone();
                         Box::pin(async move { Ok(provider) })
                     }),
-                    existing.ai.execute.clone(),
                     Arc::new(move |session| capture_for_ai.is_active(session)),
                 )
                 .unwrap(),
             );
-            cx.set_global(crate::meeting::ai_view::AiViewServices {
-                ai,
-                context: existing.context,
-                approvals: existing.approvals,
-            });
+            cx.set_global(crate::meeting::ai_view::AiViewServices { ai });
             let uploads = crate::meeting::upload::Uploads::global(cx);
             cx.subscribe(&uploads, move |_, event, _| {
                 if let crate::meeting::upload::UploadEvent::Transcribed(session) = event {
@@ -4800,9 +3986,6 @@ mod tests {
         let _ = release_tx.send(());
         wait_until(cx, |cx| {
             cx.executor().advance_clock(Duration::from_millis(5));
-            if delivered.load(Ordering::SeqCst) != 1 {
-                return false;
-            }
             let sid = fixture.session_id.clone();
             futures::executor::block_on(
                 fixture
@@ -4830,9 +4013,7 @@ mod tests {
                 })
             })
         });
-        assert_eq!(delivered.load(Ordering::SeqCst), 1);
 
-        drop(server);
         let _ =
             cx.update(|cx| cx.update_window(fixture.main_window, |_, win, _| win.remove_window()));
         let _ = futures::executor::block_on(fixture.runtime.shutdown());
@@ -5609,308 +4790,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a11y_actions_cannot_write_while_paused_and_quit_toast_stays_operable() {
-        use futures::channel::oneshot;
-        use gpui::accesskit;
-
-        let _quit_guard = QUIT_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        crate::platform::os::go_headless();
-
-        let profile = tempfile::tempdir().unwrap();
-        let (runtime, ready) = crate::runtime_bridge::start(desktop_runtime::Profile {
-            database: profile.path().join("library.sqlite"),
-        })
-        .unwrap();
-        let mut state = runtime.state();
-        while matches!(
-            *state.borrow_and_update(),
-            desktop_runtime::RuntimeState::Starting
-        ) {
-            futures::executor::block_on(state.changed()).unwrap();
-        }
-        futures::executor::block_on(
-            runtime
-                .submit(|services| async move {
-                    sqlx::query("INSERT INTO app_settings (id, value_json) VALUES (?, 'false')")
-                        .bind(crate::product::onboarding::NEEDED_KEY)
-                        .execute(services.db.pool())
-                        .await
-                        .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-                    sqlx::query(
-                        "INSERT INTO humans (id, name, pinned, pin_order) VALUES ('contact-a11y', 'Ada Lovelace', 0, NULL)",
-                    )
-                    .execute(services.db.pool())
-                    .await
-                    .map(|_| ())
-                    .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let created = futures::executor::block_on(
-            runtime
-                .create_note("Original A11y Title".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let session_id = created.summary.id;
-
-        let root_path = profile.path().to_path_buf();
-        let rt = runtime.clone();
-        let window = crate::ui::a11y::TestA11yWindow::open(
-            gpui::size(gpui::px(1200.), gpui::px(800.)),
-            |cx| {
-                cx.set_global(crate::i18n::LocaleState::default());
-            },
-            move |window, cx| {
-                ApplicationView::new(
-                    rt,
-                    ready,
-                    crate::launch::Storage {
-                        channel: None,
-                        root: root_path.clone(),
-                        database_dir: root_path.clone(),
-                        pointer: Some(root_path.join("storage.json")),
-                    },
-                    window,
-                    cx,
-                )
-            },
-        );
-
-        let wait_a11y = |pred: &mut dyn FnMut() -> bool| {
-            for _ in 0..4000 {
-                window.platform.dispatcher.run_until_parked();
-                if pred() {
-                    return;
-                }
-                window
-                    .platform
-                    .dispatcher
-                    .advance_clock(Duration::from_millis(5));
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            panic!("timed out waiting for a11y test condition");
-        };
-
-        wait_a11y(&mut || window.update_view(|app, _, _| app.native_ready()));
-
-        window.update_view(|app, _, cx| {
-            app.workspace.update(cx, |workspace, cx| {
-                workspace.open_route(crate::workspace::navigation::Route::Contacts, false, cx);
-            });
-        });
-        let mut pin_node_id = None;
-        wait_a11y(&mut || {
-            let tree = window.draw_tree();
-            if let Some(node) = tree.try_find(accesskit::Role::Button, "Pin contact") {
-                pin_node_id = Some(node.id);
-                true
-            } else {
-                false
-            }
-        });
-        let pin_node_id = pin_node_id.expect("Pin contact a11y button should exist");
-
-        let pause_rx = {
-            let pause = window.update_view(|app, _, cx| app.pause_writers(cx));
-            let (tx, rx) = oneshot::channel();
-            window.app.update(|cx| {
-                cx.spawn(async move |_| {
-                    let _ = tx.send(pause.await);
-                })
-                .detach();
-            });
-            rx
-        };
-        let mut pause_rx = pause_rx;
-        wait_a11y(&mut || {
-            pause_rx
-                .try_recv()
-                .ok()
-                .flatten()
-                .transpose()
-                .unwrap()
-                .is_some()
-        });
-
-        window.press(pin_node_id);
-        let paused_tree = window.draw_tree();
-        assert!(
-            paused_tree
-                .all()
-                .into_iter()
-                .any(|node| node.role() == accesskit::Role::Group
-                    && node.raw().is_hidden()
-                    && node.raw().is_disabled()),
-            "paused content scope must be hidden and disabled in AccessKit"
-        );
-        window.press(pin_node_id);
-        futures::executor::block_on(runtime.flush().unwrap().receive()).unwrap();
-        let pinned_after_pause: i64 = futures::executor::block_on(
-            runtime
-                .read(CancellationToken::new(), |services| async move {
-                    let row = services
-                        .executor
-                        .execute(
-                            "SELECT pinned FROM humans WHERE id = 'contact-a11y'".into(),
-                            vec![],
-                        )
-                        .await
-                        .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-                    Ok(row[0]["pinned"].as_i64().unwrap_or(-1))
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        assert_eq!(
-            pinned_after_pause, 0,
-            "a11y press must not toggle contact pin while writers are paused"
-        );
-
-        let sid = session_id.clone();
-        window.update_view(move |app, _, cx| {
-            app.resume_writers(cx);
-            app.workspace.update(cx, |workspace, cx| {
-                workspace.open_route(crate::workspace::navigation::Route::Session(sid), false, cx);
-            });
-        });
-        let mut title_node_id = None;
-        wait_a11y(&mut || {
-            let tree = window.draw_tree();
-            let editor_loaded = window.update_view(|app, _, cx| {
-                app.editor
-                    .as_ref()
-                    .is_some_and(|editor| editor.read(cx).is_loaded())
-            });
-            if editor_loaded
-                && let Some(node) = tree.try_find(accesskit::Role::TextInput, "Session title")
-                && node.value() == Some("Original A11y Title")
-            {
-                title_node_id = Some(node.id);
-                true
-            } else {
-                false
-            }
-        });
-        let title_node_id = title_node_id.expect("Session title a11y input should exist");
-
-        let mut pause_rx = {
-            let pause = window.update_view(|app, _, cx| app.pause_writers(cx));
-            let (tx, rx) = oneshot::channel();
-            window.app.update(|cx| {
-                cx.spawn(async move |_| {
-                    let _ = tx.send(pause.await);
-                })
-                .detach();
-            });
-            rx
-        };
-        wait_a11y(&mut || {
-            pause_rx
-                .try_recv()
-                .ok()
-                .flatten()
-                .transpose()
-                .unwrap()
-                .is_some()
-        });
-
-        window.a11y_action(accesskit::ActionRequest {
-            action: accesskit::Action::SetValue,
-            target_tree: accesskit::TreeId::ROOT,
-            target_node: title_node_id,
-            data: Some(accesskit::ActionData::Value("Injected Title".into())),
-        });
-        window.a11y_action(accesskit::ActionRequest {
-            action: accesskit::Action::Blur,
-            target_tree: accesskit::TreeId::ROOT,
-            target_node: title_node_id,
-            data: None,
-        });
-        futures::executor::block_on(runtime.flush().unwrap().receive()).unwrap();
-        let check_sid = session_id.0.clone();
-        let stored_title: String = futures::executor::block_on(
-            runtime
-                .read(CancellationToken::new(), move |services| async move {
-                    let row = services
-                        .executor
-                        .execute(
-                            "SELECT title FROM sessions WHERE id = ?".into(),
-                            vec![json!(check_sid)],
-                        )
-                        .await
-                        .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-                    Ok(row[0]["title"].as_str().unwrap_or_default().to_owned())
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        assert_eq!(
-            stored_title, "Original A11y Title",
-            "a11y SetValue + Blur must not rename note while writers are paused"
-        );
-
-        let (flush_started_tx, mut flush_started_rx) = oneshot::channel::<()>();
-        let (release_flush, held_flush) = oneshot::channel::<()>();
-        let flush_started_tx = Arc::new(std::sync::Mutex::new(Some(flush_started_tx)));
-        futures::executor::block_on(
-            runtime
-                .register_flush(Box::new(move || {
-                    let started = flush_started_tx.clone();
-                    Box::pin(async move {
-                        if let Some(tx) = started.lock().unwrap().take() {
-                            let _ = tx.send(());
-                        }
-                        let _ = held_flush.await;
-                        Ok(())
-                    })
-                }))
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-
-        window.update_view(|app, _, cx| {
-            app.resume_writers(cx);
-            app.request_quit(cx);
-        });
-        wait_a11y(&mut || flush_started_rx.try_recv().ok().flatten().is_some());
-        window
-            .platform
-            .dispatcher
-            .advance_clock(Duration::from_secs(13));
-        wait_a11y(&mut || window.update_view(|app, _, _| app.closing && app.drain_timed_out));
-
-        let quit_tree = window.draw_tree();
-        let alert = quit_tree
-            .all()
-            .into_iter()
-            .find(|node| node.role() == accesskit::Role::Alert)
-            .expect("timed-out quit toast should appear as an AccessKit Alert");
-        assert!(
-            !alert.raw().is_hidden() && !alert.disabled(),
-            "quit toast must remain visible and enabled to screen readers"
-        );
-        let quit_action_button = alert
-            .items(accesskit::Role::Button)
-            .into_iter()
-            .next()
-            .expect("quit toast must expose its primary action button");
-        window.press(quit_action_button.id);
-        wait_a11y(&mut || window.update_view(|app, _, _| app.drained && !app.closing));
-
-        let _ = release_flush.send(());
-        let _ = futures::executor::block_on(runtime.shutdown());
-    }
-
     #[gpui::test]
     fn update_triggered_quit_abort_before_shutdown_resumes_writers(cx: &mut gpui::TestAppContext) {
         use futures::channel::oneshot;
@@ -5998,52 +4877,6 @@ mod tests {
         });
         verify_editable_and_flush(&fixture, "update-sync-abort", cx);
 
-        let _ = futures::executor::block_on(fixture.runtime.shutdown());
-    }
-
-    #[gpui::test]
-    fn narrow_docked_note_and_chat_share_a_row_clear_of_window_controls(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let fixture = open_app_with_detached_note(cx);
-        let mut visual = gpui::VisualTestContext::from_window(fixture.main_window, cx);
-        visual.simulate_resize(gpui::size(gpui::px(820.), gpui::px(620.)));
-        visual.simulate_window_decorations_change(
-            fixture.main_window,
-            gpui::Decorations::Client {
-                tiling: Default::default(),
-            },
-        );
-        visual.update(|window, cx| {
-            let chat = fixture
-                .app_entity
-                .read(cx)
-                .workspace
-                .read(cx)
-                .chat()
-                .clone();
-            chat.update(cx, |chat, cx| {
-                chat.event(crate::chat::state::ChatEvent::OpenRightPanel, window, cx)
-            });
-        });
-        visual.run_until_parked();
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        let more = visual.debug_bounds("note-more").unwrap();
-        let close = visual.debug_bounds("chat-close").unwrap();
-        assert!(more.right() <= close.left() && close.right() <= gpui::px(820.));
-        assert!((more.center().y - close.center().y).abs() <= gpui::px(1.));
-        if cfg!(target_os = "macos") {
-            assert!(visual.debug_bounds("window-drag").is_none());
-            assert!(more.top() < gpui::px(32.));
-        } else {
-            let drag = visual.debug_bounds("window-drag").unwrap();
-            assert_eq!(drag.top(), gpui::px(0.));
-            assert!(drag.contains(&gpui::point(gpui::px(410.), gpui::px(16.))));
-            assert!(drag.bottom() <= more.top() && drag.bottom() <= close.top());
-            if cfg!(target_os = "windows") {
-                assert!(drag.left() > gpui::px(0.) && drag.right() < close.left());
-            }
-        }
         let _ = futures::executor::block_on(fixture.runtime.shutdown());
     }
 
@@ -7205,8 +6038,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_save_failing_after_leaving_for_the_calendar_is_shown(cx: &mut gpui::TestAppContext) {
-        fail_while_offscreen(crate::workspace::navigation::Route::Calendar, cx);
+    fn a_save_failing_after_leaving_for_templates_is_shown(cx: &mut gpui::TestAppContext) {
+        fail_while_offscreen(crate::workspace::navigation::Route::Templates, cx);
     }
 
     fn input(
@@ -7934,153 +6767,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn moving_a_note_that_still_saves_in_the_background_is_refused(cx: &mut gpui::TestAppContext) {
-        let _capture_lock =
-            futures::executor::block_on(crate::meeting::capture::CAPTURE_TEST_LOCK.lock());
-        let fixture = open_app_with_detached_note(cx);
-        let saving = fixture.session_id.clone();
-        let next = futures::executor::block_on(
-            fixture
-                .runtime
-                .create_note("Next meeting".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap()
-        .summary
-        .id;
-        futures::executor::block_on(
-            fixture.runtime
-                .submit(|services| async move {
-                    services
-                        .executor
-                        .execute(
-                            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_stt_provider', '\"\"')".into(),
-                            vec![],
-                        )
-                        .await
-                        .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let provider_services = crate::meeting::config::ProviderServices {
-            runtime: fixture.runtime.clone(),
-            local: Arc::new(|_| {
-                Box::pin(async { Err(ServiceError::Unsupported("No on-device engine.".into())) })
-            }),
-            on_device: Arc::new(|| Box::pin(async { Default::default() })),
-        };
-        let storage = Arc::new(super::super::ProfileStorage {
-            root: fixture._profile.path().to_path_buf(),
-            vault: fixture._profile.path().to_path_buf(),
-        });
-        let capture = crate::meeting::capture::CaptureService::spawn(
-            fixture.runtime.clone(),
-            Arc::new(grail_audio_mock::MockAudio::new(1)),
-            storage,
-            provider_services.start_resolver(),
-        )
-        .unwrap();
-        let mut ready_rx = capture.devices().unwrap();
-        wait_until(cx, |_| ready_rx.try_recv().is_ok());
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, _| {
-                app.services.as_mut().unwrap().capture = capture.clone();
-            });
-            cx.global_mut::<crate::meeting::MeetingServices>().capture = capture.clone();
-        });
-        let record = |session: &SessionId, cx: &mut gpui::TestAppContext| {
-            let mut started = capture.start(session.clone()).unwrap();
-            wait_until(cx, |cx| {
-                fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-                matches!(started.try_recv(), Ok(Ok(())))
-            });
-            wait_until(cx, |cx| {
-                fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-                cx.read(|cx| {
-                    crate::meeting::live::LiveState::global(cx)
-                        .unwrap()
-                        .read(cx)
-                        .session(session)
-                        .is_some_and(|live| live.live())
-                })
-            });
-        };
-
-        record(&saving, cx);
-        let release = capture.hold_finish();
-        let mut stopped = capture.stop().unwrap();
-        wait_until(cx, |_| matches!(stopped.try_recv(), Ok(Ok(()))));
-        record(&next, cx);
-        assert_eq!(capture.saving_in_background(), vec![saving.clone()]);
-
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, cx| {
-                app.workspace.update(cx, |workspace, cx| {
-                    workspace.handle_note(
-                        &crate::workspace::OpenNote::Move {
-                            ids: Arc::from([saving.clone()]),
-                            folder: "Clients".into(),
-                            create: true,
-                        },
-                        cx,
-                    )
-                })
-            })
-        });
-        cx.run_until_parked();
-        futures::executor::block_on(fixture.runtime.flush().unwrap().receive()).unwrap();
-        cx.run_until_parked();
-        let folder = |session: &SessionId| {
-            let session = session.clone();
-            futures::executor::block_on(
-                fixture
-                    .runtime
-                    .submit(move |services| async move {
-                        services
-                            .executor
-                            .execute(
-                                "SELECT folder_path FROM sessions WHERE id = ?".into(),
-                                vec![serde_json::json!(session)],
-                            )
-                            .await
-                            .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                    })
-                    .unwrap()
-                    .receive(),
-            )
-            .unwrap()[0]["folder_path"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned()
-        };
-        assert_eq!(folder(&saving), "", "a note still saving was filed");
-
-        drop(release);
-        wait_until(cx, |cx| {
-            fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-            !capture.is_active(&saving)
-        });
-        let audio = capture.audio_path(saving.clone()).unwrap();
-        let audio = futures::executor::block_on(audio).unwrap().unwrap();
-        assert!(audio.exists(), "{audio:?}");
-
-        let mut stopped = capture.stop().unwrap();
-        wait_until(cx, |_| matches!(stopped.try_recv(), Ok(Ok(()))));
-        wait_until(cx, |cx| {
-            fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-            !capture.is_active(&next)
-        });
-        let _ = cx.update(|cx| {
-            let _ = cx.update_window(fixture.detached_window, |_, win, _| win.remove_window());
-            cx.update_window(fixture.main_window, |_, win, _| win.remove_window())
-        });
-        let _ = futures::executor::block_on(fixture.runtime.shutdown());
-    }
-
-    #[gpui::test]
     fn a_locked_app_replaces_the_detached_note_window_title(cx: &mut gpui::TestAppContext) {
         let fixture = open_app_with_detached_note(cx);
         let title = |cx: &mut gpui::TestAppContext| {
@@ -8240,176 +6926,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn renaming_or_deleting_a_folder_never_moves_a_note_still_recording_or_saving(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let _capture_lock =
-            futures::executor::block_on(crate::meeting::capture::CAPTURE_TEST_LOCK.lock());
-        let fixture = open_app_with_detached_note(cx);
-        let saving = fixture.session_id.clone();
-        let live = futures::executor::block_on(
-            fixture
-                .runtime
-                .create_note("Next meeting".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap()
-        .summary
-        .id;
-        for (session, folder) in [(&saving, "Clients"), (&live, "Partners")] {
-            futures::executor::block_on(crate::workspace::folder_picker::move_notes(
-                &fixture.runtime,
-                Arc::from([session.clone()]),
-                folder.into(),
-                true,
-            ))
-            .unwrap();
-        }
-        futures::executor::block_on(
-            fixture.runtime
-                .submit(|services| async move {
-                    services
-                        .executor
-                        .execute(
-                            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_stt_provider', '\"\"')".into(),
-                            vec![],
-                        )
-                        .await
-                        .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let provider_services = crate::meeting::config::ProviderServices {
-            runtime: fixture.runtime.clone(),
-            local: Arc::new(|_| {
-                Box::pin(async { Err(ServiceError::Unsupported("No on-device engine.".into())) })
-            }),
-            on_device: Arc::new(|| Box::pin(async { Default::default() })),
-        };
-        let storage = Arc::new(super::super::ProfileStorage {
-            root: fixture._profile.path().to_path_buf(),
-            vault: fixture._profile.path().to_path_buf(),
-        });
-        let capture = crate::meeting::capture::CaptureService::spawn(
-            fixture.runtime.clone(),
-            Arc::new(grail_audio_mock::MockAudio::new(1)),
-            storage,
-            provider_services.start_resolver(),
-        )
-        .unwrap();
-        let mut ready_rx = capture.devices().unwrap();
-        wait_until(cx, |_| ready_rx.try_recv().is_ok());
-        cx.update(|cx| {
-            fixture.app_entity.update(cx, |app, _| {
-                app.services.as_mut().unwrap().capture = capture.clone();
-            });
-            cx.global_mut::<crate::meeting::MeetingServices>().capture = capture.clone();
-        });
-        let record = |session: &SessionId, cx: &mut gpui::TestAppContext| {
-            let mut started = capture.start(session.clone()).unwrap();
-            wait_until(cx, |cx| {
-                fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-                matches!(started.try_recv(), Ok(Ok(())))
-            });
-            wait_until(cx, |cx| {
-                fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-                cx.read(|cx| {
-                    crate::meeting::live::LiveState::global(cx)
-                        .unwrap()
-                        .read(cx)
-                        .session(session)
-                        .is_some_and(|live| live.live())
-                })
-            });
-        };
-
-        record(&saving, cx);
-        let release = capture.hold_finish();
-        let mut stopped = capture.stop().unwrap();
-        wait_until(cx, |_| matches!(stopped.try_recv(), Ok(Ok(()))));
-        record(&live, cx);
-        assert_eq!(capture.saving_in_background(), vec![saving.clone()]);
-
-        let renamed = futures::executor::block_on(
-            crate::workspace::folders::rename(
-                &fixture.runtime,
-                "Clients".into(),
-                "Customers".into(),
-                Some(capture.clone()),
-            )
-            .unwrap()
-            .receive(),
-        );
-        let deleted = futures::executor::block_on(
-            crate::workspace::folders::delete(
-                &fixture.runtime,
-                "Partners".into(),
-                Some(capture.clone()),
-            )
-            .unwrap()
-            .receive(),
-        );
-        let folder = |session: &SessionId| {
-            let session = session.clone();
-            futures::executor::block_on(
-                fixture
-                    .runtime
-                    .submit(move |services| async move {
-                        services
-                            .executor
-                            .execute(
-                                "SELECT folder_path FROM sessions WHERE id = ?".into(),
-                                vec![serde_json::json!(session)],
-                            )
-                            .await
-                            .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                    })
-                    .unwrap()
-                    .receive(),
-            )
-            .unwrap()[0]["folder_path"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned()
-        };
-        assert_eq!(
-            folder(&saving),
-            "Clients",
-            "a folder holding a note still saving was renamed"
-        );
-        assert_eq!(
-            folder(&live),
-            "Partners",
-            "a folder holding a live recording was deleted"
-        );
-        assert!(renamed.is_err() && deleted.is_err());
-
-        drop(release);
-        wait_until(cx, |cx| {
-            fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-            !capture.is_active(&saving)
-        });
-        let audio = capture.audio_path(saving.clone()).unwrap();
-        let audio = futures::executor::block_on(audio).unwrap().unwrap();
-        assert!(audio.exists(), "{audio:?}");
-
-        let mut stopped = capture.stop().unwrap();
-        wait_until(cx, |_| matches!(stopped.try_recv(), Ok(Ok(()))));
-        wait_until(cx, |cx| {
-            fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-            !capture.is_active(&live)
-        });
-        let _ = cx.update(|cx| {
-            let _ = cx.update_window(fixture.detached_window, |_, win, _| win.remove_window());
-            cx.update_window(fixture.main_window, |_, win, _| win.remove_window())
-        });
-        let _ = futures::executor::block_on(fixture.runtime.shutdown());
-    }
-
-    #[gpui::test]
     fn quit_past_the_capture_cap_still_keeps_an_unsaved_title(cx: &mut gpui::TestAppContext) {
         let fixture = open_app_with_detached_note(cx);
         let mut gated = install_gated_capture(&fixture, cx);
@@ -8465,14 +6981,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn note_editor_manual_generate_summary_dispatches_note_enhanced(cx: &mut gpui::TestAppContext) {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-
+    fn note_editor_manual_generate_summary_saves_the_summary(cx: &mut gpui::TestAppContext) {
         use futures::StreamExt as _;
-        use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{header, method},
-        };
 
         struct ManualSummaryProvider;
         impl crate::meeting::ai::ProviderAdapter for ManualSummaryProvider {
@@ -8500,8 +7010,6 @@ mod tests {
         }
 
         let fixture = open_app_with_detached_note(cx);
-        let delivered = Arc::new(AtomicUsize::new(0));
-        let delivered_hook = delivered.clone();
         let sid = fixture.session_id.clone();
         let sentence = "We reviewed the enterprise security checklist and confirmed the pilot launch timeline with legal and engineering leads across all regions for next week and agreed to notify customer teams immediately after sign-off.";
         let transcript_words = json!(
@@ -8519,7 +7027,7 @@ mod tests {
         )
         .to_string();
 
-        let _server = futures::executor::block_on(
+        futures::executor::block_on(
             fixture
                 .runtime
                 .service(move |services| async move {
@@ -8551,26 +7059,7 @@ mod tests {
                         )
                         .await
                         .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-                    let server = MockServer::start().await;
-                    Mock::given(method("POST"))
-                        .and(header("x-grail-event", "note.enhanced"))
-                        .respond_with(move |_: &wiremock::Request| {
-                            delivered_hook.fetch_add(1, Ordering::SeqCst);
-                            ResponseTemplate::new(204)
-                        })
-                        .mount(&server)
-                        .await;
-                    let secret = grail_db_app::generate_webhook_secret();
-                    grail_db_app::insert_webhook_endpoint(
-                        services.db.pool(),
-                        "hook-manual-note-enhanced",
-                        &server.uri(),
-                        &secret,
-                        r#"["note.enhanced"]"#,
-                    )
-                    .await
-                    .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-                    Ok(server)
+                    Ok(())
                 })
                 .unwrap()
                 .receive(),
@@ -8578,9 +7067,6 @@ mod tests {
         .unwrap();
 
         cx.update(|cx| {
-            let existing = cx
-                .global::<crate::meeting::ai_view::AiViewServices>()
-                .clone();
             let ai = Arc::new(
                 crate::meeting::ai::AiServices::new(
                     fixture.runtime.clone(),
@@ -8589,16 +7075,11 @@ mod tests {
                             Arc::new(ManualSummaryProvider);
                         Box::pin(async move { Ok(provider) })
                     }),
-                    existing.ai.execute.clone(),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
             );
-            cx.set_global(crate::meeting::ai_view::AiViewServices {
-                ai,
-                context: existing.context,
-                approvals: existing.approvals,
-            });
+            cx.set_global(crate::meeting::ai_view::AiViewServices { ai });
         });
 
         let note = cx.read(|cx| {
@@ -8614,9 +7095,33 @@ mod tests {
 
         wait_until(cx, |cx| {
             cx.executor().advance_clock(Duration::from_millis(5));
-            delivered.load(Ordering::SeqCst) >= 1
+            let sid = fixture.session_id.clone();
+            futures::executor::block_on(
+                fixture
+                    .runtime
+                    .read(CancellationToken::new(), move |services| async move {
+                        services
+                            .executor
+                            .execute(
+                                "SELECT body FROM session_documents
+                                 WHERE session_id = ? AND kind IN ('summary', 'template_output') AND deleted_at IS NULL"
+                                    .into(),
+                                vec![json!(sid)],
+                            )
+                            .await
+                            .map_err(|error| ServiceError::Failed(error.to_string().into()))
+                    })
+                    .unwrap()
+                    .receive(),
+            )
+            .is_ok_and(|rows| {
+                rows.iter().any(|row| {
+                    row["body"]
+                        .as_str()
+                        .is_some_and(|body| body.contains("Customer agreed to pilot"))
+                })
+            })
         });
-        assert_eq!(delivered.load(Ordering::SeqCst), 1);
 
         let _ = futures::executor::block_on(fixture.runtime.shutdown());
     }
@@ -8734,9 +7239,8 @@ mod tests {
         });
 
         let recording_status = cx.read(|cx| RecordingShortcutStatus::global(cx).unwrap());
-        let dictation_status = cx.read(|cx| crate::dictation::DictationStatus::global(cx).unwrap());
         let backend = SpyBackend::default();
-        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone(), None, None)));
+        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone(), None)));
         let spy_controller = cx.new(|cx| {
             RecordingShortcut::new(
                 runtime.clone(),
@@ -8767,7 +7271,6 @@ mod tests {
         wait_until(cx, |_| backend.last().as_deref() == Some(&[]));
         cx.read(|cx| {
             assert!(recording_status.read(cx).capturing_shortcut);
-            assert!(dictation_status.read(cx).capturing_shortcut);
             let product = app.read(cx).product.as_ref().unwrap().read(cx);
             assert_eq!(product.active_section(), "shortcuts");
             assert!(product.is_capturing_shortcut(cx));
@@ -8786,7 +7289,6 @@ mod tests {
         });
         cx.read(|cx| {
             assert!(!recording_status.read(cx).capturing_shortcut);
-            assert!(!dictation_status.read(cx).capturing_shortcut);
             let product = app.read(cx).product.as_ref().unwrap().read(cx);
             assert_eq!(product.active_section(), "shortcuts");
             assert!(!product.is_capturing_shortcut(cx));

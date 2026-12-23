@@ -116,7 +116,6 @@ impl ServiceView {
                 .unwrap_or(false);
             let interval = match surface {
                 Surface::Permissions | Surface::Models => Some(Duration::from_secs(1)),
-                Surface::Imports | Surface::Calendar => Some(Duration::from_secs(2)),
                 _ => None,
             };
             if should_poll && let Some(interval) = interval {

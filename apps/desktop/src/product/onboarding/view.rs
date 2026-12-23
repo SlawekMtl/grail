@@ -1,7 +1,7 @@
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
-use desktop_runtime::{CancellationToken, RuntimeHandle, ServiceError};
-use gpui::{Context, EventEmitter, Global, ScrollHandle, SharedString, Subscription, Task, Window};
+use desktop_runtime::{CancellationToken, ServiceError};
+use gpui::{Context, EventEmitter, Global, ScrollHandle, Subscription, Task, Window};
 
 use super::{
     Access, Permission, PermissionAction, Step, bgm::Bgm, next, permission_action,
@@ -12,7 +12,6 @@ use crate::{
     product::services::{
         Action, Mutation, Operation, Outcome, ProductServices, Request, Scope, Surface,
     },
-    workspace::calendar_sidebar::{self, CalendarRow},
 };
 
 mod sections;
@@ -27,13 +26,7 @@ pub struct State {
     pub microphone: Access,
     pub system_audio: Access,
     pub accessibility: Access,
-    pub calendar: Access,
     pub pending: Option<Permission>,
-    pub enabled_calendars: usize,
-    pub calendars: Vec<CalendarRow>,
-    pub troubleshooting: bool,
-    pub imported: Option<SharedString>,
-    pub importing: bool,
     pub finishing: bool,
     pub finish_failed: bool,
     pub muted: bool,
@@ -49,7 +42,6 @@ impl Global for OnboardingPreview {}
 
 pub struct OnboardingView {
     services: Arc<dyn ProductServices>,
-    runtime: RuntimeHandle,
     steps: &'static [Step],
     current: Step,
     permission_refresh: Option<Task<()>>,
@@ -57,8 +49,6 @@ pub struct OnboardingView {
     state: State,
     live: bool,
     requested: HashSet<Permission>,
-    imports_open: bool,
-    troubleshooting_actions: bool,
     bgm: Option<Bgm>,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
@@ -69,7 +59,6 @@ impl EventEmitter<ProductEvent> for OnboardingView {}
 impl OnboardingView {
     pub fn new(
         services: Arc<dyn ProductServices>,
-        runtime: RuntimeHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -77,7 +66,6 @@ impl OnboardingView {
         let live = !cx.has_global::<OnboardingPreview>();
         let mut this = Self {
             services,
-            runtime,
             steps,
             current: steps[0],
             permission_refresh: None,
@@ -85,8 +73,6 @@ impl OnboardingView {
             state: State::default(),
             live,
             requested: HashSet::new(),
-            imports_open: false,
-            troubleshooting_actions: false,
             bgm: None,
             scroll: ScrollHandle::new(),
             _subscriptions: Vec::new(),
@@ -96,15 +82,11 @@ impl OnboardingView {
             this.bgm = Some(Bgm::play());
             this._subscriptions
                 .push(cx.observe_window_activation(window, |this, window, cx| {
-                    if window.is_window_active()
-                        && matches!(this.current, Step::Permissions | Step::Calendar)
-                    {
+                    if window.is_window_active() && this.current == Step::Permissions {
                         this.refresh_permissions(cx);
-                        this.refresh_calendars(cx);
                     }
                 }));
             this.refresh_permissions(cx);
-            this.refresh_calendars(cx);
             this.after_change(cx);
         } else {
             this.preview(cx);
@@ -145,8 +127,6 @@ impl OnboardingView {
     fn step_id(step: Step) -> &'static str {
         match step {
             Step::Permissions => "permissions",
-            Step::Calendar => "calendar",
-            Step::Imports => "imports",
             Step::Final => "final",
         }
     }
@@ -260,7 +240,6 @@ impl OnboardingView {
                             Permission::Microphone,
                             Permission::SystemAudio,
                             Permission::Accessibility,
-                            Permission::Calendar,
                         ]
                         .into_iter()
                         .find(|permission| permission.id() == &*row.id) else {
@@ -312,7 +291,6 @@ impl OnboardingView {
             Permission::Microphone => &mut self.state.microphone,
             Permission::SystemAudio => &mut self.state.system_audio,
             Permission::Accessibility => &mut self.state.accessibility,
-            Permission::Calendar => &mut self.state.calendar,
         }
     }
 
@@ -386,153 +364,6 @@ impl OnboardingView {
                 cx.notify();
             });
         }));
-    }
-
-    fn refresh_calendars(&mut self, cx: &mut Context<Self>) {
-        if !self.live {
-            return;
-        }
-        let reply = self
-            .runtime
-            .read(CancellationToken::new(), |services| async move {
-                services
-                    .executor
-                    .execute(calendar_sidebar::CALENDAR_QUERY.into(), vec![])
-                    .await
-                    .map_err(|error| ServiceError::Failed(error.to_string().into()))
-            });
-        cx.spawn(async move |this, cx| {
-            let result = async { reply?.receive().await }.await;
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(rows) => {
-                    let calendars = calendar_sidebar::rows(&rows);
-                    this.state.enabled_calendars =
-                        calendars.iter().filter(|row| row.enabled).count();
-                    this.state.calendars = calendars;
-                    cx.notify();
-                }
-                Err(error) => this.fail(error, cx),
-            });
-        })
-        .detach();
-    }
-
-    pub(super) fn toggle_calendar(&mut self, id: Arc<str>, cx: &mut Context<Self>) {
-        if !self.live {
-            return;
-        }
-        let Some(row) = self.state.calendars.iter_mut().find(|row| row.id == id) else {
-            return;
-        };
-        row.enabled = !row.enabled;
-        let enabled = row.enabled;
-        self.state.enabled_calendars = self
-            .state
-            .calendars
-            .iter()
-            .filter(|row| row.enabled)
-            .count();
-        cx.notify();
-        let reply = calendar_sidebar::set_enabled(&self.runtime, id, enabled);
-        cx.spawn(async move |this, cx| {
-            let result = async { reply?.receive().await }.await;
-            let _ = this.update(cx, |this, cx| {
-                this.refresh_calendars(cx);
-                if let Err(error) = result {
-                    this.fail(error, cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    fn connect_apple(&mut self, cx: &mut Context<Self>) {
-        if !self.live || self.state.pending.is_some() {
-            return;
-        }
-        if self.state.calendar == Access::Authorized {
-            let job = self.perform(
-                Surface::Permissions,
-                Action::OpenPermissionSettings,
-                Some(Permission::Calendar.id()),
-                &[],
-            );
-            cx.spawn(async move |this, cx| {
-                if let Err(error) = job.await {
-                    let _ = this.update(cx, |this, cx| this.fail(error, cx));
-                }
-            })
-            .detach();
-            return;
-        }
-        self.state.troubleshooting = true;
-        self.request_calendar(cx);
-    }
-
-    fn request_calendar(&mut self, cx: &mut Context<Self>) {
-        self.requested.insert(Permission::Calendar);
-        self.state.pending = Some(Permission::Calendar);
-        let job = self.perform(
-            Surface::Calendar,
-            Action::ConnectCalendar,
-            Some("apple"),
-            &[],
-        );
-        cx.spawn(async move |this, cx| {
-            let _ = job.await;
-            let _ = this.update(cx, |this, cx| {
-                this.state.pending = None;
-                this.refresh_permissions(cx);
-                this.refresh_calendars(cx);
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-
-    fn open_calendar_settings(&mut self, cx: &mut Context<Self>) {
-        if !self.live {
-            return;
-        }
-        let job = self.perform(
-            Surface::Permissions,
-            Action::OpenPermissionSettings,
-            Some(Permission::Calendar.id()),
-            &[],
-        );
-        cx.spawn(async move |this, cx| {
-            if let Err(error) = job.await {
-                let _ = this.update(cx, |this, cx| this.fail(error, cx));
-            }
-        })
-        .detach();
-    }
-
-    fn import_files(&mut self, cx: &mut Context<Self>) {
-        if !self.live || self.state.importing {
-            cx.notify();
-            return;
-        }
-        self.state.importing = true;
-        let job = self.perform(Surface::Imports, Action::ImportFiles, None, &[]);
-        cx.spawn(async move |this, cx| {
-            let result = job.await;
-            let _ = this.update(cx, |this, cx| {
-                this.state.importing = false;
-                match result {
-                    Ok(_) => {
-                        this.imports_open = true;
-                        this.state.imported = Some("Meetings imported".into());
-                    }
-                    Err(ServiceError::Cancelled) => {}
-                    Err(error) => this.fail(error, cx),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
     }
 
     fn finish(&mut self, cx: &mut Context<Self>) {

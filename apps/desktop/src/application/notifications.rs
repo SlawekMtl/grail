@@ -31,7 +31,6 @@ pub(super) struct Notifications {
     update_failed: bool,
     downloading: bool,
     downloads: Vec<(String, u8)>,
-    pub(super) updated: Option<&'static str>,
     pub(super) restart_held: Option<Arc<str>>,
 }
 
@@ -143,7 +142,6 @@ enum Act {
     Download,
     Install,
     AutomaticRestart,
-    WhatsNew,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -214,7 +212,6 @@ struct Inputs<'a> {
     installing: bool,
     automatic: bool,
     restart: bool,
-    updated: Option<&'a str>,
     locale: &'static str,
 }
 
@@ -360,22 +357,6 @@ fn registry(inputs: &Inputs) -> Vec<Notice> {
         }),
         _ => None,
     });
-    if let Some(version) = inputs.updated.filter(|_| !inputs.live) {
-        let (message, msg_locale) =
-            crate::i18n::tf_resolved_for(locale, "Updated to Grail {0}", &[("0", version)]);
-        notices.push(Notice {
-            action: Some((
-                crate::i18n::t_resolved_for(locale, "What's new"),
-                Act::WhatsNew,
-            )),
-            ..Notice::new(
-                format!("updated:{version}"),
-                message,
-                msg_locale,
-                Lifecycle::Session,
-            )
-        });
-    }
     if !usable_stt && inputs.section != Some("transcription") {
         let message = crate::i18n::t_resolved_for(locale, "Transcription provider needed");
         notices.push(Notice {
@@ -525,21 +506,10 @@ impl ApplicationView {
                                     timezone,
                                     show_folder,
                                     show_tags,
-                                    upcoming_meetings_only,
                                 } = settings::Timeline::new(&snapshot);
-                                let week_start = crate::workspace::calendar::week_start(
-                                    choice(&snapshot, "week_start"),
-                                    crate::product::locale::system_time_locale().as_deref(),
-                                );
                                 this.workspace.update(cx, |workspace, cx| {
                                     workspace.set_timeline_clock(use_24_hour_time, timezone, cx);
-                                    workspace.set_timeline_metadata(
-                                        show_folder,
-                                        show_tags,
-                                        upcoming_meetings_only,
-                                        cx,
-                                    );
-                                    workspace.set_calendar_week_start(week_start, cx);
+                                    workspace.set_timeline_metadata(show_folder, show_tags, cx);
                                     workspace.set_floating_bar_enabled(
                                         snapshot
                                             .get("floating_bar_enabled")
@@ -550,13 +520,8 @@ impl ApplicationView {
                                 });
                                 crate::telemetry::apply_consent(&snapshot);
                                 crate::telemetry::sync_settings_properties(&snapshot);
-                                this.automation.update(cx, |automation, _| {
-                                    automation.set_preferences(snapshot.clone())
-                                });
-                                this.schedule_preferences(snapshot.clone(), cx);
                                 let was_automatic = this.notifications.automatic_updates();
                                 this.notifications.preferences = Some(snapshot);
-                                this.sync_recording_reminder(cx);
                                 match this.notifications.automatic_updates() {
                                     Some(false) => this.clear_pending_update(cx),
                                     Some(true) if was_automatic == Some(false) => {
@@ -568,7 +533,6 @@ impl ApplicationView {
                             }
                             Err(error) => {
                                 this.notifications.preferences = None;
-                                this.cancel_recording_reminder(cx);
                                 this.status(&error.to_string(), cx);
                             }
                         }
@@ -651,7 +615,6 @@ impl ApplicationView {
                 installing: self.update_installing(),
                 automatic: self.notifications.automatic_updates() == Some(true),
                 restart,
-                updated: self.notifications.updated,
                 locale,
             })
         };
@@ -746,9 +709,6 @@ impl ApplicationView {
             toast = toast.description(detail);
         }
         if let Some((label, act)) = notice.action {
-            if act == Act::WhatsNew {
-                toast = toast.keep_on_action();
-            }
             let view = view.clone();
             let locale = crate::i18n::current_locale(cx);
             let restarting = move |seconds: u64| {
@@ -846,7 +806,6 @@ impl ApplicationView {
             Act::Intelligence => self.open_product(ProductRoute::Intelligence, window, cx),
             Act::Download => self.download_update(false, cx),
             Act::Install | Act::AutomaticRestart => self.apply_update(false, cx),
-            Act::WhatsNew => super::release_notes::open_whats_new(self, cx),
         }
     }
 
@@ -951,7 +910,6 @@ mod tests {
             installing: false,
             automatic: false,
             restart: false,
-            updated: None,
             locale: crate::i18n::SOURCE_LOCALE,
         }
     }
@@ -1058,7 +1016,7 @@ mod tests {
     }
 
     #[test]
-    fn automatic_updates_show_only_a_downloaded_update_and_an_update_offers_whats_new() {
+    fn automatic_updates_show_only_a_downloaded_update() {
         let local = ("local_file", "whisper-small");
         let llm = ("claude_code", "sonnet");
         for update in [
@@ -1077,30 +1035,6 @@ mod tests {
             };
             assert!(registry(&automatic).is_empty(), "{update:?}");
         }
-
-        let updated = Inputs {
-            automatic: true,
-            updated: Some("1.2.0"),
-            ..inputs(local, llm)
-        };
-        let notices = registry(&updated);
-        assert_eq!(ids(&notices), ["updated:1.2.0"]);
-        assert_eq!(notices[0].message, "Updated to Grail 1.2.0");
-        assert_eq!(
-            notices[0].action,
-            Some((
-                crate::i18n::LocalizedText::english("What's new"),
-                Act::WhatsNew
-            ))
-        );
-        assert_eq!(notices[0].lifecycle, Lifecycle::Session);
-        assert!(
-            registry(&Inputs {
-                live: true,
-                ..updated
-            })
-            .is_empty()
-        );
     }
 
     #[test]
@@ -1154,10 +1088,7 @@ mod tests {
         );
         assert_eq!(notices[0].lifecycle, Lifecycle::UntilNewer);
 
-        let busy = Inputs {
-            updated: Some("1.1.0"),
-            ..automatic(&older)
-        };
+        let busy = automatic(&older);
         let notices = registry(&busy);
         assert_eq!(
             notices

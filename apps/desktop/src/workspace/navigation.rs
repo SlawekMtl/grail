@@ -4,43 +4,26 @@ use desktop_runtime::SessionId;
 
 pub const MAX_HISTORY: usize = 100;
 pub const MAX_CLOSED: usize = 10;
-pub(crate) const NOTE_SURFACE_MIN_WIDTH: f32 = 500.;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Route {
     Session(SessionId),
-    Contacts,
     Templates,
-    Automations,
-    Folders,
-    Folder(Arc<str>),
-    Human(Arc<str>),
-    Organization(Arc<str>),
     Home,
-    Calendar,
-    Changelog,
     Settings(Arc<str>),
     Onboarding,
-    Edit(Arc<str>),
-    Task(Arc<str>),
-    DailySummary(Arc<str>),
 }
 
 impl Route {
     pub fn settings(section: &str) -> Self {
         match section {
-            "calendar" => Self::Calendar,
-            "automations" => Self::Automations,
-            "folders" => Self::Folders,
             "audio" => Self::Settings("meetings".into()),
             "keyboard" | "hotkeys" => Self::Settings("shortcuts".into()),
             "ai" | "voice" | "dictionary" | "personalization" => {
                 Self::Settings("transcription".into())
             }
-            "data" => Self::Settings("imports".into()),
-            "account" | "profile" | "stats" | "insights" | "app" | "meetings" | "appearance"
-            | "notifications" | "imports" | "developers" | "privacy" | "permissions"
-            | "transcription" | "intelligence" | "dictation" | "shortcuts" | "crm" => {
+            "account" | "profile" | "app" | "meetings" | "appearance" | "notifications"
+            | "privacy" | "permissions" | "transcription" | "intelligence" | "shortcuts" => {
                 Self::Settings(section.into())
             }
             _ => Self::Settings("app".into()),
@@ -48,30 +31,11 @@ impl Route {
     }
 
     pub fn same_resource(&self, other: &Self) -> bool {
-        matches!((self, other), (Self::Settings(_), Self::Settings(_)))
-            || (self.contacts() && other.contacts())
-            || self == other
-    }
-
-    pub fn contacts(&self) -> bool {
-        matches!(
-            self,
-            Self::Contacts | Self::Human(_) | Self::Organization(_)
-        )
+        matches!((self, other), (Self::Settings(_), Self::Settings(_))) || self == other
     }
 
     pub fn custom_sidebar(&self) -> bool {
-        matches!(
-            self,
-            Self::Contacts
-                | Self::Human(_)
-                | Self::Organization(_)
-                | Self::Templates
-                | Self::Automations
-                | Self::Folders
-                | Self::Calendar
-                | Self::Settings(_)
-        )
+        matches!(self, Self::Templates | Self::Settings(_))
     }
 
     pub fn note(&self) -> bool {
@@ -79,7 +43,7 @@ impl Route {
     }
 
     pub fn persistent_pin(&self) -> bool {
-        !matches!(self, Self::Home | Self::Task(_) | Self::DailySummary(_))
+        !matches!(self, Self::Home)
     }
 
     fn historic(&self) -> bool {
@@ -89,19 +53,10 @@ impl Route {
     pub fn label(&self) -> &'static str {
         match self {
             Self::Session(_) => "Note",
-            Self::Contacts | Self::Human(_) | Self::Organization(_) => "Contacts",
             Self::Templates => "Templates",
-            Self::Automations => "Automations",
-            Self::Folders => "Folders",
-            Self::Folder(_) => "Folder",
             Self::Home => "Home",
-            Self::Calendar => "Calendar",
-            Self::Changelog => "What's new",
             Self::Settings(_) => "Settings",
             Self::Onboarding => "Welcome",
-            Self::Edit(_) => "Edit",
-            Self::Task(_) => "Task",
-            Self::DailySummary(_) => "Daily summary",
         }
     }
 
@@ -115,37 +70,20 @@ impl Route {
                     resolved
                 }
             }
-            Self::Contacts
-            | Self::Human(_)
-            | Self::Organization(_)
-            | Self::Templates
-            | Self::Automations
-            | Self::Folders
-            | Self::Folder(_)
-            | Self::Calendar
-            | Self::Settings(_)
-            | Self::Edit(_)
-            | Self::Home => crate::i18n::t_resolved(self.label(), cx),
-            Self::Changelog | Self::Onboarding | Self::Task(_) | Self::DailySummary(_) => {
-                crate::i18n::LocalizedText::english(self.label())
+            Self::Templates | Self::Settings(_) | Self::Home => {
+                crate::i18n::t_resolved(self.label(), cx)
             }
+            Self::Onboarding => crate::i18n::LocalizedText::english(self.label()),
         }
     }
 
     pub fn analytics_view(&self) -> Option<&'static str> {
         Some(match self {
             Self::Session(_) => "sessions",
-            Self::Contacts | Self::Human(_) | Self::Organization(_) => "contacts",
             Self::Templates => "templates",
-            Self::Automations => "automations",
-            Self::Folders | Self::Folder(_) => "folders",
-            Self::Calendar => "calendar",
-            Self::Changelog => "changelog",
             Self::Settings(_) => "settings",
             Self::Onboarding => "onboarding",
-            Self::DailySummary(_) => "daily_summary",
             Self::Home => "empty",
-            Self::Edit(_) | Self::Task(_) => return None,
         })
     }
 }
@@ -531,7 +469,7 @@ mod tests {
         let note = nav.open(note("a"), true, false);
         let settings = nav.open(Route::settings("audio"), true, false);
         assert_eq!(nav.current().unwrap().return_to.as_ref().unwrap().0, note);
-        assert_eq!(nav.open(Route::settings("data"), true, false), settings);
+        assert_eq!(nav.open(Route::settings("app"), true, false), settings);
         assert_eq!(nav.current().unwrap().return_to.as_ref().unwrap().0, note);
         nav.close(note);
         assert!(nav.current().unwrap().return_to.is_none());
@@ -548,7 +486,6 @@ mod tests {
         for old in ["keyboard", "hotkeys"] {
             assert_eq!(Route::settings(old), Route::Settings("shortcuts".into()));
         }
-        assert_eq!(Route::settings("folders"), Route::Folders);
         assert_eq!(Route::settings("removed"), Route::Settings("app".into()));
     }
 }

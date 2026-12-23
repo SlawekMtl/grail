@@ -283,18 +283,13 @@ mod tests {
                             Box::pin(async move { Ok(provider) })
                         }
                     }),
-                    Arc::new(|_, _, _| Box::pin(async { Ok(serde_json::Value::Null) })),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
             );
             let events = Arc::new(Mutex::new(Vec::new()));
             let (jobs, subscription) = cx.update(|cx| {
-                cx.set_global(AiViewServices {
-                    ai,
-                    context: crate::meeting::context::resolver(runtime.clone()),
-                    approvals: crate::meeting::tools::Approvals::default(),
-                });
+                cx.set_global(AiViewServices { ai });
                 let jobs = SummaryJobs::global(cx);
                 let events = events.clone();
                 let subscription = cx.subscribe(&jobs, move |_, event, _| {

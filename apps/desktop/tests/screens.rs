@@ -2,7 +2,6 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use desktop_gpui::{
     application::ApplicationView,
-    chat::{ChatView, state::ChatEvent},
     meeting::{
         floating::{FloatingBar, container_size, shows_expand},
         live::{CaptureMode, LiveMeeting, LiveState, SessionMode},
@@ -22,7 +21,6 @@ use grail_listener_core::LiveTranscriptSegment;
 use grail_transcript::{ChannelProfile, SegmentKey, SegmentWord};
 
 const WINDOW: (f32, f32) = (910., 600.);
-const STAR_PROMPT_STAR: (f32, f32) = (710., 79.);
 
 fn main() {
     let Some(out) = std::env::var_os("GRAIL_SCREENS_DIR").map(PathBuf::from) else {
@@ -56,11 +54,7 @@ fn main() {
         desktop_gpui::i18n::set_locale("en", cx);
     });
     cx.update(|cx| {
-        use desktop_gpui::{meeting::upload::FilesGlobal, product, workspace::task};
-        cx.set_global(product::local::imports::InstalledAppsOverride(Arc::new(
-            Apps(vec![]),
-        )));
-        cx.set_global(task::GithubOverride(Arc::new(Github)));
+        use desktop_gpui::meeting::upload::FilesGlobal;
         cx.set_global(FilesGlobal(std::rc::Rc::new(NoFiles)));
     });
     #[cfg(debug_assertions)]
@@ -100,22 +94,11 @@ fn main() {
     pointer(&mut cx, window, 520., 277.);
     capture(&mut cx, window, &out, "empty-hover");
     pointer(&mut cx, window, 600., 30.);
-    chat(&mut cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    capture(&mut cx, window, &out, "chat-setup");
-    chat(&mut cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
     seed(&runtime, &out);
     settle(&mut cx);
     #[cfg(debug_assertions)]
     if let Some(release) = held_startup {
         startup_error(&mut cx, window, release, &out);
-        return;
-    }
-    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("chat-edits") {
-        chat_edits(&mut cx, window, &runtime, &out);
         return;
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("ai-features") {
@@ -127,7 +110,7 @@ fn main() {
         return;
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("navigation") {
-        navigation(&mut cx, window, &runtime, &out);
+        navigation(&mut cx, window, &out);
         return;
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("drawer") {
@@ -136,10 +119,6 @@ fn main() {
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("list-sidebars") {
         list_sidebars(&mut cx, window, &out);
-        return;
-    }
-    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("dictation") {
-        dictation(&mut cx, &out);
         return;
     }
     if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("toasts") {
@@ -178,10 +157,6 @@ fn main() {
         header_tabs(&mut cx, window, &runtime, &out);
         return;
     }
-    if std::env::var("GRAIL_SCREENS_ONLY").as_deref() == Ok("star-prompt") {
-        star_prompt(&mut cx, window, &out);
-        return;
-    }
 
     capture(&mut cx, window, &out, "main");
     type_text(&mut cx, window, &["secondary-k"]);
@@ -198,31 +173,6 @@ fn main() {
     scroll(&mut cx, window, -260.);
     capture(&mut cx, window, &out, "timeline-scrolled");
     scroll(&mut cx, window, 1000.);
-    chat(&mut cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    capture(&mut cx, window, &out, "chat-empty");
-    chat(&mut cx, window, |chat, _, cx| chat.toggle_history(cx));
-    capture(&mut cx, window, &out, "chat-history");
-    chat(&mut cx, window, |chat, _, cx| {
-        chat.select_group("g-launch".into(), cx)
-    });
-    capture(&mut cx, window, &out, "chat-thread");
-    chat(&mut cx, window, |chat, _, cx| {
-        chat.select_group("g-hiring".into(), cx)
-    });
-    capture(&mut cx, window, &out, "chat-activity");
-    chat(&mut cx, window, |chat, _, cx| {
-        chat.select_group("g-launch".into(), cx)
-    });
-    chat(&mut cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::OpenRightPanel, window, cx)
-    });
-    capture(&mut cx, window, &out, "chat-right");
-    chat(&mut cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-    chat_composer(&mut cx, window, &runtime, &out);
     open(&mut cx, window, Route::Session(SessionId("s-sync".into())));
     click(&mut cx, window, 888., 23.);
     capture(&mut cx, window, &out, "note-menu");
@@ -258,13 +208,9 @@ fn main() {
     type_text(&mut cx, window, &["escape"]);
     meeting(&mut cx, window, &runtime, profile.path(), &out);
     transcript_files(&mut cx, window, profile.path(), &out);
-    dictation(&mut cx, &out);
-    contacts(&mut cx, window, &out);
     timeline_details(&mut cx, window, &out);
-    calendar_depth(&mut cx, window, &out);
     note_depth(&mut cx, window, &out);
     toasts(&mut cx, window, &out);
-    meeting_records(&mut cx, window, &runtime, profile.path(), &out);
     locks(&mut cx, window, &runtime, &out);
     note_header(&mut cx, window, &out);
     note_windows(&mut cx, window, &out);
@@ -280,26 +226,13 @@ fn main() {
             Route::Session(SessionId("s-typography".into())),
         ),
         ("note-empty", Route::Session(SessionId("s-welcome".into()))),
-        ("calendar", Route::Calendar),
         ("templates", Route::Templates),
-        ("folders", Route::Folders),
-        ("automations", Route::Automations),
         ("settings", Route::Settings("app".into())),
     ] {
         open(&mut cx, window, route);
         capture(&mut cx, window, &out, name);
-        if name == "folders" {
-            templates_and_folders(&mut cx, window, &out);
-        }
-        if name == "automations" {
-            automations(&mut cx, window, &out);
-        }
     }
     settings_pages(&mut cx, window, &out);
-    developers(&mut cx, window, &runtime, &out);
-    chat_edits(&mut cx, window, &runtime, &out);
-    detection(&mut cx, window, &out);
-    polish(&mut cx, window, &out);
     app_links_and_transcript_selection(&mut cx, window, &out);
     ai_features(&mut cx, window, &runtime, profile.path(), &out);
     zoom(&mut cx, window, &out);
@@ -310,7 +243,6 @@ fn main() {
 fn navigation(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<ApplicationView>,
-    runtime: &RuntimeHandle,
     out: &std::path::Path,
 ) {
     let toggle_sidebar = |cx: &mut HeadlessAppContext| {
@@ -369,10 +301,7 @@ fn navigation(
     for (name, route) in [
         ("nav-home", Route::Home),
         ("nav-note", Route::Session(SessionId("s-sync".into()))),
-        ("nav-calendar", Route::Calendar),
         ("nav-templates", Route::Templates),
-        ("nav-folders", Route::Folders),
-        ("nav-folder", Route::Folder("f-northwind".into())),
     ] {
         open(cx, window, route);
         capture(cx, window, out, name);
@@ -380,17 +309,6 @@ fn navigation(
     open(cx, window, Route::Home);
     pointer(cx, window, 60., 95.);
     capture(cx, window, out, "nav-home-hover");
-    click(
-        cx,
-        window,
-        186.,
-        if cfg!(target_os = "macos") { 23. } else { 58. },
-    );
-    pointer(cx, window, 600., 30.);
-    capture(cx, window, out, "nav-new-folder");
-    type_text(cx, window, &["w", "o", "r", "k"]);
-    capture(cx, window, out, "nav-new-folder-typed");
-    type_text(cx, window, &["escape"]);
     open(cx, window, Route::Home);
     scroll(cx, window, -640.);
     scroll(cx, window, -40.);
@@ -410,14 +328,6 @@ fn navigation(
     capture(cx, window, out, "nav-home-min");
     resize(cx, WINDOW.0);
     toggle_sidebar(cx);
-    script(
-        runtime,
-        "UPDATE calendars SET enabled = 0;
-        UPDATE events SET deleted_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-        WHERE julianday(COALESCE(NULLIF(ended_at, ''), started_at)) > julianday('now');",
-    );
-    settle(cx);
-    capture(cx, window, out, "nav-home-no-upcoming");
     open(cx, window, Route::settings("app"));
     capture(cx, window, out, "nav-settings");
 }
@@ -485,10 +395,7 @@ fn list_sidebars(
 ) {
     for (name, route) in [
         ("list-sidebar-main", Route::Home),
-        ("list-sidebar-folders", Route::Folders),
         ("list-sidebar-templates", Route::Templates),
-        ("list-sidebar-automations", Route::Automations),
-        ("list-sidebar-contacts", Route::Contacts),
     ] {
         open(cx, window, route);
         capture(cx, window, out, name);
@@ -521,61 +428,6 @@ fn language_chips(
     capture(cx, window, out, "language-chips-wrapped");
 }
 
-fn star_prompt(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    let frame = |cx: &mut HeadlessAppContext, event: PlatformInput| {
-        cx.update_window(window.into(), |_, window, cx| {
-            window.draw(cx).clear(cx);
-            window.dispatch_event(event, cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-    };
-    let step = Duration::from_millis(40);
-    capture(cx, window, out, "star-prompt-rest");
-    frame(
-        cx,
-        PlatformInput::MouseMove(MouseMoveEvent {
-            position: point(px(STAR_PROMPT_STAR.0), px(STAR_PROMPT_STAR.1)),
-            pressed_button: None,
-            modifiers: Modifiers::default(),
-        }),
-    );
-    for at in (0..=320).step_by(40) {
-        capture(cx, window, out, &format!("star-prompt-hover-{at:03}ms"));
-        cx.advance_clock(step);
-        cx.run_until_parked();
-    }
-    let position = point(px(STAR_PROMPT_STAR.0), px(STAR_PROMPT_STAR.1));
-    frame(
-        cx,
-        PlatformInput::MouseDown(MouseDownEvent {
-            button: MouseButton::Left,
-            position,
-            modifiers: Modifiers::default(),
-            click_count: 1,
-            first_mouse: false,
-        }),
-    );
-    frame(
-        cx,
-        PlatformInput::MouseUp(MouseUpEvent {
-            button: MouseButton::Left,
-            position,
-            modifiers: Modifiers::default(),
-            click_count: 1,
-        }),
-    );
-    for at in (0..=480).step_by(40) {
-        capture(cx, window, out, &format!("star-prompt-click-{at:03}ms"));
-        cx.advance_clock(step);
-        cx.run_until_parked();
-    }
-}
-
 fn header_tabs(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<ApplicationView>,
@@ -594,28 +446,14 @@ fn header_tabs(
     open(cx, window, Route::Session(SessionId("s-critique".into())));
     open(cx, window, Route::Session(SessionId("s-vendor".into())));
     capture(cx, window, out, "header-tabs-long");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::OpenRightPanel, window, cx)
-    });
-    capture(cx, window, out, "header-tabs-chat-docked");
-    for (width, docked) in [(820., true), (740., true), (500., true), (420., false)] {
-        if !docked {
-            chat(cx, window, |chat, window, cx| {
-                chat.event(ChatEvent::Close, window, cx)
-            });
-        }
+    for width in [820., 740., 500., 420.] {
         cx.update_window(window.into(), |_, window, cx| {
             window.resize(size(px(width), px(WINDOW.1)));
             window.bounds_changed(cx);
         })
         .unwrap();
         settle(cx);
-        let name = if docked {
-            format!("header-tabs-chat-docked-{width}")
-        } else {
-            format!("header-tabs-{width}")
-        };
-        capture(cx, window, out, &name);
+        capture(cx, window, out, &format!("header-tabs-{width}"));
     }
 }
 
@@ -691,10 +529,6 @@ fn startup_error(
 }
 
 fn zoom(cx: &mut HeadlessAppContext, window: WindowHandle<ApplicationView>, out: &std::path::Path) {
-    use desktop_gpui::dictation::{
-        controller::Phase,
-        overlay::{self, DictationBar, Panel},
-    };
     let main: AnyWindowHandle = window.into();
     let real = size(px(WINDOW.0), px(WINDOW.1));
     for (factor, route, name) in [
@@ -718,7 +552,6 @@ fn zoom(cx: &mut HeadlessAppContext, window: WindowHandle<ApplicationView>, out:
             Route::Session(SessionId("s-sync".into())),
             "zoom-300-note",
         ),
-        (1.5, Route::Calendar, "zoom-150-calendar"),
         (1.5, Route::Settings("app".into()), "zoom-150-settings"),
     ] {
         open(cx, window, route);
@@ -750,26 +583,6 @@ fn zoom(cx: &mut HeadlessAppContext, window: WindowHandle<ApplicationView>, out:
     zoom_window(cx, note, real, 1.5);
     shoot(cx, note, out, "zoom-150-note-window");
     cx.update_window(note, |_, window, _| window.remove_window())
-        .unwrap();
-
-    let panel = Panel {
-        owner: "system-dictation:screens".into(),
-        phase: Phase::Recording,
-        amplitude: 0.45,
-        microphone: "Default microphone".into(),
-        preview_enabled: true,
-        text: "Let's move the launch review to Thursday so design can join, and".into(),
-        partial: "send the agenda to".into(),
-        expanded: true,
-        ..Panel::default()
-    };
-    let size = cx.update(|cx| zoom::window_size(overlay::size(&panel, cx), cx));
-    let bar = cx
-        .open_window(size, move |_, cx| cx.new(|_| DictationBar::new(panel)))
-        .unwrap();
-    zoom_window(cx, bar.into(), size, 1.5);
-    shoot(cx, bar.into(), out, "zoom-150-dictation");
-    cx.update_window(bar.into(), |_, window, _| window.remove_window())
         .unwrap();
 
     let mut live = LiveMeeting::new(SessionId("s-standup".into()), SessionMode::Active);
@@ -838,21 +651,15 @@ fn settings_pages(
         "profile",
         "plan",
         "referrals",
-        "insights",
         "team",
         "sync",
         "appearance",
-        "notifications",
         "shortcuts",
         "transcription",
         "intelligence",
-        "dictation",
         "meetings",
-        "imports",
-        "crm",
         "privacy",
         "permissions",
-        "developers",
     ] {
         open(cx, window, Route::Settings(page.into()));
         capture(cx, window, out, &format!("settings-{page}"));
@@ -983,8 +790,7 @@ fn ai_features(
         .unwrap();
     futures::executor::block_on(reply.receive()).unwrap();
     cx.update(|cx| {
-        use desktop_gpui::meeting::{ai, ai_view::AiViewServices, context, tools};
-        let approvals = tools::Approvals::default();
+        use desktop_gpui::meeting::{ai, ai_view::AiViewServices};
         cx.set_global(AiViewServices {
             ai: Arc::new(
                 ai::AiServices::new(
@@ -994,32 +800,13 @@ fn ai_features(
                             Ok(Arc::new(ScreensModel) as Arc<dyn ai::ProviderAdapter>)
                         })
                     }),
-                    tools::executor(runtime.clone(), approvals.clone()),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
             ),
-            context: context::resolver(runtime.clone()),
-            approvals,
         });
     });
-    open(
-        cx,
-        window,
-        Route::Session(SessionId("s-ai-followup".into())),
-    );
-    capture(cx, window, out, "ai-brief-suggestion");
-    click(cx, window, 888., 23.);
-    click(cx, window, MEETING_INFO.0, MEETING_INFO.1);
-    capture(cx, window, out, "ai-meeting-info");
-    click(cx, window, ENHANCE_SAM.0, ENHANCE_SAM.1);
-    capture(cx, window, out, "ai-contact-enhanced");
-    type_text(cx, window, &["escape"]);
-    click(cx, window, BRIEF.0, BRIEF.1);
-    capture(cx, window, out, "ai-brief-streaming");
     BRIEF_GATE.send_replace(true);
-    settle(cx);
-    capture(cx, window, out, "ai-brief");
 
     let recording = profile.join("Vendor call.wav");
     std::fs::write(&recording, wav(8)).unwrap();
@@ -1118,9 +905,6 @@ fn ai_features(
     );
 }
 
-const BRIEF: (f32, f32) = (150., 150.);
-const MEETING_INFO: (f32, f32) = (790., 64.);
-const ENHANCE_SAM: (f32, f32) = (589., 199.);
 fn toasts(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<ApplicationView>,
@@ -1257,129 +1041,6 @@ fn modified_click(
     );
 }
 
-fn detection(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    open(cx, window, Route::Settings("meetings".into()));
-    click(cx, window, 100., 105.);
-    type_text(cx, window, &["d", "e", "t", "e", "c", "t", "i", "o", "n"]);
-    type_text(cx, window, &["escape"]);
-    input(
-        cx,
-        window,
-        [PlatformInput::Scroll(ScrollEvent {
-            position: point(px(600.), px(300.)),
-            delta: ScrollDelta::Pixels(point(px(0.), px(-2000.))),
-            modifiers: Modifiers::default(),
-            touch_phase: TouchPhase::Moved,
-            source: ScrollSource::Pointer,
-        })],
-    );
-    capture(cx, window, out, "settings-meetings-detection");
-    click(cx, window, 600., 540.);
-    capture(cx, window, out, "settings-meetings-exclude");
-    type_text(cx, window, &["escape"]);
-}
-
-fn meeting_records(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    runtime: &RuntimeHandle,
-    profile: &std::path::Path,
-    out: &std::path::Path,
-) {
-    sql(runtime, include_str!("screens/late/meeting-records.sql"));
-    let copy = out.join("meeting-records.sqlite");
-    let _ = std::fs::remove_file(&copy);
-    let copy = copy.to_string_lossy().into_owned();
-    let reply = runtime
-        .submit(move |services| async move {
-            sqlx::query("VACUUM INTO ?")
-                .bind(copy)
-                .execute(services.db.pool())
-                .await
-                .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-            Ok(())
-        })
-        .unwrap();
-    futures::executor::block_on(reply.receive()).unwrap();
-    open(cx, window, Route::Session(SessionId("s-sync".into())));
-    capture(cx, window, out, "note-meeting-records");
-    wheel(cx, window, (600., 350.), -233.);
-    capture(cx, window, out, "note-meeting-records-scrolled");
-    sql(
-        runtime,
-        "UPDATE session_documents SET deleted_at = '2026-11-17T11:00:00Z'
-        WHERE kind IN ('meeting_chat', 'meeting_screen')",
-    );
-    const NOTE: &str = "6b3f7a52-1c4e-4f0a-9d2b-7e5c8a1f3d40";
-    sql(
-        runtime,
-        "INSERT INTO sessions (id, title, created_at, started_at, ended_at, folder_path) VALUES
-            ('6b3f7a52-1c4e-4f0a-9d2b-7e5c8a1f3d40', 'Design review', '2026-11-17T10:00:00Z',
-             '2026-11-17T10:00:00Z', '', '')",
-    );
-    sql(
-        runtime,
-        "INSERT INTO session_documents (id, session_id, kind, body_format, body) VALUES
-            ('6b3f7a52-1c4e-4f0a-9d2b-7e5c8a1f3d40', '6b3f7a52-1c4e-4f0a-9d2b-7e5c8a1f3d40',
-             'note', 'prosemirror_json',
-             '{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Walked through the new onboarding flow.\"}]}]}')",
-    );
-    let attachments =
-        desktop_gpui::editor::AttachmentService::new(runtime.clone(), profile.join("vault"));
-    let mut frame = image::RgbaImage::from_pixel(640, 360, image::Rgba([241, 245, 249, 255]));
-    for (x, y, pixel) in frame.enumerate_pixels_mut() {
-        if (40..600).contains(&x) && (40..90).contains(&y) {
-            *pixel = image::Rgba([30, 41, 59, 255]);
-        } else if (40..380).contains(&x) && (130..320).contains(&y) {
-            *pixel = image::Rgba([99, 102, 241, 255]);
-        }
-    }
-    let mut png = Vec::new();
-    frame
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .unwrap();
-    let saved = futures::executor::block_on(attachments.import_bytes(
-        SessionId(NOTE.into()),
-        "shared-screen-2026-11-17T10-04-00-000Z.png".into(),
-        png,
-    ))
-    .unwrap();
-    let id = saved.id.clone();
-    let reply = runtime
-        .submit(move |services| async move {
-            services
-                .executor
-                .execute_transaction(vec![
-                    desktop_gpui::meeting::schedule::records::screen_statement(
-                        NOTE,
-                        &id,
-                        Some(&desktop_gpui::meeting::schedule::apps::MeetingPlatform::Zoom),
-                        640,
-                        360,
-                        "2026-11-17T10:04:00.000Z",
-                        9,
-                    ),
-                ])
-                .await
-                .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-            Ok(())
-        })
-        .unwrap();
-    futures::executor::block_on(reply.receive()).unwrap();
-    open(cx, window, Route::Session(SessionId(NOTE.into())));
-    capture(cx, window, out, "note-meeting-records-image");
-    sql(
-        runtime,
-        "UPDATE sessions SET deleted_at = '2026-11-17T11:00:00Z'
-        WHERE id = '6b3f7a52-1c4e-4f0a-9d2b-7e5c8a1f3d40'",
-    );
-    open(cx, window, Route::Session(SessionId("s-sync".into())));
-}
-
 struct DecliningAuth;
 
 impl desktop_gpui::platform::device_auth::DeviceAuth for DecliningAuth {
@@ -1441,185 +1102,6 @@ fn locks(
     settle(cx);
 }
 
-struct EditingModel;
-
-impl desktop_gpui::meeting::ai::ProviderAdapter for EditingModel {
-    fn stream(
-        &self,
-        request: desktop_gpui::meeting::ai::Request,
-    ) -> futures::future::BoxFuture<
-        'static,
-        desktop_runtime::Result<
-            futures::stream::BoxStream<
-                'static,
-                desktop_runtime::Result<desktop_gpui::meeting::ai::ProviderEvent>,
-            >,
-        >,
-    > {
-        use desktop_gpui::meeting::ai::{Part, ProviderEvent};
-        use futures::StreamExt;
-        let decided = request
-            .messages
-            .iter()
-            .flat_map(|message| &message.parts)
-            .any(|part| matches!(part, Part::Tool { .. }));
-        let correction = request
-            .messages
-            .iter()
-            .flat_map(|message| &message.parts)
-            .any(|part| matches!(part, Part::Text { text } if text.contains("critique notes")));
-        Box::pin(async move {
-            let event = if decided && correction {
-                ProviderEvent::Text("I fixed Mina's name in **Design critique**.".into())
-            } else if decided {
-                ProviderEvent::Text("I shortened the **Design critique** summary.".into())
-            } else if correction {
-                ProviderEvent::Tool {
-                    call_id: "call-live-correction".into(),
-                    name: "apply_session_correction".into(),
-                    input: serde_json::json!({"sessionId": "s-critique", "target": "summary", "oldText": "Mina", "newText": "Mina Park", "dictionaryTerms": ["Mina Park"]}),
-                }
-            } else {
-                ProviderEvent::Tool {
-                    call_id: "call-live-summary".into(),
-                    name: "edit_summary".into(),
-                    input: serde_json::json!({"content": "## Decisions\n\n- Ship the simplified onboarding next release.\n- The calendar step stays optional.\n\n## Follow-ups\n\nMina shares updated mocks by Friday."}),
-                }
-            };
-            Ok(futures::stream::iter([Ok(event)]).boxed())
-        })
-    }
-}
-
-fn chat_edits(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    runtime: &RuntimeHandle,
-    out: &std::path::Path,
-) {
-    let fixture = include_str!("screens/chat-edits/fixture.sql");
-    let reply = runtime
-        .submit(move |services| async move {
-            sqlx::raw_sql(sqlx::AssertSqlSafe(fixture))
-                .execute(services.db.pool())
-                .await
-                .map_err(|error| ServiceError::Failed(error.to_string().into()))?;
-            Ok(())
-        })
-        .unwrap();
-    futures::executor::block_on(reply.receive()).unwrap();
-    open(cx, window, Route::Session(SessionId("s-sync".into())));
-    capture(cx, window, out, "note-pending-edits");
-    open(cx, window, Route::Edit("p-sync-memo".into()));
-    capture(cx, window, out, "edit-review-memo");
-    open(cx, window, Route::Edit("p-critique-summary".into()));
-    capture(cx, window, out, "edit-review-summary");
-
-    open(cx, window, Route::Home);
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    chat(cx, window, |chat, _, cx| {
-        chat.select_group("g-edits".into(), cx)
-    });
-    capture(cx, window, out, "chat-tools");
-    chat(cx, window, |chat, _, cx| {
-        chat.toggle_activity("m-edits-2", cx)
-    });
-    wheel(cx, window, (500., 300.), 5000.);
-    capture(cx, window, out, "chat-tools-activity");
-    chat(cx, window, |chat, window, cx| {
-        chat.new_chat(cx);
-        chat.event(ChatEvent::Close, window, cx)
-    });
-
-    cx.update(|cx| {
-        use desktop_gpui::meeting::{ai, ai_view::AiViewServices, context, tools};
-        let approvals = tools::Approvals::default();
-        let services = AiViewServices {
-            ai: Arc::new(
-                ai::AiServices::new(
-                    runtime.clone(),
-                    Arc::new(|_| {
-                        Box::pin(async {
-                            Ok(Arc::new(EditingModel) as Arc<dyn ai::ProviderAdapter>)
-                        })
-                    }),
-                    tools::executor(runtime.clone(), approvals.clone()),
-                    Arc::new(|_| false),
-                )
-                .unwrap(),
-            ),
-            context: context::resolver(runtime.clone()),
-            approvals,
-        };
-        cx.set_global(services);
-    });
-    open(cx, window, Route::Session(SessionId("s-critique".into())));
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    write(cx, window, "Make the summary shorter");
-    type_text(cx, window, &["enter"]);
-    capture(cx, window, out, "chat-edit-pending");
-    cx.update(|cx| {
-        let workspace = window
-            .update(cx, |root, _, _| root.workspace().downgrade())
-            .unwrap();
-        desktop_gpui::workspace::edit_review::decide(
-            runtime.clone(),
-            workspace,
-            "call-live-summary".into(),
-            true,
-            cx,
-        )
-        .detach();
-    });
-    settle(cx);
-    capture(cx, window, out, "note-edit-applied");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    capture(cx, window, out, "chat-edit-applied");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-
-    open(cx, window, Route::Session(SessionId("s-sync".into())));
-    chat(cx, window, |chat, window, cx| {
-        chat.new_chat(cx);
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    write(cx, window, "Fix Mina's name in the design critique notes");
-    type_text(cx, window, &["enter"]);
-    capture(cx, window, out, "chat-correction-pending");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-    capture(cx, window, out, "edit-review-correction");
-    cx.update(|cx| {
-        let workspace = window
-            .update(cx, |root, _, _| root.workspace().downgrade())
-            .unwrap();
-        desktop_gpui::workspace::edit_review::decide(
-            runtime.clone(),
-            workspace,
-            "call-live-correction".into(),
-            true,
-            cx,
-        )
-        .detach();
-    });
-    settle(cx);
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    capture(cx, window, out, "chat-correction-applied");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-}
-
 fn find_replace(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<ApplicationView>,
@@ -1651,159 +1133,6 @@ fn find_replace(
     settle(cx);
     capture(cx, window, out, "note-replace-from-workspace");
     type_text(cx, window, &["escape"]);
-}
-
-fn polish(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    open(cx, window, Route::Settings("insights".into()));
-    pointer(cx, window, 600., 400.);
-    input(
-        cx,
-        window,
-        [PlatformInput::Scroll(ScrollEvent {
-            position: point(px(600.), px(400.)),
-            delta: ScrollDelta::Pixels(point(px(0.), px(-1400.))),
-            modifiers: Modifiers::default(),
-            touch_phase: TouchPhase::Moved,
-            source: ScrollSource::Pointer,
-        })],
-    );
-    capture(cx, window, out, "settings-insights-badges");
-    let badge = std::env::var("GRAIL_SCREENS_BADGE")
-        .ok()
-        .and_then(|at| {
-            at.split_once(',')
-                .map(|(x, y)| (x.parse().unwrap(), y.parse().unwrap()))
-        })
-        .unwrap_or((470., 300.));
-    click(cx, window, badge.0, badge.1);
-    capture(cx, window, out, "badge-dialog");
-    type_text(cx, window, &["escape"]);
-    click(cx, window, 94., 23.);
-    open(cx, window, Route::Changelog);
-    capture(cx, window, out, "changelog");
-    click(cx, window, 94., 23.);
-}
-
-struct Apps(Vec<&'static str>);
-
-impl desktop_gpui::product::local::imports::InstalledApps for Apps {
-    fn list(
-        &self,
-    ) -> desktop_runtime::Result<Vec<desktop_gpui::product::local::imports::InstalledApp>> {
-        Ok(self
-            .0
-            .iter()
-            .map(|name| desktop_gpui::product::local::imports::InstalledApp {
-                id: (*name).into(),
-                name: (*name).into(),
-            })
-            .collect())
-    }
-}
-
-struct Github;
-
-impl desktop_gpui::workspace::task::Github for Github {
-    fn get(
-        &self,
-        path: String,
-    ) -> futures::future::BoxFuture<'static, desktop_runtime::Result<serde_json::Value>> {
-        let value = match path.as_str() {
-            "/repos/acme/app/issues/42" => serde_json::json!({
-                "title": "Calendar sync drops recurring events", "number": 42, "state": "open",
-                "user": {"login": "maya"}, "created_at": "2026-11-02T10:00:00Z", "comments": 2,
-                "labels": [{"name": "bug", "color": "d73a4a"}, {"name": "calendar", "color": "0e8a16"}],
-                "assignees": [{"login": "jordan"}],
-                "body": "Recurring events created in **Outlook** disappear after the second sync.\n\n- Happens on every account\n- Started after 1.4.10",
-                "pull_request": null,
-            }),
-            "/repos/acme/app/issues/42/comments" => serde_json::json!([
-                {"user": {"login": "jordan"}, "created_at": "2026-11-03T08:30:00Z", "body": "I can reproduce this with a weekly series."},
-                {"user": {"login": "maya"}, "created_at": "2026-11-04T16:10:00Z", "body": "Fix is in #43."},
-            ]),
-            "/repos/acme/app/issues/43" => serde_json::json!({
-                "title": "Keep recurrence rules when syncing", "number": 43, "state": "closed",
-                "user": {"login": "maya"}, "created_at": "2026-11-04T15:00:00Z", "comments": 0,
-                "labels": [], "assignees": [], "body": null,
-                "pull_request": {"merged_at": "2026-11-05T09:00:00Z"},
-            }),
-            "/repos/acme/app/issues/43/comments" => serde_json::json!([]),
-            _ => {
-                return Box::pin(async {
-                    Err(ServiceError::Failed(
-                        "GitHub API returned 404 Not Found".into(),
-                    ))
-                });
-            }
-        };
-        Box::pin(async move { Ok(value) })
-    }
-}
-
-fn calendar_cell(day: chrono::NaiveDate) -> Option<(f32, f32)> {
-    use chrono::Datelike;
-    let today = chrono::Local::now().date_naive();
-    let days = desktop_gpui::workspace::calendar::month_days(today.with_day(1)?, 0);
-    let index = days.iter().position(|candidate| *candidate == day)?;
-    let width = (WINDOW.0 - CALENDAR_LEFT) / 7.;
-    let height = (WINDOW.1 - CALENDAR_TOP) / (days.len() / 7) as f32;
-    Some((
-        CALENDAR_LEFT + width * (index % 7) as f32,
-        CALENDAR_TOP + height * (index / 7) as f32,
-    ))
-}
-
-const CALENDAR_LEFT: f32 = 209.;
-const CALENDAR_TOP: f32 = 81.;
-
-fn popover_origin(chip: (f32, f32), size: (f32, f32)) -> (f32, f32) {
-    (
-        chip.0.min(WINDOW.0 - 16. - size.0),
-        (chip.1 + 19.).min(WINDOW.1 - 16. - size.1),
-    )
-}
-
-fn calendar_depth(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    let today = chrono::Local::now().date_naive();
-    let critique = (chrono::Utc::now().date_naive() + chrono::Days::new(7))
-        .and_hms_opt(6, 0, 0)
-        .unwrap()
-        .and_utc()
-        .with_timezone(&chrono::Local)
-        .date_naive();
-    let Some(cell) = calendar_cell(critique) else {
-        return;
-    };
-    open(cx, window, Route::Calendar);
-    let chip = (cell.0 + 6., cell.1 + 38.);
-    click(cx, window, chip.0 + 40., chip.1 + 7.);
-    capture(cx, window, out, "calendar-event-popover");
-    let main = popover_origin(chip, (320., 197.));
-    click(cx, window, main.0 + 160., main.1 + 117.);
-    type_text(cx, window, &["R", "e", "s", "e", "a", "r", "c", "h"]);
-    capture(cx, window, out, "calendar-folder-picker");
-    let picker = popover_origin(chip, (320., 163.));
-    click(cx, window, picker.0 + 160., picker.1 + 98.);
-    capture(cx, window, out, "calendar-auto-add");
-    let prompt = popover_origin(chip, (320., 156.));
-    click(cx, window, prompt.0 + 88., prompt.1 + 120.);
-    click(cx, window, main.0 + 160., main.1 + 117.);
-    capture(cx, window, out, "calendar-manage");
-    type_text(cx, window, &["escape"]);
-    capture(cx, window, out, "calendar-escape");
-    if let Some(cell) = calendar_cell(today) {
-        right_click(cx, window, cell.0 + 46., cell.1 + 45.5 + 2. * 17.);
-        capture(cx, window, out, "calendar-note-menu");
-        type_text(cx, window, &["escape"]);
-    }
 }
 
 fn right_click(cx: &mut HeadlessAppContext, window: WindowHandle<ApplicationView>, x: f32, y: f32) {
@@ -1910,12 +1239,6 @@ fn note_header(
 ) {
     open(cx, window, Route::Session(SessionId("s-sync".into())));
     click(cx, window, 888., 23.);
-    click(cx, window, 800., 179.);
-    capture(cx, window, out, "folder-picker");
-    type_text(cx, window, &["n", "e", "w"]);
-    capture(cx, window, out, "folder-picker-create");
-    type_text(cx, window, &["escape"]);
-    click(cx, window, 888., 23.);
     click(cx, window, 800., 65.);
     capture(cx, window, out, "meeting-info");
     click(cx, window, 520., 163.);
@@ -1948,10 +1271,6 @@ fn note_menu(
     open(cx, window, Route::Session(SessionId("s-critique".into())));
     capture(cx, window, out, "note-header-summary");
     open(cx, window, Route::Session(SessionId("s-sync".into())));
-    click(cx, window, 888., 23.);
-    click(cx, window, 800., 179.);
-    capture(cx, window, out, "note-menu-move-to");
-    type_text(cx, window, &["escape"]);
     for (session, name) in [
         ("s-sync", "note-menu-meeting-info"),
         ("s-hiring", "note-menu-meeting-info-event"),
@@ -1962,16 +1281,6 @@ fn note_menu(
         capture(cx, window, out, name);
         type_text(cx, window, &["escape"]);
     }
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::OpenRightPanel, window, cx)
-    });
-    click(cx, window, 568., 23.);
-    click(cx, window, 480., 65.);
-    capture(cx, window, out, "note-menu-meeting-info-chat-docked");
-    type_text(cx, window, &["escape"]);
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
     for width in [500., 420.] {
         cx.update_window(window.into(), |_, window, cx| {
             window.resize(size(px(width), px(WINDOW.1)));
@@ -1983,56 +1292,7 @@ fn note_menu(
         click(cx, window, width - 110., 65.);
         capture(cx, window, out, &format!("note-menu-meeting-info-{width}"));
         type_text(cx, window, &["escape"]);
-        click(cx, window, width - 22., 23.);
-        click(cx, window, width - 110., 243.);
-        capture(cx, window, out, &format!("note-menu-move-to-{width}"));
-        type_text(cx, window, &["escape"]);
     }
-}
-
-fn developers(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    runtime: &RuntimeHandle,
-    out: &std::path::Path,
-) {
-    use desktop_gpui::product::local::{developers::DeveloperTools, developers_view::Developers};
-    let home = tempfile::tempdir().unwrap();
-    let bundled = home.path().join("resources/grail");
-    std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
-    std::fs::write(&bundled, b"fixture-cli").unwrap();
-    std::fs::create_dir_all(home.path().join(".claude")).unwrap();
-    std::fs::create_dir_all(home.path().join(".codex/skills/grail")).unwrap();
-    std::fs::write(home.path().join(".codex/skills/grail/SKILL.md"), "skill").unwrap();
-    let tools = DeveloperTools {
-        bundled_cli: bundled,
-        home: home.path().into(),
-        command_name: "grail",
-        version: "0.1.0",
-    };
-    tools.install_cli().unwrap();
-    cx.update(|cx| {
-        cx.set_global(Developers {
-            runtime: runtime.clone(),
-            tools,
-        })
-    });
-    open(cx, window, Route::Settings("developers".into()));
-    capture(cx, window, out, "developers-installed");
-    click(cx, window, 828., 245.);
-    capture(cx, window, out, "developers-skill-menu");
-    click(cx, window, 400., 120.);
-    click(cx, window, 400., 490.);
-    type_text(
-        cx,
-        window,
-        &[
-            "h", "t", "t", "p", "s", ":", "/", "/", "h", "o", "o", "k", "s", ".", "t", "e", "s",
-            "t",
-        ],
-    );
-    click(cx, window, 733., 488.);
-    capture(cx, window, out, "developers-webhook");
 }
 
 fn meeting(
@@ -2301,151 +1561,6 @@ fn floating(
         .unwrap();
 }
 
-fn dictation(cx: &mut HeadlessAppContext, out: &std::path::Path) {
-    use desktop_gpui::dictation::{
-        controller::Phase,
-        overlay::{self, DictationBar, Panel},
-    };
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let listening = Panel {
-        owner: "system-dictation:screens".into(),
-        phase: Phase::Recording,
-        amplitude: 0.45,
-        microphone: "Default microphone".into(),
-        preview_enabled: true,
-        shortcut: "Ctrl+Alt+Space".into(),
-        ..Panel::default()
-    };
-    let words = Panel {
-        text: "Let's move the launch review to Thursday so design can join, and".into(),
-        partial: "send the agenda to".into(),
-        ..listening.clone()
-    };
-    let states = [
-        (
-            "dictation-starting",
-            Panel {
-                phase: Phase::Starting,
-                ..listening.clone()
-            },
-            false,
-        ),
-        ("dictation-listening", listening.clone(), false),
-        ("dictation-hover", listening.clone(), true),
-        (
-            "dictation-hands-free",
-            Panel {
-                hands_free: true,
-                ..listening.clone()
-            },
-            false,
-        ),
-        (
-            "dictation-words",
-            Panel {
-                text: "Move the review to".into(),
-                partial: "Thursday".into(),
-                ..listening.clone()
-            },
-            false,
-        ),
-        ("dictation-words-overflow", words.clone(), false),
-        (
-            "dictation-finishing",
-            Panel {
-                phase: Phase::Transcribing,
-                ..words.clone()
-            },
-            false,
-        ),
-        (
-            "dictation-error",
-            Panel {
-                error: Some("Dictation is unavailable while Grail is recording a meeting.".into()),
-                ..words.clone()
-            },
-            false,
-        ),
-        (
-            "dictation-preview-off",
-            Panel {
-                preview_enabled: false,
-                ..listening.clone()
-            },
-            false,
-        ),
-        (
-            "dictation-preview-unavailable",
-            Panel {
-                preview_unavailable: true,
-                expanded: true,
-                ..listening.clone()
-            },
-            false,
-        ),
-        (
-            "dictation-preview-words",
-            Panel {
-                expanded: true,
-                ..words.clone()
-            },
-            false,
-        ),
-        (
-            "dictation-preview-finishing",
-            Panel {
-                phase: Phase::Transcribing,
-                expanded: true,
-                ..words
-            },
-            false,
-        ),
-    ];
-    for (name, panel, hover) in states {
-        let size = cx.update(|cx| overlay::size(&panel, cx));
-        let bar = cx
-            .open_window(size, move |_, cx| cx.new(|_| DictationBar::new(panel)))
-            .unwrap();
-        settle(cx);
-        let window: AnyWindowHandle = bar.into();
-        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
-            .unwrap();
-        settle(cx);
-        let size = cx
-            .update_window(window, |_, window, _| window.viewport_size())
-            .unwrap();
-        let position = if hover {
-            point(
-                size.width / 2. + px(overlay::BAR_WIDTH / 2. - 32.),
-                size.height - px(overlay::SHADOW_BOTTOM + overlay::BAR_HEIGHT / 2.),
-            )
-        } else {
-            point(px(-20.), px(-20.))
-        };
-        cx.update_window(window, |_, window, cx| {
-            window.draw(cx).clear(cx);
-            window.dispatch_event(
-                PlatformInput::MouseMove(MouseMoveEvent {
-                    position,
-                    pressed_button: None,
-                    modifiers: Modifiers::default(),
-                }),
-                cx,
-            );
-        })
-        .unwrap();
-        settle(cx);
-        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
-            .unwrap();
-        let image = cx.capture_screenshot(window).unwrap();
-        let path = out.join(format!("{name}.png"));
-        image.save(&path).unwrap();
-        println!("{}", path.display());
-        cx.update_window(window, |_, window, _| window.remove_window())
-            .unwrap();
-    }
-}
-
 fn segment(
     id: &str,
     channel: ChannelProfile,
@@ -2640,7 +1755,6 @@ fn capture_onboarding(
         microphone: Access::Authorized,
         system_audio: Access::Authorized,
         accessibility: Access::Authorized,
-        enabled_calendars: 1,
         ..State::default()
     };
     let preview = |cx: &mut HeadlessAppContext, step, state: State| {
@@ -2666,384 +1780,9 @@ fn capture_onboarding(
         },
     );
     capture(cx, window, out, "onboarding-permissions-partial");
-    for (name, step, state) in [
-        ("onboarding-calendar", Step::Calendar, granted.clone()),
-        ("onboarding-imports", Step::Imports, granted.clone()),
-        ("onboarding-final", Step::Final, granted),
-    ] {
-        preview(cx, step, state);
-        capture(cx, window, out, name);
-    }
+    preview(cx, Step::Final, granted);
+    capture(cx, window, out, "onboarding-final");
     cx.update(|cx| cx.remove_global::<OnboardingPreview>());
-}
-
-fn templates_and_folders(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    open(cx, window, Route::Templates);
-    click(cx, window, 100., 126.);
-    capture(cx, window, out, "templates-favorite");
-    click(cx, window, 100., 96.);
-    capture(cx, window, out, "templates-auto");
-    click(cx, window, 100., 216.);
-    click(cx, window, 150., 23.);
-    capture(cx, window, out, "templates-sort");
-    click(cx, window, 150., 23.);
-    click(cx, window, 178., 23.);
-    click(cx, window, 100., 126.);
-    pointer(cx, window, 500., 200.);
-    capture(cx, window, out, "templates-create");
-    open(cx, window, Route::Folders);
-    click(cx, window, 178., 23.);
-    capture(cx, window, out, "folders-new");
-    click(cx, window, 10., 590.);
-    click(cx, window, 100., 186.);
-    capture(cx, window, out, "folders-research");
-    click(cx, window, 231., 24.);
-    capture(cx, window, out, "folders-picker");
-    click(cx, window, 231., 24.);
-    click(cx, window, 892., 24.);
-    click(cx, window, 840., 66.);
-    capture(cx, window, out, "folders-delete");
-    click(cx, window, 10., 590.);
-}
-
-fn automations(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    for (name, y) in [
-        ("automations-drive", 122.),
-        ("automations-slack", 152.),
-        ("automations-markdown", 242.),
-        ("automations-workflow", 314.),
-        ("automations-archive", 360.),
-        ("automations-blank", 406.),
-    ] {
-        click(cx, window, 100., y);
-        pointer(cx, window, 500., 590.);
-        capture(cx, window, out, name);
-        if matches!(name, "automations-drive" | "automations-archive") {
-            input(
-                cx,
-                window,
-                [PlatformInput::Scroll(ScrollEvent {
-                    position: point(px(500.), px(300.)),
-                    delta: ScrollDelta::Pixels(point(px(0.), px(-1000.))),
-                    modifiers: Modifiers::default(),
-                    touch_phase: TouchPhase::Moved,
-                    source: ScrollSource::Pointer,
-                })],
-            );
-            capture(cx, window, out, &format!("{name}-end"));
-        }
-    }
-    click(cx, window, 100., 314.);
-    click(cx, window, 466., 266.);
-    capture(cx, window, out, "automations-trigger-menu");
-    click(cx, window, 466., 266.);
-    click(cx, window, 891., 24.);
-    capture(cx, window, out, "automations-actions-menu");
-    click(cx, window, 891., 24.);
-    input(
-        cx,
-        window,
-        [PlatformInput::MouseDown(MouseDownEvent {
-            button: MouseButton::Right,
-            position: point(px(100.), px(360.)),
-            modifiers: Modifiers::default(),
-            click_count: 1,
-            first_mouse: false,
-        })],
-    );
-    capture(cx, window, out, "automations-context");
-    click(cx, window, 10., 590.);
-    click(cx, window, 100., 452.);
-    pointer(cx, window, 500., 590.);
-    capture(cx, window, out, "automations-chat");
-}
-
-fn contacts(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    out: &std::path::Path,
-) {
-    for (name, route) in [
-        ("contacts", Route::Contacts),
-        ("contacts-person", Route::Human("h-maya".into())),
-        ("contacts-duplicate", Route::Human("h-jordan".into())),
-        ("contacts-photo", Route::Human("h-priya".into())),
-        (
-            "contacts-organization",
-            Route::Organization("org-northwind".into()),
-        ),
-        ("contacts-team", Route::Organization("org-team".into())),
-    ] {
-        open(cx, window, route);
-        capture(cx, window, out, name);
-    }
-    open(cx, window, Route::Human("h-maya".into()));
-    click(cx, window, 892., 24.);
-    capture(cx, window, out, "contacts-options");
-    click(cx, window, 892., 24.);
-    pointer(cx, window, 847., 24.);
-    capture(cx, window, out, "contacts-enrich");
-    open(cx, window, Route::Human("h-taylor".into()));
-    click(cx, window, 393., 293.);
-    capture(cx, window, out, "contacts-company");
-    click(cx, window, 700., 580.);
-    click(cx, window, 178., 23.);
-    capture(cx, window, out, "contacts-new-person");
-    type_text(cx, window, &["escape"]);
-    open(cx, window, Route::Human("h-maya".into()));
-    pointer(cx, window, 600., 400.);
-    input(
-        cx,
-        window,
-        [PlatformInput::Scroll(ScrollEvent {
-            position: point(px(600.), px(400.)),
-            delta: ScrollDelta::Pixels(point(px(0.), px(-700.))),
-            modifiers: Modifiers::default(),
-            touch_phase: TouchPhase::Moved,
-            source: ScrollSource::Pointer,
-        })],
-    );
-    capture(cx, window, out, "contacts-scrolled");
-}
-
-fn chat_composer(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    runtime: &RuntimeHandle,
-    out: &std::path::Path,
-) {
-    sql(
-        runtime,
-        "INSERT INTO app_settings (id, value_json) VALUES ('current_stt_provider', '\"local_file\"'), ('current_stt_model', '\"whisper-small\"')",
-    );
-    open(cx, window, Route::Home);
-    chat(cx, window, |chat, window, cx| {
-        chat.new_chat(cx);
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    cx.update(|cx| {
-        if cx.has_global::<desktop_gpui::chat::voice::Voice>() {
-            cx.remove_global::<desktop_gpui::chat::voice::Voice>();
-        }
-    });
-    click(cx, window, 858., 561.);
-    capture(cx, window, out, "chat-voice-unavailable");
-    cx.update(|cx| {
-        cx.set_global(desktop_gpui::chat::voice::Voice(std::sync::Arc::new(
-            StandInVoice,
-        )))
-    });
-    click(cx, window, 618., 559.);
-    click(cx, window, 858., 561.);
-    capture(cx, window, out, "chat-voice-recording");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx);
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    write(cx, window, "Summarize the weekly sync");
-    capture(cx, window, out, "chat-composer-typed");
-    type_text(cx, window, &["shift-enter"]);
-    write(cx, window, "and list the owners");
-    capture(cx, window, out, "chat-composer-multiline");
-    type_text(cx, window, &["secondary-a", "backspace"]);
-    write(cx, window, "Prep for @");
-    capture(cx, window, out, "chat-mention-empty");
-    type_text(cx, window, &["enter"]);
-    write(cx, window, "and @");
-    type_text(cx, window, &["down", "enter"]);
-    capture(cx, window, out, "chat-mention-chips");
-    type_text(cx, window, &["secondary-a", "backspace"]);
-    write(cx, window, "@wee");
-    capture(cx, window, out, "chat-mention-search");
-    type_text(cx, window, &["secondary-a", "backspace"]);
-    let files = tempfile::tempdir().unwrap();
-    let photo = files.path().join("whiteboard.png");
-    image::RgbImage::from_pixel(16, 16, image::Rgb([59, 130, 246]))
-        .save(&photo)
-        .unwrap();
-    let notes = files.path().join("Q3 planning notes and owners.pdf");
-    std::fs::write(&notes, b"%PDF-1.4").unwrap();
-    write(cx, window, "Review ");
-    pointer(cx, window, 300., 562.);
-    file_drop(cx, window, (300., 562.), vec![photo, notes]);
-    capture(cx, window, out, "chat-attachments");
-    type_text(cx, window, &["secondary-a", "backspace"]);
-    write(cx, window, "Prep for @");
-    type_text(cx, window, &["enter"]);
-    write(cx, window, "and @");
-    type_text(cx, window, &["down", "enter"]);
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::OpenRightPanel, window, cx)
-    });
-    capture(cx, window, out, "chat-right-typed");
-    chat(cx, window, |chat, window, cx| {
-        chat.composer()
-            .update(cx, |composer, cx| composer.clear(cx));
-        chat.select_group("g-launch".into(), cx);
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    pointer(cx, window, 455., 300.);
-    capture(cx, window, out, "chat-thread-hover");
-    wheel(cx, window, (500., 300.), 134.);
-    capture(cx, window, out, "chat-thread-table");
-    click(cx, window, 789., 332.);
-    capture(cx, window, out, "chat-table-copy");
-    click(cx, window, 815., 332.);
-    capture(cx, window, out, "chat-table-download");
-    click(cx, window, 815., 332.);
-    click(cx, window, 841., 332.);
-    capture(cx, window, out, "chat-table-fullscreen");
-    type_text(cx, window, &["escape"]);
-    drag(cx, window, (258., 146.), (545., 198.));
-    capture(cx, window, out, "chat-selection");
-    chat(cx, window, |chat, _, cx| {
-        chat.select_group("g-hiring".into(), cx);
-    });
-    capture(cx, window, out, "chat-code");
-    chat(cx, window, |chat, _, cx| {
-        chat.preview_reply("", "", None, cx);
-    });
-    capture(cx, window, out, "chat-thinking");
-    chat(cx, window, |chat, _, cx| {
-        chat.preview_reply(
-            "Checking the debrief notes for owners",
-            "The debrief raised **two** questions about",
-            None,
-            cx,
-        );
-    });
-    capture(cx, window, out, "chat-streaming");
-    chat(cx, window, |chat, _, cx| {
-        chat.preview_reply(
-            "",
-            "The debrief raised **two** questions about",
-            Some(Ok(())),
-            cx,
-        );
-    });
-    capture(cx, window, out, "chat-stopped");
-    chat(cx, window, |chat, _, cx| {
-        chat.preview_reply(
-            "",
-            "",
-            Some(Err(
-                "Request failed: the prompt (5120 tokens) exceeds the context length of 4096"
-                    .into(),
-            )),
-            cx,
-        );
-    });
-    pointer(cx, window, 300., 520.);
-    capture(cx, window, out, "chat-error");
-    chat(cx, window, |chat, window, cx| {
-        chat.new_chat(cx);
-        chat.event(ChatEvent::Close, window, cx)
-    });
-    open(cx, window, Route::Session(SessionId("s-critique".into())));
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    capture(cx, window, out, "chat-summary-suggestions");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-    let standup = SessionId("s-standup".into());
-    set_live(
-        cx,
-        Some(LiveMeeting::new(standup.clone(), SessionMode::Active)),
-    );
-    open(cx, window, Route::Session(standup));
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    capture(cx, window, out, "chat-live-suggestions");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-    set_live(cx, None);
-    sql(
-        runtime,
-        "UPDATE app_settings SET value_json = '\"\"' WHERE id = 'current_llm_provider'",
-    );
-    open(cx, window, Route::Home);
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Open, window, cx)
-    });
-    capture(cx, window, out, "chat-no-model");
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-    sql(
-        runtime,
-        "UPDATE app_settings SET value_json = '\"claude_code\"' WHERE id = 'current_llm_provider'",
-    );
-    cx.update(|cx| {
-        window
-            .update(cx, |root, window, cx| {
-                let chat = root.workspace().read(cx).chat().clone();
-                chat.update(cx, |chat, cx| chat.event(ChatEvent::Open, window, cx))
-            })
-            .unwrap()
-    });
-    cx.advance_clock(Duration::from_millis(60));
-    cx.run_until_parked();
-    capture(cx, window, out, "chat-reveal");
-    settle(cx);
-    chat(cx, window, |chat, window, cx| {
-        chat.event(ChatEvent::Close, window, cx)
-    });
-    sql(
-        runtime,
-        "DELETE FROM app_settings WHERE id IN ('current_stt_provider', 'current_stt_model')",
-    );
-}
-
-fn wheel(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    at: (f32, f32),
-    y: f32,
-) {
-    input(
-        cx,
-        window,
-        [PlatformInput::Scroll(ScrollEvent {
-            position: point(px(at.0), px(at.1)),
-            delta: ScrollDelta::Pixels(point(px(0.), px(y))),
-            modifiers: Modifiers::default(),
-            touch_phase: TouchPhase::Moved,
-            source: ScrollSource::Pointer,
-        })],
-    );
-}
-
-struct StandInVoice;
-
-impl desktop_gpui::chat::voice::VoiceInput for StandInVoice {
-    fn start(
-        &self,
-    ) -> (
-        Box<dyn desktop_gpui::chat::voice::VoiceRecording>,
-        futures::future::BoxFuture<'static, desktop_runtime::Result<()>>,
-    ) {
-        (Box::new(StandInVoice), Box::pin(async { Ok(()) }))
-    }
-}
-
-impl desktop_gpui::chat::voice::VoiceRecording for StandInVoice {
-    fn stop(
-        self: Box<Self>,
-    ) -> futures::future::BoxFuture<'static, desktop_runtime::Result<String>> {
-        Box::pin(async { Ok("and the release dates".into()) })
-    }
 }
 
 fn script(runtime: &RuntimeHandle, script: &'static str) {
@@ -3088,81 +1827,6 @@ fn write(cx: &mut HeadlessAppContext, window: WindowHandle<ApplicationView>, tex
         .unwrap();
         cx.run_until_parked();
     }
-    settle(cx);
-}
-
-fn drag(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    from: (f32, f32),
-    to: (f32, f32),
-) {
-    let (from, to) = (point(px(from.0), px(from.1)), point(px(to.0), px(to.1)));
-    input(
-        cx,
-        window,
-        [
-            PlatformInput::MouseMove(MouseMoveEvent {
-                position: from,
-                pressed_button: None,
-                modifiers: Modifiers::default(),
-            }),
-            PlatformInput::MouseDown(MouseDownEvent {
-                button: MouseButton::Left,
-                position: from,
-                modifiers: Modifiers::default(),
-                click_count: 1,
-                first_mouse: false,
-            }),
-            PlatformInput::MouseMove(MouseMoveEvent {
-                position: to,
-                pressed_button: Some(MouseButton::Left),
-                modifiers: Modifiers::default(),
-            }),
-            PlatformInput::MouseUp(MouseUpEvent {
-                button: MouseButton::Left,
-                position: to,
-                modifiers: Modifiers::default(),
-                click_count: 1,
-            }),
-        ],
-    );
-}
-
-fn file_drop(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    at: (f32, f32),
-    paths: Vec<PathBuf>,
-) {
-    let position = point(px(at.0), px(at.1));
-    input(
-        cx,
-        window,
-        [
-            PlatformInput::FileDrop(gpui::FileDropEvent::Entered {
-                position,
-                paths: gpui::ExternalPaths(paths.into()),
-            }),
-            PlatformInput::FileDrop(gpui::FileDropEvent::Pending { position }),
-            PlatformInput::FileDrop(gpui::FileDropEvent::Submit { position }),
-        ],
-    );
-}
-
-fn chat(
-    cx: &mut HeadlessAppContext,
-    window: WindowHandle<ApplicationView>,
-    action: impl FnOnce(&mut ChatView, &mut gpui::Window, &mut gpui::Context<ChatView>),
-) {
-    cx.update(|cx| {
-        window
-            .update(cx, |root, window, cx| {
-                let chat = root.workspace().read(cx).chat().clone();
-                chat.update(cx, |chat, cx| action(chat, window, cx))
-            })
-            .unwrap()
-    });
     settle(cx);
 }
 
@@ -3360,10 +2024,6 @@ fn note_windows(
     shoot(cx, note, out, "note-window");
     press(cx, note, 697., 24.);
     shoot(cx, note, out, "note-window-menu");
-    press(cx, note, 360., 790.);
-    shoot(cx, note, out, "note-window-chat");
-    press(cx, note, 654., 592.);
-    shoot(cx, note, out, "note-window-chat-right");
     let conflict = open_window(cx, "s-offsite");
     shoot(cx, conflict, out, "note-window-conflict");
     for handle in [note, conflict] {

@@ -9,7 +9,7 @@ use std::{
 };
 
 use desktop_runtime::{
-    AttachmentId, CancellationToken, DocumentId, DocumentSnapshot, DocumentWatchEvent, HumanId,
+    AttachmentId, CancellationToken, DocumentId, DocumentSnapshot, DocumentWatchEvent,
     ServiceError, SessionId,
 };
 use futures::{StreamExt, channel::oneshot};
@@ -2328,18 +2328,6 @@ impl EditorPane {
         }
         self.replace_content(body, cx);
         true
-    }
-
-    #[cfg(test)]
-    pub(crate) fn undo_for_test(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(model) = &mut self.model else {
-            return false;
-        };
-        let before = model.revision;
-        let result = model.undo();
-        let ok = result.is_ok();
-        self.edited(before, result, cx);
-        ok
     }
 
     pub fn backend(&self) -> EditorBackend {
@@ -4828,7 +4816,6 @@ impl EditorPane {
                 .flatten()
         };
         if let Some(block) = &cached {
-            super::app_link::load_states(&block.rows, &self.context.runtime, cx);
             if current {
                 for row in &block.rows {
                     self.schedule_spellcheck(row, cx);
@@ -5302,43 +5289,19 @@ impl EditorPane {
                     return;
                 }
                 if span.node.kind() == "appLink" {
-                    let resources = self.model.as_ref().map(|model| {
-                        crate::workspace::task::sibling_resources(
-                            &model.document,
-                            start,
-                            &span.node.value(),
-                        )
-                    });
-                    match resources.filter(|resources| !resources.is_empty()) {
-                        Some(resources) => cx.emit(EditorRequest::OpenTask(
-                            crate::workspace::task::route(&resources),
-                        )),
-                        None => {
-                            if let Some(url) =
-                                span.node.attr("url").and_then(serde_json::Value::as_str)
-                                && clipboard::openable_link(url)
-                            {
-                                cx.emit(EditorEvent::OpenLink(url.into()));
-                            }
-                        }
-                    }
-                    return;
-                }
-                if span.node.kind() == "mention-@"
-                    && span.node.attr("type").and_then(serde_json::Value::as_str) == Some("human")
-                {
-                    if let Some(id) = span.node.attr("id").and_then(serde_json::Value::as_str) {
-                        cx.emit(EditorEvent::MentionHuman(HumanId(id.into())));
+                    if let Some(url) = span.node.attr("url").and_then(serde_json::Value::as_str)
+                        && clipboard::openable_link(url)
+                    {
+                        cx.emit(EditorEvent::OpenLink(url.into()));
                     }
                     return;
                 }
                 if span.node.kind() == "mention-@"
                     && let Some(id) = span.node.attr("id").and_then(serde_json::Value::as_str)
                 {
-                    match span.node.attr("type").and_then(serde_json::Value::as_str) {
-                        Some("session") => cx.emit(EditorRequest::OpenSession(id.into())),
-                        Some("organization") => cx.emit(EditorRequest::OpenOrganization(id.into())),
-                        _ => {}
+                    if span.node.attr("type").and_then(serde_json::Value::as_str) == Some("session")
+                    {
+                        cx.emit(EditorRequest::OpenSession(id.into()));
                     }
                     return;
                 }

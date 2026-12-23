@@ -13,11 +13,7 @@ pub struct Scope {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Surface {
     Permissions,
-    Imports,
-    Exports,
     Models,
-    Calendar,
-    Developers,
     Onboarding,
     Storage,
 }
@@ -26,11 +22,7 @@ impl Surface {
     pub fn title(self) -> &'static str {
         match self {
             Self::Permissions => "Permissions",
-            Self::Imports => "Imports",
-            Self::Exports => "Export meeting",
             Self::Models => "Local models",
-            Self::Calendar => "Calendar",
-            Self::Developers => "Integrations",
             Self::Onboarding => "Welcome to Grail",
             Self::Storage => "Storage",
         }
@@ -41,20 +33,8 @@ impl Surface {
             Self::Permissions => {
                 "Native microphone, system audio, and Accessibility permission services are not connected."
             }
-            Self::Imports => {
-                "Provider discovery, authorized connections, parsing, and non-overwriting import transactions are not connected. No files have been imported."
-            }
-            Self::Exports => {
-                "Lossless editor/transcript snapshots, format conversion, PDF generation, and native destination services are not connected. No output has been written."
-            }
             Self::Models => {
                 "The supported-model registry, downloads, file inspection, and engine lifecycle services are not connected. Custom STT GGUF files are unsupported by the shipping engine."
-            }
-            Self::Calendar => {
-                "Calendar provider connections are not connected. Apple Calendar requires macOS."
-            }
-            Self::Developers => {
-                "Installed CLI/MCP paths and agent skill installation services are not connected."
             }
             Self::Onboarding => {
                 "Welcome-session reuse, durable onboarding completion, analytics, and relaunch services are not connected. Setup has not been marked complete."
@@ -71,10 +51,6 @@ pub enum Action {
     RequestPermission,
     OpenPermissionSettings,
     DismissPermissionAssistant,
-    ImportFiles,
-    CancelImport,
-    RetryImport,
-    Export,
     OpenOutput,
     DownloadModel,
     CancelDownload,
@@ -83,14 +59,8 @@ pub enum Action {
     StartModel,
     StopModel,
     InspectCustomModel,
-    SelectProvider,
-    ConnectCalendar,
-    InstallCli,
-    InstallMcp,
-    InstallSkills,
     MoveStorage,
     CompleteOnboarding,
-    NextPage,
 }
 
 impl Action {
@@ -403,13 +373,13 @@ mod tests {
         let services = UnavailableServices;
         let request = RequestGate::default().next(Scope::default());
         let result = futures::executor::block_on(services.perform(
-            Surface::Exports,
+            Surface::Storage,
             request,
             Mutation {
                 operation: Operation {
-                    id: "export".into(),
-                    label: "Export".into(),
-                    action: Action::Export,
+                    id: "move".into(),
+                    label: "Change".into(),
+                    action: Action::MoveStorage,
                     target_id: None,
                     disabled_reason: None,
                     confirmation: None,

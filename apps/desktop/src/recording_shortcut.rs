@@ -2,10 +2,7 @@ use std::{
     cell::RefCell,
     rc::Rc,
     str::FromStr,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -17,13 +14,9 @@ use gpui::{
 };
 
 use crate::{
-    dictation::shortcut::{
-        assigned_trigger, bindings as dictation_bindings, native_only,
-        portal_bindings as dictation_portal_bindings,
-    },
     platform::shortcuts::{
-        NativeShortcuts, PortalBindingOutcome, ReplaceOutcome, Shortcut, has_bound_trigger,
-        portal_trigger, uses_portal,
+        BoundShortcut, NativeShortcuts, PortalBindingOutcome, ReplaceOutcome, Shortcut,
+        has_bound_trigger, portal_trigger, uses_portal,
     },
     product::settings,
 };
@@ -73,13 +66,22 @@ pub fn validate(shortcut: &str) -> Result<()> {
 
 pub fn hotkeys_conflict(a: &str, b: &str) -> bool {
     let (a, b) = (a.trim(), b.trim());
-    if a.is_empty() || b.is_empty() || native_only(a) || native_only(b) {
+    if a.is_empty() || b.is_empty() {
         return false;
     }
     match (HotKey::from_str(a), HotKey::from_str(b)) {
         (Ok(first), Ok(second)) => first.id() == second.id(),
         _ => false,
     }
+}
+
+fn assigned_trigger(shortcuts: &[BoundShortcut], binding_id: &str) -> Option<String> {
+    shortcuts
+        .iter()
+        .find(|shortcut| shortcut.id.as_ref() == binding_id)
+        .map(|shortcut| shortcut.trigger_description.trim())
+        .filter(|trigger| !trigger.is_empty())
+        .map(str::to_owned)
 }
 
 pub(crate) fn portal_record_id(shortcut: &str) -> Result<String> {
@@ -137,37 +139,21 @@ pub struct ShortcutHub<B> {
     recording_suspended: bool,
     recording_portal_confirmed: bool,
     record_gate: Option<Arc<Mutex<Option<Arc<str>>>>>,
-    dictation_shortcut: Option<String>,
-    dictation_active: bool,
-    dictation_configured: Option<Arc<AtomicBool>>,
 }
 
 impl<B: ShortcutBackend> ShortcutHub<B> {
-    pub fn new(
-        backend: B,
-        record_gate: Option<Arc<Mutex<Option<Arc<str>>>>>,
-        dictation_configured: Option<Arc<AtomicBool>>,
-    ) -> Self {
+    pub fn new(backend: B, record_gate: Option<Arc<Mutex<Option<Arc<str>>>>>) -> Self {
         Self {
             backend,
             recording_shortcut: None,
             recording_suspended: false,
             recording_portal_confirmed: false,
             record_gate,
-            dictation_shortcut: None,
-            dictation_active: false,
-            dictation_configured,
         }
     }
 
     pub fn uses_portal(&self) -> bool {
         self.backend.uses_portal()
-    }
-
-    pub fn dictation_configured(&self) -> bool {
-        self.dictation_configured
-            .as_ref()
-            .is_some_and(|flag| flag.load(Ordering::SeqCst))
     }
 
     pub fn desired_bindings(&self) -> Result<Vec<Shortcut>> {
@@ -180,9 +166,6 @@ impl<B: ShortcutBackend> ShortcutHub<B> {
                     active_during_capture_only: false,
                 });
             }
-            all.extend(dictation_portal_bindings(
-                self.dictation_shortcut.as_deref(),
-            )?);
         } else {
             if !self.recording_suspended
                 && let Some(record) = self.recording_shortcut.as_deref()
@@ -193,24 +176,8 @@ impl<B: ShortcutBackend> ShortcutHub<B> {
                     active_during_capture_only: false,
                 });
             }
-            all.extend(dictation_bindings(
-                self.dictation_shortcut.as_deref(),
-                self.dictation_active,
-            ));
         }
         Ok(all)
-    }
-
-    pub fn recording_conflicts_with(&self, shortcut: &str) -> bool {
-        self.recording_shortcut
-            .as_deref()
-            .is_some_and(|record| hotkeys_conflict(record, shortcut))
-    }
-
-    pub fn dictation_conflicts_with(&self, shortcut: &str) -> bool {
-        self.dictation_shortcut
-            .as_deref()
-            .is_some_and(|dictation| hotkeys_conflict(dictation, shortcut))
     }
 
     fn sync_record_gate(&self) {
@@ -237,11 +204,6 @@ impl<B: ShortcutBackend> ShortcutHub<B> {
         if self.backend.uses_portal() {
             if let Some(shortcut) = shortcut {
                 validate(shortcut)?;
-                if self.dictation_conflicts_with(shortcut) {
-                    return Err(failed(
-                        "This shortcut is already used for dictation. Choose another shortcut.",
-                    ));
-                }
             }
             let previous = self.recording_shortcut.take();
             self.recording_portal_confirmed = false;
@@ -295,11 +257,6 @@ impl<B: ShortcutBackend> ShortcutHub<B> {
             return Ok(RecordingConfigureOutcome::Disabled);
         };
         validate(shortcut)?;
-        if self.dictation_conflicts_with(shortcut) {
-            return Err(failed(
-                "This shortcut is already used for dictation. Choose another shortcut.",
-            ));
-        }
         if self.recording_suspended {
             self.recording_shortcut = Some(shortcut.to_owned());
             return Ok(RecordingConfigureOutcome::Ready { assigned: None });
@@ -362,61 +319,6 @@ impl<B: ShortcutBackend> ShortcutHub<B> {
         self.recording_shortcut = None;
         self.sync_record_gate();
     }
-
-    pub fn apply_dictation_native(&mut self, shortcut: Option<&str>, active: bool) -> Result<()> {
-        if let Some(shortcut) = shortcut.filter(|s| !native_only(s))
-            && self.recording_conflicts_with(shortcut)
-        {
-            return Err(failed(
-                "This shortcut is already used for meeting recording. Choose another shortcut.",
-            ));
-        }
-        let prev_shortcut = self.dictation_shortcut.clone();
-        let prev_active = self.dictation_active;
-        self.dictation_shortcut = shortcut.map(str::to_owned);
-        self.dictation_active = active;
-        let all = self.desired_bindings()?;
-        match self.backend.replace_with_outcome(&all, false) {
-            Ok(_) => Ok(()),
-            Err(error) => {
-                self.dictation_shortcut = prev_shortcut;
-                self.dictation_active = prev_active;
-                Err(error)
-            }
-        }
-    }
-
-    pub fn configure_dictation_portal(
-        &mut self,
-        shortcut: Option<&str>,
-        force: bool,
-    ) -> Result<ReplaceOutcome> {
-        if let Some(shortcut) = shortcut.filter(|s| !native_only(s))
-            && self.recording_conflicts_with(shortcut)
-        {
-            return Err(failed(
-                "This shortcut is already used for meeting recording. Choose another shortcut.",
-            ));
-        }
-        let prev_shortcut = self.dictation_shortcut.clone();
-        self.dictation_shortcut = shortcut.map(str::to_owned);
-        if let Some(configured) = &self.dictation_configured {
-            configured.store(shortcut.is_some(), Ordering::SeqCst);
-        }
-        let all = self.desired_bindings()?;
-        match self.backend.replace_with_outcome(&all, force) {
-            Ok(outcome) => Ok(outcome),
-            Err(error) => {
-                self.dictation_shortcut = prev_shortcut;
-                if let Some(configured) = &self.dictation_configured {
-                    configured.store(self.dictation_shortcut.is_some(), Ordering::SeqCst);
-                }
-                Err(failed(format!(
-                    "Could not register dictation shortcut. It may be used by another app: {error}"
-                )))
-            }
-        }
-    }
 }
 
 pub struct RecordingHotkeys {
@@ -437,9 +339,6 @@ pub trait RecordingShortcuts {
     fn confirm_portal_binding(&mut self, shortcut: &str);
     fn clear_portal_binding(&mut self);
     fn uses_portal(&self) -> bool {
-        false
-    }
-    fn dictation_configured(&self) -> bool {
         false
     }
 }
@@ -485,10 +384,6 @@ impl<B: ShortcutBackend> RecordingShortcuts for RecordingPort<B> {
 
     fn uses_portal(&self) -> bool {
         self.hub.borrow().uses_portal()
-    }
-
-    fn dictation_configured(&self) -> bool {
-        self.hub.borrow().dictation_configured()
     }
 }
 
@@ -629,7 +524,6 @@ impl PortalRetry {
     fn on_outcome(
         &mut self,
         outcome: &PortalBindingOutcome,
-        dictation_configured: bool,
         record_id: Option<&str>,
     ) -> PortalRetryAction {
         let Some(record_id) = record_id else {
@@ -644,16 +538,12 @@ impl PortalRetry {
                 RetryEvent::Confirm
             }
             PortalBindingOutcome::Bound { .. } => {
-                if !dictation_configured {
-                    tracing::warn!(
-                        "Desktop portal did not assign a trigger for the meeting recording shortcut"
-                    );
-                }
+                tracing::warn!(
+                    "Desktop portal did not assign a trigger for the meeting recording shortcut"
+                );
                 RetryEvent::Reset
             }
             PortalBindingOutcome::Changed { .. } => RetryEvent::Unconfirm,
-            PortalBindingOutcome::SessionClosed if dictation_configured => RetryEvent::Unconfirm,
-            _ if dictation_configured => return PortalRetryAction::None,
             PortalBindingOutcome::Declined { message, .. } => {
                 tracing::warn!(
                     %message,
@@ -677,10 +567,10 @@ impl PortalRetry {
         self.transition(event)
     }
 
-    fn take_retry_due(&mut self, dictation_configured: bool) -> bool {
+    fn take_retry_due(&mut self) -> bool {
         let due = !matches!(self.phase, RetryPhase::Declined | RetryPhase::Confirmed);
         self.transition(RetryEvent::RetryFired);
-        due && !dictation_configured
+        due
     }
 }
 
@@ -843,17 +733,13 @@ impl RecordingShortcut {
             failing && status.error.is_none()
         });
         if recovered {
-            crate::shortcut_failures::recovered(crate::shortcut_failures::Source::Recording, cx);
+            crate::shortcut_failures::recovered(cx);
         }
     }
 
     fn report_failure(&self, cx: &mut Context<Self>) {
         if let Some(message) = self.status.read(cx).error.clone() {
-            crate::shortcut_failures::failed(
-                crate::shortcut_failures::Source::Recording,
-                message,
-                cx,
-            );
+            crate::shortcut_failures::failed(message, cx);
         }
     }
 
@@ -1106,8 +992,7 @@ impl RecordingShortcut {
                 self.retry_task = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(delay).await;
                     let _ = this.update(cx, |this, cx| {
-                        let dictation_active = this.shortcuts.dictation_configured();
-                        if !this.portal_retry.take_retry_due(dictation_active) {
+                        if !this.portal_retry.take_retry_due() {
                             return;
                         }
                         let shortcut = match &this.arming {
@@ -1171,7 +1056,6 @@ impl RecordingShortcut {
                         request_id,
                         shortcuts: shortcuts.clone(),
                     },
-                    self.shortcuts.dictation_configured(),
                     Some(binding_id.as_ref()),
                 );
                 if let Some(trigger) = assigned_trigger(&shortcuts, &binding_id) {
@@ -1221,7 +1105,6 @@ impl RecordingShortcut {
                         message: message.clone(),
                         session_closed,
                     },
-                    self.shortcuts.dictation_configured(),
                     active_id.as_deref(),
                 );
                 self.set_binding(BindingState::Failed);
@@ -1258,7 +1141,6 @@ impl RecordingShortcut {
                         message: message.clone(),
                         session_closed,
                     },
-                    self.shortcuts.dictation_configured(),
                     active_id.as_deref(),
                 );
                 self.set_binding(BindingState::Failed);
@@ -1285,7 +1167,6 @@ impl RecordingShortcut {
                     &PortalBindingOutcome::Changed {
                         shortcuts: shortcuts.clone(),
                     },
-                    self.shortcuts.dictation_configured(),
                     Some(binding_id.as_ref()),
                 );
                 if let Some(trigger) = assigned_trigger(&shortcuts, &binding_id) {
@@ -1315,11 +1196,9 @@ impl RecordingShortcut {
                 if matches!(self.binding(), Some(BindingState::Pending { .. })) {
                     return;
                 }
-                let retry_action = self.portal_retry.on_outcome(
-                    &PortalBindingOutcome::SessionClosed,
-                    self.shortcuts.dictation_configured(),
-                    active_id.as_deref(),
-                );
+                let retry_action = self
+                    .portal_retry
+                    .on_outcome(&PortalBindingOutcome::SessionClosed, active_id.as_deref());
                 self.set_binding(BindingState::Failed);
                 self.shortcuts.set_portal_confirmed(false);
                 self.update_status(cx, |status| {
@@ -1396,7 +1275,7 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_hub_registers_rebinds_and_clears_recording_shortcut_without_dropping_dictation() {
+    fn shortcut_hub_registers_rebinds_and_clears_recording_shortcut() {
         for invalid in ["", "KeyR", "Escape", "Control+Escape", "Fn", "not-a-key"] {
             assert!(validate(invalid).is_err(), "expected invalid: {invalid}");
         }
@@ -1414,7 +1293,7 @@ mod tests {
         assert!(!hotkeys_conflict("Control+Alt+KeyR", ""));
 
         let backend = FakeBackend::default();
-        let mut hub = ShortcutHub::new(backend.clone(), None, None);
+        let mut hub = ShortcutHub::new(backend.clone(), None);
 
         assert!(hub.desired_bindings().unwrap().is_empty());
 
@@ -1428,64 +1307,19 @@ mod tests {
             vec![("record".into(), "Control+Alt+KeyR".into())]
         );
 
-        hub.apply_dictation_native(Some("Control+Alt+Space"), false)
-            .unwrap();
-        assert_eq!(
-            backend.last().unwrap(),
-            vec![
-                ("record".into(), "Control+Alt+KeyR".into()),
-                ("dictation".into(), "Control+Alt+Space".into()),
-            ]
-        );
-
-        hub.apply_dictation_native(Some("Control+Alt+Space"), true)
-            .unwrap();
-        assert_eq!(
-            backend.last().unwrap(),
-            vec![
-                ("record".into(), "Control+Alt+KeyR".into()),
-                ("dictation".into(), "Control+Alt+Space".into()),
-                ("dictation-cancel".into(), "Escape".into()),
-                (
-                    "dictation-cancel-modified".into(),
-                    "Control+Alt+Escape".into()
-                ),
-            ]
-        );
-        hub.apply_dictation_native(Some("Control+Alt+Space"), false)
-            .unwrap();
-
         hub.configure_recording(Some("Shift+Super+KeyM"), false)
             .unwrap();
         assert_eq!(
             backend.last().unwrap(),
-            vec![
-                ("record".into(), "Shift+Super+KeyM".into()),
-                ("dictation".into(), "Control+Alt+Space".into()),
-            ]
+            vec![("record".into(), "Shift+Super+KeyM".into())]
         );
 
         hub.set_recording_suspended(true).unwrap();
-        assert_eq!(
-            backend.last().unwrap(),
-            vec![("dictation".into(), "Control+Alt+Space".into())]
-        );
+        assert_eq!(backend.last().unwrap(), Vec::<(String, String)>::new());
         hub.set_recording_suspended(false).unwrap();
         assert_eq!(
             backend.last().unwrap(),
-            vec![
-                ("record".into(), "Shift+Super+KeyM".into()),
-                ("dictation".into(), "Control+Alt+Space".into()),
-            ]
-        );
-
-        assert!(
-            hub.configure_recording(Some("Control+Alt+Space"), false)
-                .is_err()
-        );
-        assert_eq!(
-            backend.last().unwrap(),
-            vec![("dictation".into(), "Control+Alt+Space".into())]
+            vec![("record".into(), "Shift+Super+KeyM".into())]
         );
 
         *backend.fail_accelerator.lock().unwrap() = Some("Control+Alt+KeyX".into());
@@ -1507,10 +1341,7 @@ mod tests {
             hub.configure_recording(None, false).unwrap(),
             RecordingConfigureOutcome::Disabled
         );
-        assert_eq!(
-            backend.last().unwrap(),
-            vec![("dictation".into(), "Control+Alt+Space".into())]
-        );
+        assert_eq!(backend.last().unwrap(), Vec::<(String, String)>::new());
     }
 
     #[test]
@@ -1519,7 +1350,7 @@ mod tests {
         let record_id = Some("record-trigger-CTRL-ALT-R");
 
         assert_eq!(
-            monitor.on_outcome(&PortalBindingOutcome::SessionClosed, false, None),
+            monitor.on_outcome(&PortalBindingOutcome::SessionClosed, None),
             PortalRetryAction::None
         );
 
@@ -1530,14 +1361,13 @@ mod tests {
                     message: "portal starting".into(),
                     session_closed: false,
                 },
-                false,
                 record_id,
             ),
             PortalRetryAction::ScheduleRetry {
                 delay: Duration::from_secs(1),
             }
         );
-        assert!(monitor.take_retry_due(false));
+        assert!(monitor.take_retry_due());
         assert_eq!(
             monitor.on_outcome(
                 &PortalBindingOutcome::Failed {
@@ -1545,14 +1375,13 @@ mod tests {
                     message: "still starting".into(),
                     session_closed: false,
                 },
-                false,
                 record_id,
             ),
             PortalRetryAction::ScheduleRetry {
                 delay: Duration::from_secs(2),
             }
         );
-        assert!(monitor.take_retry_due(false));
+        assert!(monitor.take_retry_due());
         assert_eq!(
             monitor.on_outcome(
                 &PortalBindingOutcome::Failed {
@@ -1560,7 +1389,6 @@ mod tests {
                     message: "unavailable".into(),
                     session_closed: false,
                 },
-                false,
                 record_id,
             ),
             PortalRetryAction::Exhausted {
@@ -1577,18 +1405,17 @@ mod tests {
                         trigger_description: "Ctrl+Alt+R".into(),
                     }],
                 },
-                false,
                 record_id,
             ),
             PortalRetryAction::None
         );
         assert_eq!(
-            monitor.on_outcome(&PortalBindingOutcome::SessionClosed, false, record_id),
+            monitor.on_outcome(&PortalBindingOutcome::SessionClosed, record_id),
             PortalRetryAction::ScheduleRetry {
                 delay: Duration::from_secs(1),
             }
         );
-        assert!(!monitor.take_retry_due(true));
+        assert!(monitor.take_retry_due());
 
         assert_eq!(
             monitor.on_outcome(
@@ -1597,24 +1424,23 @@ mod tests {
                     message: "user declined".into(),
                     session_closed: false,
                 },
-                false,
                 record_id,
             ),
             PortalRetryAction::None
         );
         assert_eq!(
-            monitor.on_outcome(&PortalBindingOutcome::SessionClosed, false, record_id),
+            monitor.on_outcome(&PortalBindingOutcome::SessionClosed, record_id),
             PortalRetryAction::None
         );
-        assert!(!monitor.take_retry_due(false));
+        assert!(!monitor.take_retry_due());
     }
 
     #[test]
     fn portal_retry_phase_table_keeps_declines_sticky_and_bounds_backoff() {
         enum Step {
-            Outcome(PortalBindingOutcome, bool, PortalRetryAction),
+            Outcome(PortalBindingOutcome, PortalRetryAction),
             Event(RetryEvent),
-            Due(bool, bool),
+            Due(bool),
         }
         let record_id = "record-trigger-CTRL-ALT-R";
         let none = || PortalRetryAction::None;
@@ -1645,89 +1471,74 @@ mod tests {
             (
                 "backoff doubles then stops at the attempt limit",
                 vec![
-                    Step::Outcome(failed(), false, retry_in(1)),
-                    Step::Due(false, true),
-                    Step::Outcome(failed(), false, retry_in(2)),
-                    Step::Due(false, true),
-                    Step::Outcome(failed(), false, exhausted()),
-                    Step::Outcome(failed(), false, exhausted()),
+                    Step::Outcome(failed(), retry_in(1)),
+                    Step::Due(true),
+                    Step::Outcome(failed(), retry_in(2)),
+                    Step::Due(true),
+                    Step::Outcome(failed(), exhausted()),
+                    Step::Outcome(failed(), exhausted()),
                 ],
             ),
             (
                 "a pending retry is not scheduled twice",
                 vec![
-                    Step::Outcome(failed(), false, retry_in(1)),
-                    Step::Outcome(PortalBindingOutcome::SessionClosed, false, none()),
-                    Step::Due(false, true),
-                    Step::Outcome(failed(), false, retry_in(2)),
+                    Step::Outcome(failed(), retry_in(1)),
+                    Step::Outcome(PortalBindingOutcome::SessionClosed, none()),
+                    Step::Due(true),
+                    Step::Outcome(failed(), retry_in(2)),
                 ],
             ),
             (
                 "confirmation cancels the due retry and restarts backoff",
                 vec![
-                    Step::Outcome(failed(), false, retry_in(1)),
-                    Step::Due(false, true),
-                    Step::Outcome(failed(), false, retry_in(2)),
-                    Step::Outcome(bound(), false, none()),
-                    Step::Due(false, false),
-                    Step::Outcome(PortalBindingOutcome::SessionClosed, false, retry_in(1)),
+                    Step::Outcome(failed(), retry_in(1)),
+                    Step::Due(true),
+                    Step::Outcome(failed(), retry_in(2)),
+                    Step::Outcome(bound(), none()),
+                    Step::Due(false),
+                    Step::Outcome(PortalBindingOutcome::SessionClosed, retry_in(1)),
                 ],
             ),
             (
                 "losing the trigger after confirmation retries from the first delay",
                 vec![
-                    Step::Outcome(bound(), false, none()),
-                    Step::Outcome(
-                        PortalBindingOutcome::Changed { shortcuts: vec![] },
-                        false,
-                        none(),
-                    ),
-                    Step::Due(false, true),
-                    Step::Outcome(failed(), false, retry_in(1)),
+                    Step::Outcome(bound(), none()),
+                    Step::Outcome(PortalBindingOutcome::Changed { shortcuts: vec![] }, none()),
+                    Step::Due(true),
+                    Step::Outcome(failed(), retry_in(1)),
                 ],
             ),
             (
                 "a decline survives failures, the timer and a ready configure",
                 vec![
-                    Step::Outcome(failed(), false, retry_in(1)),
-                    Step::Outcome(declined(), false, none()),
-                    Step::Due(false, false),
-                    Step::Outcome(failed(), false, none()),
-                    Step::Outcome(PortalBindingOutcome::SessionClosed, false, none()),
+                    Step::Outcome(failed(), retry_in(1)),
+                    Step::Outcome(declined(), none()),
+                    Step::Due(false),
+                    Step::Outcome(failed(), none()),
+                    Step::Outcome(PortalBindingOutcome::SessionClosed, none()),
                     Step::Event(RetryEvent::Ready),
-                    Step::Outcome(failed(), false, none()),
+                    Step::Outcome(failed(), none()),
                 ],
             ),
             (
                 "a portal confirmation or reset lifts a decline",
                 vec![
-                    Step::Outcome(declined(), false, none()),
-                    Step::Outcome(bound(), false, none()),
-                    Step::Outcome(failed(), false, retry_in(1)),
-                    Step::Outcome(declined(), false, none()),
+                    Step::Outcome(declined(), none()),
+                    Step::Outcome(bound(), none()),
+                    Step::Outcome(failed(), retry_in(1)),
+                    Step::Outcome(declined(), none()),
                     Step::Event(RetryEvent::Reset),
-                    Step::Outcome(failed(), false, retry_in(1)),
+                    Step::Outcome(failed(), retry_in(1)),
                 ],
             ),
             (
                 "a ready configure confirms and restarts backoff",
                 vec![
-                    Step::Outcome(failed(), false, retry_in(1)),
-                    Step::Due(false, true),
+                    Step::Outcome(failed(), retry_in(1)),
+                    Step::Due(true),
                     Step::Event(RetryEvent::Ready),
-                    Step::Due(false, false),
-                    Step::Outcome(failed(), false, retry_in(1)),
-                ],
-            ),
-            (
-                "dictation-owned portal failures never schedule a retry",
-                vec![
-                    Step::Outcome(bound(), false, none()),
-                    Step::Outcome(failed(), true, none()),
-                    Step::Outcome(declined(), true, none()),
-                    Step::Outcome(PortalBindingOutcome::SessionClosed, true, none()),
-                    Step::Due(true, false),
-                    Step::Outcome(failed(), false, retry_in(1)),
+                    Step::Due(false),
+                    Step::Outcome(failed(), retry_in(1)),
                 ],
             ),
         ];
@@ -1735,16 +1546,16 @@ mod tests {
             let mut retry = PortalRetry::new(2, Duration::from_secs(1));
             for (index, step) in steps.into_iter().enumerate() {
                 match step {
-                    Step::Outcome(outcome, dictation, action) => assert_eq!(
-                        retry.on_outcome(&outcome, dictation, Some(record_id)),
+                    Step::Outcome(outcome, action) => assert_eq!(
+                        retry.on_outcome(&outcome, Some(record_id)),
                         action,
                         "{name}: step {index}"
                     ),
                     Step::Event(event) => {
                         retry.transition(event);
                     }
-                    Step::Due(dictation, due) => {
-                        assert_eq!(retry.take_retry_due(dictation), due, "{name}: step {index}")
+                    Step::Due(due) => {
+                        assert_eq!(retry.take_retry_due(), due, "{name}: step {index}")
                     }
                 }
             }
@@ -1783,7 +1594,7 @@ mod tests {
         };
 
         let backend = FakeBackend::default();
-        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone(), None, None)));
+        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone(), None)));
         let status = cx.update(RecordingShortcutStatus::install);
         let controller = cx.new(|cx| {
             RecordingShortcut::new(
@@ -1828,7 +1639,6 @@ mod tests {
         let reopened_backend = FakeBackend::default();
         let reopened_hub = Rc::new(RefCell::new(ShortcutHub::new(
             reopened_backend.clone(),
-            None,
             None,
         )));
         let reopened_status = cx.update(RecordingShortcutStatus::install);
@@ -1886,8 +1696,7 @@ mod tests {
         futures::executor::block_on(seed_runtime.shutdown()).unwrap();
 
         let held =
-            std::fs::File::create(directory.path().join("com.grail.staging.running.lock"))
-                .unwrap();
+            std::fs::File::create(directory.path().join("com.grail.staging.running.lock")).unwrap();
         held.try_lock().unwrap();
         let (runtime, _ready) = RuntimeHandle::start_with(
             Profile { database: db_path },
@@ -1914,7 +1723,7 @@ mod tests {
         ));
 
         let backend = FakeBackend::default();
-        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone(), None, None)));
+        let hub = Rc::new(RefCell::new(ShortcutHub::new(backend.clone(), None)));
         let status = cx.update(RecordingShortcutStatus::install);
         let controller = cx.new(|cx| {
             RecordingShortcut::new(
@@ -1987,7 +1796,6 @@ mod tests {
         let hub = Rc::new(RefCell::new(ShortcutHub::new(
             backend.clone(),
             Some(record_gate.clone()),
-            None,
         )));
         let (outcome_tx, outcome_rx) = futures::channel::mpsc::unbounded();
         let status = cx.update(RecordingShortcutStatus::install);
@@ -2078,132 +1886,6 @@ mod tests {
         assert_eq!(
             record_gate.lock().unwrap().as_deref(),
             Some(record_id.as_str())
-        );
-
-        drop(controller);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn wayland_later_shared_bound_restores_record_gate_after_earlier_decline(
-        cx: &mut TestAppContext,
-    ) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(async {
-            ready.receive().await.unwrap();
-            let watch = settings::watch(&runtime).unwrap().receive().await.unwrap();
-            let snapshot = settings::decode(&watch.snapshots.borrow().rows).unwrap();
-            let _ = watch.unsubscribe().await;
-            settings::save(
-                &runtime,
-                "recording_shortcut".into(),
-                snapshot["recording_shortcut"].clone(),
-                serde_json::json!("Control+Alt+KeyR"),
-            )
-            .unwrap()
-            .receive()
-            .await
-            .unwrap();
-        });
-
-        let backend = FakeBackend {
-            portal: true,
-            ..FakeBackend::default()
-        };
-        let record_gate = Arc::new(Mutex::new(None::<Arc<str>>));
-        let hub = Rc::new(RefCell::new(ShortcutHub::new(
-            backend.clone(),
-            Some(record_gate.clone()),
-            None,
-        )));
-        let (outcome_tx, outcome_rx) = futures::channel::mpsc::unbounded();
-        let status = cx.update(RecordingShortcutStatus::install);
-        let controller = cx.new(|cx| {
-            RecordingShortcut::new(
-                runtime.clone(),
-                Box::new(RecordingPort::new(hub.clone())),
-                Some(outcome_rx),
-                status.clone(),
-                cx,
-            )
-        });
-        wait_until(cx.executor(), "a portal binding request", || {
-            !backend.calls.lock().unwrap().is_empty()
-        });
-
-        let record_id = portal_record_id("Control+Alt+KeyR").unwrap();
-        let dictation_id =
-            crate::dictation::shortcut::portal_dictation_id("Control+Alt+Space").unwrap();
-
-        hub.borrow_mut()
-            .configure_dictation_portal(Some("Control+Alt+Space"), false)
-            .unwrap();
-        outcome_tx
-            .unbounded_send(PortalBindingOutcome::Declined {
-                request_id: 1,
-                message: "declined".into(),
-                session_closed: false,
-            })
-            .unwrap();
-        cx.run_until_parked();
-        status.read_with(cx, |status, _| {
-            assert!(!status.ready);
-            assert_eq!(status.error.as_deref(), Some("declined"));
-        });
-        assert_eq!(*record_gate.lock().unwrap(), None);
-
-        outcome_tx
-            .unbounded_send(PortalBindingOutcome::Bound {
-                request_id: 2,
-                shortcuts: vec![BoundShortcut {
-                    id: dictation_id.clone().into(),
-                    trigger_description: "Meta+Shift+D".into(),
-                }],
-            })
-            .unwrap();
-        cx.run_until_parked();
-        status.read_with(cx, |status, _| {
-            assert!(!status.ready);
-        });
-        assert_eq!(*record_gate.lock().unwrap(), None);
-
-        outcome_tx
-            .unbounded_send(PortalBindingOutcome::Bound {
-                request_id: 3,
-                shortcuts: vec![
-                    BoundShortcut {
-                        id: dictation_id.into(),
-                        trigger_description: "Meta+Shift+D".into(),
-                    },
-                    BoundShortcut {
-                        id: record_id.clone().into(),
-                        trigger_description: "Ctrl+Alt+R".into(),
-                    },
-                ],
-            })
-            .unwrap();
-        cx.run_until_parked();
-        status.read_with(cx, |status, _| {
-            assert!(status.ready);
-            assert_eq!(status.assigned_shortcut.as_deref(), Some("Ctrl+Alt+R"));
-            assert_eq!(status.error, None);
-        });
-        assert_eq!(
-            record_gate.lock().unwrap().as_deref(),
-            Some(record_id.as_str())
-        );
-        assert!(
-            hub.borrow()
-                .desired_bindings()
-                .unwrap()
-                .iter()
-                .any(|shortcut| shortcut.id.as_ref() == record_id.as_str()),
-            "confirmed recording shortcut must stay reconciled in ShortcutHub"
         );
 
         drop(controller);

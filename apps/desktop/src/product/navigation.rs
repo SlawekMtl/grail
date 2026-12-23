@@ -52,13 +52,11 @@ pub const PAGES: &[Page] = &[
             "System",
             "Use 24-hour time",
             "Timezone",
-            "Week starts on",
             "Notes list",
             "Folder",
             "Tags",
             "App icon",
             "About",
-            "What's new",
             #[cfg(target_os = "linux")]
             "Documentation",
             #[cfg(target_os = "linux")]
@@ -70,30 +68,6 @@ pub const PAGES: &[Page] = &[
         ],
     ),
     page_entry(
-        "notifications",
-        "App",
-        "Notifications",
-        "product/BellIcon.svg",
-        &[
-            "Allow notifications",
-            "Disable all notifications",
-            "Summary ready",
-            "Summary complete",
-            "Sync finished",
-            "Cloud sync complete",
-            "Upcoming meetings",
-            "Event notifications",
-            "Recording reminders",
-            "Recording status prompts",
-            "Play a sound when a summary or sync finishes",
-            "Completion sound",
-            "Bounce the app icon",
-            "Bounce app icon",
-            "Stay quiet during Do Not Disturb",
-            "Respect Do-Not-Disturb mode",
-        ],
-    ),
-    page_entry(
         "shortcuts",
         "App",
         "Shortcuts",
@@ -102,15 +76,11 @@ pub const PAGES: &[Page] = &[
             "Keyboard shortcuts",
             "In any app",
             "Global shortcut",
-            "Dictation shortcut",
-            "Fn / Globe",
-            "Right Command",
             "Recording shortcut",
             "In Grail",
             "New note",
             "New note and start recording",
             "Search",
-            "Show or hide chat",
             "Show or hide the sidebar",
             "Back",
             "Forward",
@@ -143,53 +113,12 @@ pub const PAGES: &[Page] = &[
         "Meetings",
         "product/Video01Icon.svg",
         &[
-            "Privacy",
-            "Who can open new meeting notes",
-            "Default sharing",
-            "Upcoming meetings",
-            "Prepare a brief before meetings",
-            "Record scheduled meetings automatically",
-            "Start when meeting begins",
-            "Open the meeting link when recording starts",
-            "Join scheduled meetings",
-            "Stop recording when the meeting ends",
-            "Stop when meeting ends",
-            "Ask to record when a call starts",
-            "Record calls automatically in new notes",
-            "Microphone detection",
-            "Post a recording notice in the meeting chat",
-            "Post recording disclosure in meeting chat",
-            "Memos",
-            "Save the meeting chat to Memos",
-            "Capture meeting chat in Memos",
-            "Save shared screens to Memos",
-            "Capture shared screens in Memos",
             "Show the floating recording bar",
             "Show floating bar",
             "Summarize meetings automatically",
             "Automatic summary",
             "Audio",
             "Microphone",
-            "Ask after the microphone is in use for",
-            "Detection delay",
-            "Apps to ignore",
-            "Exclude apps from detection",
-            "Grail Camera",
-        ],
-    ),
-    page_entry(
-        "dictation",
-        "Recording",
-        "Dictation",
-        "product/Mic01Icon.svg",
-        &[
-            "Enable dictation",
-            "Microphone",
-            "Live transcript preview",
-            "Hands-free dictation",
-            "Speech-to-text",
-            "Click here, then use your dictation shortcut.",
-            "Last dictation",
         ],
     ),
     page_entry(
@@ -219,7 +148,7 @@ pub const PAGES: &[Page] = &[
         "product/SparkleIcon.svg",
         &[
             "AI",
-            "Summaries and chat",
+            "Summaries",
             "Model",
             "Model being used",
             "Claude Code",
@@ -253,27 +182,6 @@ pub const PAGES: &[Page] = &[
             #[cfg(target_os = "macos")]
             "Screen recording (optional)",
             "Accessibility",
-            "Calendar",
-        ],
-    ),
-    page_entry(
-        "developers",
-        "Data",
-        "Integrations",
-        "product/CodeIcon.svg",
-        &[
-            "Connected apps",
-            "Calendars",
-            "CRM",
-            "Import notes",
-            "Imports",
-            "Automations",
-            "Developers",
-            "CLI & MCP",
-            "Grail CLI",
-            "MCP server",
-            "Agent skills",
-            "Webhooks",
         ],
     ),
     page_entry(
@@ -281,35 +189,7 @@ pub const PAGES: &[Page] = &[
         "Account",
         "Profile",
         "product/UserIcon.svg",
-        &[
-            "Account",
-            "Your info",
-            "Name",
-            "Edit in Contacts",
-            "Activity",
-            "Your insights",
-        ],
-    ),
-    page_entry(
-        "folders",
-        "Library",
-        "Folders",
-        "workspace/Folder01Icon.svg",
-        &[],
-    ),
-    page_entry(
-        "calendar",
-        "Library",
-        "Calendar",
-        "workspace/Calendar03Icon.svg",
-        &[],
-    ),
-    page_entry(
-        "contacts",
-        "Library",
-        "Contacts",
-        "workspace/UsersIcon.svg",
-        &[],
+        &["Account", "Your info", "Name"],
     ),
     page_entry(
         "templates",
@@ -318,73 +198,11 @@ pub const PAGES: &[Page] = &[
         "workspace/FileTextIcon.svg",
         &[],
     ),
-    page_entry(
-        "insights",
-        "Account",
-        "Insights",
-        "product/ChartLineData01Icon.svg",
-        &["Hours transcribed", "Daily conversations"],
-    ),
-    page_entry(
-        "automations",
-        "Workspace",
-        "Automations",
-        "workspace/ZapIcon.svg",
-        &[],
-    ),
-    page_entry(
-        "imports",
-        "Data",
-        "Imports",
-        "product/Download01Icon.svg",
-        &[],
-    ),
-    page_entry("crm", "Data", "CRM", "product/Building03Icon.svg", &[]),
-    page_entry(
-        "changelog",
-        "Advanced",
-        "Release notes",
-        "workspace/FileTextIcon.svg",
-        &[],
-    ),
 ];
 
 pub const GROUPS: &[&str] = &["Account", "App", "Recording", "AI", "Data", "Library"];
 
-const ADVANCED: &[(&str, &[&str])] = &[
-    ("app", &["Notes list", "Folder", "Tags", "App icon"]),
-    (
-        "notifications",
-        &[
-            "Sync finished",
-            "Cloud sync complete",
-            "Bounce the app icon",
-            "Bounce app icon",
-            "Stay quiet during Do Not Disturb",
-            "Respect Do-Not-Disturb mode",
-        ],
-    ),
-    (
-        "meetings",
-        &[
-            "Ask after the microphone is in use for",
-            "Detection delay",
-            "Apps to ignore",
-            "Exclude apps from detection",
-            "Grail Camera",
-        ],
-    ),
-    (
-        "developers",
-        &[
-            "CLI & MCP",
-            "Grail CLI",
-            "MCP server",
-            "Agent skills",
-            "Webhooks",
-        ],
-    ),
-];
+const ADVANCED: &[(&str, &[&str])] = &[("app", &["Notes list", "Folder", "Tags", "App icon"])];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AiPage {
@@ -408,17 +226,10 @@ impl AiPage {
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Self::Voice => "Used for dictation and meetings.",
-            Self::Intelligence => "Used for summaries and chat.",
+            Self::Voice => "Used for meetings.",
+            Self::Intelligence => "Used for summaries.",
         }
     }
-}
-
-pub fn in_sidebar(page: Page) -> bool {
-    !matches!(
-        page.id,
-        "changelog" | "insights" | "imports" | "crm" | "automations"
-    )
 }
 
 pub fn former_labels(page: Page) -> &'static [&'static str] {
@@ -426,7 +237,6 @@ pub fn former_labels(page: Page) -> &'static [&'static str] {
         "app" => &["Appearance"],
         "profile" => &["Account and billing"],
         "privacy" => &["Permissions"],
-        "developers" => &["Developers"],
         "transcription" => &["AI", "Transcription", "Dictionary"],
         "intelligence" => &["AI", "Summaries and chat"],
         _ => &[],
@@ -434,19 +244,14 @@ pub fn former_labels(page: Page) -> &'static [&'static str] {
 }
 
 pub fn opens_workspace(page: Page) -> bool {
-    matches!(
-        page.id,
-        "folders" | "calendar" | "contacts" | "templates" | "automations"
-    )
+    matches!(page.id, "templates")
 }
 
 pub fn page(id: &str) -> Page {
     let id = match id {
-        "data" => "imports",
         "ai" | "voice" | "dictionary" | "personalization" => "transcription",
         "audio" => "meetings",
         "appearance" => "app",
-        "stats" => "insights",
         "permissions" => "privacy",
         "account" => "profile",
         "keyboard" | "hotkeys" => "shortcuts",
@@ -533,14 +338,12 @@ mod tests {
     #[test]
     fn aliases_resolve_like_shipping_navigation() {
         for (alias, canonical) in [
-            ("data", "imports"),
             ("ai", "transcription"),
             ("voice", "transcription"),
             ("dictionary", "transcription"),
             ("personalization", "transcription"),
             ("audio", "meetings"),
             ("appearance", "app"),
-            ("stats", "insights"),
             ("permissions", "privacy"),
             ("account", "profile"),
             ("keyboard", "shortcuts"),
@@ -561,15 +364,13 @@ mod tests {
         assert_eq!(found("your info"), ["profile"]);
         assert_eq!(found("global shortcut"), ["shortcuts"]);
         assert_eq!(found("recording shortcut").first(), Some(&"shortcuts"));
-        assert_eq!(found("dictation shortcut"), ["shortcuts", "dictation"]);
-        assert_eq!(found("brief"), ["meetings"]);
+        assert_eq!(found("floating bar"), ["meetings"]);
         assert_eq!(found("app lock"), ["privacy"]);
         assert_eq!(found("cuts"), ["shortcuts"]);
-        assert_eq!(found("phone"), ["meetings", "dictation", "privacy"]);
+        assert_eq!(found("phone"), ["meetings", "privacy"]);
         assert_eq!(found("retention"), ["privacy"]);
         assert_eq!(found("data location"), ["privacy"]);
-        assert_eq!(found("speech-to-text"), ["dictation"]);
-        assert_eq!(found("microphone"), ["meetings", "dictation", "privacy"]);
+        assert_eq!(found("microphone"), ["meetings", "privacy"]);
         assert!(found("no such setting").is_empty());
         assert_eq!(found("").len(), PAGES.len());
     }
@@ -596,12 +397,6 @@ mod tests {
             crate::i18n::SOURCE_LOCALE
         ));
         assert!(!opens_advanced(general, " ", crate::i18n::SOURCE_LOCALE));
-        assert_eq!(found("detection"), ["meetings"]);
-        assert!(opens_advanced(
-            page("meetings"),
-            "detection",
-            crate::i18n::SOURCE_LOCALE
-        ));
     }
 
     #[test]
@@ -609,7 +404,6 @@ mod tests {
         assert_eq!(found_in("기본 언어", "ko"), ["app"]);
         assert_eq!(found_in("Main language", "ko"), ["app"]);
         assert_eq!(found_in("앱 기본 언어", "ko"), ["app"]);
-        assert_eq!(found_in("회의 시작", "ko"), ["meetings"]);
         assert_eq!(found_in("メイン言語", "ja"), ["app"]);
         assert_eq!(found_in("地域", "ja"), ["app"]);
         assert!(found_in("기본 언어", "en").is_empty());

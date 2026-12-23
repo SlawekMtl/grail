@@ -655,69 +655,6 @@ impl Render for LocalSettingsView {
                 }
                 view = view.child(line);
             }
-            if self.surface == Surface::Exports {
-                view = view.child(
-                    div().flex().gap_2().children(
-                        ["pdf", "txt", "md", "org", "json"]
-                            .into_iter()
-                            .map(|format| {
-                                let selected = self
-                                    .fields
-                                    .get("format")
-                                    .is_some_and(|v| v.as_ref() == format);
-                                div()
-                                    .id(format)
-                                    .a11y_radio(format.to_uppercase(), selected)
-                                    .px_3()
-                                    .py_2()
-                                    .rounded(radius::FULL)
-                                    .border_1()
-                                    .border_color(colors.border)
-                                    .when(selected, |v| v.bg(colors.accent))
-                                    .child(format.to_uppercase())
-                                    .when(!busy, |v| {
-                                        v.cursor_pointer().on_click(cx.listener(
-                                            move |this, _, _, cx| {
-                                                this.fields.insert("format".into(), format.into());
-                                                cx.notify();
-                                            },
-                                        ))
-                                    })
-                            }),
-                    ),
-                );
-                for (key, label) in [
-                    ("memo", "Include memo"),
-                    ("summary", "Include summary"),
-                    ("transcript", "Include transcript"),
-                ] {
-                    let selected = self.fields.get(key).is_some_and(|v| v.as_ref() == "true");
-                    view = view.child(
-                        div()
-                            .id(key)
-                            .a11y_checkbox(label, selected)
-                            .flex()
-                            .gap_2()
-                            .text_sm()
-                            .child(if selected { "☑" } else { "☐" })
-                            .child(label)
-                            .when(!busy, |v| {
-                                v.cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.fields.insert(
-                                            key.into(),
-                                            if selected {
-                                                "false".into()
-                                            } else {
-                                                "true".into()
-                                            },
-                                        );
-                                        cx.notify();
-                                    }))
-                            }),
-                    );
-                }
-            }
             view = view.when(self.model_tab.is_none(), |view| {
                 view.child(
                     div().flex().flex_wrap().gap_2().children(

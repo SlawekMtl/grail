@@ -53,19 +53,12 @@ pub async fn import_shipping(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Permissions,
-    Calendar,
-    Imports,
     Final,
 }
 
 pub fn steps(macos: bool) -> &'static [Step] {
-    const MACOS: &[Step] = &[
-        Step::Permissions,
-        Step::Calendar,
-        Step::Imports,
-        Step::Final,
-    ];
-    if macos { MACOS } else { &MACOS[2..] }
+    const MACOS: &[Step] = &[Step::Permissions, Step::Final];
+    if macos { MACOS } else { &MACOS[1..] }
 }
 
 pub fn next(steps: &[Step], step: Step) -> Option<Step> {
@@ -103,7 +96,6 @@ pub enum Permission {
     Microphone,
     SystemAudio,
     Accessibility,
-    Calendar,
 }
 
 impl Permission {
@@ -112,7 +104,6 @@ impl Permission {
             Self::Microphone => "microphone",
             Self::SystemAudio => "system_audio",
             Self::Accessibility => "accessibility",
-            Self::Calendar => "calendar",
         }
     }
 
@@ -154,10 +145,6 @@ pub fn permissions_complete(
         .all(|access| *access == Access::Authorized)
 }
 
-pub fn optional_completed_title(done: bool, title: &'static str) -> &'static str {
-    if done { title } else { "Skipped" }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,20 +159,16 @@ mod tests {
     #[test]
     fn only_macos_asks_for_permissions_and_later_steps_stay_hidden() {
         assert_eq!(steps(true)[0], Step::Permissions);
-        assert_eq!(steps(false)[0], Step::Imports);
-        assert_eq!(
-            section(steps(false), Step::Permissions, Step::Imports),
-            None
-        );
-        assert_eq!(section(steps(false), Step::Calendar, Step::Imports), None);
+        assert_eq!(steps(false)[0], Step::Final);
+        assert_eq!(section(steps(false), Step::Permissions, Step::Final), None);
         assert_eq!(next(steps(true), Step::Final), None);
         let steps = steps(true);
         assert_eq!(
-            section(steps, Step::Permissions, Step::Calendar),
+            section(steps, Step::Permissions, Step::Final),
             Some(Section::Completed)
         );
         assert_eq!(
-            section(steps, Step::Final, Step::Calendar),
+            section(steps, Step::Final, Step::Permissions),
             Some(Section::Upcoming)
         );
     }

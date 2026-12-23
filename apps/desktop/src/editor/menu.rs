@@ -114,8 +114,6 @@ pub struct MentionCandidate {
 pub enum EditorRequest {
     MentionSearch { query: String, generation: u64 },
     OpenSession(String),
-    OpenOrganization(String),
-    OpenTask(crate::workspace::navigation::Route),
 }
 
 pub struct MentionMenu {

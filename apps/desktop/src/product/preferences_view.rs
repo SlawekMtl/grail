@@ -10,10 +10,6 @@ use gpui::{
     AnyElement, Context, Entity, EventEmitter, Focusable, KeyDownEvent, Render, SharedString,
     Subscription, Window, div, prelude::*, px,
 };
-use grail_camera_watermark_core::{
-    CameraAccess, CameraAvailability, CameraBackground, CameraScene, CameraWatermarkState,
-    ExtensionSetup,
-};
 use serde_json::Value;
 
 use crate::ui::{
@@ -31,17 +27,9 @@ pub(crate) const GENERAL_SETTINGS_KEYS: &[&str] = &[
     "autostart",
     "automatic_updates",
     "restart_for_updates",
-    "auto_join_scheduled_meetings",
-    "auto_start_scheduled_meetings",
-    "auto_pre_meeting_brief",
-    "auto_stop_meetings",
     "floating_bar_enabled",
     "show_app_in_dock",
     "show_tray_icon",
-    "notification_detect",
-    "consent_auto_send_chat",
-    "capture_meeting_chat",
-    "capture_shared_screens",
 ];
 
 type OnSelect = Rc<dyn Fn(&mut PreferencesView, String, &mut Context<PreferencesView>)>;
@@ -75,7 +63,6 @@ impl SelectOption {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ShortcutCapture {
-    Dictation,
     Recording,
 }
 
@@ -96,19 +83,12 @@ pub struct PreferencesView {
     status: Option<String>,
     active: bool,
     pub(super) lock_available: bool,
-    pub(super) dictation_access_missing: Vec<crate::platform::permissions::Permission>,
     pub(super) authenticating: bool,
     pub(super) microphones: Vec<String>,
     pub(super) shortcut_capture: Option<ShortcutCapture>,
-    pub(super) dictation_shortcut_focus: gpui::FocusHandle,
     pub(super) recording_shortcut_focus: gpui::FocusHandle,
     pub(super) recorder_focus: [gpui::FocusHandle; 2],
     pub(super) shortcut_query: String,
-    pub(super) dictation_try: Entity<TextInput>,
-    pub(super) dictation_copied: Option<SharedString>,
-    camera_state: Option<CameraWatermarkState>,
-    camera_load: u64,
-    camera_adding: bool,
     advanced: BTreeSet<&'static str>,
     _subscriptions: Vec<Subscription>,
 }
@@ -146,15 +126,6 @@ impl PreferencesView {
                 cx.notify();
             }
         });
-        let dictation_try = cx.new(|cx| {
-            TextInput::new(
-                crate::i18n::t("Click here, then use your dictation shortcut.", cx),
-                cx,
-            )
-            .inline()
-            .multiline()
-            .rows(2, None)
-        });
         let locale_subscription = cx.observe_global::<crate::i18n::LocaleState>(|this, cx| {
             let search_placeholder = crate::i18n::t("Search...", cx);
             this.menu_search
@@ -163,10 +134,6 @@ impl PreferencesView {
                 crate::i18n::t("Add names, jargon, or product terms to prefer", cx);
             this.dictionary_input
                 .update(cx, |input, _| input.set_placeholder(dictionary_placeholder));
-            let dictation_placeholder =
-                crate::i18n::t("Click here, then use your dictation shortcut.", cx);
-            this.dictation_try
-                .update(cx, |input, _| input.set_placeholder(dictation_placeholder));
             cx.notify();
         });
         let mut subscriptions = vec![
@@ -176,9 +143,6 @@ impl PreferencesView {
             locale_subscription,
             cx.observe_global::<crate::contracts::ReadyUpdate>(|_, cx| cx.notify()),
         ];
-        if let Some(status) = crate::dictation::DictationStatus::global(cx) {
-            subscriptions.push(cx.observe(&status, |_, _, cx| cx.notify()));
-        }
         if let Some(status) = crate::recording_shortcut::RecordingShortcutStatus::global(cx) {
             subscriptions.push(cx.observe(&status, |_, _, cx| cx.notify()));
         }
@@ -206,19 +170,12 @@ impl PreferencesView {
             status: None,
             active: true,
             lock_available: false,
-            dictation_access_missing: Vec::new(),
             authenticating: false,
             microphones: Vec::new(),
             shortcut_capture: None,
-            dictation_shortcut_focus: cx.focus_handle(),
             recording_shortcut_focus: cx.focus_handle(),
             recorder_focus: [cx.focus_handle(), cx.focus_handle()],
             shortcut_query: String::new(),
-            dictation_try,
-            dictation_copied: None,
-            camera_state: None,
-            camera_load: 0,
-            camera_adding: false,
             _subscriptions: subscriptions,
         };
         this.watch(cx);
@@ -553,14 +510,8 @@ impl PreferencesView {
         if section == "privacy" {
             self.lock_available = crate::platform::device_auth::available(cx);
         }
-        if section == "dictation" {
-            self.dictation_access_missing = missing_dictation_access();
-        }
-        if matches!(section, "meetings" | "dictation") && self.section != section {
+        if section == "meetings" && self.section != section {
             self.load_microphones(cx);
-        }
-        if section == "meetings" {
-            self.load_camera_state(cx);
         }
         self.section = section;
         cx.notify();
@@ -596,365 +547,6 @@ impl PreferencesView {
             }
         })
         .detach();
-    }
-
-    fn load_camera_state(&mut self, cx: &mut Context<Self>) {
-        self.camera_load += 1;
-        let load = self.camera_load;
-        let Some(camera) = crate::meeting::camera::CameraService::installed(cx) else {
-            self.camera_state = None;
-            return;
-        };
-        let watermark = camera.watermark().clone();
-        self.camera_state = Some(watermark.state());
-        let Ok(reply) = self
-            .runtime
-            .service(move |_| async move { Ok(watermark.refreshed_state().await) })
-        else {
-            return;
-        };
-        cx.spawn(async move |this, cx| {
-            if let Ok(state) = reply.receive().await {
-                let _ = this.update(cx, |this, cx| {
-                    if this.camera_load == load {
-                        this.camera_state = Some(state);
-                        cx.notify();
-                    }
-                });
-            }
-        })
-        .detach();
-    }
-
-    fn set_camera_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        let Some(camera) = crate::meeting::camera::CameraService::installed(cx) else {
-            return;
-        };
-        match camera.watermark().set_enabled(enabled) {
-            Ok(state) => self.camera_state = Some(state),
-            Err(error) => crate::application::toasts::error(error.to_string(), cx),
-        }
-        cx.notify();
-    }
-
-    fn set_camera_auto_switch(&mut self, auto_switch: bool, cx: &mut Context<Self>) {
-        let Some(camera) = crate::meeting::camera::CameraService::installed(cx) else {
-            return;
-        };
-        match camera.watermark().set_auto_switch(auto_switch) {
-            Ok(state) => self.camera_state = Some(state),
-            Err(error) => crate::application::toasts::error(error.to_string(), cx),
-        }
-        cx.notify();
-    }
-
-    fn set_camera_background(&mut self, value: String, cx: &mut Context<Self>) {
-        let Some(camera) = crate::meeting::camera::CameraService::installed(cx) else {
-            return;
-        };
-        match camera
-            .watermark()
-            .set_background(camera_background_from_value(&value))
-        {
-            Ok(state) => self.camera_state = Some(state),
-            Err(error) => crate::application::toasts::error(error.to_string(), cx),
-        }
-        cx.notify();
-    }
-
-    fn add_camera_extension(&mut self, cx: &mut Context<Self>) {
-        if self.camera_adding {
-            return;
-        }
-        let Some(camera) = crate::meeting::camera::CameraService::installed(cx) else {
-            return;
-        };
-        self.camera_adding = true;
-        let watermark = camera.watermark().clone();
-        match self
-            .runtime
-            .service(move |_| async move { Ok(watermark.add_extension().await) })
-        {
-            Ok(reply) => {
-                cx.spawn(async move |this, cx| {
-                    let result = reply.receive().await;
-                    let _ = this.update(cx, |this, cx| {
-                        this.camera_adding = false;
-                        match result {
-                            Ok(state) => this.camera_state = Some(state),
-                            Err(error) => crate::application::toasts::error(error.to_string(), cx),
-                        }
-                        cx.notify();
-                    });
-                })
-                .detach();
-            }
-            Err(error) => {
-                self.camera_adding = false;
-                crate::application::toasts::error(error.to_string(), cx);
-            }
-        }
-        cx.notify();
-    }
-
-    fn allow_camera_access(&mut self, cx: &mut Context<Self>) {
-        let Some(camera) = crate::meeting::camera::CameraService::installed(cx) else {
-            return;
-        };
-        self.camera_state = Some(camera.watermark().allow_camera());
-        cx.notify();
-    }
-
-    fn open_camera_extension_settings(&mut self, cx: &mut Context<Self>) {
-        let Some(camera) = crate::meeting::camera::CameraService::installed(cx) else {
-            return;
-        };
-        if let Err(error) = camera.watermark().open_extension_settings() {
-            crate::application::toasts::error(error.to_string(), cx);
-        }
-    }
-
-    fn camera_section_visible(&self) -> bool {
-        self.camera_state
-            .as_ref()
-            .is_some_and(|state| matches!(state.availability, CameraAvailability::Available))
-    }
-
-    pub(super) fn camera_section(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        if !self.camera_section_visible() {
-            return None;
-        }
-        let state = self.camera_state.as_ref()?;
-        let colors = theme(window);
-        let enabled = state.prefs.enabled;
-        let auto_switch = state.prefs.auto_switch;
-        let background = camera_background_value(state.prefs.background);
-        let switch_apps = state
-            .automation
-            .switches_camera
-            .iter()
-            .copied()
-            .map(crate::meeting::camera::app_display_name)
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let camera_title = crate::i18n::t_resolved("Grail Camera", cx);
-        let mut rows: Vec<(AnyElement, Option<controls::Handler>)> = vec![(
-            controls::setting_row(
-                camera_title.text,
-                None,
-                false,
-                controls::switch(
-                    "switch-camera-watermark-enabled",
-                    enabled,
-                    true,
-                    &colors,
-                    cx.listener(move |this, _, _, cx| this.set_camera_enabled(!enabled, cx)),
-                )
-                .aria_label(camera_title.text),
-                &colors,
-            )
-            .a11y_language(camera_title.locale)
-            .into_any_element(),
-            Some(Box::new(cx.listener(move |this, _, _, cx| {
-                this.set_camera_enabled(!enabled, cx)
-            }))),
-        )];
-
-        if enabled && state.extension != ExtensionSetup::Active {
-            let detail: SharedString = match state.extension {
-                ExtensionSetup::NeedsApproval => crate::i18n::t(
-                    "Approve Grail Camera in System Settings under Login Items & Extensions.",
-                    cx,
-                )
-                .into(),
-                ExtensionSetup::Failed => {
-                    let unknown = crate::i18n::t("unknown error", cx);
-                    let failure = state.extension_failure.as_deref().unwrap_or(unknown);
-                    crate::i18n::tf(
-                        "macOS couldn't add the camera: {extensionFailure}",
-                        &[("extensionFailure", failure)],
-                        cx,
-                    )
-                    .into()
-                }
-                ExtensionSetup::NotAdded | ExtensionSetup::Active => {
-                    crate::i18n::t("macOS asks you to approve the camera once.", cx).into()
-                }
-            };
-            let action: AnyElement = if state.extension == ExtensionSetup::NeedsApproval {
-                let open_settings = crate::i18n::t_resolved("Open System Settings", cx);
-                crate::i18n::locale_scope(
-                    "locale:camera-open-extension-settings",
-                    open_settings.locale,
-                    controls::outline_button(
-                        "camera-open-extension-settings",
-                        open_settings.text,
-                        true,
-                        &colors,
-                        Some(Box::new(cx.listener(|this, _, _, cx| {
-                            this.open_camera_extension_settings(cx)
-                        }))),
-                    ),
-                )
-                .into_any_element()
-            } else {
-                let label = crate::i18n::t_resolved(
-                    if self.camera_adding {
-                        "Adding…"
-                    } else {
-                        "Add camera"
-                    },
-                    cx,
-                );
-                crate::i18n::locale_scope(
-                    "locale:camera-add-extension",
-                    label.locale,
-                    controls::outline_button(
-                        "camera-add-extension",
-                        label.text,
-                        !self.camera_adding,
-                        &colors,
-                        Some(Box::new(
-                            cx.listener(|this, _, _, cx| this.add_camera_extension(cx)),
-                        )),
-                    ),
-                )
-                .into_any_element()
-            };
-            let add_title = crate::i18n::t_resolved("Add Grail Camera to macOS", cx);
-            rows.push((
-                controls::setting_row(add_title.text, Some(detail), false, action, &colors)
-                    .a11y_language(add_title.locale)
-                    .into_any_element(),
-                None,
-            ));
-        }
-
-        if enabled && state.camera_access != CameraAccess::Allowed {
-            let detail: SharedString = if state.camera_access == CameraAccess::Denied {
-                crate::i18n::t(
-                    "Turn on Grail Camera in System Settings under Privacy & Security, Camera.",
-                    cx,
-                )
-                .into()
-            } else {
-                crate::i18n::t("Grail Camera needs your camera to show you.", cx).into()
-            };
-            let control: AnyElement = if state.camera_access == CameraAccess::NotAsked {
-                let allow_label = crate::i18n::t_resolved("Allow camera", cx);
-                crate::i18n::locale_scope(
-                    "locale:camera-allow-access",
-                    allow_label.locale,
-                    controls::outline_button(
-                        "camera-allow-access",
-                        allow_label.text,
-                        true,
-                        &colors,
-                        Some(Box::new(
-                            cx.listener(|this, _, _, cx| this.allow_camera_access(cx)),
-                        )),
-                    ),
-                )
-                .into_any_element()
-            } else {
-                div().into_any_element()
-            };
-            let access_title = crate::i18n::t_resolved("Camera access", cx);
-            rows.push((
-                controls::setting_row(access_title.text, Some(detail), false, control, &colors)
-                    .a11y_language(access_title.locale)
-                    .into_any_element(),
-                None,
-            ));
-        }
-
-        if !switch_apps.is_empty() {
-            let auto_switch_title = crate::i18n::t_resolved("Switch my camera automatically", cx);
-            let auto_switch_detail = crate::i18n::tf(
-                "When Grail records a call in {switchApps}, switch its camera to Grail Camera.",
-                &[("switchApps", &switch_apps)],
-                cx,
-            );
-            rows.push((
-                controls::setting_row(
-                    auto_switch_title.text,
-                    Some(auto_switch_detail.into()),
-                    false,
-                    controls::switch(
-                        "switch-camera-watermark-auto-switch",
-                        enabled && auto_switch,
-                        enabled,
-                        &colors,
-                        cx.listener(move |this, _, _, cx| {
-                            this.set_camera_auto_switch(!auto_switch, cx)
-                        }),
-                    )
-                    .aria_label(auto_switch_title.text),
-                    &colors,
-                )
-                .a11y_language(auto_switch_title.locale)
-                .into_any_element(),
-                enabled.then(|| {
-                    Box::new(cx.listener(move |this, _, _, cx| {
-                        this.set_camera_auto_switch(!auto_switch, cx)
-                    })) as controls::Handler
-                }),
-            ));
-        }
-
-        let background_label = crate::i18n::t_resolved("Background", cx);
-        rows.push((
-            controls::setting_row(
-                background_label.text,
-                None,
-                true,
-                self.dropdown_select(
-                    "camera-background",
-                    vec![
-                        SelectOption::localized("none", crate::i18n::t_resolved("None", cx)),
-                        SelectOption::localized("blur", crate::i18n::t_resolved("Blur", cx)),
-                        SelectOption::localized("studio", crate::i18n::t_resolved("Studio", cx)),
-                        SelectOption::localized("dusk", crate::i18n::t_resolved("Dusk", cx)),
-                        SelectOption::localized(
-                            "daylight",
-                            crate::i18n::t_resolved("Daylight", cx),
-                        ),
-                    ],
-                    background,
-                    background_label,
-                    enabled,
-                    false,
-                    controls::CONTROL_WIDTH,
-                    |this, value, cx| this.set_camera_background(value, cx),
-                    window,
-                    cx,
-                ),
-                &colors,
-            )
-            .a11y_language(background_label.locale)
-            .into_any_element(),
-            None,
-        ));
-
-        let section_title = crate::i18n::t_resolved("Camera", cx);
-        Some(
-            div()
-                .id("settings-camera-watermark")
-                .flex()
-                .flex_col()
-                .child(
-                    controls::section_title(section_title.text)
-                        .a11y_language(section_title.locale)
-                        .mb_4(),
-                )
-                .child(controls::settings_group("camera-settings", rows, &colors))
-                .into_any_element(),
-        )
     }
 
     pub(super) fn toggle_lock(&mut self, next: bool, cx: &mut Context<Self>) {
@@ -1006,11 +598,6 @@ impl PreferencesView {
     ) {
         self.shortcut_capture = capture;
         let capturing = capture.is_some();
-        if let Some(status) = crate::dictation::DictationStatus::global(cx) {
-            status.update(cx, |status, cx| {
-                status.set_capturing_shortcut(capturing, cx)
-            });
-        }
         if let Some(status) = crate::recording_shortcut::RecordingShortcutStatus::global(cx) {
             status.update(cx, |status, cx| {
                 status.set_capturing_shortcut(capturing, cx)
@@ -1069,48 +656,6 @@ impl PreferencesView {
             self.switch_row(key, title, detail, enabled, colors, cx),
             toggle,
         )
-    }
-
-    pub(super) fn grouped_inverted_switch_row(
-        &self,
-        key: &'static str,
-        title: crate::i18n::LocalizedText,
-        colors: &Theme,
-        cx: &mut Context<Self>,
-    ) -> (AnyElement, Option<controls::Handler>) {
-        let on = !self.flag(key);
-        let toggle = self.writable(key).then(|| {
-            Box::new(cx.listener(move |this, _, _, cx| this.set(key, Value::Bool(on), cx)))
-                as controls::Handler
-        });
-        (self.inverted_switch_row(key, title, colors, cx), toggle)
-    }
-
-    pub(super) fn inverted_switch_row(
-        &self,
-        key: &'static str,
-        title: crate::i18n::LocalizedText,
-        colors: &Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let on = !self.flag(key);
-        controls::locked_setting_row(
-            title.text,
-            None,
-            self.lock_note(key, cx),
-            false,
-            controls::switch(
-                SharedString::from(format!("switch-{key}")),
-                on,
-                self.writable(key),
-                colors,
-                cx.listener(move |this, _, _, cx| this.set(key, Value::Bool(on), cx)),
-            )
-            .aria_label(title.text),
-            colors,
-        )
-        .a11y_language(title.locale)
-        .into_any_element()
     }
 
     pub(super) fn close_disabled_menu(
@@ -1297,53 +842,6 @@ impl PreferencesView {
     }
 }
 
-fn camera_background_value(background: CameraBackground) -> &'static str {
-    match background {
-        CameraBackground::None => "none",
-        CameraBackground::Blur => "blur",
-        CameraBackground::Scene {
-            scene: CameraScene::Studio,
-        } => "studio",
-        CameraBackground::Scene {
-            scene: CameraScene::Dusk,
-        } => "dusk",
-        CameraBackground::Scene {
-            scene: CameraScene::Daylight,
-        } => "daylight",
-    }
-}
-
-fn camera_background_from_value(value: &str) -> CameraBackground {
-    match value {
-        "blur" => CameraBackground::Blur,
-        "studio" => CameraBackground::Scene {
-            scene: CameraScene::Studio,
-        },
-        "dusk" => CameraBackground::Scene {
-            scene: CameraScene::Dusk,
-        },
-        "daylight" => CameraBackground::Scene {
-            scene: CameraScene::Daylight,
-        },
-        _ => CameraBackground::None,
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn missing_dictation_access() -> Vec<crate::platform::permissions::Permission> {
-    use crate::platform::permissions::{NativePermissions, Permission, Status};
-    let permissions = NativePermissions::new(std::sync::Arc::new(grail_audio_actual::ActualAudio));
-    [Permission::Microphone, Permission::Accessibility]
-        .into_iter()
-        .filter(|permission| matches!(permissions.check(*permission), Status::Denied(_)))
-        .collect()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn missing_dictation_access() -> Vec<crate::platform::permissions::Permission> {
-    Vec::new()
-}
-
 impl Drop for PreferencesView {
     fn drop(&mut self) {
         self.cancellation.cancel();
@@ -1355,11 +853,9 @@ impl Render for PreferencesView {
         let colors = theme(window);
         let page = match self.section {
             "app" => self.general(window, cx),
-            "notifications" => self.notifications(window, cx),
             "shortcuts" => self.shortcuts(window, cx),
             "meetings" => self.meetings(window, cx),
             "privacy" => self.privacy(window, cx),
-            "dictation" => self.dictation(window, cx),
             "transcription" => self.vocabulary(window, cx),
             _ => div().into_any_element(),
         };
@@ -1628,6 +1124,108 @@ mod tests {
     }
 
     #[gpui::test]
+    fn recording_shortcut_settings_validate_rebind_and_clear_persisted_value(
+        cx: &mut TestAppContext,
+    ) {
+        cx.executor().allow_parking();
+        cx.update(|cx| {
+            crate::application::toasts::install(cx);
+        });
+        let invalid = |cx: &gpui::App| {
+            crate::application::toasts::is_showing(
+                super::super::pages::RECORDING_SHORTCUT_INVALID,
+                cx,
+            )
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let (runtime, ready) = RuntimeHandle::start(Profile {
+            database: directory.path().join("library.sqlite"),
+        })
+        .unwrap();
+        futures::executor::block_on(ready.receive()).unwrap();
+        let view = cx.new(|cx| PreferencesView::new(runtime.clone(), None, cx));
+        settle(cx, |cx| view.read_with(cx, |view, _| view.loaded()));
+
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.text("recording_shortcut"), "")
+        });
+
+        view.update(cx, |view, cx| {
+            view.save_recording_shortcut("Control+Alt+KeyR".into(), cx)
+        });
+        settle(cx, |cx| {
+            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
+        });
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.text("recording_shortcut"), "Control+Alt+KeyR");
+            assert!(!invalid(cx));
+        });
+
+        view.update(cx, |view, cx| {
+            view.save_recording_shortcut("KeyR".into(), cx)
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.text("recording_shortcut"), "Control+Alt+KeyR");
+            assert!(invalid(cx));
+        });
+
+        view.update(cx, |view, cx| view.clear_recording_shortcut(cx));
+        settle(cx, |cx| {
+            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
+        });
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.text("recording_shortcut"), "");
+            assert!(!invalid(cx));
+        });
+
+        drop(view);
+        futures::executor::block_on(runtime.shutdown()).unwrap();
+    }
+
+    struct FakeAuth(bool);
+
+    impl crate::platform::device_auth::DeviceAuth for FakeAuth {
+        fn available(&self) -> bool {
+            true
+        }
+
+        fn authenticate(&self, _: &str) -> futures::channel::oneshot::Receiver<bool> {
+            let (sender, receiver) = futures::channel::oneshot::channel();
+            let _ = sender.send(self.0);
+            receiver
+        }
+    }
+
+    #[gpui::test]
+    fn app_lock_changes_only_after_device_authentication(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let directory = tempfile::tempdir().unwrap();
+        let (runtime, ready) = RuntimeHandle::start(Profile {
+            database: directory.path().join("library.sqlite"),
+        })
+        .unwrap();
+        futures::executor::block_on(ready.receive()).unwrap();
+        let view = cx.new(|cx| PreferencesView::new(runtime.clone(), None, cx));
+        settle(cx, |cx| view.read_with(cx, |view, _| view.loaded()));
+
+        for (approved, expected) in [(false, false), (true, true)] {
+            cx.update(|cx| {
+                cx.set_global(crate::platform::device_auth::Installed(Arc::new(FakeAuth(
+                    approved,
+                ))))
+            });
+            view.update(cx, |view, cx| view.toggle_lock(true, cx));
+            settle(cx, |cx| {
+                view.read_with(cx, |view, cx| !view.authenticating && !view.has_unsaved(cx))
+            });
+            view.read_with(cx, |view, _| assert_eq!(view.flag("lock_app"), expected));
+        }
+        drop(view);
+        futures::executor::block_on(runtime.shutdown()).unwrap();
+    }
+
+    #[gpui::test]
     fn leaving_settings_while_recording_a_shortcut_resumes_global_shortcuts(
         cx: &mut TestAppContext,
     ) {
@@ -1638,17 +1236,14 @@ mod tests {
         })
         .unwrap();
         futures::executor::block_on(ready.receive()).unwrap();
-        let dictation_status = cx.update(crate::dictation::DictationStatus::install);
         let recording_status =
             cx.update(crate::recording_shortcut::RecordingShortcutStatus::install);
         let view = cx.new(|cx| PreferencesView::new(runtime.clone(), None, cx));
         view.update(cx, |view, cx| {
             view.set_shortcut_capture(Some(ShortcutCapture::Recording), cx)
         });
-        assert!(dictation_status.read_with(cx, |status, _| status.capturing_shortcut));
         assert!(recording_status.read_with(cx, |status, _| status.capturing_shortcut));
         cx.update(|_| drop(view));
-        assert!(!dictation_status.read_with(cx, |status, _| status.capturing_shortcut));
         assert!(!recording_status.read_with(cx, |status, _| status.capturing_shortcut));
 
         cx.update(crate::ui::theme::UiFonts::init);
@@ -1666,7 +1261,6 @@ mod tests {
         assert!(recording_status.read_with(cx, |status, _| status.capturing_shortcut));
         cx.simulate_keystrokes("tab");
         assert_eq!(view.read_with(cx, |view, _| view.shortcut_capture), None);
-        assert!(!dictation_status.read_with(cx, |status, _| status.capturing_shortcut));
         assert!(!recording_status.read_with(cx, |status, _| status.capturing_shortcut));
 
         view.update(cx, |view, cx| {
@@ -1742,236 +1336,6 @@ mod tests {
         );
 
         drop(view);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn recording_shortcut_settings_validate_rebind_and_clear_persisted_value(
-        cx: &mut TestAppContext,
-    ) {
-        cx.executor().allow_parking();
-        cx.update(|cx| {
-            crate::application::toasts::install(cx);
-        });
-        let invalid = |cx: &gpui::App| {
-            crate::application::toasts::is_showing(
-                super::super::pages::RECORDING_SHORTCUT_INVALID,
-                cx,
-            )
-        };
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let view = cx.new(|cx| PreferencesView::new(runtime.clone(), None, cx));
-        settle(cx, |cx| view.read_with(cx, |view, _| view.loaded()));
-
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.text("recording_shortcut"), "")
-        });
-
-        view.update(cx, |view, cx| {
-            view.save_recording_shortcut("Control+Alt+KeyR".into(), cx)
-        });
-        settle(cx, |cx| {
-            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
-        });
-        view.read_with(cx, |view, cx| {
-            assert_eq!(view.text("recording_shortcut"), "Control+Alt+KeyR");
-            assert!(!invalid(cx));
-        });
-
-        view.update(cx, |view, cx| {
-            view.save_recording_shortcut("KeyR".into(), cx)
-        });
-        cx.run_until_parked();
-        view.read_with(cx, |view, cx| {
-            assert_eq!(view.text("recording_shortcut"), "Control+Alt+KeyR");
-            assert!(invalid(cx));
-        });
-
-        view.update(cx, |view, cx| view.clear_recording_shortcut(cx));
-        settle(cx, |cx| {
-            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
-        });
-        view.read_with(cx, |view, cx| {
-            assert_eq!(view.text("recording_shortcut"), "");
-            assert!(!invalid(cx));
-        });
-
-        view.update(cx, |view, cx| {
-            view.set("dictation_enabled", Value::Bool(true), cx);
-            view.set(
-                "dictation_shortcut",
-                Value::String("Control+Alt+Space".into()),
-                cx,
-            );
-        });
-        settle(cx, |cx| {
-            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
-        });
-        view.update(cx, |view, cx| {
-            view.save_recording_shortcut("Control+Alt+KeyR".into(), cx)
-        });
-        settle(cx, |cx| {
-            view.read_with(cx, |view, cx| !view.has_unsaved(cx))
-        });
-        view.update(cx, |view, cx| {
-            view.save_recording_shortcut("Control+Alt+Space".into(), cx)
-        });
-        cx.run_until_parked();
-        view.read_with(cx, |view, cx| {
-            assert_eq!(view.text("recording_shortcut"), "Control+Alt+KeyR");
-            assert!(invalid(cx));
-        });
-
-        drop(view);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    struct FakeAuth(bool);
-
-    impl crate::platform::device_auth::DeviceAuth for FakeAuth {
-        fn available(&self) -> bool {
-            true
-        }
-
-        fn authenticate(&self, _: &str) -> futures::channel::oneshot::Receiver<bool> {
-            let (sender, receiver) = futures::channel::oneshot::channel();
-            let _ = sender.send(self.0);
-            receiver
-        }
-    }
-
-    #[gpui::test]
-    fn app_lock_changes_only_after_device_authentication(cx: &mut TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let view = cx.new(|cx| PreferencesView::new(runtime.clone(), None, cx));
-        settle(cx, |cx| view.read_with(cx, |view, _| view.loaded()));
-
-        for (approved, expected) in [(false, false), (true, true)] {
-            cx.update(|cx| {
-                cx.set_global(crate::platform::device_auth::Installed(Arc::new(FakeAuth(
-                    approved,
-                ))))
-            });
-            view.update(cx, |view, cx| view.toggle_lock(true, cx));
-            settle(cx, |cx| {
-                view.read_with(cx, |view, cx| !view.authenticating && !view.has_unsaved(cx))
-            });
-            view.read_with(cx, |view, _| assert_eq!(view.flag("lock_app"), expected));
-        }
-        drop(view);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn camera_section_hides_when_unavailable_and_persists_prefs_when_bundled(
-        cx: &mut TestAppContext,
-    ) {
-        use grail_camera_watermark_core::CameraWatermark;
-
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-
-        let unavailable = CameraWatermark::new(
-            Some(directory.path().join("camera-unavailable.json")),
-            None,
-            directory.path().join("agent-none"),
-            Arc::new(|_| {}),
-        );
-        cx.update(|cx| {
-            crate::meeting::camera::CameraService::install(
-                cx,
-                crate::meeting::camera::CameraService::from_watermark(unavailable),
-            );
-        });
-        let (view, cx) =
-            cx.add_window_view(|_, cx| PreferencesView::new(runtime.clone(), None, cx));
-        view.update(cx, |view, cx| view.select("meetings", cx));
-        cx.run_until_parked();
-        view.read_with(cx, |view, _| {
-            assert!(!view.camera_section_visible());
-        });
-
-        #[cfg(target_os = "macos")]
-        {
-            let prefs_path = directory.path().join("camera-available.json");
-            let fake_helper = directory.path().join("grail-camera");
-            std::fs::write(&fake_helper, "#!/bin/sh\nexit 0\n").unwrap();
-            let available = CameraWatermark::new(
-                Some(prefs_path.clone()),
-                Some(fake_helper),
-                directory.path().join("agent-ok"),
-                Arc::new(|_| {}),
-            );
-            cx.update(|_, cx| {
-                crate::meeting::camera::CameraService::install(
-                    cx,
-                    crate::meeting::camera::CameraService::from_watermark(available),
-                );
-            });
-            view.update(cx, |view, cx| {
-                view.load_camera_state(cx);
-                view.set_camera_auto_switch(true, cx);
-                view.set_camera_background("studio".into(), cx);
-            });
-            cx.run_until_parked();
-            view.read_with(cx, |view, _| {
-                assert!(view.camera_section_visible());
-                let state = view.camera_state.as_ref().unwrap();
-                assert!(state.prefs.auto_switch);
-                assert_eq!(
-                    state.prefs.background,
-                    CameraBackground::Scene {
-                        scene: CameraScene::Studio
-                    }
-                );
-            });
-            let persisted = std::fs::read_to_string(&prefs_path).unwrap();
-            assert!(persisted.contains("\"auto_switch\": true"));
-            assert!(persisted.contains("\"studio\""));
-        }
-
-        for (raw, expected) in [
-            ("none", CameraBackground::None),
-            ("blur", CameraBackground::Blur),
-            (
-                "studio",
-                CameraBackground::Scene {
-                    scene: CameraScene::Studio,
-                },
-            ),
-            (
-                "dusk",
-                CameraBackground::Scene {
-                    scene: CameraScene::Dusk,
-                },
-            ),
-            (
-                "daylight",
-                CameraBackground::Scene {
-                    scene: CameraScene::Daylight,
-                },
-            ),
-        ] {
-            assert_eq!(camera_background_from_value(raw), expected);
-            assert_eq!(camera_background_value(expected), raw);
-        }
-
         futures::executor::block_on(runtime.shutdown()).unwrap();
     }
 }

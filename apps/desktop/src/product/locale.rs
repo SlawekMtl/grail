@@ -147,26 +147,6 @@ pub fn system_timezone() -> String {
         .unwrap_or_default()
 }
 
-pub fn week_start_for_locale(locale: Option<&str>) -> &'static str {
-    const NON_MONDAY: &[&str] = &[
-        "AE", "AF", "AG", "AS", "BD", "BH", "BR", "BS", "BT", "BW", "BZ", "CA", "CN", "CO", "DJ",
-        "DM", "DO", "DZ", "EG", "ET", "GT", "GU", "HK", "HN", "ID", "IL", "IN", "IQ", "IR", "JM",
-        "JO", "JP", "KE", "KH", "KR", "KW", "LA", "LY", "MH", "MM", "MO", "MT", "MV", "MX", "MZ",
-        "NI", "NP", "OM", "PA", "PE", "PH", "PK", "PR", "PT", "PY", "QA", "SA", "SD", "SG", "SV",
-        "SY", "TH", "TT", "TW", "UM", "US", "VE", "VI", "WS", "YE", "ZA", "ZW",
-    ];
-    match locale.and_then(locale_region) {
-        Some(region)
-            if !NON_MONDAY
-                .iter()
-                .any(|other| other.eq_ignore_ascii_case(region)) =>
-        {
-            "monday"
-        }
-        _ => "sunday",
-    }
-}
-
 pub fn locale_region(locale: &str) -> Option<&str> {
     locale
         .split(['.', '@'])
@@ -175,35 +155,6 @@ pub fn locale_region(locale: &str) -> Option<&str> {
         .split(['_', '-'])
         .skip(1)
         .find(|part| part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_alphabetic()))
-}
-
-fn resolve_time_locale(
-    prefer_posix_env: bool,
-    env_var: impl Fn(&str) -> Option<String>,
-    sys_locale: impl FnOnce() -> Option<String>,
-) -> Option<String> {
-    let posix_env = || {
-        ["LC_ALL", "LC_TIME", "LANG"]
-            .iter()
-            .find_map(|name| env_var(name).filter(|value| !value.is_empty()))
-    };
-    if prefer_posix_env {
-        posix_env().or_else(sys_locale)
-    } else {
-        sys_locale().or_else(posix_env)
-    }
-}
-
-pub fn system_time_locale() -> Option<String> {
-    resolve_time_locale(
-        cfg!(all(unix, not(target_os = "macos"))),
-        |name| std::env::var(name).ok(),
-        sys_locale::get_locale,
-    )
-}
-
-pub fn system_week_start() -> &'static str {
-    week_start_for_locale(system_time_locale().as_deref())
 }
 
 #[cfg(test)]
@@ -223,64 +174,5 @@ mod tests {
         assert!(spoken_matches("  ", "en", &[]).is_empty());
         assert_eq!(language_name("ko-KR"), "Korean");
         assert_eq!(language_name("xx"), "xx");
-    }
-
-    #[test]
-    fn week_start_resolves_sunday_and_monday_regions_including_script_subtags() {
-        for tag in [
-            Some("en-US"),
-            Some("ko-KR"),
-            Some("ja-JP"),
-            Some("zh-Hans-CN"),
-            Some("zh-Hant-TW"),
-            Some("en_US.UTF-8"),
-            Some("C"),
-            Some(""),
-            None,
-        ] {
-            assert_eq!(week_start_for_locale(tag), "sunday", "{tag:?}");
-        }
-        for tag in [
-            Some("en-GB"),
-            Some("de-DE"),
-            Some("de_DE.UTF-8@euro"),
-            Some("fr-FR"),
-            Some("sr-Latn-RS"),
-            Some("sv-se"),
-        ] {
-            assert_eq!(week_start_for_locale(tag), "monday", "{tag:?}");
-        }
-        assert!(matches!(system_week_start(), "sunday" | "monday"));
-    }
-
-    #[test]
-    fn linux_time_locale_prefers_lc_time_over_lang_and_sys_locale() {
-        let env = |name: &str| match name {
-            "LC_TIME" => Some("de_DE.UTF-8".to_owned()),
-            "LANG" => Some("en_US.UTF-8".to_owned()),
-            _ => None,
-        };
-        let linux_locale = resolve_time_locale(true, env, || Some("en-US".to_owned()));
-        assert_eq!(linux_locale.as_deref(), Some("de_DE.UTF-8"));
-        assert_eq!(week_start_for_locale(linux_locale.as_deref()), "monday");
-        assert_eq!(
-            crate::workspace::calendar::week_start("", linux_locale.as_deref()),
-            1
-        );
-
-        let lc_all_env = |name: &str| match name {
-            "LC_ALL" => Some("en_US.UTF-8".to_owned()),
-            "LC_TIME" => Some("de_DE.UTF-8".to_owned()),
-            _ => None,
-        };
-        let lc_all_locale = resolve_time_locale(true, lc_all_env, || Some("de-DE".to_owned()));
-        assert_eq!(week_start_for_locale(lc_all_locale.as_deref()), "sunday");
-
-        let fallback_locale = resolve_time_locale(true, |_| None, || Some("fr-FR".to_owned()));
-        assert_eq!(week_start_for_locale(fallback_locale.as_deref()), "monday");
-
-        let os_locale = resolve_time_locale(false, env, || Some("en-US".to_owned()));
-        assert_eq!(os_locale.as_deref(), Some("en-US"));
-        assert_eq!(week_start_for_locale(os_locale.as_deref()), "sunday");
     }
 }

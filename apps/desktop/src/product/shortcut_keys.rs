@@ -226,10 +226,10 @@ mod tests {
         let Recorded::Shortcut(plain) = press("d") else {
             panic!("a letter records");
         };
-        assert!(crate::dictation::shortcut::validate(&plain).is_err());
-        assert!(crate::dictation::shortcut::validate("Control+Alt+KeyD").is_ok());
-        assert!(crate::dictation::shortcut::validate("Shift+Super+Space").is_ok());
-        assert!(crate::dictation::shortcut::validate("not-a-shortcut").is_err());
+        assert!(crate::recording_shortcut::validate(&plain).is_err());
+        assert!(crate::recording_shortcut::validate("Control+Alt+KeyD").is_ok());
+        assert!(crate::recording_shortcut::validate("Shift+Super+Space").is_ok());
+        assert!(crate::recording_shortcut::validate("not-a-shortcut").is_err());
         assert_eq!(labels("Control+Alt+KeyD")[2], "D");
         assert!(labels("").is_empty());
         assert_eq!(
