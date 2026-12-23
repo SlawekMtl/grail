@@ -25,33 +25,24 @@ base64 = "0.22.1"
 chrono = "0.4"
 chrono-tz = "0.10"
 dirs = "6.0.0"
-grail-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
 grail-audio = { path = "../../crates/audio", package = "audio" }
 grail-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
 grail-audio-mock = { path = "../../crates/audio-mock", package = "audio-mock" }
 grail-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
-grail-calendar = { path = "../../crates/calendar", package = "calendar" }
-grail-calendar-interface = { path = "../../crates/calendar-interface", package = "calendar-interface" }
-grail-camera-watermark-core = { path = "../../crates/camera-watermark-core", package = "camera-watermark-core" }
 grail-db-app = { path = "../../crates/db-app", package = "db-app" }
 grail-db-core = { path = "../../crates/db-core", package = "db-core" }
 grail-db-execute = { path = "../../crates/db-execute", package = "db-execute" }
 grail-db-reactive = { path = "../../crates/db-reactive", package = "db-reactive" }
 grail-desktop-identity = { path = "../../crates/desktop-identity", package = "desktop-identity" }
-grail-detect = { path = "../../crates/detect", package = "detect" }
-grail-export-core = { path = "../../crates/export-core", package = "export-core" }
 grail-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
-grail-hooks = { path = "../../crates/hooks", package = "hooks" }
 grail-http = { path = "../../crates/http", package = "grail-http-utils" }
 grail-language = { path = "../../crates/language", package = "language" }
 grail-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 grail-listener2-core = { path = "../../crates/listener2-core", package = "listener2-core" }
 grail-local-model = { path = "../../crates/local-model", package = "local-model" }
-grail-meeting-import = { path = "../../crates/meeting-import", package = "meeting-import" }
 grail-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
 grail-notification-interface = { path = "../../crates/notification-interface", package = "notification-interface" }
 grail-search-core = { path = "../../crates/search-core", package = "search-core" }
-grail-session-ingest = { path = "../../crates/session-ingest", package = "session-ingest" }
 grail-storage = { path = "../../crates/storage", package = "storage" }
 grail-template-app = { path = "../../crates/template-app", package = "template-app" }
 grail-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
@@ -103,29 +94,20 @@ futures = "0.3"
 global-hotkey = "=0.8.0"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["profiler"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
-grail-agent-access = { workspace = true }
 grail-audio = { workspace = true }
 grail-audio-actual = { workspace = true }
 grail-audio-utils = { workspace = true }
-grail-calendar = { workspace = true }
-grail-calendar-interface = { workspace = true }
-grail-camera-watermark-core = { workspace = true }
 grail-db-app = { workspace = true }
 grail-db-execute = { workspace = true }
 grail-desktop-identity = { workspace = true }
-grail-detect = { workspace = true, features = ["list", "mic", "screen", "sleep"] }
-grail-export-core = { workspace = true }
 grail-fs-sync-core = { workspace = true }
-grail-hooks = { workspace = true }
 grail-http = { workspace = true }
 grail-language = { workspace = true }
 grail-listener-core = { workspace = true }
 grail-listener2-core = { workspace = true }
 grail-local-model = { workspace = true }
-grail-meeting-import = { workspace = true }
 grail-model-downloader = { workspace = true }
 grail-notification-interface = { workspace = true }
-grail-session-ingest = { workspace = true }
 grail-storage = { workspace = true }
 grail-template-app = { workspace = true }
 grail-tiptap = { workspace = true }
