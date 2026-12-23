@@ -310,7 +310,7 @@ impl ApplicationView {
     }
 
     fn auto_start_enabled(&self, _cx: &Context<Self>) -> bool {
-        self.schedule.flag("auto_start_scheduled_meetings", true)
+        self.schedule.flag("auto_start_scheduled_meetings", false)
     }
 
     fn meeting_apps(&self, cx: &Context<Self>) -> Option<Arc<dyn MeetingApps>> {
