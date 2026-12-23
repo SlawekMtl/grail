@@ -6011,6 +6011,8 @@ enum Command {
     StopSessions(Vec<SessionId>, oneshot::Sender<Result<()>>),
     Devices(oneshot::Sender<Result<Devices>>),
     Microphone(Option<String>, oneshot::Sender<Result<()>>),
+    /// Reads, or with a level first sets, a microphone's system input level (0.0 to 1.0).
+    MicVolume(Option<String>, Option<f32>, oneshot::Sender<Result<f32>>),
     AudioPath(SessionId, oneshot::Sender<Result<PathBuf>>),
 }
 
@@ -6274,6 +6276,20 @@ impl CaptureService {
                                 }
                                 let _ = reply.send(result);
                             }
+                            Some(Command::MicVolume(device, level, reply)) => {
+                                let audio = thread_router.clone();
+                                let result = tokio::task::spawn_blocking(move || {
+                                    let device = device.as_deref();
+                                    if let Some(level) = level {
+                                        audio.set_mic_volume(device, level)?;
+                                    }
+                                    audio.mic_volume(device)
+                                })
+                                .await
+                                .map_err(failure)
+                                .and_then(|result| result.map_err(failure));
+                                let _ = reply.send(result);
+                            }
                             Some(Command::AudioPath(session, reply)) => {
                                 let directory = adapter.storage.vault_base().map_err(failure).and_then(|vault| session_directory(&vault, &session));
                                 let result = match directory {
@@ -6467,6 +6483,18 @@ impl CaptureService {
         let (reply, receive) = oneshot::channel();
         self.sender
             .try_send(Command::Microphone(device, reply))
+            .map_err(|_| ServiceError::Busy)?;
+        Ok(receive)
+    }
+
+    pub fn mic_volume(
+        &self,
+        device: Option<String>,
+        level: Option<f32>,
+    ) -> Result<oneshot::Receiver<Result<f32>>> {
+        let (reply, receive) = oneshot::channel();
+        self.sender
+            .try_send(Command::MicVolume(device, level, reply))
             .map_err(|_| ServiceError::Busy)?;
         Ok(receive)
     }

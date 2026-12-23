@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
+use futures_util::future::BoxFuture;
+use futures_util::{FutureExt, StreamExt};
 use grail_audio::meeting::{
     CaptureEndReason, CaptureEngine, CaptureIdentity, CaptureInstant, CaptureProvenance,
     CaptureScope, EngineAvailability, MeetingCaptureControl, MeetingCaptureEngine,
     MeetingCaptureEvent, MeetingCaptureRequest, MeetingEventStream, ScopeRequest,
 };
 use grail_audio::{AudioProvider, CaptureConfig, CaptureStream, Error};
-use futures_util::future::BoxFuture;
-use futures_util::{FutureExt, StreamExt};
 
 use super::{MeetingRuntime, staging};
 
@@ -556,6 +556,14 @@ impl AudioProvider for MeetingAudioRouter {
 
     fn default_device_name(&self) -> String {
         self.inner.default_device_name()
+    }
+
+    fn mic_volume(&self, device: Option<&str>) -> Result<f32, Error> {
+        self.inner.mic_volume(device)
+    }
+
+    fn set_mic_volume(&self, device: Option<&str>, volume: f32) -> Result<(), Error> {
+        self.inner.set_mic_volume(device, volume)
     }
 
     fn list_mic_devices(&self) -> Vec<String> {

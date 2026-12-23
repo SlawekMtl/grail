@@ -77,6 +77,8 @@ pub struct PreferencesView {
     pub(super) authenticating: bool,
     pub(super) microphones: Vec<String>,
     pub(super) default_microphone: String,
+    /// The chosen microphone's system input level (0.0 to 1.0), once read.
+    pub(super) mic_volume: Option<f32>,
     pub(super) shortcut_capture: Option<ShortcutCapture>,
     pub(super) recording_shortcut_focus: gpui::FocusHandle,
     pub(super) recorder_focus: [gpui::FocusHandle; 2],
@@ -163,6 +165,7 @@ impl PreferencesView {
             authenticating: false,
             microphones: Vec::new(),
             default_microphone: String::new(),
+            mic_volume: None,
             shortcut_capture: None,
             recording_shortcut_focus: cx.focus_handle(),
             recorder_focus: [cx.focus_handle(), cx.focus_handle()],
@@ -469,6 +472,29 @@ impl PreferencesView {
                     cx.notify();
                 });
             }
+        })
+        .detach();
+        self.request_mic_volume(None, cx);
+    }
+
+    /// Reads the chosen microphone's system input level, first setting it to `level` if given.
+    pub(super) fn request_mic_volume(&mut self, level: Option<f32>, cx: &mut Context<Self>) {
+        let device = Some(self.text("microphone_device")).filter(|name| !name.is_empty());
+        let Some(request) = cx
+            .try_global::<crate::meeting::MeetingServices>()
+            .and_then(|services| services.capture.mic_volume(device, level).ok())
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let level = match request.await {
+                Ok(Ok(level)) => Some(level),
+                _ => None,
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.mic_volume = level;
+                cx.notify();
+            });
         })
         .detach();
     }

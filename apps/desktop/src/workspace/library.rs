@@ -929,6 +929,7 @@ impl LibraryView {
             .as_ref()
             .and_then(|id| super::note_lock::glyph(id, colors.muted_foreground, cx));
         let lock_right = if live { 40. } else { 12. } + if spinner { 22. } else { 0. };
+        let deletable = session.is_some() && !live && !spinner && lock_glyph.is_none();
         let extra_rows = usize::from(!folder.is_empty()) + usize::from(!tags.is_empty());
         let untitled = crate::i18n::t("Untitled", cx);
         let locked_note = crate::i18n::t("Locked note", cx);
@@ -965,7 +966,7 @@ impl LibraryView {
             .gap(px(2.))
             .px_3()
             .py_2()
-            .when(live, |view| view.pr_10())
+            .when(live || deletable, |view| view.pr_10())
             .when(lock_glyph.is_some(), |view| view.pr(px(lock_right + 22.)))
             .cursor_pointer()
             .rounded(radius::LG)
@@ -1068,6 +1069,52 @@ impl LibraryView {
                             14.,
                             colors.muted_foreground,
                         )),
+                )
+            })
+            .when_some(session.clone().filter(|_| deletable), |view, session| {
+                let delete = crate::i18n::t_resolved("Delete", cx);
+                let muted = colors.muted_foreground;
+                let destructive = colors.destructive;
+                view.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_3()
+                        .flex()
+                        .items_center()
+                        .child(
+                            div()
+                                .id(gpui::SharedString::from(format!(
+                                    "note-delete-{}",
+                                    session.0
+                                )))
+                                .debug_selector(|| "note-delete".to_string())
+                                .a11y_button(delete.text)
+                                .a11y_language(delete.locale)
+                                .tooltip(crate::ui::components::tooltip(delete.text))
+                                .size_7()
+                                .rounded(radius::MD)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_color(muted)
+                                .hover(move |style| {
+                                    style.bg(destructive.opacity(0.15)).text_color(destructive)
+                                })
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(OpenNote::Delete(vec![session.clone()].into()));
+                                }))
+                                .child(
+                                    svg()
+                                        .path("editor/TrashIcon.svg")
+                                        .size(px(15.))
+                                        .text_color(muted)
+                                        .hover(move |style| style.text_color(destructive)),
+                                ),
+                        ),
                 )
             })
             .when_some(session.clone().filter(|_| live), |view, session| {

@@ -669,7 +669,8 @@ impl PreferencesView {
                 i18n::t_resolved("Audio", cx),
                 controls::settings_group(
                     "audio-settings",
-                    [(self.microphone_row(window, cx), None)],
+                    std::iter::once((self.microphone_row(window, cx), None))
+                        .chain(self.mic_volume_row(window, cx).map(|row| (row, None))),
                     &colors,
                 ),
             ))
@@ -763,6 +764,45 @@ impl PreferencesView {
             .into_any_element()
     }
 
+    /// The microphone's Windows input level, in steps of 10%.
+    fn mic_volume_row(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let level = self.mic_volume?;
+        let colors = theme(window);
+        let current = (level * 100.).round() as u32;
+        let mut steps: Vec<u32> = (1..=10).map(|step| step * 10).collect();
+        if !steps.contains(&current) {
+            steps.push(current);
+            steps.sort_unstable();
+        }
+        let options = steps
+            .into_iter()
+            .map(|percent| SelectOption::new(percent.to_string(), format!("{percent}%")))
+            .collect();
+        Some(setting_row(
+            i18n::t_resolved("Microphone volume", cx),
+            Some(i18n::t("The Windows input level, also used by other apps.", cx).into()),
+            true,
+            self.dropdown_select(
+                "microphone_volume",
+                options,
+                &current.to_string(),
+                i18n::t_resolved("Microphone volume", cx),
+                true,
+                false,
+                controls::CONTROL_WIDTH,
+                |this, value, cx| {
+                    if let Ok(percent) = value.parse::<u32>() {
+                        this.request_mic_volume(Some(percent as f32 / 100.), cx);
+                    }
+                },
+                window,
+                cx,
+            ),
+            &colors,
+        )
+        .into_any_element())
+    }
+
     fn microphone_row(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
         let stored = self.text("microphone_device");
@@ -808,7 +848,10 @@ impl PreferencesView {
                 self.writable("microphone_device"),
                 false,
                 controls::CONTROL_WIDTH,
-                |this, value, cx| this.set("microphone_device", json!(value), cx),
+                |this, value, cx| {
+                    this.set("microphone_device", json!(value), cx);
+                    this.request_mic_volume(None, cx);
+                },
                 window,
                 cx,
             ),
