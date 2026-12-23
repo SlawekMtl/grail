@@ -2657,6 +2657,7 @@ dependencies = [
  "desktop-identity",
  "desktop-runtime",
  "dirs",
+ "embed-resource",
  "flate2",
  "fs-sync-core",
  "futures",

@@ -11,6 +11,13 @@ mod i18n_native_overlay;
 const LOCALES_DIR: &str = "locales";
 
 fn main() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        // Icon resource 1 is what GPUI loads for the window and taskbar.
+        println!("cargo:rerun-if-changed=resources/windows/grail.ico");
+        embed_resource::compile("resources/windows/grail.rc", embed_resource::NONE)
+            .manifest_required()
+            .expect("embed the Windows icon");
+    }
     let source = "../../packages/design-system/src/tokens.css";
     println!("cargo:rerun-if-changed={source}");
     let css = fs::read_to_string(source).expect("design system tokens");

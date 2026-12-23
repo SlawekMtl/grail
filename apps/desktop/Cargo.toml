@@ -149,6 +149,7 @@ name = "screens"
 harness = false
 
 [build-dependencies]
+embed-resource = "=3.0.8"
 flate2 = "=1.1.9"
 
 [dev-dependencies]
