@@ -40,33 +40,6 @@
         "cacheKeyFiles": [
           "rust-toolchain.toml"
         ]
-      },
-      {
-        "command": "swift format",
-        "exts": [
-          "swift"
-        ]
-      },
-      {
-        "command": "pnpm exec oxfmt --stdin-filepath {{file_path}}",
-        "exts": [
-          "js",
-          "ts",
-          "jsx",
-          "tsx",
-          "mjs",
-          "mts"
-        ],
-        "cacheKeyFiles": [
-          ".oxfmtrc.json",
-          "package.json"
-        ]
-      },
-      {
-        "command": "node apps/web/scripts/format-mdx.js",
-        "exts": [
-          "mdx"
-        ]
       }
     ]
   },
