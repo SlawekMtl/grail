@@ -39,14 +39,6 @@
     ],
     "default": false
   },
-  "export_directory": {
-    "type": "string",
-    "path": [
-      "general",
-      "export_directory"
-    ],
-    "default": ""
-  },
   "export_format": {
     "type": "string",
     "path": [

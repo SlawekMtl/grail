@@ -15,7 +15,6 @@ use gpui::{
 use crate::{
     application::ApplicationView,
     platform::{
-        deeplinks::NativeDeepLinks,
         shortcuts::NativeShortcuts,
         tray::{NativeTray, TrayAction, TrayAdapter, TrayModel},
     },
@@ -45,20 +44,16 @@ gpui::actions!(
         ToggleFullScreen,
         Minimize,
         Zoom,
-        ReportBug,
-        SuggestFeature,
     ]
 );
 
 const MENU_ONLY: &str = "GrailAppMenu";
-const FEEDBACK_URL: &str = "https://anarlog.so/discord";
 
 pub enum NativeEvent {
     Action(TrayAction),
     NewNote,
     About,
     Quit,
-    DeepLink { id: u64, raw: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,13 +120,6 @@ pub fn app_menus(state: &MenuState) -> Vec<Menu> {
             vec![
                 MenuItem::action(tr("Minimize"), Minimize),
                 MenuItem::action(tr("Zoom"), Zoom),
-            ],
-        ),
-        menu(
-            tr("Help"),
-            vec![
-                MenuItem::action(tr("Report Bug"), ReportBug),
-                MenuItem::action(tr("Suggest Feature"), SuggestFeature),
             ],
         ),
     ]
@@ -218,7 +206,6 @@ fn replay(cx: &mut App, keystroke: &'static str) {
 pub struct NativeEvents {
     sender: mpsc::SyncSender<NativeEvent>,
     receiver: Arc<Mutex<mpsc::Receiver<NativeEvent>>>,
-    links: NativeDeepLinks,
     quits: futures::channel::mpsc::UnboundedSender<()>,
     quit_requests: Arc<Mutex<Option<futures::channel::mpsc::UnboundedReceiver<()>>>>,
 }
@@ -281,7 +268,6 @@ impl Default for NativeEvents {
         Self {
             sender,
             receiver: Arc::new(Mutex::new(receiver)),
-            links: NativeDeepLinks::default(),
             quits,
             quit_requests: Arc::new(Mutex::new(Some(quit_requests))),
         }
@@ -289,35 +275,7 @@ impl Default for NativeEvents {
 }
 
 impl NativeEvents {
-    pub fn open_urls(&self, urls: Vec<String>) -> bool {
-        if urls.len() > QUEUE {
-            tracing::warn!(count = urls.len(), "Too many deep links at once");
-            return false;
-        }
-        let mut taken = true;
-        for url in urls {
-            match self.links.receive(&url) {
-                Ok(id) => {
-                    if self
-                        .sender
-                        .try_send(NativeEvent::DeepLink { id, raw: url })
-                        .is_err()
-                    {
-                        let _ = self.links.acknowledge(id);
-                        tracing::warn!("Native event queue is full");
-                        taken = false;
-                    }
-                }
-                Err(error) => {
-                    tracing::warn!("Deep link rejected: {error}");
-                    taken = false;
-                }
-            }
-        }
-        taken
-    }
-
-    pub fn relaunched(&self, urls: Vec<String>) -> bool {
+    pub fn relaunched(&self) -> bool {
         let shown = self
             .sender
             .try_send(NativeEvent::Action(TrayAction::Open))
@@ -325,26 +283,10 @@ impl NativeEvents {
         if !shown {
             tracing::warn!("Native event queue is full");
         }
-        if urls.is_empty() {
-            shown
-        } else {
-            self.open_urls(urls)
-        }
-    }
-
-    pub fn has_links(&self) -> bool {
-        [false, true].into_iter().any(|shares| {
-            self.links
-                .pending(shares)
-                .is_ok_and(|links| !links.is_empty())
-        })
+        shown
     }
 
     pub fn install(&self, application: &Application) {
-        let links = self.clone();
-        application.on_open_urls(move |urls| {
-            links.open_urls(urls);
-        });
         let reopen = self.clone();
         application.on_reopen(move |_| reopen.send(NativeEvent::Action(TrayAction::Open)));
     }
@@ -483,8 +425,6 @@ impl NativeEvents {
         cx.on_action(|_: &Copy, cx| replay(cx, "cmd-c"));
         cx.on_action(|_: &Paste, cx| replay(cx, "cmd-v"));
         cx.on_action(|_: &SelectAll, cx| replay(cx, "cmd-a"));
-        cx.on_action(|_: &ReportBug, cx| cx.open_url(FEEDBACK_URL));
-        cx.on_action(|_: &SuggestFeature, cx| cx.open_url(FEEDBACK_URL));
         cx.bind_keys(menu_bindings());
         cx.bind_keys(workspace_bindings(cx));
         cx.bind_keys(quit_bindings());
@@ -523,21 +463,14 @@ impl NativeEvents {
             incoming.push(event);
         }
         let (events, refused) = handles.waiting.take(incoming, ready);
-        for event in refused {
-            tracing::warn!("Native event dropped while services start");
-            if let NativeEvent::DeepLink { id, .. } = event {
-                let _ = self.links.acknowledge(id);
-            }
+        if !refused.is_empty() {
+            tracing::warn!(
+                count = refused.len(),
+                "Native events dropped while services start"
+            );
         }
         for event in events {
-            let id = match &event {
-                NativeEvent::DeepLink { id, .. } => Some(*id),
-                _ => None,
-            };
             let _ = main.update(cx, |view, window, cx| view.native_event(event, window, cx));
-            if let Some(id) = id {
-                let _ = self.links.acknowledge(id);
-            }
         }
     }
 }
@@ -668,37 +601,12 @@ mod tests {
     }
 
     #[test]
-    fn a_launch_link_is_reported_until_it_opens() {
-        let events = NativeEvents::default();
-        assert!(!events.has_links());
-        assert!(events.open_urls(vec!["grail://auth/callback?code=1".into()]));
-        assert!(events.has_links());
-        let Some(NativeEvent::DeepLink { id, .. }) = events.next() else {
-            panic!("the link is queued");
-        };
-        assert!(events.has_links(), "a queued link hasn't opened yet");
-        events.links.acknowledge(id).unwrap();
-        assert!(!events.has_links());
-    }
-
-    #[test]
     fn a_relaunch_fails_when_the_running_app_cant_take_it() {
         let events = NativeEvents::default();
-        let links = |count: usize| {
-            (0..count)
-                .map(|n| format!("grail-staging://auth/callback?code={n}"))
-                .collect::<Vec<_>>()
-        };
-        assert!(!events.open_urls(links(QUEUE + 1)));
-        assert!(
-            events.next().is_none(),
-            "a batch is taken whole or not at all"
-        );
-
         for _ in 0..QUEUE {
             events.sender.try_send(NativeEvent::NewNote).unwrap();
         }
-        assert!(!events.relaunched(Vec::new()));
+        assert!(!events.relaunched());
     }
 
     #[test]
@@ -719,8 +627,8 @@ mod tests {
         let en_menus = app_menus(&en);
         let ko_menus = app_menus(&ko);
         let ja_menus = app_menus(&ja);
-        assert_eq!(en_menus.len(), 6);
-        assert_eq!(ko_menus.len(), 6);
+        assert_eq!(en_menus.len(), 5);
+        assert_eq!(ko_menus.len(), 5);
         assert_eq!(en_menus[0].name, "Grail");
         assert_eq!(ko_menus[0].name, "Grail");
         assert_eq!(en_menus[1].name, "File");
@@ -728,7 +636,6 @@ mod tests {
         assert_eq!(ko_menus[2].name, "편집");
         assert_eq!(ko_menus[3].name, "보기");
         assert_eq!(ko_menus[4].name, "윈도우");
-        assert_eq!(ko_menus[5].name, "도움말");
         assert_ne!(ko_menus[1].name, en_menus[1].name);
         assert_eq!(ja_menus[1].name, "ファイル");
 

@@ -19,7 +19,7 @@ use tracing_subscriber::prelude::*;
 
 fn main() -> anyhow::Result<()> {
     desktop_gpui::startup_timing::mark("main");
-    let (mode, urls) = match launch::parse(
+    let mode = match launch::parse(
         std::env::args_os().skip(1),
         launch::COMPILED_CHANNEL,
         cfg!(debug_assertions),
@@ -37,11 +37,11 @@ fn main() -> anyhow::Result<()> {
             println!("{}", package::report());
             return Ok(());
         }
-        Launch::Run { mode, urls } => (mode, urls),
+        Launch::Run(mode) => mode,
     };
     desktop_gpui::platform::windows::remember_launch(
         std::env::current_exe().ok(),
-        launch::relaunch_args(std::env::args_os().skip(1)),
+        std::env::args_os().skip(1).collect(),
     );
     let (storage, database, login_profile) = match mode {
         Mode::Sandbox(launch_profile) => {
@@ -79,14 +79,13 @@ fn main() -> anyhow::Result<()> {
         .with(tracing_subscriber::fmt::layer().with_filter(fmt_filter))
         .init();
     let events = NativeEvents::default();
-    let Some(instance) = desktop_gpui::platform::single_instance::claim(&storage.root, &urls, {
+    let Some(instance) = desktop_gpui::platform::single_instance::claim(&storage.root, {
         let events = events.clone();
-        move |urls| events.relaunched(urls)
+        move || events.relaunched()
     })?
     else {
         return Ok(());
     };
-    events.open_urls(urls);
     let startup = match storage.channel {
         Some(channel) => Startup {
             takeover: Some(grail_desktop_identity::takeover::Takeover {

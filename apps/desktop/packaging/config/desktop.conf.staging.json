@@ -2,12 +2,6 @@
   "productName": "Grail Staging",
   "mainBinaryName": "grail-staging",
   "identifier": "com.grail.staging",
-  "deepLink": {
-    "schemes": [
-      "grail-staging",
-      "hyprnote-staging"
-    ]
-  },
   "bundle": {
     "icon": [
       "icons/staging/32x32.png",

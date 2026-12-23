@@ -2,12 +2,6 @@
   "productName": "Grail Nightly",
   "mainBinaryName": "grail-nightly",
   "identifier": "com.grail.nightly",
-  "deepLink": {
-    "schemes": [
-      "grail-nightly",
-      "hyprnote-nightly"
-    ]
-  },
   "bundle": {
     "icon": [
       "icons/staging/32x32.png",

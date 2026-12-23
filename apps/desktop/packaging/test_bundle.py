@@ -15,14 +15,13 @@ class ConfigAndGeneratorTests(unittest.TestCase):
         self.assertEqual(stable["productName"], "Grail")
         self.assertEqual(stable["mainBinaryName"], "grail")
         self.assertEqual(stable["identifier"], "com.grail.stable")
-        self.assertEqual(bundle.deep_link_schemes(stable), ["grail", "hyprnote"])
         self.assertNotIn(
             "CabinSketch-Regular.ttf", stable["bundle"]["resources"].values()
         )
         self.assertNotIn("CabinSketch-OFL.txt", stable["bundle"]["resources"].values())
         self.assertIn("icons/stable/icon.ico", stable["bundle"]["icon"])
 
-    def test_render_nsis_script_closes_the_running_app_and_registers_url_schemes(self):
+    def test_render_nsis_script_closes_the_running_app(self):
         config = bundle.load_config("stable")
         script = bundle.render_nsis_script(
             config,
@@ -36,11 +35,10 @@ class ConfigAndGeneratorTests(unittest.TestCase):
             f'OutFile "{Path("/out/Grail_2.1.0_x64-setup.exe")}"',
             'taskkill /F /IM "grail.exe"',
             '"Grail is running. Select OK to close it and continue." /SD IDOK IDOK close_app',
-            'WriteRegStr HKCU "Software\\Classes\\grail" "URL Protocol" ""',
-            'WriteRegStr HKCU "Software\\Classes\\hyprnote" "URL Protocol" ""',
             'WriteUninstaller "$INSTDIR\\uninstall.exe"',
         ):
             self.assertIn(expected, script)
+        self.assertNotIn("URL Protocol", script)
 
     def test_render_nsis_script_removes_tauri_uninstall_entry_left_by_upgrade(self):
         config = bundle.load_config("stable")

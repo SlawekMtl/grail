@@ -31,13 +31,6 @@ pub const PAGES: &[Page] = &[
         "product/Settings02Icon.svg",
         &[
             "Start Grail at login",
-            "Download updates automatically",
-            "Install updates automatically",
-            "Restart automatically to install updates",
-            "Automatically install updates",
-            "Show in Dock",
-            "Show app in Dock",
-            "Show in menu bar",
             "Show in system tray",
             "Show tray icon",
             "Language & Region",
@@ -55,7 +48,6 @@ pub const PAGES: &[Page] = &[
             "Notes list",
             "Folder",
             "Tags",
-            "App icon",
             "About",
         ],
     ),
@@ -153,10 +145,6 @@ pub const PAGES: &[Page] = &[
         "product/ShieldCheckIcon.svg",
         &[
             "Privacy",
-            "Shared with Grail",
-            "Share usage data",
-            "Share error reports",
-            "Send sanitized crash and error reports to help improve Grail.",
             "On this device",
             "Keep recordings",
             "Audio file retention",
@@ -166,12 +154,10 @@ pub const PAGES: &[Page] = &[
             "Storage",
             "Data location",
             "Notes database",
-            "Export location",
             "Permissions",
             "System permissions",
             "Microphone",
             "System audio",
-            "Accessibility",
         ],
     ),
     page_entry(
@@ -192,7 +178,7 @@ pub const PAGES: &[Page] = &[
 
 pub const GROUPS: &[&str] = &["Account", "App", "Recording", "AI", "Data", "Library"];
 
-const ADVANCED: &[(&str, &[&str])] = &[("app", &["Notes list", "Folder", "Tags", "App icon"])];
+const ADVANCED: &[(&str, &[&str])] = &[("app", &["Notes list", "Folder", "Tags"])];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AiPage {
@@ -345,7 +331,7 @@ mod tests {
 
     #[test]
     fn search_finds_pages_by_the_controls_they_contain() {
-        assert_eq!(found("dock"), ["app"]);
+        assert_eq!(found("tray"), ["app"]);
         assert_eq!(found(" 24-HOUR "), ["app"]);
         assert_eq!(found("whisper"), ["transcription"]);
         assert_eq!(found("claude code"), ["intelligence"]);
@@ -372,11 +358,6 @@ mod tests {
         assert!(opens_advanced(
             general,
             "general tags",
-            crate::i18n::SOURCE_LOCALE
-        ));
-        assert!(opens_advanced(
-            general,
-            "app icon",
             crate::i18n::SOURCE_LOCALE
         ));
         assert!(!opens_advanced(general, "tray", crate::i18n::SOURCE_LOCALE));

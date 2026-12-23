@@ -55,15 +55,6 @@ impl Channel {
         }
     }
 
-    pub fn schemes(self) -> &'static [&'static str] {
-        match self {
-            Self::Dev => &["grail-dev", "hypr", "char"],
-            Self::Staging => &["grail-staging", "hyprnote-staging"],
-            Self::Nightly => &["grail-nightly", "hyprnote-nightly"],
-            Self::Stable => &["grail", "hyprnote"],
-        }
-    }
-
     pub fn matches_build(self, is_debug: bool) -> bool {
         match self {
             Self::Dev => is_debug,
@@ -92,13 +83,6 @@ mod tests {
     fn channels_match_the_shipping_desktop_configs() {
         for channel in Channel::ALL {
             let config = desktop_config(channel);
-            let schemes: Vec<&str> = config["deepLink"]["schemes"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|scheme| scheme.as_str().unwrap())
-                .collect();
-
             assert_eq!(config["identifier"], channel.identifier(), "{channel:?}");
             assert_eq!(config["productName"], channel.product_name(), "{channel:?}");
             assert_eq!(
@@ -106,7 +90,6 @@ mod tests {
                 channel.executable(),
                 "{channel:?}"
             );
-            assert_eq!(schemes, channel.schemes(), "{channel:?}");
             assert_eq!(Channel::from_name(channel.name()), Some(channel));
         }
         assert_eq!(Channel::from_name("Stable"), None);

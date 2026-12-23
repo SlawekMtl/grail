@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 mod abandon;
-pub mod deeplink;
 mod library;
 mod metrics;
 mod queue;

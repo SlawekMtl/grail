@@ -17,12 +17,5 @@
       "../assets/fonts/GeistMono-OFL.txt": "GeistMono-OFL.txt",
       "resources/notification-icons": "notification-icons"
     }
-  },
-  "deepLink": {
-    "schemes": [
-      "grail-dev",
-      "hypr",
-      "char"
-    ]
   }
 }

@@ -7,8 +7,8 @@ use tokio::{
     time::timeout,
 };
 
-const MAX_REQUEST_BYTES: u32 = 256 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
+const ACTIVATE: u8 = 1;
 
 pub struct Instance {
     _runtime: Runtime,
@@ -16,8 +16,7 @@ pub struct Instance {
 
 pub fn claim(
     profile: &Path,
-    urls: &[String],
-    open: impl Fn(Vec<String>) -> bool + Send + Sync + 'static,
+    activate: impl Fn() -> bool + Send + Sync + 'static,
 ) -> io::Result<Option<Instance>> {
     std::fs::create_dir_all(profile)?;
     let profile = std::fs::canonicalize(profile)?;
@@ -30,27 +29,16 @@ pub fn claim(
         .thread_name("single-instance")
         .enable_all()
         .build()?;
-    let Some(listener) = runtime.block_on(transport::claim(&digest, urls))? else {
+    let Some(listener) = runtime.block_on(transport::claim(&digest))? else {
         return Ok(None);
     };
-    runtime.spawn(serve(listener, open));
+    runtime.spawn(serve(listener, activate));
     Ok(Some(Instance { _runtime: runtime }))
 }
 
-async fn forward(
-    mut stream: impl AsyncRead + AsyncWrite + Unpin,
-    urls: &[String],
-) -> io::Result<()> {
-    let request = serde_json::to_vec(urls)?;
-    if request.len() > MAX_REQUEST_BYTES as usize {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "launch too long",
-        ));
-    }
+async fn forward(mut stream: impl AsyncRead + AsyncWrite + Unpin) -> io::Result<()> {
     let answer = timeout(TIMEOUT, async {
-        stream.write_u32(request.len() as u32).await?;
-        stream.write_all(&request).await?;
+        stream.write_u8(ACTIVATE).await?;
         stream.flush().await?;
         stream.read_u8().await
     })
@@ -62,7 +50,7 @@ async fn forward(
     }
 }
 
-async fn serve(mut listener: transport::Listener, open: impl Fn(Vec<String>) -> bool) {
+async fn serve(mut listener: transport::Listener, activate: impl Fn() -> bool) {
     loop {
         let mut stream = match listener.accept().await {
             Ok(stream) => stream,
@@ -73,16 +61,14 @@ async fn serve(mut listener: transport::Listener, open: impl Fn(Vec<String>) -> 
             }
         };
         let served = timeout(TIMEOUT, async {
-            let length = stream.read_u32().await?;
-            if length > MAX_REQUEST_BYTES {
+            let request = stream.read_u8().await?;
+            if request != ACTIVATE {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "launch too long",
+                    "unknown launch request",
                 ));
             }
-            let mut request = vec![0; length as usize];
-            stream.read_exact(&mut request).await?;
-            let taken = serde_json::from_slice(&request).is_ok_and(&open);
+            let taken = activate();
             stream.write_u8(u8::from(taken)).await?;
             stream.flush().await?;
             let _ = stream.read_u8().await;
@@ -112,7 +98,7 @@ mod transport {
         next: NamedPipeServer,
     }
 
-    pub async fn claim(digest: &str, urls: &[String]) -> io::Result<Option<Listener>> {
+    pub async fn claim(digest: &str) -> io::Result<Option<Listener>> {
         let name = format!(r"\\.\pipe\grail-gpui-{digest}");
         let deadline = Instant::now() + super::TIMEOUT;
         loop {
@@ -129,7 +115,7 @@ mod transport {
                 Ok(client) => {
                     let server = same_user(&client)?;
                     allow_foreground(server);
-                    super::forward(client, urls).await?;
+                    super::forward(client).await?;
                     return Ok(None);
                 }
                 Err(error)
@@ -222,18 +208,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_later_launch_hands_its_link_to_the_running_instance_and_exits() {
+    fn a_later_launch_shows_the_running_instance_and_exits() {
         let profile = tempfile::tempdir().unwrap();
         let events = NativeEvents::default();
         let running = {
             let events = events.clone();
-            claim(profile.path(), &[], move |urls| events.relaunched(urls))
+            claim(profile.path(), move || events.relaunched())
         }
         .unwrap();
         assert!(running.is_some());
 
-        let link = "grail-staging://auth/callback?code=test";
-        let later = claim(&profile.path().join("."), &[link.into()], |_| {
+        let later = claim(&profile.path().join("."), || {
             panic!("the running instance serves the profile")
         })
         .unwrap();
@@ -242,37 +227,35 @@ mod tests {
             events.next(),
             Some(NativeEvent::Action(TrayAction::Open))
         ));
-        assert!(matches!(events.next(), Some(NativeEvent::DeepLink { raw, .. }) if raw == link));
+        assert!(events.next().is_none());
 
         drop(running);
         assert!(
-            claim(profile.path(), &[], |_| true).unwrap().is_some(),
+            claim(profile.path(), || true).unwrap().is_some(),
             "the next launch serves once the running instance exits"
         );
     }
 
     #[test]
-    fn a_fresh_profiles_first_launch_receives_the_sign_in_callback() {
+    fn a_fresh_profiles_first_launch_serves_later_launches() {
         let parent = tempfile::tempdir().unwrap();
         let profile = parent.path().join("profile");
         let events = NativeEvents::default();
         let running = {
             let events = events.clone();
-            claim(&profile, &[], move |urls| events.relaunched(urls))
+            claim(&profile, move || events.relaunched())
         }
         .unwrap();
         assert!(running.is_some());
 
-        let link = "grail-staging://auth/callback?code=test";
-        let callback = claim(&profile, &[link.into()], |_| {
+        let later = claim(&profile, || {
             panic!("the first launch serves the profile it created")
         })
         .unwrap();
-        assert!(callback.is_none());
+        assert!(later.is_none());
         assert!(matches!(
             events.next(),
             Some(NativeEvent::Action(TrayAction::Open))
         ));
-        assert!(matches!(events.next(), Some(NativeEvent::DeepLink { raw, .. }) if raw == link));
     }
 }

@@ -55,7 +55,7 @@ pub struct ProductPane {
     shortcut_search_button: gpui::FocusHandle,
     preferences: Option<Entity<PreferencesView>>,
     preferences_root: Option<Entity<crate::i18n::LocalizedRoot<PreferencesView>>>,
-    providers: Vec<Entity<providers::ProviderView>>,
+    providers: [Entity<providers::ProviderView>; 2],
     service: Option<Entity<SurfaceView>>,
     permissions: Option<(Entity<SurfaceView>, Subscription)>,
     local_models: Option<(Entity<local::view::LocalSettingsView>, [Subscription; 2])>,
@@ -135,15 +135,11 @@ impl ProductPane {
                 .update(cx, |input, _| input.set_placeholder(placeholder));
             cx.notify();
         });
-        let providers: Vec<_> = cx
-            .try_global::<crate::meeting::config::ProviderServices>()
-            .cloned()
-            .map(|services| {
-                (0..2)
-                    .map(|_| cx.new(|cx| providers::ProviderView::new(services.clone(), cx)))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let provider_services = cx
+            .global::<crate::meeting::config::ProviderServices>()
+            .clone();
+        let providers = [(); 2]
+            .map(|()| cx.new(|cx| providers::ProviderView::new(provider_services.clone(), cx)));
         let download_subscriptions = providers
             .iter()
             .map(|view| {
@@ -242,8 +238,7 @@ impl ProductPane {
             ProductRoute::Permissions => ("privacy", None),
             ProductRoute::Models => ("transcription", None),
             ProductRoute::Onboarding => {
-                let [transcription, summaries] = <[_; 2]>::try_from(self.providers.clone())
-                    .expect("provider services start before onboarding opens");
+                let [transcription, summaries] = self.providers.clone();
                 let view = cx.new(|cx| {
                     OnboardingView::new(self.services.clone(), transcription, summaries, window, cx)
                 });
@@ -1088,7 +1083,7 @@ impl ProductPane {
                                 .flex()
                                 .flex_col()
                                 .gap_10()
-                                .children(self.providers.first().cloned())
+                                .child(self.providers[0].clone())
                                 .children(local_models)
                                 .children(vocabulary)
                         }
@@ -1096,7 +1091,7 @@ impl ProductPane {
                             .flex()
                             .flex_col()
                             .gap_10()
-                            .children(self.providers.get(1).cloned()),
+                            .child(self.providers[1].clone()),
                     };
                     view.child(
                         controls::description(subtitle.text, colors).a11y_language(subtitle.locale),
@@ -1312,6 +1307,15 @@ mod tests {
 
     use super::*;
 
+    fn set_provider_services(runtime: &RuntimeHandle, cx: &mut TestAppContext) {
+        let services = crate::meeting::config::ProviderServices {
+            runtime: runtime.clone(),
+            local: Arc::new(|_| Box::pin(async { Err(desktop_runtime::ServiceError::Closed) })),
+            on_device: Arc::new(|| Box::pin(async { Default::default() })),
+        };
+        cx.update(|cx| cx.set_global(services));
+    }
+
     #[gpui::test]
     fn privacy_and_data_shows_why_leaving_was_blocked(cx: &mut TestAppContext) {
         cx.executor().allow_parking();
@@ -1322,6 +1326,7 @@ mod tests {
         })
         .unwrap();
         futures::executor::block_on(ready.receive()).unwrap();
+        set_provider_services(&runtime, cx);
 
         let (pane, cx) = cx.add_window_view(|window, cx| {
             ProductPane::new(
@@ -1361,6 +1366,7 @@ mod tests {
         })
         .unwrap();
         futures::executor::block_on(ready.receive()).unwrap();
+        set_provider_services(&runtime, cx);
 
         let (pane, cx) = cx.add_window_view(|window, cx| {
             ProductPane::new(

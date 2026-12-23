@@ -48,6 +48,14 @@ fn neutralize_mentions(text: &str) -> String {
     text.replace('@', "@\u{200B}")
 }
 
+/// Removes the zero-width spaces that [`neutralize_mentions`] added, which the
+/// model copies into its reply (`bob@\u{200B}acme.com`).
+fn restore_mentions(text: &str) -> String {
+    text.replace('\u{200B}', "")
+}
+
+const NO_TEXT: &str = "Claude Code returned no text";
+
 pub struct ClaudeCodeModel {
     program: PathBuf,
     model: String,
@@ -140,7 +148,7 @@ fn parse_line(line: &str) -> Line {
                 && value["event"]["delta"]["type"] == "text_delta" =>
         {
             match value["event"]["delta"]["text"].as_str() {
-                Some(text) => Line::Text(text.to_owned()),
+                Some(text) => Line::Text(restore_mentions(text)),
                 None => Line::Other,
             }
         }
@@ -266,6 +274,7 @@ impl Run<'_> {
         });
         let mut lines = BufReader::new(stdout).lines();
         let mut json = String::new();
+        let mut empty = true;
         loop {
             let line = tokio::select! {
                 () = cancel.cancelled() => {
@@ -275,7 +284,11 @@ impl Run<'_> {
                 line = lines.next_line() => line.map_err(failure)?,
             };
             let Some(line) = line else { break };
-            match parse_line(&line) {
+            let line = parse_line(&line);
+            if let Line::Text(text) = &line {
+                empty &= text.is_empty();
+            }
+            match line {
                 Line::Text(text) if self.structured => json.push_str(&text),
                 Line::Text(text) => {
                     if events.send(Ok(ProviderEvent::Text(text))).is_err() {
@@ -294,6 +307,9 @@ impl Run<'_> {
                 None => format!("Claude Code exited with {status}."),
             };
             return Err(failure(message));
+        }
+        if empty {
+            return Err(failure(NO_TEXT));
         }
         if self.structured {
             let _ = events.send(Ok(ProviderEvent::Text(unfence(&json))));
@@ -363,6 +379,18 @@ mod tests {
         let ok = r#"{"type":"result","subtype":"success","is_error":false,"result":"ok"}"#;
         assert_eq!(parse_line(ok), Line::Other);
         assert_eq!(parse_line("not json"), Line::Other);
+    }
+
+    #[test]
+    fn replies_do_not_keep_the_mention_breaks() {
+        let delta = "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Email bob@\u{200B}acme.com\"}}}";
+        assert_eq!(parse_line(delta), Line::Text("Email bob@acme.com".into()));
+        let escaped = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"bob@\u200bacme.com"}}}"#;
+        assert_eq!(parse_line(escaped), Line::Text("bob@acme.com".into()));
+        assert_eq!(
+            restore_mentions(&neutralize_mentions("ask @alice")),
+            "ask @alice"
+        );
     }
 
     #[test]
@@ -453,6 +481,20 @@ mod tests {
         ));
         let events = collect(&model, request("Summarize")).await;
         assert!(matches!(events.as_slice(), [Ok(ProviderEvent::Text(text))] if text == "Hello"));
+    }
+
+    #[tokio::test]
+    async fn a_reply_without_text_is_an_error() {
+        let (_dir, model) = fake(concat!(
+            "@echo off\r\n",
+            "findstr \"^\" >nul\r\n",
+            "echo {\"type\":\"result\",\"is_error\":false,\"result\":\"\"}\r\n",
+        ));
+        let events = collect(&model, request("Summarize")).await;
+        let [Err(error)] = events.as_slice() else {
+            panic!("expected one error, got {} events", events.len());
+        };
+        assert!(error.to_string().contains(NO_TEXT), "{error}");
     }
 
     #[tokio::test]

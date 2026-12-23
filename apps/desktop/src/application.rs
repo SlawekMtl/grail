@@ -545,14 +545,6 @@ impl ApplicationView {
             NativeEvent::About => self.show_about(cx),
             NativeEvent::Quit => self.quit_now(window, cx),
             NativeEvent::Action(action) => self.lifecycle_action(action, window, cx),
-            NativeEvent::DeepLink { raw, .. } => {
-                match desktop_runtime::deeplink::DeepLink::parse(&raw) {
-                    Ok(link) => {
-                        tracing::warn!(?link, "Ignored a deep link this app does not handle")
-                    }
-                    Err(error) => self.status(&error.to_string(), cx),
-                }
-            }
         }
     }
 

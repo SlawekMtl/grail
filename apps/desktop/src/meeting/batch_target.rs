@@ -71,7 +71,6 @@ pub fn choose(selected: Selected, fallback: Option<Target>) -> Result<Target> {
 fn language_provider(provider: &str) -> &str {
     match provider {
         "local_file" => "grail",
-        "custom" | "cloudflare_workers_ai" => "deepgram",
         provider => provider,
     }
 }
@@ -133,7 +132,7 @@ pub(crate) async fn target(services: &ProviderServices, request: &Request) -> Re
     )
     .unwrap_or(true);
     let supported = target.is_some() && languages_supported;
-    let fallback = if !supported && (setup == Some(Setup::Provider) || provider == "zoom_scribe") {
+    let fallback = if !supported && setup == Some(Setup::Provider) {
         services
             .ready_on_device(preferences, true)
             .await

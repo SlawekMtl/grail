@@ -2663,7 +2663,6 @@ dependencies = [
  "global-hotkey",
  "gpui",
  "gpui_platform",
- "grail-http-utils",
  "hound",
  "html5ever",
  "image",
@@ -2756,7 +2755,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
- "url",
  "uuid",
 ]
 

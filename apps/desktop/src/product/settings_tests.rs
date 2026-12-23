@@ -20,18 +20,18 @@ fn direct_synced_legacy_defaults_and_corruption_follow_shipping_precedence() {
         ),
         row(
             LEGACY_MAIN,
-            json!({"export_directory": "/legacy", "spoken_languages": "en, ja, "}),
+            json!({"microphone_device": "/legacy", "spoken_languages": "en, ja, "}),
             0,
         ),
         row("theme", json!("light"), 0),
         row("theme", json!("system"), 1),
-        row("export_directory", json!(""), 0),
+        row("microphone_device", json!(""), 0),
         json!({"id": "ai_language", "value_json": "{broken", "source_rank": 0}),
     ];
     let snapshot = decode(&rows).unwrap();
     assert_eq!(snapshot["theme"].value, "system");
     assert_eq!(snapshot["theme"].source, "Synced");
-    assert_eq!(snapshot["export_directory"].value, "");
+    assert_eq!(snapshot["microphone_device"].value, "");
     assert_eq!(snapshot["ai_language"].value, "");
     assert_eq!(snapshot["ai_language"].source, "Legacy");
     assert_eq!(snapshot["audio_retention"].value, "none");
@@ -97,7 +97,7 @@ fn normalization_retains_empty_choices_and_rejects_invalid_direct_values() {
     assert_eq!(normalize(def, json!(true), true), Some(json!("forever")));
     assert_eq!(normalize(def, json!("unknown"), true), None);
     assert_eq!(
-        normalize(definition("export_directory").unwrap(), json!(""), true),
+        normalize(definition("microphone_device").unwrap(), json!(""), true),
         Some(json!(""))
     );
     assert_eq!(
@@ -108,37 +108,37 @@ fn normalization_retains_empty_choices_and_rejects_invalid_direct_values() {
 
 #[test]
 fn drafts_survive_snapshots_and_keep_original_conflict_revision() {
-    let initial = decode(&[row("export_directory", json!("/old"), 0)]).unwrap();
-    let changed = decode(&[row("export_directory", json!("/remote"), 0)]).unwrap();
-    let mut draft = Draft::new(initial["export_directory"].clone());
+    let initial = decode(&[row("microphone_device", json!("/old"), 0)]).unwrap();
+    let changed = decode(&[row("microphone_device", json!("/remote"), 0)]).unwrap();
+    let mut draft = Draft::new(initial["microphone_device"].clone());
     draft.dirty = true;
     draft.text = "/my-edit".into();
-    draft.observe(changed["export_directory"].clone());
+    draft.observe(changed["microphone_device"].clone());
     assert_eq!(draft.text, "/my-edit");
-    assert_eq!(draft.base, initial["export_directory"]);
+    assert_eq!(draft.base, initial["microphone_device"]);
     draft.dirty = false;
     draft.saving = true;
-    draft.observe(changed["export_directory"].clone());
+    draft.observe(changed["microphone_device"].clone());
     assert_eq!(draft.text, "/my-edit");
     draft.saving = false;
-    draft.observe(changed["export_directory"].clone());
+    draft.observe(changed["microphone_device"].clone());
     assert_eq!(draft.text, "/remote");
 }
 
 #[test]
 fn restore_uses_latest_snapshot_and_save_ack_keeps_edits_typed_while_pending() {
-    let original = decode(&[row("export_directory", json!("/original"), 0)]).unwrap();
-    let saved = decode(&[row("export_directory", json!("/submitted"), 0)]).unwrap();
-    let remote = decode(&[row("export_directory", json!("/remote"), 0)]).unwrap();
-    let mut draft = Draft::new(original["export_directory"].clone());
+    let original = decode(&[row("microphone_device", json!("/original"), 0)]).unwrap();
+    let saved = decode(&[row("microphone_device", json!("/submitted"), 0)]).unwrap();
+    let remote = decode(&[row("microphone_device", json!("/remote"), 0)]).unwrap();
+    let mut draft = Draft::new(original["microphone_device"].clone());
     draft.dirty = true;
     draft.saving = true;
     draft.text = "/typed-while-saving".into();
-    draft.observe(remote["export_directory"].clone());
-    draft.saved(saved["export_directory"].clone(), "/submitted");
+    draft.observe(remote["microphone_device"].clone());
+    draft.saved(saved["microphone_device"].clone(), "/submitted");
     assert!(draft.dirty);
     assert!(!draft.saving);
-    assert_eq!(draft.base, saved["export_directory"]);
+    assert_eq!(draft.base, saved["microphone_device"]);
     assert_eq!(draft.text, "/typed-while-saving");
     draft.restore();
     assert!(!draft.dirty);
@@ -148,7 +148,7 @@ fn restore_uses_latest_snapshot_and_save_ack_keeps_edits_typed_while_pending() {
 #[test]
 fn oversized_values_are_errors_not_empty_successes() {
     assert!(matches!(
-        decode(&[json!({"id": "export_directory", "oversized": 1})]),
+        decode(&[json!({"id": "microphone_device", "oversized": 1})]),
         Err(ServiceError::Unsupported(_))
     ));
 }
@@ -234,8 +234,8 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         let original = fixture.snapshot().await;
         let updated = save(
             &fixture.runtime,
-            "export_directory".into(),
-            original["export_directory"].clone(),
+            "microphone_device".into(),
+            original["microphone_device"].clone(),
             json!("/notes"),
         )
         .unwrap()
@@ -246,8 +246,8 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         assert!(matches!(
             save(
                 &fixture.runtime,
-                "export_directory".into(),
-                original["export_directory"].clone(),
+                "microphone_device".into(),
+                original["microphone_device"].clone(),
                 json!("/overwrite")
             )
             .unwrap()
@@ -266,13 +266,13 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         .await
         .unwrap();
         let current = fixture.snapshot().await;
-        assert_eq!(current["export_directory"].value, "/notes");
+        assert_eq!(current["microphone_device"].value, "/notes");
         assert_eq!(current["live_caption_position"].value, "bottomCenter");
         drop(
             save(
                 &fixture.runtime,
-                "export_directory".into(),
-                current["export_directory"].clone(),
+                "microphone_device".into(),
+                current["microphone_device"].clone(),
                 json!("/admitted-write"),
             )
             .unwrap(),
@@ -285,7 +285,7 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         ready.receive().await.unwrap();
         fixture.runtime = runtime;
         let reopened = fixture.snapshot().await;
-        assert_eq!(reopened["export_directory"].value, "/admitted-write");
+        assert_eq!(reopened["microphone_device"].value, "/admitted-write");
         assert_eq!(reopened["live_caption_position"].value, "bottomCenter");
     });
 }
@@ -453,12 +453,12 @@ fn settings_watch_omits_unrelated_and_secret_rows() {
             .insert("provider_secret", json!("fixture-not-a-real-secret"), false)
             .await;
         fixture
-            .insert("export_directory", json!("/fixture"), false)
+            .insert("microphone_device", json!("/fixture"), false)
             .await;
         let watch = watch(&fixture.runtime).unwrap().receive().await.unwrap();
         let rows = watch.snapshots.borrow().rows.clone();
         assert_eq!(rows.len(), 1, "{rows:?}");
-        assert_eq!(rows[0]["id"], "export_directory");
+        assert_eq!(rows[0]["id"], "microphone_device");
         watch.unsubscribe().await.unwrap();
     });
 }

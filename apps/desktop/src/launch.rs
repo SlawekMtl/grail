@@ -7,8 +7,6 @@ use grail_desktop_identity::{
     webview_storage::{self, WebviewStorage},
 };
 
-use crate::platform::deeplinks::SCHEMES;
-
 pub const COMPILED_CHANNEL: Option<&str> = option_env!("GRAIL_CHANNEL");
 
 const SANDBOX_DIRECTORY: &str = ".grail-gpui-sandbox";
@@ -22,7 +20,7 @@ pub const HELP: &str = "Grail native preview\nUsage: desktop-gpui [--profile DIR
 pub enum Launch {
     Help,
     Package,
-    Run { mode: Mode, urls: Vec<String> },
+    Run(Mode),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -74,7 +72,6 @@ pub fn parse(
     home: Option<PathBuf>,
 ) -> anyhow::Result<Launch> {
     let mut profile = None;
-    let mut urls = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let Some(text) = arg.to_str() else {
@@ -97,7 +94,6 @@ pub fn parse(
                 args.next();
             }
             text if text.starts_with("--onboarding=") => {}
-            text if is_deep_link(text) => urls.push(text.to_owned()),
             text => tracing::warn!(argument = text, "ignoring an unknown launch argument"),
         }
     }
@@ -119,19 +115,7 @@ pub fn parse(
                 .join(SANDBOX_DIRECTORY),
         ),
     };
-    Ok(Launch::Run { mode, urls })
-}
-
-pub fn relaunch_args(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
-    args.into_iter()
-        .filter(|arg| !arg.to_str().is_some_and(is_deep_link))
-        .collect()
-}
-
-fn is_deep_link(argument: &str) -> bool {
-    argument
-        .split_once(':')
-        .is_some_and(|(scheme, _)| SCHEMES.contains(&scheme))
+    Ok(Launch::Run(mode))
 }
 
 #[cfg(test)]
@@ -152,10 +136,7 @@ mod tests {
     }
 
     fn sandbox(path: &str) -> Launch {
-        Launch::Run {
-            mode: Mode::Sandbox(PathBuf::from(path)),
-            urls: vec![],
-        }
+        Launch::Run(Mode::Sandbox(PathBuf::from(path)))
     }
 
     #[test]
@@ -178,10 +159,7 @@ mod tests {
 
     #[test]
     fn channel_builds_use_their_channel_only_on_the_matching_build_kind() {
-        let channel = |channel| Launch::Run {
-            mode: Mode::Channel(channel),
-            urls: vec![],
-        };
+        let channel = |channel| Launch::Run(Mode::Channel(channel));
         assert_eq!(
             run(&[], Some("stable"), false).unwrap(),
             channel(Channel::Stable)
@@ -213,7 +191,6 @@ mod tests {
                     "--onboarding=123",
                     "-psn_0_12345",
                     "--unknown",
-                    "grail://auth/callback?code=1",
                     "C:\\Users\\me",
                     "mailto:me@example.com",
                 ],
@@ -221,27 +198,11 @@ mod tests {
                 false,
             )
             .unwrap(),
-            Launch::Run {
-                mode: Mode::Channel(Channel::Stable),
-                urls: vec!["grail://auth/callback?code=1".into()],
-            }
+            Launch::Run(Mode::Channel(Channel::Stable))
         );
         assert_eq!(
             run(&["--background", "--help"], None, true).unwrap(),
             Launch::Help
-        );
-    }
-
-    #[test]
-    fn a_restart_does_not_open_the_launch_link_again() {
-        assert_eq!(
-            relaunch_args(args(&[
-                "--profile",
-                "/tmp/p",
-                "grail://auth/callback?code=1",
-                "--background",
-            ])),
-            args(&["--profile", "/tmp/p", "--background"])
         );
     }
 

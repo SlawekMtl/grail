@@ -25,8 +25,6 @@ PACKAGING = Path(__file__).resolve().parent
 CONFIG_DIR = PACKAGING / "config"
 REPO = PACKAGING.parents[2]
 
-EXTERNAL_BIN = ["resources/cli/grail-cli"]
-
 PE_SUBSYSTEM_WINDOWS_GUI = 2
 
 TAURI_NSIS_LEFTOVER_FILES = ["CabinSketch-Regular.ttf", "CabinSketch-OFL.txt"]
@@ -90,33 +88,6 @@ def load_config(channel, config_dir=CONFIG_DIR):
     )
 
 
-def deep_link_schemes(config):
-    if isinstance(config.get("deepLink"), dict) and "schemes" in config["deepLink"]:
-        return list(config["deepLink"]["schemes"])
-    return list(
-        config.get("plugins", {})
-        .get("deep-link", {})
-        .get("desktop", {})
-        .get("schemes", [])
-    )
-
-
-def default_sidecar_dirs():
-    return [PACKAGING]
-
-
-def resolve_sidecar(sidecar, target, exe, search_dirs=None):
-    dirs = list(default_sidecar_dirs() if search_dirs is None else search_dirs)
-    name = Path(sidecar).name
-    for directory in dirs:
-        directory = Path(directory)
-        for rel in (f"{sidecar}-{target}{exe}", f"{name}-{target}{exe}"):
-            candidate = directory / rel
-            if candidate.is_file():
-                return candidate
-    return None
-
-
 def patch_bundle_type_marker(binary_path: Path, bundle_kind: str) -> bool:
     """Patches `__TAURI_BUNDLE_TYPE_VAR_UNK` in place on a staged copy of the binary.
 
@@ -172,7 +143,6 @@ def render_nsis_script(
     exe = config["mainBinaryName"]
     identifier = config["identifier"]
     publisher = config["bundle"].get("publisher", "Fastrepl")
-    schemes = deep_link_schemes(config)
     uninstall_key = (
         f"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{identifier}"
     )
@@ -191,20 +161,6 @@ def render_nsis_script(
         icon_str = nsis_escape(str(icon_path))
         icon_lines.append(f'Icon "{icon_str}"')
         icon_lines.append(f'UninstallIcon "{icon_str}"')
-
-    scheme_install = []
-    scheme_uninstall = []
-    for scheme in schemes:
-        esc = nsis_escape(scheme)
-        scheme_install.extend(
-            [
-                f'  WriteRegStr HKCU "Software\\Classes\\{esc}" "" "URL:{nsis_escape(product)}"',
-                f'  WriteRegStr HKCU "Software\\Classes\\{esc}" "URL Protocol" ""',
-                f'  WriteRegStr HKCU "Software\\Classes\\{esc}\\DefaultIcon" "" "$INSTDIR\\{nsis_escape(exe)}.exe,0"',
-                f'  WriteRegStr HKCU "Software\\Classes\\{esc}\\shell\\open\\command" "" \'"$INSTDIR\\{nsis_escape(exe)}.exe" "%1"\'',
-            ]
-        )
-        scheme_uninstall.append(f'  DeleteRegKey HKCU "Software\\Classes\\{esc}"')
 
     return "\n".join(
         [
@@ -248,12 +204,10 @@ def render_nsis_script(
             *tauri_leftovers,
             "  tauri_install_done:",
             f'  CreateShortCut "$SMPROGRAMS\\{nsis_escape(product)}.lnk" "$INSTDIR\\{nsis_escape(exe)}.exe"',
-            *scheme_install,
             "SectionEnd",
             "",
             'Section "Uninstall"',
             f'  Delete "$SMPROGRAMS\\{nsis_escape(product)}.lnk"',
-            *scheme_uninstall,
             f'  DeleteRegKey HKCU "{nsis_escape(uninstall_key)}"',
             f'  DeleteRegKey HKCU "{nsis_escape(install_reg_key)}"',
             '  RMDir /r "$INSTDIR"',
@@ -287,7 +241,6 @@ def bundle_windows(
     bundles: set,
     *,
     packaging_dir=PACKAGING,
-    sidecar_dirs=None,
     env=None,
 ):
     if "nsis" not in bundles:
@@ -325,19 +278,6 @@ def bundle_windows(
         staged_exe = stage / f"{exe}.exe"
         shutil.copy2(args.binary, staged_exe)
         patch_bundle_type_marker(staged_exe, "nsis")
-
-        for sidecar in EXTERNAL_BIN:
-            src = resolve_sidecar(
-                sidecar, args.target, ".exe", search_dirs=sidecar_dirs
-            )
-            if src is None:
-                sys.exit(
-                    f"Missing sidecar {sidecar}-{args.target}.exe under "
-                    + ", ".join(
-                        str(d) for d in (sidecar_dirs or default_sidecar_dirs())
-                    )
-                )
-            shutil.copy2(src, stage / f"{Path(sidecar).name}.exe")
 
         for src_rel, dest_rel in config["bundle"].get("resources", {}).items():
             src = (packaging_path / src_rel).resolve()
