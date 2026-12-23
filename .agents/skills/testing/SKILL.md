@@ -39,4 +39,4 @@ Run `node .agents/skills/testing/scripts/test-weight.mjs` from the repo root to 
 
 ## Conventions
 
-Which tests run for which component is listed under "Pre-commit verification" in the root `AGENTS.md`; the workflows in `.github/workflows/` are the source of truth. Axum transport choice for API tests follows `../axum-test-transport/SKILL.md`.
+Which tests run for which component is listed under "Pre-commit verification" in the root `AGENTS.md`.
