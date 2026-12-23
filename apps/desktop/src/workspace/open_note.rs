@@ -151,6 +151,7 @@ pub struct NoteView {
     mode: SessionMode,
     audio: Option<PathBuf>,
     audio_task: Option<Task<()>>,
+    stopwatch: Option<Task<()>>,
     batch: Option<Job>,
     menu_note_content: bool,
     transcript_events: Vec<Subscription>,
@@ -611,6 +612,7 @@ impl NoteView {
             mode: SessionMode::Inactive,
             audio: None,
             audio_task: None,
+            stopwatch: None,
             batch: None,
             menu_note_content: false,
             transcript_events: Vec::new(),
@@ -716,6 +718,7 @@ impl NoteView {
             self.mode = mode;
             cx.notify();
         }
+        self.sync_stopwatch(cx);
         if ended {
             self.player = None;
             self.load_audio(cx);
@@ -1061,6 +1064,7 @@ impl NoteView {
         self.message.clear();
         self.mode = LiveState::mode(cx, &session.summary.id);
         self.current = Some(session);
+        self.sync_stopwatch(cx);
         self.hold_title(cx);
         self.sync_batch(cx);
         self.load_audio(cx);
@@ -2760,6 +2764,27 @@ impl NoteView {
         }
     }
 
+    /// Repaints once a second while recording so the stopwatch on the stop button advances.
+    fn sync_stopwatch(&mut self, cx: &mut Context<Self>) {
+        if self.mode != SessionMode::Active {
+            self.stopwatch = None;
+            return;
+        }
+        if self.stopwatch.is_some() {
+            return;
+        }
+        self.stopwatch = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(1))
+                    .await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
     pub(crate) fn dock_record(
         &self,
         window: &Window,
@@ -2790,6 +2815,13 @@ impl NoteView {
             },
             cx,
         );
+        let elapsed = recording
+            .then(|| {
+                LiveState::global(cx)
+                    .and_then(|live| live.read(cx).session(&current.summary.id)?.started)
+            })
+            .flatten()
+            .map(|started| stopwatch(started.elapsed()));
         Some(
             super::dock::dock_button(
                 "record-note",
@@ -2799,6 +2831,16 @@ impl NoteView {
                 None,
                 window,
             )
+            .when_some(elapsed, |button, elapsed| {
+                button.child(
+                    div()
+                        .id("record-stopwatch")
+                        .debug_selector(|| "record-stopwatch".to_string())
+                        .flex_none()
+                        .opacity(0.85)
+                        .child(elapsed),
+                )
+            })
             .when(!finalizing, |button| {
                 button
                     .on_click(cx.listener(move |this, _, _, cx| this.start_or_stop(!recording, cx)))
@@ -5648,5 +5690,30 @@ mod tests {
             })
             .unwrap();
         futures::executor::block_on(runtime.shutdown()).unwrap();
+    }
+}
+
+/// Formats recording time as `m:ss`, or `h:mm:ss` from one hour.
+fn stopwatch(elapsed: std::time::Duration) -> String {
+    let secs = elapsed.as_secs();
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+#[cfg(test)]
+mod stopwatch_tests {
+    use super::stopwatch;
+    use std::time::Duration;
+
+    #[test]
+    fn formats_minutes_and_hours() {
+        assert_eq!(stopwatch(Duration::from_secs(0)), "0:00");
+        assert_eq!(stopwatch(Duration::from_millis(65_900)), "1:05");
+        assert_eq!(stopwatch(Duration::from_secs(59 * 60 + 59)), "59:59");
+        assert_eq!(stopwatch(Duration::from_secs(3600 + 2 * 60 + 3)), "1:02:03");
     }
 }

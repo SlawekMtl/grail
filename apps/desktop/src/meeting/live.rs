@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::time::Instant;
 use std::{cell::RefCell, rc::Rc};
 
 use desktop_runtime::{CancellationToken, RuntimeHandle, SessionId};
@@ -102,6 +103,8 @@ pub struct LiveMeeting {
     pub paused: Option<SharedString>,
     pub segments: Arc<[Arc<LiveTranscriptSegment>]>,
     pub substituted: Option<super::config::Setup>,
+    /// When this capture started listening, for the recording stopwatch.
+    pub started: Option<Instant>,
 }
 
 impl LiveMeeting {
@@ -115,6 +118,7 @@ impl LiveMeeting {
             paused: None,
             segments: Arc::from([]),
             substituted: None,
+            started: None,
         }
     }
 
@@ -367,6 +371,12 @@ impl LiveState {
                 segments.into()
             }
         };
+        let started = match &self.current {
+            Some(current) if current.session == session && current.started.is_some() => {
+                current.started
+            }
+            _ => (mode == SessionMode::Active).then(Instant::now),
+        };
         let (mic, speaker) = update.amplitude;
         let level = |value: u16| (f32::from(value) / 1000.).clamp(0., 1.);
         let (capture, interrupted) = match &update.transcription {
@@ -388,6 +398,7 @@ impl LiveState {
                 .then(|| paused_message(update.degraded.as_ref()).into()),
             segments,
             substituted: self.substituted,
+            started,
         })
     }
 }

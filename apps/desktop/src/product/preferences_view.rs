@@ -76,6 +76,7 @@ pub struct PreferencesView {
     pub(super) lock_available: bool,
     pub(super) authenticating: bool,
     pub(super) microphones: Vec<String>,
+    pub(super) default_microphone: String,
     pub(super) shortcut_capture: Option<ShortcutCapture>,
     pub(super) recording_shortcut_focus: gpui::FocusHandle,
     pub(super) recorder_focus: [gpui::FocusHandle; 2],
@@ -161,6 +162,7 @@ impl PreferencesView {
             lock_available: false,
             authenticating: false,
             microphones: Vec::new(),
+            default_microphone: String::new(),
             shortcut_capture: None,
             recording_shortcut_focus: cx.focus_handle(),
             recorder_focus: [cx.focus_handle(), cx.focus_handle()],
@@ -463,6 +465,7 @@ impl PreferencesView {
             if let Ok(Ok(devices)) = request.await {
                 let _ = this.update(cx, |this, cx| {
                     this.microphones = devices.microphones;
+                    this.default_microphone = devices.default;
                     cx.notify();
                 });
             }

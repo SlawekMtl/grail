@@ -775,7 +775,18 @@ impl PreferencesView {
         }
         let current_default = i18n::t_resolved("Current default", cx);
         let unavailable_suffix = i18n::t("(Unavailable — using current default)", cx);
-        let options = std::iter::once(SelectOption::localized("", current_default))
+        let default_option = if self.default_microphone.is_empty() {
+            SelectOption::localized("", current_default)
+        } else {
+            SelectOption {
+                locale: current_default.locale,
+                ..SelectOption::new(
+                    "",
+                    format!("{} ({})", current_default.text, self.default_microphone),
+                )
+            }
+        };
+        let options = std::iter::once(default_option)
             .chain(devices.into_iter().map(|device| {
                 let label = if unavailable && device == stored {
                     format!("{device} {unavailable_suffix}")
