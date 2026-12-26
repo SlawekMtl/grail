@@ -1149,7 +1149,7 @@ fn screen(job: Option<&Job>, live: Option<&LiveMeeting>, has_words: bool, audio:
     {
         return Screen::SetupRequired(setup);
     }
-    if active && live.is_some_and(|live| live.capture == CaptureMode::RecordOnly) {
+    if !visible && active && live.is_some_and(|live| live.capture == CaptureMode::RecordOnly) {
         return Screen::Batch {
             requested_live: false,
         };
@@ -2981,8 +2981,8 @@ impl Render for TranscriptView {
                             (3., 3.),
                         )
                         .into_any_element(),
-                        "Batch transcription mode",
-                        "Recording continues. Your transcript will be generated after you stop.",
+                        crate::i18n::t("Recording", cx),
+                        "You can transcribe this recording after you stop.",
                     )
                     .children(on_device)
                     .into_any_element(),
@@ -4210,11 +4210,12 @@ mod tests {
         );
         live.capture = CaptureMode::RecordOnly;
         assert_eq!(
-            screen(None, Some(&live), true, false),
+            screen(None, Some(&live), false, false),
             Screen::Batch {
                 requested_live: false
             }
         );
+        assert_eq!(screen(None, Some(&live), true, false), Screen::Ready);
         live.capture = CaptureMode::SetupRequired(crate::meeting::config::Setup::Provider);
         assert_eq!(
             screen(None, Some(&live), false, false),

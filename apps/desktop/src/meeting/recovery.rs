@@ -169,6 +169,13 @@ impl ArchiveOwner {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecoveryMode {
+    SaveAudio,
+    #[cfg(test)]
+    Transcribe,
+}
+
 struct ParsedMarker {
     session: SessionId,
     primary: CaptureTarget,
@@ -180,6 +187,7 @@ struct ParsedMarker {
     notice_pending: bool,
     finished: bool,
     finished_offset: Option<u64>,
+    audio_offset: Option<u64>,
 }
 
 pub(super) fn target_marker(target: &CaptureTarget) -> serde_json::Value {
@@ -326,6 +334,7 @@ fn parse_marker_row(row: &serde_json::Value) -> Result<ParsedMarker> {
                         && marker["preserveExistingTranscript"] == false)
             })
             .map(|offset| offset.ceil() as u64),
+        audio_offset: marker["audioOffsetMs"].as_u64(),
     })
 }
 
@@ -666,6 +675,24 @@ pub async fn recover_startup(
     activities: Activities,
     resolver: RecoveryResolver,
 ) -> Result<Vec<InterruptedCapture>> {
+    recover_startup_as(
+        runtime,
+        vault,
+        activities,
+        resolver,
+        RecoveryMode::Transcribe,
+    )
+    .await
+}
+
+#[cfg(test)]
+pub async fn recover_startup_as(
+    runtime: &RuntimeHandle,
+    vault: PathBuf,
+    activities: Activities,
+    resolver: RecoveryResolver,
+    mode: RecoveryMode,
+) -> Result<Vec<InterruptedCapture>> {
     let sessions = prepare_startup(runtime, vault.clone()).await?;
     let mut reports = Vec::new();
     for session in sessions {
@@ -674,6 +701,7 @@ pub async fn recover_startup(
             vault.clone(),
             activities.acquire_for_recovery(&session).await?,
             resolver.clone(),
+            mode,
         )
         .await?
         {
@@ -688,6 +716,7 @@ pub async fn recover_session(
     vault: PathBuf,
     activity: Activity,
     resolver: RecoveryResolver,
+    mode: RecoveryMode,
 ) -> Result<Option<InterruptedCapture>> {
     let key = format!("capture_lifecycle_pending:{}", activity.session.0);
     let rows = runtime
@@ -711,7 +740,7 @@ pub async fn recover_session(
     let Some(row) = rows.into_iter().next() else {
         return Ok(None);
     };
-    recover_marker_row(runtime, &vault, &activity.registry, &resolver, row).await
+    recover_marker_row(runtime, &vault, &activity.registry, &resolver, row, mode).await
 }
 
 async fn recover_marker_row(
@@ -720,6 +749,7 @@ async fn recover_marker_row(
     activities: &Activities,
     resolver: &RecoveryResolver,
     row: serde_json::Value,
+    mode: RecoveryMode,
 ) -> Result<Option<InterruptedCapture>> {
     let parsed = match parse_marker_row(&row) {
         Ok(parsed) => parsed,
@@ -743,8 +773,17 @@ async fn recover_marker_row(
         notice_pending,
         finished,
         finished_offset,
+        audio_offset,
         ..
     } = parsed;
+    let mut primary = primary;
+    let mut untranscribed = untranscribed;
+    let mut save_audio = false;
+    if mode == RecoveryMode::SaveAudio && primary.retained && primary.audio_only.is_none() {
+        primary.audio_only = audio_offset;
+        save_audio = audio_offset.is_some();
+        untranscribed |= save_audio;
+    }
     let retained = primary.retained;
     let transcript = primary.transcript.clone();
     let mut primary_state = RecoveryTargetState::Present;
@@ -892,7 +931,7 @@ async fn recover_marker_row(
             }));
         }
     }
-    if failed_build.as_deref() == Some(crate::platform::package::VERSION) {
+    if !save_audio && failed_build.as_deref() == Some(crate::platform::package::VERSION) {
         if notice_pending {
             return Ok(Some(InterruptedCapture {
                 session,

@@ -1452,6 +1452,7 @@ impl SummaryJobs {
         self.dispatch(event, cx)
     }
 
+    #[cfg(test)]
     pub(crate) fn claim_auto_summary(
         &mut self,
         runtime: RuntimeHandle,
@@ -1520,13 +1521,6 @@ impl NoteView {
         {
             self.summary_editors.remove(target);
         }
-    }
-
-    pub(super) fn transcribed(&mut self, session: SessionId, cx: &mut Context<Self>) {
-        let runtime = self.runtime.clone();
-        SummaryJobs::global(cx).update(cx, |jobs, cx| {
-            jobs.claim_auto_summary(runtime, session, cx);
-        });
     }
 
     pub(super) fn open_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {

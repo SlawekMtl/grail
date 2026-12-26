@@ -32,7 +32,7 @@ Accuracy and usefulness come before agreement.
 
 Grail is a fork of the MIT community layer of [Anarlog](https://github.com/fastrepl/anarlog), cut down to a local Windows meeting notetaker. It is a Rust GPUI desktop app (`apps/desktop`, its own Cargo workspace) plus the crates it uses (`crates/`, the root workspace); see `AGENTS.md` for the component map. Sessions are the core entity, and notes are TipTap-dialect ProseMirror JSON.
 
-The app records meeting audio, transcribes it live with on-device Whisper (STT provider `local_file`), and summarizes it with the local Claude Code CLI (LLM provider `claude_code`, which runs `claude.exe` from `PATH`). It keeps the meeting list, the meeting view, typed notes, summary templates, nameable speakers, playback, and search.
+The app records meeting audio. On command only, it transcribes a recording with on-device Whisper (STT provider `local_file`) and summarizes the transcript with the local Claude Code CLI (LLM provider `claude_code`, which runs `claude.exe` from `PATH`). It keeps the meeting list, the meeting view, typed notes, summary templates, nameable speakers, playback, and search.
 
 Grail runs locally only. There are no accounts, cloud services, web, API, or mobile apps, no telemetry, no auto-updater, no published builds, no CI, and no deploy workflows; do not add any back without being asked. The only network traffic is the Whisper model download from `models.anarlog.so` and the `claude` CLI's own.
 
@@ -55,6 +55,7 @@ The repository lives at `D:\Projects\grail` on Windows.
 - Rust uses `rust-toolchain.toml` at the root and `apps/desktop/rust-toolchain.toml` for the desktop app.
 - LLVM is installed, and the user-level `LIBCLANG_PATH` is `C:\Program Files\LLVM\bin`, for the crates that run bindgen (`whisper-rs-sys`, `libsqlite3-sys`, `knf-rs-sys`).
 - The C/C++ toolchain is VS 2022 Build Tools 17.14 (MSVC 14.44). The prebuilt ONNX Runtime that `ort-sys` links needs MSVC 14.44 or newer. VS 2019 Build Tools (MSVC 14.29) is also installed; do not build with it.
+- `apps/desktop/.cargo/config.toml` sets the MSVC flags Whisper is compiled with; without them it builds unoptimized and is several times slower. Cargo does not notice changes there: run `cargo clean -p whisper-rs-sys` (and `--release`) after editing them.
 - Build from a VS 2022 x64 developer environment (`vcvars64.bat`). A plain shell has not been verified; if bindgen reports `'stdint.h' file not found`, run from that environment.
 - Node is the Windows install and is only needed for dprint. Install it with `corepack pnpm install --frozen-lockfile`, then run `./node_modules/.bin/dprint`; `corepack pnpm exec dprint` fails on this machine.
 - Summaries need Claude Code installed and signed in, with `claude.exe` on `PATH`. Transcription needs a downloaded Whisper model; onboarding offers it.

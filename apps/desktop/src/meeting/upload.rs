@@ -240,7 +240,7 @@ pub async fn import_audio(
     })
     .await
     .map_err(failure)??;
-    let _ = catalog_session_audio(runtime, directory, session).await;
+    let _ = catalog_session_audio(runtime, directory, session, true).await;
     Ok(path)
 }
 
@@ -306,6 +306,7 @@ pub(crate) async fn catalog_session_audio(
     runtime: &RuntimeHandle,
     directory: PathBuf,
     session: SessionId,
+    untranscribed: bool,
 ) -> Result<()> {
     let metadata =
         tokio::task::spawn_blocking(move || grail_fs_sync_core::audio::metadata(&directory))
@@ -313,7 +314,7 @@ pub(crate) async fn catalog_session_audio(
             .map_err(failure)?
             .map_err(failure)?
             .ok_or_else(|| failure("audio_path_not_found"))?;
-    catalog_session_audio_metadata(runtime, metadata, session, false).await
+    catalog_session_audio_metadata(runtime, metadata, session, untranscribed).await
 }
 
 pub(crate) async fn catalog_session_audio_file(
@@ -1114,7 +1115,6 @@ pub enum UploadEvent {
 }
 
 enum Update {
-    Phase(Phase),
     Progress(f64),
     AudioChanged,
     Warning(String),
@@ -1206,6 +1206,7 @@ impl Uploads {
         matches!(self.slots.get(session), Some(Slot::Deleting))
     }
 
+    #[cfg(test)]
     pub fn claim_summary(&mut self, session: &SessionId) -> Option<bool> {
         self.summaries.remove(session)
     }
@@ -1250,9 +1251,8 @@ impl Uploads {
                 self.jobs.remove(session);
             }
             (Some(Slot::Running(run)), JobEvent::Update(id, update)) if run.id == id => {
-                if let Some(Job::Running { phase, percentage }) = self.jobs.get_mut(session) {
+                if let Some(Job::Running { percentage, .. }) = self.jobs.get_mut(session) {
                     match update {
-                        Update::Phase(next) => (*phase, *percentage) = (next, 0.),
                         Update::Progress(next) => *percentage = next.clamp(0., 1.),
                         Update::AudioChanged | Update::Warning(_) => {}
                     }
@@ -1261,7 +1261,8 @@ impl Uploads {
             (Some(Slot::Running(run)), JobEvent::Finish(id, result)) if run.id == id => {
                 self.jobs.remove(session);
                 match result {
-                    Ok(()) => self.transcribed(session.clone(), true, cx),
+                    Ok(()) if run.retranscribe => self.transcribed(session.clone(), true, cx),
+                    Ok(()) => {}
                     Err(ServiceError::Cancelled) => {}
                     Err(error) => {
                         let message = SharedString::from(message(&error));
@@ -1379,7 +1380,7 @@ impl Uploads {
             Phase::Importing,
             false,
             cx,
-            move |host, session, updates, cancellation| {
+            move |host, session, updates, _| {
                 Box::pin(async move {
                     let _lease = host.activities.acquire(session.clone())?;
                     let source_metadata = read_source_metadata(source.clone()).await;
@@ -1398,13 +1399,11 @@ impl Uploads {
                         &host.runtime,
                         session.clone(),
                         source_metadata,
-                        Some(audio.clone()),
+                        Some(audio),
                         dropped,
                     )
                     .await;
-                    let _ = updates.unbounded_send(Update::AudioChanged);
-                    let _ = updates.unbounded_send(Update::Phase(Phase::Transcribing));
-                    transcribe_and_retain(&host, session, audio, updates, cancellation).await
+                    Ok(())
                 })
             },
         );
@@ -1499,7 +1498,7 @@ impl Uploads {
                             .description(description),
                         cx,
                     ),
-                    Update::Phase(_) | Update::Progress(_) => {
+                    Update::Progress(_) => {
                         this.transition(&session, JobEvent::Update(id, update), cx);
                     }
                 });
@@ -2669,7 +2668,7 @@ mod tests {
         let run = |id| Run {
             id,
             cancellation: CancellationToken::new(),
-            retranscribe: false,
+            retranscribe: true,
         };
         let running = |phase, percentage| Some(Job::Running { phase, percentage });
         let failed = |message: &str| Some(Job::Failed(message.to_owned().into()));
@@ -2724,14 +2723,6 @@ mod tests {
                 JobEvent::Fail("no host".into()),
                 false,
                 running(Phase::Importing, 0.),
-                busy,
-                None,
-            ),
-            (
-                "running",
-                JobEvent::Update(1, Update::Phase(Phase::Transcribing)),
-                true,
-                running(Phase::Transcribing, 0.),
                 busy,
                 None,
             ),
@@ -3041,6 +3032,63 @@ mod tests {
             );
             release
         }
+    }
+
+    #[gpui::test]
+    fn imported_audio_waits_to_be_transcribed(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        let busy = Busy::new(cx);
+        let path = busy.directory.path().join("call.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        for _ in 0..16_000 {
+            writer.write_sample(0_i16).unwrap();
+        }
+        writer.finalize().unwrap();
+        cx.update(|cx| {
+            cx.set_global(TranscriberGlobal(Arc::new(|_, _, _, _, _| {
+                panic!("importing audio must not transcribe it")
+            })));
+        });
+        busy.uploads.update(cx, |uploads, cx| {
+            uploads.drop_audio(&busy.runtime, busy.session.clone(), path, cx)
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while busy
+            .uploads
+            .read_with(cx, |uploads, _| uploads.running(&busy.session))
+        {
+            assert!(std::time::Instant::now() < deadline, "import never ended");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            cx.run_until_parked();
+        }
+        busy.uploads.read_with(cx, |uploads, _| {
+            assert_eq!(uploads.job(&busy.session), None)
+        });
+        let session = busy.session.clone();
+        let untranscribed: bool = futures::executor::block_on(
+            busy.runtime
+                .submit(move |services| async move {
+                    sqlx::query_scalar(HAS_UNTRANSCRIBED_AUDIO)
+                        .bind(session.0.as_ref())
+                        .fetch_one(services.db.pool())
+                        .await
+                        .map_err(failure)
+                })
+                .unwrap()
+                .receive(),
+        )
+        .unwrap();
+        assert!(
+            untranscribed,
+            "retention must keep audio nobody transcribed"
+        );
+        futures::executor::block_on(busy.runtime.shutdown()).unwrap();
     }
 
     #[gpui::test]

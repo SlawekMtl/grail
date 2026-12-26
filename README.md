@@ -16,11 +16,11 @@
 
 <br />
 
-Grail records your meeting audio without sending a bot to the call, transcribes it live on your machine with Whisper, and summarizes it with your local [Claude Code](https://claude.com/claude-code) CLI. Notes, transcripts, and recordings stay in a local SQLite database.
+Grail records your meeting audio without sending a bot to the call, transcribes it on your machine with Whisper when you ask, and summarizes it on request with your local [Claude Code](https://claude.com/claude-code) CLI. Notes, transcripts, and recordings stay in a local SQLite database.
 
 What it does:
 
-- A list of meetings, each with its live transcript, your typed notes, and AI summaries.
+- A list of meetings, each with its recording, transcript, your typed notes, and AI summaries.
 - Summary templates: pick a template per summary, manage them on the Templates page.
 - Name the speakers in a transcript.
 - Play back the recording.

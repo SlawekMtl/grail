@@ -547,7 +547,7 @@ impl NoteView {
                         this.load_audio(cx);
                     }
                 }
-                UploadEvent::Transcribed(session) => this.transcribed(session.clone(), cx),
+                UploadEvent::Transcribed(_) => {}
             }),
             cx.observe(&summary_jobs, |_, _, cx| cx.notify()),
             cx.subscribe(&summary_jobs, |this, _, event, cx| match event {

@@ -35,6 +35,7 @@ impl ProviderKind {
 pub enum Setup {
     Provider,
     Model,
+    OnCommand,
 }
 
 impl Setup {
@@ -44,6 +45,7 @@ impl Setup {
             Self::Model => {
                 "Your on-device transcription model isn't downloaded yet. Download it in Settings."
             }
+            Self::OnCommand => "Recording saves audio only.",
         }
     }
 
@@ -176,7 +178,16 @@ impl ProviderServices {
         let services = self.clone();
         Arc::new(move |session| {
             let services = services.clone();
-            Box::pin(async move { services.capture(session).await })
+            Box::pin(async move { services.record(session).await })
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn live_start_resolver(&self) -> StartResolver {
+        let services = self.clone();
+        Arc::new(move |session| {
+            let services = services.clone();
+            Box::pin(async move { services.capture_live(session).await })
         })
     }
 
@@ -238,7 +249,29 @@ impl ProviderServices {
         })
     }
 
-    pub async fn capture(&self, session: SessionId) -> Result<CaptureConfig> {
+    pub async fn record(&self, session: SessionId) -> Result<CaptureConfig> {
+        let preferences = preferences(&self.runtime).await?;
+        let model = preferences.text("current_stt_model");
+        let setup =
+            if model == "local-file" || !(self.on_device)().await.installed_stt_models.is_empty() {
+                Setup::OnCommand
+            } else if model.is_empty() || preferences.text("current_stt_provider").is_empty() {
+                Setup::Provider
+            } else {
+                Setup::Model
+            };
+        self.capture_config(
+            session,
+            &preferences,
+            Connection::default(),
+            Some(setup),
+            None,
+        )
+        .await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn capture_live(&self, session: SessionId) -> Result<CaptureConfig> {
         let preferences = preferences(&self.runtime).await?;
         let retention = Retention::from_setting(preferences.value("audio_retention"))?;
         let (connection, setup, substituted) = match self.connection(&preferences).await {
@@ -256,6 +289,19 @@ impl ProviderServices {
                 }
             }
         };
+        self.capture_config(session, &preferences, connection, setup, substituted)
+            .await
+    }
+
+    async fn capture_config(
+        &self,
+        session: SessionId,
+        preferences: &Preferences,
+        connection: Connection,
+        setup: Option<Setup>,
+        substituted: Option<Setup>,
+    ) -> Result<CaptureConfig> {
+        let retention = Retention::from_setting(preferences.value("audio_retention"))?;
         let (memo, participants, mut keywords) = self.session_hints(session.clone()).await?;
         let self_human_id = self
             .runtime
@@ -414,7 +460,8 @@ impl ProviderServices {
 
 pub(crate) const NO_PROVIDER: &str = "Choose a provider and model in settings.";
 pub(crate) const NO_LOCAL_MODEL_FILE: &str = "Choose a local transcription model file.";
-pub(crate) const NEEDS_SAVED_AUDIO: &str = "This provider needs saved audio for batch transcription. Choose a live provider for Donâ€™t save.";
+pub(crate) const NEEDS_SAVED_AUDIO: &str =
+    "Grail transcribes from saved audio. Turn on saving recordings in Settings to record.";
 
 pub(crate) fn normalize_keywords(values: &mut Vec<String>) {
     let mut seen = std::collections::HashSet::new();
