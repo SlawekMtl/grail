@@ -578,6 +578,7 @@ pub(super) fn recover_interrupted(runtime: RuntimeHandle, sessions: Vec<SessionI
                         _ = services.shutdown_requested.cancelled() => Err(ServiceError::Closed),
                         capture = crate::meeting::recovery::recover_session(
                             &work, work_vault, activity, resolver,
+                            crate::meeting::recovery::RecoveryMode::SaveAudio,
                         ) => capture,
                     }
                 })?.receive().await

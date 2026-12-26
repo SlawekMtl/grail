@@ -3445,6 +3445,22 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
 
     #[tokio::test]
     async fn recovering_an_audio_only_capture_that_stopped_before_cataloging_keeps_its_audio() {
+        recover_interrupted_audio(
+            Some(super::super::config::Setup::OnCommand),
+            super::super::recovery::RecoveryMode::Transcribe,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_live_capture_is_saved_without_being_transcribed() {
+        recover_interrupted_audio(None, super::super::recovery::RecoveryMode::SaveAudio).await;
+    }
+
+    async fn recover_interrupted_audio(
+        setup: Option<super::super::config::Setup>,
+        mode: super::super::recovery::RecoveryMode,
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
             database: dir.path().join("audio-only-crash.sqlite"),
@@ -3497,7 +3513,7 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
             retention: Retention::Forever,
             memo: String::new(),
             recovery: None,
-            setup: Some(super::super::config::Setup::Provider),
+            setup,
             substituted: None,
         };
         let prepared = prepare(
@@ -3518,11 +3534,12 @@ AudioOnlyLost + AudioBack -> AudioOnly { setup: Provider, lost: None }, repair c
         let recover = async || {
             let resolver: RecoveryResolver =
                 Arc::new(|_, _| Box::pin(async { Err(failure("transcription isn't set up")) }));
-            super::super::recovery::recover_startup(
+            super::super::recovery::recover_startup_as(
                 &runtime,
                 storage.vault_base().unwrap(),
                 Activities::default(),
                 resolver,
+                mode,
             )
             .await
             .unwrap()

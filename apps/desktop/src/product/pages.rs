@@ -645,25 +645,10 @@ impl PreferencesView {
             &colors,
             cx,
         )];
-        let summary = self.grouped_switch_row(
-            "auto_summarize_meetings",
-            i18n::t_resolved("Summarize meetings automatically", cx),
-            Some(i18n::t(
-                "Applies to recordings and imported audio or transcripts. You can still generate summaries manually.",
-                cx,
-            )),
-            true,
-            &colors,
-            cx,
-        );
         page(32.)
             .child(section(
                 i18n::t_resolved("Recording", cx),
                 controls::settings_group("recording-settings", recording, &colors),
-            ))
-            .child(section(
-                i18n::t_resolved("Summary", cx),
-                controls::settings_group("summary-settings", [summary], &colors),
             ))
             .child(section(
                 i18n::t_resolved("Audio", cx),
@@ -778,29 +763,31 @@ impl PreferencesView {
             .into_iter()
             .map(|percent| SelectOption::new(percent.to_string(), format!("{percent}%")))
             .collect();
-        Some(setting_row(
-            i18n::t_resolved("Microphone volume", cx),
-            Some(i18n::t("The Windows input level, also used by other apps.", cx).into()),
-            true,
-            self.dropdown_select(
-                "microphone_volume",
-                options,
-                &current.to_string(),
+        Some(
+            setting_row(
                 i18n::t_resolved("Microphone volume", cx),
+                Some(i18n::t("The Windows input level, also used by other apps.", cx).into()),
                 true,
-                false,
-                controls::CONTROL_WIDTH,
-                |this, value, cx| {
-                    if let Ok(percent) = value.parse::<u32>() {
-                        this.request_mic_volume(Some(percent as f32 / 100.), cx);
-                    }
-                },
-                window,
-                cx,
-            ),
-            &colors,
+                self.dropdown_select(
+                    "microphone_volume",
+                    options,
+                    &current.to_string(),
+                    i18n::t_resolved("Microphone volume", cx),
+                    true,
+                    false,
+                    controls::CONTROL_WIDTH,
+                    |this, value, cx| {
+                        if let Ok(percent) = value.parse::<u32>() {
+                            this.request_mic_volume(Some(percent as f32 / 100.), cx);
+                        }
+                    },
+                    window,
+                    cx,
+                ),
+                &colors,
+            )
+            .into_any_element(),
         )
-        .into_any_element())
     }
 
     fn microphone_row(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

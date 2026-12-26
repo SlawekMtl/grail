@@ -99,8 +99,6 @@ pub const PAGES: &[Page] = &[
         &[
             "Show the floating recording bar",
             "Show floating bar",
-            "Summarize meetings automatically",
-            "Automatic summary",
             "Audio",
             "Microphone",
         ],

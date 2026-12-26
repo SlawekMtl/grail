@@ -149,20 +149,9 @@ impl ApplicationView {
                 cx,
             )
         });
-        let uploads = crate::meeting::upload::Uploads::global(cx);
-        let upload_runtime = runtime.clone();
         let mut subscriptions = vec![
             cx.observe(&live, |this, _, cx| this.live_changed(cx)),
             cx.subscribe(&live, |this, _, event, cx| this.capture_event(event, cx)),
-            cx.subscribe(&uploads, move |_, _, event, cx| {
-                if let crate::meeting::upload::UploadEvent::Transcribed(session) = event {
-                    let session = session.clone();
-                    let runtime = upload_runtime.clone();
-                    crate::workspace::SummaryJobs::global(cx).update(cx, |jobs, cx| {
-                        jobs.claim_auto_summary(runtime, session, cx);
-                    });
-                }
-            }),
             cx.observe_window_activation(window, |this, window, cx| {
                 let active = window.is_window_active();
                 if this.main_window_active != active {
@@ -561,7 +550,9 @@ impl ApplicationView {
                 setup,
                 substituted,
             } => {
-                if let Some(setup) = *setup {
+                if let Some(setup) =
+                    setup.filter(|setup| *setup != crate::meeting::config::Setup::OnCommand)
+                {
                     self.recording_without_transcript(setup, cx);
                     self.capture_notice = Some(session.clone());
                 }
@@ -3320,7 +3311,7 @@ mod attachment_pause_tests {
                 root: app._profile.path().to_path_buf(),
                 vault: app.vault.clone(),
             }),
-            providers.start_resolver(),
+            providers.live_start_resolver(),
         )
         .unwrap();
         cx.update(|cx| {

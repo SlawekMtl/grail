@@ -1,6 +1,6 @@
 # Overview
 
-Grail is a Windows-only local meeting notetaker: a Rust desktop app built on GPUI plus the Rust crates it uses. It records meeting audio, transcribes it live with on-device Whisper (STT provider `local_file`), and summarizes it through the local Claude Code CLI (LLM provider `claude_code`). Read the nearest `AGENTS.md` before changing a component.
+Grail is a Windows-only local meeting notetaker: a Rust desktop app built on GPUI plus the Rust crates it uses. It records meeting audio and, on command only, transcribes it with on-device Whisper (STT provider `local_file`) and summarizes it through the local Claude Code CLI (LLM provider `claude_code`). Read the nearest `AGENTS.md` before changing a component.
 
 - `apps/desktop/`: the desktop app, its own Cargo workspace (`desktop-gpui` and `runtime/`, package `desktop-runtime`) with its own `Cargo.lock`, `rust-toolchain.toml`, locales, and Windows packaging (`apps/desktop/packaging/`).
   - `src/meeting/`: capture, live transcription, playback, speakers, and summaries; `claude_code.rs` runs `claude.exe`.

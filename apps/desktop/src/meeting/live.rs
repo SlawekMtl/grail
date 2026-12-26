@@ -380,6 +380,10 @@ impl LiveState {
         let (mic, speaker) = update.amplitude;
         let level = |value: u16| (f32::from(value) / 1000.).clamp(0., 1.);
         let (capture, interrupted) = match &update.transcription {
+            Transcription::AudioOnly {
+                setup: super::config::Setup::OnCommand,
+                ..
+            } => (CaptureMode::RecordOnly, false),
             Transcription::AudioOnly { setup, .. } => (CaptureMode::SetupRequired(*setup), false),
             Transcription::Batch { by_choice, .. } if *by_choice => {
                 (CaptureMode::RecordOnly, false)

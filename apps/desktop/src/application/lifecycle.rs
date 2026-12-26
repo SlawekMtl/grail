@@ -1195,13 +1195,13 @@ mod tests {
     }
 
     #[gpui::test]
-    fn capture_stop_runs_auto_summary_after_standalone_close(cx: &mut gpui::TestAppContext) {
+    fn finishing_a_transcript_never_starts_a_summary(cx: &mut gpui::TestAppContext) {
         use std::sync::{
             Mutex,
             atomic::{AtomicBool, AtomicUsize, Ordering},
         };
 
-        use futures::{SinkExt, StreamExt, channel::oneshot};
+        use futures::{SinkExt, StreamExt};
 
         struct AbortOnDrop(tokio::task::JoinHandle<()>);
         impl Drop for AbortOnDrop {
@@ -1442,22 +1442,17 @@ mod tests {
             fixture.runtime.clone(),
             Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
-            provider_services.start_resolver(),
+            provider_services.live_start_resolver(),
         )
         .unwrap();
         let mut ready_rx = capture.devices().unwrap();
         wait_until(cx, |_| ready_rx.try_recv().is_ok());
 
-        struct ControlledProvider {
-            calls: Arc<AtomicUsize>,
-            prompts: Arc<Mutex<Vec<String>>>,
-            started: Mutex<Option<oneshot::Sender<()>>>,
-            release: Mutex<Option<oneshot::Receiver<()>>>,
-        }
-        impl crate::meeting::ai::ProviderAdapter for ControlledProvider {
+        struct CountingProvider(Arc<AtomicUsize>);
+        impl crate::meeting::ai::ProviderAdapter for CountingProvider {
             fn stream(
                 &self,
-                request: crate::meeting::ai::Request,
+                _: crate::meeting::ai::Request,
             ) -> futures::future::BoxFuture<
                 'static,
                 desktop_runtime::Result<
@@ -1467,52 +1462,14 @@ mod tests {
                     >,
                 >,
             > {
-                self.calls.fetch_add(1, Ordering::SeqCst);
-                let prompt = request
-                    .messages
-                    .iter()
-                    .flat_map(|message| message.parts.iter())
-                    .filter_map(|part| match part {
-                        crate::meeting::ai::Part::Text { text } => Some(text.as_str()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                self.prompts.lock().unwrap().push(prompt);
-                let started = self.started.lock().unwrap().take();
-                let release = self.release.lock().unwrap().take();
-                Box::pin(async move {
-                    let first = futures::stream::once(async move {
-                        if let Some(tx) = started {
-                            let _ = tx.send(());
-                        }
-                        Ok(crate::meeting::ai::ProviderEvent::Text(
-                            "# Summary\n\n".into(),
-                        ))
-                    });
-                    let second = futures::stream::once(async move {
-                        if let Some(rx) = release {
-                            let _ = rx.await;
-                        }
-                        Ok(crate::meeting::ai::ProviderEvent::Text(
-                            "- Key decision after closing standalone window".into(),
-                        ))
-                    });
-                    Ok(first.chain(second).boxed())
-                })
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok(futures::stream::empty().boxed()) })
             }
         }
 
         let provider_calls = Arc::new(AtomicUsize::new(0));
-        let captured_prompts = Arc::new(Mutex::new(Vec::new()));
-        let (started_tx, mut started_rx) = oneshot::channel::<()>();
-        let (release_tx, release_rx) = oneshot::channel::<()>();
-        let provider: Arc<dyn crate::meeting::ai::ProviderAdapter> = Arc::new(ControlledProvider {
-            calls: provider_calls.clone(),
-            prompts: captured_prompts.clone(),
-            started: Mutex::new(Some(started_tx)),
-            release: Mutex::new(Some(release_rx)),
-        });
+        let provider: Arc<dyn crate::meeting::ai::ProviderAdapter> =
+            Arc::new(CountingProvider(provider_calls.clone()));
         let transcribed_events = Arc::new(Mutex::new(Vec::<SessionId>::new()));
         let transcribed_events_sub = transcribed_events.clone();
         let capture_for_ai = capture.clone();
@@ -1640,102 +1597,26 @@ mod tests {
             matches!(stop_rx.try_recv(), Ok(Ok(())))
         });
         wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(5));
             fixture.app_entity.update(cx, |app, cx| app.native_tick(cx));
-            let update = capture.take_update(u64::MAX);
-            assert_ne!(
-                update.phase,
-                crate::meeting::capture::Phase::Failed,
-                "capture failed while finalizing: {:?}",
-                update.error
-            );
-            started_rx.try_recv().ok().flatten().is_some()
-        });
-        assert!(finalized_sent.load(Ordering::SeqCst));
-        assert_eq!(
-            transcribed_events.lock().unwrap().as_slice(),
-            std::slice::from_ref(&fixture.session_id)
-        );
-        assert_eq!(provider_calls.load(Ordering::SeqCst), 1);
-        assert!(
-            captured_prompts
+            transcribed_events
                 .lock()
                 .unwrap()
-                .iter()
-                .any(|prompt| prompt.contains("enterprise billing clause across all regions")),
-            "auto-summary must read the final transcript persisted during capture stop finalization"
-        );
-        let ended_rows = futures::executor::block_on(
-            fixture
-                .runtime
-                .read(CancellationToken::new(), {
-                    let sid = fixture.session_id.clone();
-                    move |services| async move {
-                        services
-                            .executor
-                            .execute(
-                                "SELECT ended_at_ms FROM transcripts WHERE session_id = ? AND deleted_at IS NULL"
-                                    .into(),
-                                vec![json!(sid)],
-                            )
-                            .await
-                            .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                    }
-                })
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        assert!(
-            ended_rows
-                .iter()
-                .any(|row| row["ended_at_ms"].as_i64().is_some()),
-            "transcript must be finalized before auto-summary starts"
-        );
+                .contains(&fixture.session_id)
+        });
+        for _ in 0..50 {
+            cx.executor().advance_clock(Duration::from_millis(5));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(cx.read(|cx| {
+            crate::workspace::SummaryJobs::try_global(cx)
+                .is_none_or(|jobs| !jobs.read(cx).has_job(&fixture.session_id))
+        }));
+        assert_eq!(provider_calls.load(Ordering::SeqCst), 0);
 
         let _ = cx.update(|cx| {
             cx.update_window(fixture.detached_window, |_, win, _| win.remove_window())
         });
-        wait_until(cx, |cx| {
-            cx.read(|cx| {
-                fixture
-                    .detached_window
-                    .downcast::<crate::note_window::NoteWindow>()
-                    .is_none_or(|w| w.read(cx).is_err())
-            })
-        });
-
-        let _ = release_tx.send(());
-        wait_until(cx, |cx| {
-            cx.executor().advance_clock(Duration::from_millis(5));
-            let sid = fixture.session_id.clone();
-            futures::executor::block_on(
-                fixture
-                    .runtime
-                    .read(CancellationToken::new(), move |services| async move {
-                        services
-                            .executor
-                            .execute(
-                                "SELECT body FROM session_documents
-                                 WHERE session_id = ? AND kind IN ('summary', 'template_output') AND deleted_at IS NULL"
-                                    .into(),
-                                vec![json!(sid)],
-                            )
-                            .await
-                            .map_err(|error| ServiceError::Failed(error.to_string().into()))
-                    })
-                    .unwrap()
-                    .receive(),
-            )
-            .is_ok_and(|rows| {
-                rows.iter().any(|row| {
-                    row["body"]
-                        .as_str()
-                        .is_some_and(|body| body.contains("Key decision after closing standalone window"))
-                })
-            })
-        });
-
         let _ =
             cx.update(|cx| cx.update_window(fixture.main_window, |_, win, _| win.remove_window()));
         let _ = futures::executor::block_on(fixture.runtime.shutdown());
@@ -4033,7 +3914,7 @@ mod tests {
             fixture.runtime.clone(),
             Arc::new(grail_audio_mock::MockAudio::new(1)),
             storage,
-            provider_services.start_resolver(),
+            provider_services.live_start_resolver(),
         )
         .unwrap();
         let mut ready_rx = capture.devices().unwrap();

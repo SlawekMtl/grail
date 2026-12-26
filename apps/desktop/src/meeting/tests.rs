@@ -201,7 +201,10 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
         .await;
     fixture.setting("audio_retention", json!("none")).await;
     let services = fixture.providers("http://127.0.0.1:4321");
-    let capture = services.capture(fixture.session.clone()).await.unwrap();
+    let capture = services
+        .capture_live(fixture.session.clone())
+        .await
+        .unwrap();
     assert!(capture.params.api_key.is_empty());
     assert_eq!(capture.params.base_url, "http://127.0.0.1:4321");
     assert_eq!(capture.retention, Retention::Never);
@@ -212,11 +215,19 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     fixture
         .setting("current_stt_model", json!("local-file"))
         .await;
-    assert!(services.capture(fixture.session.clone()).await.is_err());
+    assert!(
+        services
+            .capture_live(fixture.session.clone())
+            .await
+            .is_err()
+    );
     fixture
         .setting("current_stt_model", json!("whisper-small"))
         .await;
-    let downloaded = services.capture(fixture.session.clone()).await.unwrap();
+    let downloaded = services
+        .capture_live(fixture.session.clone())
+        .await
+        .unwrap();
     assert!(matches!(
         downloaded.params.effective_transcription_mode(),
         grail_listener_core::TranscriptionMode::Live
@@ -227,12 +238,52 @@ async fn canonical_provider_settings_cloud_admission_and_local_paths() {
     fixture
         .setting("local_stt_model_path", json!("/fixture/model.bin"))
         .await;
-    let local = services.capture(fixture.session.clone()).await.unwrap();
+    let local = services
+        .capture_live(fixture.session.clone())
+        .await
+        .unwrap();
     assert!(local.params.api_key.is_empty());
     assert!(matches!(
         local.params.effective_transcription_mode(),
         grail_listener_core::TranscriptionMode::Live
     ));
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn recording_saves_audio_without_contacting_the_speech_model() {
+    use super::config::{OnDeviceStatus, Setup};
+
+    let fixture = Fixture::new().await;
+    fixture
+        .setting("current_stt_provider", json!("local_file"))
+        .await;
+    fixture
+        .setting("current_stt_model", json!("whisper-small"))
+        .await;
+    let mut services = fixture.providers("http://127.0.0.1:4321");
+    services.local =
+        Arc::new(|_| Box::pin(async { panic!("recording must not start the speech model") }));
+    services.on_device = Arc::new(|| Box::pin(async { Default::default() }));
+    let missing = services.record(fixture.session.clone()).await.unwrap();
+    assert_eq!(missing.setup, Some(Setup::Model));
+
+    services.on_device = Arc::new(|| {
+        Box::pin(async {
+            OnDeviceStatus {
+                installed_stt_models: ["whisper-small".to_owned()].into(),
+                ..Default::default()
+            }
+        })
+    });
+    let config = services.record(fixture.session.clone()).await.unwrap();
+    assert_eq!(config.setup, Some(Setup::OnCommand));
+    assert_eq!(
+        config.params.effective_transcription_mode(),
+        grail_listener_core::TranscriptionMode::Batch
+    );
+    assert_eq!(config.params.retain_audio, Some(true));
+    assert!(config.recovery.is_none());
     fixture.close().await;
 }
 
@@ -254,7 +305,12 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
         config.setup
     };
     assert_eq!(
-        audio_only(services.capture(fixture.session.clone()).await.unwrap()),
+        audio_only(
+            services
+                .capture_live(fixture.session.clone())
+                .await
+                .unwrap()
+        ),
         Some(Setup::Provider)
     );
     let request = super::batch_target::Request {
@@ -269,7 +325,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     assert_eq!(
         Setup::of(
             &services
-                .capture(fixture.session.clone())
+                .capture_live(fixture.session.clone())
                 .await
                 .err()
                 .unwrap()
@@ -291,7 +347,10 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
         })
     });
     fixture.setting("spoken_languages", json!("[\"en\"]")).await;
-    let fallback = services.capture(fixture.session.clone()).await.unwrap();
+    let fallback = services
+        .capture_live(fixture.session.clone())
+        .await
+        .unwrap();
     assert_eq!(fallback.provider, "local_file");
     assert_eq!(fallback.setup, None);
     assert_eq!(fallback.substituted, Some(Setup::Provider));
@@ -299,7 +358,7 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
     fixture.setting("spoken_languages", json!("[\"ja\"]")).await;
     assert_eq!(
         services
-            .capture(fixture.session.clone())
+            .capture_live(fixture.session.clone())
             .await
             .unwrap()
             .params
@@ -311,7 +370,12 @@ async fn start_needing_transcription_setup_uses_on_device_or_records_audio_only(
 
     services.on_device = Arc::new(|| Box::pin(async { Default::default() }));
     assert_eq!(
-        audio_only(services.capture(fixture.session.clone()).await.unwrap()),
+        audio_only(
+            services
+                .capture_live(fixture.session.clone())
+                .await
+                .unwrap()
+        ),
         Some(Setup::Provider)
     );
     fixture.close().await;
@@ -331,11 +395,17 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
         .setting("current_stt_model", json!("whisper-small"))
         .await;
     let mut services = fixture.providers("http://127.0.0.1:9");
-    let config = services.capture(fixture.session.clone()).await.unwrap();
+    let config = services
+        .capture_live(fixture.session.clone())
+        .await
+        .unwrap();
     assert_eq!((config.setup, config.substituted), (None, None));
 
     fixture.setting("current_stt_provider", json!("")).await;
-    let config = services.capture(fixture.session.clone()).await.unwrap();
+    let config = services
+        .capture_live(fixture.session.clone())
+        .await
+        .unwrap();
     assert_eq!(
         (config.setup, config.substituted),
         (Some(Setup::Provider), None),
@@ -354,7 +424,7 @@ async fn a_start_moved_to_on_device_transcription_reports_why() {
         fixture.runtime.clone(),
         Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
-        services.start_resolver(),
+        services.live_start_resolver(),
     )
     .unwrap();
     let mut events = capture.events().unwrap();
@@ -397,7 +467,7 @@ async fn provider_admission_failure_exits_preparing_and_allows_retry() {
         fixture.runtime.clone(),
         Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
-        services.start_resolver(),
+        services.live_start_resolver(),
     )
     .unwrap();
     for _ in 0..2 {
@@ -754,6 +824,7 @@ async fn discarding_a_retained_retry_over_a_dont_save_attempt_keeps_the_archive(
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -1184,7 +1255,7 @@ async fn startup_recovery_keeps_retained_archive_when_primary_retry_was_dont_sav
         fixture.runtime.clone(),
         Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
-        services.start_resolver(),
+        services.live_start_resolver(),
     )
     .unwrap();
     capture.devices().unwrap().await.unwrap().unwrap();
@@ -1323,6 +1394,7 @@ async fn dont_save_retry_over_discarded_retained_archive_keeps_catalog_status_di
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -1371,7 +1443,7 @@ async fn dont_save_retry_over_discarded_retained_archive_keeps_catalog_status_di
         fixture.runtime.clone(),
         Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
-        services.start_resolver(),
+        services.live_start_resolver(),
     )
     .unwrap();
     capture
@@ -1446,6 +1518,7 @@ async fn selective_discard_of_last_retained_target_marks_processing_archive_disc
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -1600,6 +1673,7 @@ async fn selective_discard_of_dont_save_attempt_preserves_processing_upload_stat
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -2016,7 +2090,7 @@ async fn healthy_retry_stop_finalizes_immediately_without_waiting_on_slow_inheri
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel::<()>();
     let entered_tx = Arc::new(std::sync::Mutex::new(Some(entered_tx)));
     let services = fixture.providers(&server.url);
-    let start = services.start_resolver();
+    let start = services.live_start_resolver();
     let slow_recovery: super::recovery::RecoveryResolver = Arc::new(move |_, _| {
         if let Some(tx) = entered_tx.lock().unwrap().take() {
             let _ = tx.send(());
@@ -2144,7 +2218,7 @@ async fn retry_stop_finalizes_current_capture_when_inherited_repair_fails() {
         .await;
 
     let services = fixture.providers(&server.url);
-    let start = services.start_resolver();
+    let start = services.live_start_resolver();
     let recovery: super::recovery::RecoveryResolver =
         Arc::new(|_, _| Box::pin(async { Err(super::model::failure("no words")) }));
     let capture = super::capture::CaptureService::spawn(
@@ -2260,7 +2334,7 @@ async fn retry_stop_advances_past_a_full_page_of_failed_inherited_chunks() {
         .await;
 
     let services = fixture.providers(&server.url);
-    let start = services.start_resolver();
+    let start = services.live_start_resolver();
     let batch_recovery = services.recovery_resolver();
     let inherited_prefix = format!("{inherited_started}-");
     let recovery: super::recovery::RecoveryResolver = Arc::new(move |session, path| {
@@ -2405,7 +2479,7 @@ async fn dont_save_retry_over_retained_archive_survives_startup_cleanup() {
         fixture.runtime.clone(),
         Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
-        services.start_resolver(),
+        services.live_start_resolver(),
     )
     .unwrap();
     capture
@@ -2462,7 +2536,7 @@ async fn native_streaming_capture_saves_transcript_and_releases_dont_save_audio(
         fixture.runtime.clone(),
         Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(FixtureStorage(fixture.directory.clone())),
-        services.start_resolver(),
+        services.live_start_resolver(),
     )
     .unwrap();
     capture
@@ -2523,7 +2597,7 @@ async fn interrupted_mock_capture_recovers_through_configured_batch_provider() {
         .await;
     fixture.setting("spoken_languages", json!("[\"en\"]")).await;
     let services = fixture.providers(&server.url);
-    let start = services.start_resolver();
+    let start = services.live_start_resolver();
     let capture = super::capture::CaptureService::spawn(
         fixture.runtime.clone(),
         Arc::new(grail_audio_mock::MockAudio::new(1)),
@@ -2669,7 +2743,7 @@ async fn audio_lost_for_the_rest_of_a_recording_keeps_what_was_captured() {
         fixture.runtime.clone(),
         Arc::new(LosesAudio(grail_audio_mock::MockAudio::new(1))),
         Arc::new(FixtureStorage(fixture.directory.clone())),
-        fixture.providers(&server.url).start_resolver(),
+        fixture.providers(&server.url).live_start_resolver(),
     )
     .unwrap();
     capture
@@ -2737,7 +2811,7 @@ async fn batch_capture_saves_its_recording_when_a_chunk_has_no_speech() {
             .await;
         fixture.setting("spoken_languages", json!("[\"en\"]")).await;
         let services = fixture.providers(&server.uri());
-        let start = services.start_resolver();
+        let start = services.live_start_resolver();
         let capture = super::capture::CaptureService::spawn(
             fixture.runtime.clone(),
             Arc::new(grail_audio_mock::MockAudio::new(1)),
@@ -4023,6 +4097,7 @@ async fn non_retryable_repair_failure_is_not_retried_on_next_launch() {
                     .acquire(fixture.session.clone())
                     .unwrap(),
                 fixture.providers(&server.url).recovery_resolver(),
+                super::recovery::RecoveryMode::Transcribe,
             )
             .await
             .unwrap()
@@ -5264,6 +5339,7 @@ async fn discarding_retained_recovery_clears_processing_status_for_age_based_exp
         &fixture.runtime,
         nested_directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -5357,6 +5433,7 @@ async fn retention_cleanup_skips_writes_for_no_audio_and_already_absent_sessions
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -5428,6 +5505,7 @@ async fn startup_recovery_settles_processing_audio_catalog_when_audio_file_is_mi
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -5542,6 +5620,7 @@ async fn retention_cleanup_invalidates_transferring_download_and_records_evicted
         &fixture.runtime,
         nested_dir.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -5639,6 +5718,7 @@ async fn failed_unlink_stays_retryable_under_forever_while_blocking_restore_and_
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -5796,6 +5876,7 @@ async fn retention_preserves_different_format_replacement_restored_before_unlink
         &fixture.runtime,
         directory.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -6035,6 +6116,7 @@ async fn deleting_or_tombstoning_note_with_multiple_audio_formats_removes_every_
         &fixture.runtime,
         manual_dir.clone(),
         fixture.session.clone(),
+        false,
     )
     .await
     .unwrap();
@@ -6091,6 +6173,7 @@ async fn deleting_or_tombstoning_note_with_multiple_audio_formats_removes_every_
         &fixture.runtime,
         synced_dir.clone(),
         synced_session.clone(),
+        false,
     )
     .await
     .unwrap();
