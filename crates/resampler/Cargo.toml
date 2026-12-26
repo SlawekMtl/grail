@@ -8,12 +8,12 @@ default = ["async-source"]
 async-source = [
   "dep:dasp",
   "dep:futures-util",
-  "dep:anlg-audio-interface",
+  "dep:grail-audio-interface",
   "dep:pin-project",
 ]
 
 [dependencies]
-anlg-audio-interface = { workspace = true, optional = true }
+grail-audio-interface = { workspace = true, optional = true }
 audioadapter-buffers = "2.0"
 dasp = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
@@ -22,7 +22,7 @@ rubato = "1.0.1"
 thiserror = { workspace = true }
 
 [dev-dependencies]
-anlg-data = { workspace = true }
+grail-data = { workspace = true }
 rodio = { workspace = true, features = ["symphonia-all"] }
 tokio = { workspace = true, features = ["full"] }
 

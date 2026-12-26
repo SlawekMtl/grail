@@ -27,7 +27,7 @@ impl CohereAdapter {
     }
 
     pub fn language_support_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         let model = Self::resolve_model(model);
@@ -53,7 +53,7 @@ impl CohereAdapter {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::*;
 

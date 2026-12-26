@@ -60,7 +60,7 @@ impl QueryParamBuilder {
 
 pub fn resolve_model_for_languages<'a>(
     model: Option<&'a str>,
-    languages: &[anlg_language::Language],
+    languages: &[grail_language::Language],
     default: &'a str,
 ) -> &'a str {
     match model {
@@ -157,7 +157,7 @@ mod tests {
             (
                 ListenParams {
                     model: Some("cloud".to_string()),
-                    languages: vec![anlg_language::ISO639::Zh.into()],
+                    languages: vec![grail_language::ISO639::Zh.into()],
                     sample_rate: 16000,
                     ..Default::default()
                 },
@@ -166,7 +166,7 @@ mod tests {
             (
                 ListenParams {
                     model: Some("cloud".to_string()),
-                    languages: vec![anlg_language::ISO639::Th.into()],
+                    languages: vec![grail_language::ISO639::Th.into()],
                     sample_rate: 16000,
                     ..Default::default()
                 },

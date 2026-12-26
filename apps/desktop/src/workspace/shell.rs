@@ -18,11 +18,6 @@ use gpui::{
 };
 
 use super::{
-    automations::view::{AutomationsEvent, AutomationsView},
-    calendar::{CalendarFolders, CalendarOpen, CalendarTemplates, CalendarView, Clock},
-    calendar_sidebar::{CalendarSidebar, CalendarSidebarEvent},
-    contacts::{Contacts, ContactsEvent, Selection},
-    folders_view::{FoldersEvent, FoldersView},
     library::{LibraryView, OpenNote},
     navigation::{Navigation, Route, SlotId},
     open_note::{NoteEvent, NoteView},
@@ -30,7 +25,6 @@ use super::{
     templates_view::{TemplatesEvent, TemplatesView},
 };
 use crate::{
-    chat::{ChatView, state::ChatEvent},
     contracts::{EditorEvent, LaneContext, MeetingIntent, ProductRoute, WorkspaceEvent},
     editor::menu::EditorRequest,
     product::settings,
@@ -39,7 +33,6 @@ use crate::{
 #[derive(Clone)]
 pub enum WorkspaceAction {
     SidebarChanged,
-    OpenShared(Arc<str>),
     OpenNoteWindow(SessionId),
     PinnedChanged(Arc<[Route]>),
     OpenFloatingPanel,
@@ -62,7 +55,6 @@ gpui::actions!(
         /// Makes a note and starts listening in it.
         StartMeeting,
         OpenPicker,
-        ToggleChat,
         ToggleSidebar,
         GoBack,
         GoForward,
@@ -100,14 +92,7 @@ pub struct WorkspaceView {
     pub(super) library: Entity<LibraryView>,
     pub(super) note: Entity<NoteView>,
     pub(super) picker: Entity<NotePicker>,
-    pub(super) calendar: Entity<CalendarView>,
-    pub(super) calendar_sidebar: Entity<CalendarSidebar>,
-    calendar_sync: Entity<super::calendar_accounts::CalendarSync>,
     pub(super) templates: Entity<TemplatesView>,
-    pub(super) folders: Entity<FoldersView>,
-    pub(super) contacts: Option<Entity<Contacts>>,
-    pub(super) chat: Entity<ChatView>,
-    pub(super) automations: Entity<AutomationsView>,
     pub(super) navigation: Navigation,
     pub(super) drawer: super::sidebar::Drawer,
     pub(super) query: LibraryQuery,
@@ -115,36 +100,26 @@ pub struct WorkspaceView {
     generation: Generation,
     cancellation: CancellationToken,
     watch_cancel: CancellationToken,
-    events_cancel: CancellationToken,
-    events_loaded: Option<std::time::Instant>,
-    events_watch: Option<(CancellationToken, chrono::NaiveDate)>,
     creating: bool,
     ready: bool,
     pub(super) picker_open: bool,
-    pub(super) sidebar_folders: super::sidebar::SidebarFolders,
-    pub(super) new_folder_focus: FocusHandle,
     pub(super) drawer_focus: FocusHandle,
     pub(super) drawer_press_inside: bool,
     pub(super) return_focus: Option<FocusHandle>,
     pub(super) pending: Option<Navigate>,
-    pending_create: Option<(bool, Option<oneshot::Sender<SessionId>>, Arc<str>)>,
+    pending_create: Option<(bool, Option<oneshot::Sender<SessionId>>)>,
     pub(super) titles: HashMap<SessionId, Arc<str>>,
     pub(super) title_order: VecDeque<SessionId>,
     pub(super) dirty: HashSet<SessionId>,
     pub(crate) saving: HashMap<SessionId, (Entity<crate::editor::EditorPane>, Vec<Subscription>)>,
     pub(super) recording: HashSet<SessionId>,
-    viewer: Option<Arc<str>>,
     auto_start: Option<SessionId>,
     pub(super) route_content: Option<(Route, AnyView)>,
-    pub(super) title_bar: Option<AnyView>,
     pub(super) native_startup: Option<Result<(), SharedString>>,
     pub(crate) startup_retry: FocusHandle,
     pub(super) pin_persistence: bool,
     pub(super) deletions: Vec<super::undo_delete::Pending>,
     pub(super) confirm_delete: Option<Arc<[SessionId]>>,
-    automation_client: Option<super::automation_runner::AutomationClient>,
-    pub(super) edit_review: Option<Entity<super::edit_review::EditReview>>,
-    pub(super) star_prompt: super::star_prompt::StarPrompt,
     subscriptions: Vec<Subscription>,
 }
 
@@ -224,12 +199,10 @@ impl WorkspaceView {
         &mut self,
         show_folder: bool,
         show_tags: bool,
-        upcoming_meetings_only: bool,
         cx: &mut Context<Self>,
     ) {
         self.library.update(cx, |library, cx| {
             library.set_metadata(show_folder, show_tags, cx);
-            library.set_meetings_only(upcoming_meetings_only, cx);
         });
     }
 
@@ -247,7 +220,6 @@ impl WorkspaceView {
         self.library.update(cx, |library, cx| {
             library.set_clock(use_24_hour_time, timezone, cx)
         });
-        self.follow_events_date(cx);
         self.note.update(cx, |note, cx| {
             note.set_clock(
                 super::open_note::Clock {
@@ -257,73 +229,8 @@ impl WorkspaceView {
                 cx,
             )
         });
-        self.calendar.update(cx, |calendar, cx| {
-            calendar.set_clock(
-                Clock {
-                    use_24_hour_time,
-                    timezone,
-                },
-                cx,
-            )
-        });
     }
 
-    fn watch_folders(&mut self, cx: &mut Context<Self>) {
-        self.folders.update(cx, |folders, cx| folders.watch(cx));
-    }
-
-    pub fn run_automations(
-        &mut self,
-        trigger: super::automation_runner::Trigger,
-        session: SessionId,
-        cx: &mut Context<Self>,
-    ) {
-        let runtime = self.runtime.clone();
-        crate::product::local::webhooks::dispatch(&runtime, trigger, session.clone());
-        let client = self.automation_client.clone();
-        let starters = super::automation_runner::run_starters(
-            &runtime,
-            trigger,
-            session.clone(),
-            client.clone(),
-        );
-        let reply =
-            super::automation_runner::matching_workflows(&runtime, trigger, session.clone());
-        cx.spawn(async move |this, cx| {
-            let result = async {
-                let mut messages = match starters {
-                    Ok(reply) => reply
-                        .receive()
-                        .await
-                        .unwrap_or_else(|error| vec![error.to_string()]),
-                    Err(error) => vec![error.to_string()],
-                };
-                let workflows = reply?.receive().await?;
-                for id in workflows {
-                    let result = super::automation_runner::run(
-                        &runtime,
-                        id,
-                        session.clone(),
-                        client.clone(),
-                    )?
-                    .receive()
-                    .await;
-                    messages.push(match result {
-                        Ok(detail) => detail,
-                        Err(error) => error.to_string(),
-                    });
-                }
-                Ok::<_, desktop_runtime::ServiceError>(messages.join(" · "))
-            }
-            .await;
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(message) if !message.is_empty() => crate::application::toasts::info(message, cx),
-                Err(error) => this.set_status(error.to_string(), cx),
-                _ => {}
-            });
-        })
-        .detach();
-    }
     pub fn set_native_startup(
         &mut self,
         outcome: Result<(), SharedString>,
@@ -333,44 +240,6 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    pub fn set_calendar_accounts(
-        &mut self,
-        accounts: Option<Arc<dyn super::calendar_accounts::CalendarAccounts>>,
-        cx: &mut Context<Self>,
-    ) {
-        self.calendar_sync
-            .update(cx, |sync, cx| sync.set_services(accounts, cx));
-    }
-
-    pub fn sync_calendars(&mut self, cx: &mut Context<Self>) {
-        self.calendar_sync.update(cx, |sync, cx| sync.schedule(cx));
-    }
-
-    pub fn automation_client(&self) -> Option<super::automation_runner::AutomationClient> {
-        self.automation_client.clone()
-    }
-
-    pub fn set_automation_client(
-        &mut self,
-        client: Option<super::automation_runner::AutomationClient>,
-        cx: &mut Context<Self>,
-    ) {
-        self.automation_client = client.clone();
-        self.note
-            .update(cx, |note, _| note.set_automation_client(client.clone()));
-        self.automations
-            .update(cx, |automations, cx| automations.set_client(client, cx));
-    }
-
-    pub fn integrations_changed(&mut self, cx: &mut Context<Self>) {
-        self.automations
-            .update(cx, |automations, cx| automations.refresh_connections(cx));
-    }
-
-    pub fn refresh_calendar_accounts(&mut self, cx: &mut Context<Self>) {
-        self.calendar_sync
-            .update(cx, |sync, cx| sync.refresh_accounts(cx));
-    }
     pub fn new(
         context: LaneContext,
         ready: Reply<()>,
@@ -380,46 +249,15 @@ impl WorkspaceView {
         let library = cx.new(LibraryView::new);
         let note = cx.new(|cx| NoteView::new(context.runtime.clone(), window, cx));
         let picker = cx.new(|cx| NotePicker::new(context.runtime.clone(), cx));
-        let calendar_sync = cx.new(|_| super::calendar_accounts::CalendarSync::new());
-        let calendar =
-            cx.new(|cx| CalendarView::new(context.runtime.clone(), calendar_sync.clone(), cx));
-        let calendar_sidebar =
-            cx.new(|cx| CalendarSidebar::new(context.runtime.clone(), calendar_sync.clone(), cx));
         let templates = cx.new(|cx| TemplatesView::new(context.runtime.clone(), cx));
-        let folders = cx.new(|cx| FoldersView::new(context.runtime.clone(), cx));
         let templates_subscription = cx.subscribe(&templates, |this, _, event, cx| match event {
             TemplatesEvent::Back => this.leave_overlay(cx),
-            TemplatesEvent::Product(route) => cx.emit(WorkspaceEvent::Product(route.clone())),
-            TemplatesEvent::Navigate(route) => {
-                this.navigate(Navigate::Open(route.clone(), false), cx)
-            }
-        });
-        let automations = cx.new(|cx| AutomationsView::new(context.runtime.clone(), cx));
-        let automations_subscription =
-            cx.subscribe(&automations, |this, _, event, cx| match event {
-                AutomationsEvent::Back => this.leave_overlay(cx),
-                AutomationsEvent::Product(route) => cx.emit(WorkspaceEvent::Product(route.clone())),
-                AutomationsEvent::Navigate(route) => {
-                    this.navigate(Navigate::Open(route.clone(), false), cx)
-                }
-            });
-        let folders_subscription = cx.subscribe(&folders, |this, _, event, cx| match event {
-            FoldersEvent::Back => this.leave_overlay(cx),
-            FoldersEvent::SignIn => cx.emit(WorkspaceEvent::Product(ProductRoute::Account)),
-            FoldersEvent::Navigate(route) => {
-                this.navigate(Navigate::Open(route.clone(), false), cx)
-            }
-            FoldersEvent::OpenNote(id) => this.open_session(id.clone(), cx),
-            FoldersEvent::NewNote(folder) => this.create_note(false, None, folder.clone(), cx),
         });
         let workspace = cx.weak_entity();
         let leading: AnyView = cx
             .new(|_| super::sidebar::TitleBarLeading(workspace.clone()))
             .into();
-        note.update(cx, |note, _| note.set_title_bar(leading.clone()));
-        folders.update(cx, |folders, _| folders.set_title_bar(leading.clone()));
-        let title_bar = Some(leading);
-        let chat = cx.new(|cx| ChatView::new(context.runtime.clone(), workspace, cx));
+        note.update(cx, |note, _| note.set_title_bar(leading));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let open_subscription = cx.subscribe(&library, |this, _, event: &OpenNote, cx| {
@@ -440,7 +278,6 @@ impl WorkspaceView {
                 "This link scheme is not supported by the native preview.".into(),
                 cx,
             ),
-            EditorEvent::MentionHuman(id) => this.open_route(Route::Human(id.0.clone()), false, cx),
             _ => {}
         });
         let summary_requests =
@@ -450,10 +287,6 @@ impl WorkspaceView {
                     EditorRequest::OpenSession(id) => {
                         this.open_session(SessionId(id.clone().into()), cx)
                     }
-                    EditorRequest::OpenOrganization(id) => {
-                        this.open_route(Route::Organization(id.clone().into()), false, cx)
-                    }
-                    EditorRequest::OpenTask(route) => this.open_route(route.clone(), true, cx),
                     EditorRequest::MentionSearch { .. } => {}
                 },
             );
@@ -488,9 +321,6 @@ impl WorkspaceView {
             NoteEvent::OpenTemplates => this.navigate(Navigate::Open(Route::Templates, false), cx),
             NoteEvent::Open(route) => this.open_route(route.clone(), true, cx),
             NoteEvent::OpenFloatingPanel => cx.emit(WorkspaceAction::OpenFloatingPanel),
-            NoteEvent::OpenReview(id) => {
-                this.navigate(Navigate::Open(Route::Edit(id.clone()), true), cx)
-            }
             NoteEvent::Failed => {
                 this.pending = None;
                 this.set_status(
@@ -513,32 +343,6 @@ impl WorkspaceView {
                 cx.notify();
             },
         );
-        let calendar_subscription = cx.subscribe(&calendar, |this, _, event: &CalendarOpen, cx| {
-            this.open_session(event.0.clone(), cx);
-        });
-        let calendar_note_subscription = cx
-            .subscribe(&calendar, |this, _, event: &OpenNote, cx| {
-                this.handle_note(event, cx)
-            });
-        let calendar_folders_subscription = cx
-            .subscribe(&calendar, |this, _, _: &CalendarFolders, cx| {
-                this.open_route(Route::Folders, true, cx)
-            });
-        let calendar_templates_subscription = cx
-            .subscribe(&calendar, |this, _, _: &CalendarTemplates, cx| {
-                this.open_route(Route::Templates, true, cx)
-            });
-        let calendar_sidebar_subscription = cx.subscribe(
-            &calendar_sidebar,
-            |this, _, event: &CalendarSidebarEvent, cx| match event {
-                CalendarSidebarEvent::Back => this.leave_overlay(cx),
-                CalendarSidebarEvent::Connect => {
-                    if this.may_leave(Leave::Navigate, cx) {
-                        cx.emit(WorkspaceEvent::Product(ProductRoute::Calendar));
-                    }
-                }
-            },
-        );
         let mut startup_list = cx
             .has_global::<StartupNoteList>()
             .then(|| cx.remove_global::<StartupNoteList>());
@@ -554,7 +358,6 @@ impl WorkspaceView {
                     if let Some(timeline) = timeline {
                         library.set_clock(timeline.use_24_hour_time, timeline.timezone, cx);
                         library.set_metadata(timeline.show_folder, timeline.show_tags, cx);
-                        library.set_meetings_only(timeline.upcoming_meetings_only, cx);
                     }
                     library.set_page(page.clone(), cx)
                 });
@@ -579,9 +382,6 @@ impl WorkspaceView {
                     }
                     this.picker.update(cx, |picker, cx| picker.load(cx));
                     this.watch(cx);
-                    this.watch_events(cx);
-                    this.watch_folders(cx);
-                    this.watch_star_prompt(cx);
                     this.tick(cx);
                 }
                 Err(error) => {
@@ -599,14 +399,7 @@ impl WorkspaceView {
             library,
             note,
             picker,
-            calendar,
-            calendar_sidebar,
-            calendar_sync,
             templates,
-            folders,
-            contacts: None,
-            chat,
-            automations,
             navigation,
             drawer: Default::default(),
             query: startup_query(),
@@ -614,14 +407,9 @@ impl WorkspaceView {
             generation: Generation::default(),
             cancellation: CancellationToken::new(),
             watch_cancel: CancellationToken::new(),
-            events_cancel: CancellationToken::new(),
-            events_loaded: None,
-            events_watch: None,
             creating: false,
             ready: false,
             picker_open: false,
-            sidebar_folders: Default::default(),
-            new_folder_focus: cx.focus_handle().tab_stop(true),
             drawer_focus: cx.focus_handle(),
             drawer_press_inside: false,
             return_focus: None,
@@ -632,18 +420,13 @@ impl WorkspaceView {
             dirty: HashSet::new(),
             saving: HashMap::new(),
             recording: HashSet::new(),
-            viewer: None,
             auto_start: None,
             route_content: None,
-            title_bar,
             native_startup: None,
             startup_retry: cx.focus_handle().tab_stop(true),
             pin_persistence: false,
             deletions: Vec::new(),
             confirm_delete: None,
-            edit_review: None,
-            star_prompt: super::star_prompt::StarPrompt::new(cx),
-            automation_client: None,
             subscriptions: vec![
                 open_subscription,
                 forward_subscription,
@@ -651,14 +434,7 @@ impl WorkspaceView {
                 summary_requests,
                 note_subscription,
                 picker_subscription,
-                calendar_subscription,
-                calendar_sidebar_subscription,
-                calendar_folders_subscription,
-                calendar_templates_subscription,
-                calendar_note_subscription,
                 templates_subscription,
-                automations_subscription,
-                folders_subscription,
             ],
         }
     }
@@ -683,54 +459,14 @@ impl WorkspaceView {
     fn handle_unlocked_note(&mut self, event: &OpenNote, cx: &mut Context<Self>) {
         match event {
             OpenNote::Current(id) => self.open_session(id.clone(), cx),
-            OpenNote::Calendar => self.navigate(Navigate::Open(Route::Calendar, true), cx),
             OpenNote::StopListening(session_id) => {
                 let sessions = vec![session_id.clone()];
                 cx.emit(WorkspaceEvent::Meeting(MeetingIntent::Stop { sessions }));
-            }
-            OpenNote::Event(event) => {
-                if !self.may_leave(Leave::Navigate, cx) || self.library.read(cx).opening() {
-                    return;
-                }
-                let reply =
-                    super::calendar::open_event(&self.runtime, event.clone(), self.viewer.clone());
-                self.library.update(cx, |library, cx| {
-                    library.set_opening(Some(event.clone()), cx)
-                });
-                cx.notify();
-                cx.spawn(async move |this, cx| {
-                    let result = match reply {
-                        Ok(reply) => reply.receive().await,
-                        Err(error) => Err(error),
-                    };
-                    let _ = this.update(cx, |this, cx| {
-                        this.library
-                            .update(cx, |library, cx| library.set_opening(None, cx));
-                        match result {
-                            Ok(id) => this.open_session(id, cx),
-                            Err(error) => {
-                                this.set_status(format!("Could not open event: {error}"), cx)
-                            }
-                        }
-                    });
-                })
-                .detach();
             }
             OpenNote::Window(id) => {
                 if self.may_leave(Leave::Navigate, cx) {
                     cx.emit(WorkspaceAction::OpenNoteWindow(id.clone()));
                 }
-            }
-            OpenNote::Ignore(kind, id) => {
-                let reply = super::timeline::ignore(&self.runtime, *kind, id.clone());
-                cx.spawn(async move |this, cx| {
-                    if let Err(error) = async { reply?.receive().await }.await {
-                        let _ = this.update(cx, |this, cx| {
-                            this.set_status(format!("Could not delete event: {error}"), cx);
-                        });
-                    }
-                })
-                .detach();
             }
             OpenNote::Reveal(id) => {
                 let reply = super::notes::directory(&self.runtime, id.clone());
@@ -767,54 +503,7 @@ impl WorkspaceView {
                 }
                 self.request_delete_selected(ids.clone(), cx);
             }
-            OpenNote::Move {
-                ids,
-                folder,
-                create,
-            } => self.move_notes(ids.clone(), folder.clone(), *create, cx),
         }
-    }
-
-    fn move_notes(
-        &mut self,
-        ids: Arc<[SessionId]>,
-        folder: Arc<str>,
-        create: bool,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.may_leave(Leave::Navigate, cx) {
-            return;
-        }
-        if ids.iter().any(|id| self.recording.contains(id)) {
-            self.set_status("Stop the recording before moving this note.".into(), cx);
-            return;
-        }
-        let saving = cx
-            .try_global::<crate::meeting::MeetingServices>()
-            .is_some_and(|services| ids.iter().any(|id| services.capture.is_active(id)));
-        if saving {
-            self.set_status(
-                "Wait for the recording to finish saving before moving this note.".into(),
-                cx,
-            );
-            return;
-        }
-        let runtime = self.runtime.clone();
-        cx.spawn(async move |this, cx| {
-            let result = super::folder_picker::move_notes(&runtime, ids, folder, create).await;
-            let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok(()) => this.reload(cx),
-                    Err(error) => this.set_status(format!("Could not move the note: {error}"), cx),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    pub fn chat(&self) -> &Entity<ChatView> {
-        &self.chat
     }
 
     pub fn note(&self) -> &Entity<NoteView> {
@@ -861,11 +550,6 @@ impl WorkspaceView {
             && self.note.read(cx).takes_summary_edit(session, cx)
     }
 
-    #[cfg(test)]
-    pub(crate) fn visited_routes(&self) -> Vec<Route> {
-        self.navigation.visited()
-    }
-
     pub fn current_route(&self) -> Route {
         self.navigation
             .current()
@@ -880,7 +564,6 @@ impl WorkspaceView {
         (self.pending.is_none()
             && !self.creating
             && self.pending_create.is_none()
-            && !self.library.read(cx).opening()
             && self.note.read(cx).session_id() == Some(&session))
         .then_some(session)
     }
@@ -897,10 +580,6 @@ impl WorkspaceView {
     ) {
         self.note
             .update(cx, |note, cx| note.set_content(session_id, content, cx));
-    }
-
-    pub(crate) fn title_bar(&self) -> Option<AnyView> {
-        self.title_bar.clone()
     }
 
     pub fn set_route_content(&mut self, route: Route, content: AnyView, cx: &mut Context<Self>) {
@@ -934,34 +613,6 @@ impl WorkspaceView {
             self.recording.remove(&id);
         }
         cx.notify();
-    }
-
-    pub fn set_viewer(&mut self, viewer: Option<Arc<str>>, cx: &mut Context<Self>) {
-        if self.viewer == viewer {
-            return;
-        }
-        self.viewer = viewer.clone();
-        self.set_automation_client(None, cx);
-        self.picker
-            .update(cx, |picker, cx| picker.set_viewer(viewer.clone(), cx));
-        self.calendar
-            .update(cx, |calendar, _| calendar.viewer = viewer.clone());
-        self.calendar_sidebar
-            .update(cx, |sidebar, cx| sidebar.set_viewer(viewer.clone(), cx));
-        self.templates.update(cx, |templates, cx| {
-            templates.set_signed_in(viewer.is_some(), cx)
-        });
-        self.folders.update(cx, |folders, cx| {
-            folders.set_signed_in(viewer.is_some(), cx)
-        });
-        if let Some(contacts) = &self.contacts {
-            contacts.update(cx, |contacts, cx| contacts.set_viewer(viewer.clone(), cx));
-        }
-    }
-
-    pub fn set_calendar_week_start(&mut self, week_start: u8, cx: &mut Context<Self>) {
-        self.calendar
-            .update(cx, |calendar, cx| calendar.set_week_start(week_start, cx));
     }
 
     pub fn set_pin_persistence(&mut self, enabled: bool) {
@@ -1103,30 +754,6 @@ impl WorkspaceView {
         }
     }
 
-    pub(super) fn close_current(&mut self, cx: &mut Context<Self>) {
-        let Some(slot) = self.navigation.active else {
-            return;
-        };
-        if !self.may_leave(Leave::Navigate, cx) {
-            return;
-        }
-        self.navigation.close(slot);
-        if self.navigation.tabs.is_empty() {
-            self.navigation.open(Route::Home, true, false);
-        }
-        let Some(active) = self.navigation.active else {
-            return;
-        };
-        match self.navigation.current().map(|tab| tab.route.clone()) {
-            Some(Route::Session(id)) => {
-                self.pending = Some(Navigate::Select(active));
-                self.note.update(cx, |note, cx| note.open(id, cx));
-            }
-            _ => self.sync_route(cx),
-        }
-        cx.notify();
-    }
-
     pub(super) fn navigate(&mut self, intent: Navigate, cx: &mut Context<Self>) {
         self.pending_create = None;
         if self.note.read(cx).is_versions_busy() {
@@ -1175,9 +802,6 @@ impl WorkspaceView {
     fn apply_navigation(&mut self, intent: Navigate, cx: &mut Context<Self>) {
         match intent {
             Navigate::Open(route, new_slot) => {
-                if let Some(view) = route.analytics_view() {
-                    crate::telemetry::track("tab_opened", &[("view", serde_json::json!(view))]);
-                }
                 let protect = self.navigation.current().is_some_and(
                     |tab| matches!(&tab.route, Route::Session(id) if self.recording.contains(id)),
                 );
@@ -1200,8 +824,6 @@ impl WorkspaceView {
             .map(|tab| tab.route.clone())
             .unwrap_or(Route::Home);
         self.close_drawer(cx);
-        self.chat
-            .update(cx, |chat, cx| chat.set_route(route.clone(), cx));
         self.library.update(cx, |library, cx| {
             library.set_active(
                 match &route {
@@ -1212,29 +834,6 @@ impl WorkspaceView {
             )
         });
         self.route_content = None;
-        if !matches!(&route, Route::Edit(id) if self.edit_review.as_ref().is_some_and(|review| review.read(cx).id == *id))
-        {
-            self.edit_review = None;
-        }
-        if let Route::Task(key) = &route {
-            let view = cx.new(|cx| super::task::TaskView::new(&self.runtime, key, cx));
-            self.route_content = Some((route.clone(), view.into()));
-        }
-        let calendar_route = route == Route::Calendar;
-        self.calendar.update(cx, |calendar, cx| {
-            if calendar_route {
-                calendar.activate(cx);
-            } else {
-                calendar.suspend();
-            }
-        });
-        self.calendar_sidebar.update(cx, |sidebar, cx| {
-            if calendar_route {
-                sidebar.activate(cx);
-            } else {
-                sidebar.suspend();
-            }
-        });
         let templates_route = route == Route::Templates;
         self.templates.update(cx, |templates, cx| {
             if templates_route {
@@ -1243,34 +842,12 @@ impl WorkspaceView {
                 templates.suspend(cx);
             }
         });
-        if !matches!(route, Route::Folders | Route::Folder(_)) {
-            self.folders.update(cx, |folders, cx| folders.suspend(cx));
-        }
-        self.sync_contacts(&route, cx);
-        let automations_route = route == Route::Automations;
-        self.automations.update(cx, |automations, cx| {
-            if automations_route {
-                automations.activate(cx);
-            } else {
-                automations.suspend(cx);
-            }
-        });
-        let folder = match &route {
-            Route::Folder(id) => Some(id.clone()),
-            _ => None,
-        };
-        self.folders
-            .update(cx, |folders, cx| folders.set_route(folder, cx));
         match &route {
             Route::Settings(section) => cx.emit(WorkspaceEvent::Product(match section.as_ref() {
-                "billing" => ProductRoute::Billing,
                 "permissions" => ProductRoute::Permissions,
-                "sync" => ProductRoute::CloudSync,
-                "imports" => ProductRoute::Import,
                 _ => ProductRoute::Settings,
             })),
             Route::Onboarding => cx.emit(WorkspaceEvent::Product(ProductRoute::Onboarding)),
-            Route::SharedSession(id) => cx.emit(WorkspaceAction::OpenShared(id.clone())),
             _ => {}
         }
         self.titles.retain(|id, _| {
@@ -1280,47 +857,6 @@ impl WorkspaceView {
                 .any(|tab| tab.route == Route::Session(id.clone()))
         });
         cx.notify();
-    }
-
-    fn sync_contacts(&mut self, route: &Route, cx: &mut Context<Self>) {
-        let selection = match route {
-            Route::Contacts => None,
-            Route::Human(id) => Some(Selection::Person(id.to_string().into())),
-            Route::Organization(id) => Some(Selection::Organization(id.to_string().into())),
-            _ => {
-                if let Some(contacts) = &self.contacts {
-                    contacts.update(cx, |contacts, _| contacts.suspend());
-                }
-                return;
-            }
-        };
-        let contacts = match &self.contacts {
-            Some(contacts) => contacts.clone(),
-            None => {
-                let contacts = cx.new(|cx| Contacts::new(self.runtime.clone(), cx));
-                contacts.update(cx, |contacts, cx| {
-                    contacts.set_viewer(self.viewer.clone(), cx)
-                });
-                self.subscriptions.push(cx.subscribe(
-                    &contacts,
-                    |this, _, event: &ContactsEvent, cx| match event {
-                        ContactsEvent::Back => this.leave_overlay(cx),
-                        ContactsEvent::OpenNote(id) => this.open_session(id.clone(), cx),
-                        ContactsEvent::OpenSettings(page) => {
-                            this.navigate(Navigate::Open(Route::settings(page), false), cx)
-                        }
-                    },
-                ));
-                self.contacts = Some(contacts.clone());
-                contacts
-            }
-        };
-        contacts.update(cx, |contacts, cx| {
-            contacts.activate(cx);
-            if selection.is_some() {
-                contacts.select(selection, cx);
-            }
-        });
     }
 
     fn watch(&mut self, cx: &mut Context<Self>) {
@@ -1379,95 +915,11 @@ impl WorkspaceView {
         .detach();
     }
 
-    fn reload_events(&mut self, cx: &mut Context<Self>) {
-        self.events_cancel.cancel();
-        self.events_cancel = CancellationToken::new();
-        self.events_loaded = Some(std::time::Instant::now());
-        let today = self.library.read(cx).today();
-        let reply = super::timeline::load_events(&self.runtime, self.events_cancel.clone(), today);
-        cx.spawn(async move |this, cx| {
-            let result = match reply {
-                Ok(reply) => reply.receive().await,
-                Err(error) => Err(error),
-            };
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(events) => this
-                    .library
-                    .update(cx, |library, cx| library.set_events(events, cx)),
-                Err(desktop_runtime::ServiceError::Cancelled) => {}
-                Err(error) => this.set_status(format!("Calendar events failed: {error}"), cx),
-            });
-        })
-        .detach();
-    }
-
-    fn watch_events(&mut self, cx: &mut Context<Self>) {
-        let today = self.library.read(cx).today();
-        if let Some((previous, _)) = self.events_watch.take() {
-            previous.cancel();
-        }
-        let cancel = self.watch_cancel.child_token();
-        self.events_watch = Some((cancel.clone(), today));
-        let reply = super::timeline::watch_events(&self.runtime, today);
-        cx.spawn(async move |this, cx| {
-            let mut watch = match reply {
-                Ok(reply) => match reply.receive().await {
-                    Ok(watch) => watch,
-                    Err(error) => {
-                        let _ = this.update(cx, |this, cx| this.set_status(error.to_string(), cx));
-                        return;
-                    }
-                },
-                Err(error) => {
-                    let _ = this.update(cx, |this, cx| this.set_status(error.to_string(), cx));
-                    return;
-                }
-            };
-            loop {
-                watch.snapshots.borrow_and_update();
-                if cancel.is_cancelled()
-                    || this.update(cx, |this, cx| this.reload_events(cx)).is_err()
-                    || watch.terminal_error().is_some()
-                {
-                    break;
-                }
-                match select(
-                    watch.snapshots.changed().boxed(),
-                    cancel.cancelled().boxed(),
-                )
-                .await
-                {
-                    Either::Left((Ok(()), _)) => {}
-                    _ => break,
-                }
-            }
-            let _ = watch.unsubscribe().await;
-        })
-        .detach();
-    }
-
-    fn follow_events_date(&mut self, cx: &mut Context<Self>) {
-        let today = self.library.read(cx).today();
-        if self
-            .events_watch
-            .as_ref()
-            .is_some_and(|(_, date)| *date != today)
-        {
-            self.watch_events(cx);
-        }
-    }
-
     fn tick(&mut self, cx: &mut Context<Self>) {
         let cancel = self.watch_cancel.clone();
         cx.spawn(async move |this, cx| {
             loop {
                 let Ok(delay) = this.update(cx, |this, cx| {
-                    this.follow_events_date(cx);
-                    if this.events_loaded.is_some_and(|loaded| {
-                        loaded.elapsed() > std::time::Duration::from_secs(1800)
-                    }) {
-                        this.reload_events(cx);
-                    }
                     this.library.update(cx, |library, cx| library.tick(cx))
                 }) else {
                     break;
@@ -1535,7 +987,6 @@ impl WorkspaceView {
                     this.library.update(cx, |library, cx| {
                         library.set_clock(timeline.use_24_hour_time, timeline.timezone, cx);
                         library.set_metadata(timeline.show_folder, timeline.show_tags, cx);
-                        library.set_meetings_only(timeline.upcoming_meetings_only, cx);
                     });
                 }
                 match result {
@@ -1564,12 +1015,12 @@ impl WorkspaceView {
     }
 
     pub fn create(&mut self, listen: bool, cx: &mut Context<Self>) {
-        self.create_note(listen, None, "".into(), cx);
+        self.create_note(listen, None, cx);
     }
 
     pub fn create_meeting(&mut self, cx: &mut Context<Self>) -> oneshot::Receiver<SessionId> {
         let (created, answer) = oneshot::channel();
-        self.create_note(true, Some(created), "".into(), cx);
+        self.create_note(true, Some(created), cx);
         answer
     }
 
@@ -1577,7 +1028,6 @@ impl WorkspaceView {
         &mut self,
         listen: bool,
         created: Option<oneshot::Sender<SessionId>>,
-        folder: Arc<str>,
         cx: &mut Context<Self>,
     ) {
         if !self.ready || self.creating || self.pending_create.is_some() {
@@ -1585,15 +1035,15 @@ impl WorkspaceView {
         }
         if let Some(saved) = self.note.update(cx, |note, cx| note.save_title(cx)) {
             self.pending = None;
-            self.pending_create = Some((listen, created, folder));
+            self.pending_create = Some((listen, created));
             cx.notify();
             cx.spawn(async move |this, cx| {
                 let saved = matches!(saved.await, Ok(Ok(())));
                 let _ = this.update(cx, |this, cx| {
-                    if let Some((listen, created, folder)) = this.pending_create.take()
+                    if let Some((listen, created)) = this.pending_create.take()
                         && saved
                     {
-                        this.create_note(listen, created, folder, cx);
+                        this.create_note(listen, created, cx);
                     }
                 });
             })
@@ -1609,7 +1059,7 @@ impl WorkspaceView {
         } else {
             untitled.text
         };
-        let reply = self.runtime.create_note_in(title.into(), folder);
+        let reply = self.runtime.create_note(title.into());
         self.creating = true;
         self.note.update(cx, |note, _| note.cancel_open());
         self.pending = None;
@@ -1620,10 +1070,6 @@ impl WorkspaceView {
                 this.creating = false;
                 match result {
                     Ok(session) => {
-                        crate::telemetry::track(
-                            "note_created",
-                            &[("has_event_id", serde_json::json!(false))],
-                        );
                         if this.may_leave(Leave::Navigate, cx) {
                             let id = session.summary.id.clone();
                             let new_slot = this.navigation.current().is_none_or(|tab| tab.route != Route::Home);
@@ -1670,38 +1116,12 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.editing_folder(cx) {
-            return;
-        }
         let modifiers = event.keystroke.modifiers;
         if self.confirm_delete.is_some() {
             if event.keystroke.key == "escape" {
                 self.close_delete_confirmation(cx);
             }
             cx.stop_propagation();
-            return;
-        }
-        if event.keystroke.key == "tab"
-            && !modifiers.control
-            && !modifiers.platform
-            && !modifiers.alt
-            && !modifiers.function
-            && !self.shows_star_prompt()
-            && self.new_folder_focus.is_rendered(window)
-        {
-            if self.focus.is_focused(window) {
-                self.new_folder_focus.focus(window, cx);
-            } else if self.new_folder_focus.is_focused(window) {
-                if modifiers.shift {
-                    self.focus.focus(window, cx);
-                } else {
-                    window.focus_next(cx);
-                }
-            } else {
-                return;
-            }
-            cx.stop_propagation();
-            cx.notify();
             return;
         }
         if modifiers.alt
@@ -1727,7 +1147,7 @@ impl WorkspaceView {
     pub(crate) fn dismiss_overlay(
         &mut self,
         event: &KeyDownEvent,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let modifiers = event.keystroke.modifiers;
@@ -1738,9 +1158,6 @@ impl WorkspaceView {
         {
             if self.drawer.is_open() {
                 self.close_drawer(cx);
-            } else if self.chat.read(cx).is_open() {
-                self.chat
-                    .update(cx, |chat, cx| chat.event(ChatEvent::Close, window, cx));
             } else {
                 self.leave_overlay(cx);
             }
@@ -1788,8 +1205,6 @@ impl Drop for WorkspaceView {
     fn drop(&mut self) {
         self.cancellation.cancel();
         self.watch_cancel.cancel();
-        self.events_cancel.cancel();
-        self.star_prompt.watch.cancel();
         self.subscriptions.clear();
     }
 }
@@ -1857,66 +1272,6 @@ mod tests {
         panic!("timed out");
     }
 
-    #[gpui::test]
-    fn home_drops_an_event_deleted_after_the_timezone_moved_the_date_back(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        let cx = cx.add_empty_window();
-        let lane = LaneContext {
-            runtime: runtime.clone(),
-        };
-        let workspace =
-            cx.update(|window, cx| cx.new(|cx| WorkspaceView::new(lane, ready, window, cx)));
-        let set_timezone = |timezone: chrono_tz::Tz, cx: &mut gpui::VisualTestContext| {
-            workspace.update(cx, |workspace, cx| {
-                workspace.set_timeline_clock(false, Some(timezone), cx)
-            })
-        };
-        let home_is_empty = |cx: &mut gpui::VisualTestContext| {
-            workspace.read_with(cx, |workspace, cx| workspace.library.read(cx).is_empty())
-        };
-        let execute = |sql: String| {
-            futures::executor::block_on(
-                runtime
-                    .submit(move |services| async move {
-                        services
-                            .executor
-                            .execute(sql, Vec::new())
-                            .await
-                            .map_err(|error| {
-                                desktop_runtime::ServiceError::Failed(error.to_string().into())
-                            })
-                    })
-                    .unwrap()
-                    .receive(),
-            )
-            .unwrap()
-        };
-
-        set_timezone(chrono_tz::Pacific::Kiritimati, cx);
-        settle(cx, |cx| {
-            workspace.read_with(cx, |workspace, _| workspace.events_loaded.is_some())
-        });
-        let today = chrono::Utc::now()
-            .with_timezone(&chrono_tz::Pacific::Pago_Pago)
-            .date_naive();
-        execute(format!(
-            r#"INSERT INTO events(id,title,started_at,ended_at,is_all_day,participants_json) VALUES ('offsite','Offsite','{today}','{}',1,'[{{"email":"team@example.com"}}]')"#,
-            today + chrono::Days::new(1)
-        ));
-        set_timezone(chrono_tz::Pacific::Pago_Pago, cx);
-        settle(cx, |cx| !home_is_empty(cx));
-        execute("UPDATE events SET deleted_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = 'offsite'".into());
-        settle(cx, home_is_empty);
-        let _ = futures::executor::block_on(runtime.shutdown());
-    }
-
     fn shortcut_workspace<'a>(
         cx: &'a mut gpui::TestAppContext,
         directory: &std::path::Path,
@@ -1959,41 +1314,26 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_folder_drawer_opens_only_on_request(cx: &mut gpui::TestAppContext) {
+    fn the_drawer_opens_only_on_request(cx: &mut gpui::TestAppContext) {
         use futures::executor::block_on;
 
         let directory = tempfile::tempdir().unwrap();
         let (runtime, workspace, _, window) = shortcut_workspace(cx, directory.path());
+        assert!(!workspace.read_with(window, |view, _| view.sidebar_expanded()));
         workspace.update(window, |view, cx| view.toggle_sidebar(cx));
         assert!(workspace.read_with(window, |view, _| view.sidebar_expanded()));
-        block_on(runtime.shutdown()).unwrap();
-
-        let (runtime, workspace, _, window) = shortcut_workspace(cx, directory.path());
-        block_on(
-            crate::workspace::folders::create(&runtime, "Research".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let loaded =
-            |view: &WorkspaceView, cx: &App| !view.folders.read(cx).library().paths.is_empty();
-        settle(window, |cx| workspace.read_with(cx, loaded));
-        assert!(!workspace.read_with(window, |view, _| view.sidebar_expanded()));
         block_on(runtime.shutdown()).unwrap();
     }
 
     #[gpui::test]
     fn each_workspace_shortcut_runs_its_action(cx: &mut gpui::TestAppContext) {
         type Ran = fn(&WorkspaceView, bool, &App) -> bool;
-        let rows: [(&str, Ran); 8] = [
+        let rows: [(&str, Ran); 7] = [
             ("secondary-n", |workspace, _, _| {
                 matches!(workspace.current_route(), Route::Session(_))
             }),
             ("secondary-shift-n", |_, started, _| started),
             ("secondary-k", |workspace, _, _| workspace.picker_open),
-            ("secondary-j", |workspace, _, cx| {
-                workspace.chat.read(cx).is_open()
-            }),
             ("secondary-,", |workspace, _, _| {
                 workspace.current_route() == Route::settings("app")
             }),
@@ -2433,7 +1773,7 @@ mod tests {
             note.edit_title_draft("Drafted meanwhile".into(), cx)
         });
         workspace.update(cx, |workspace, cx| {
-            workspace.open_route(Route::Calendar, false, cx)
+            workspace.open_route(Route::Templates, false, cx)
         });
         let mut second = workspace.update(cx, |workspace, cx| workspace.create_meeting(cx));
         release();
@@ -2442,7 +1782,7 @@ mod tests {
         drain(&runtime);
         settle(cx, |cx| {
             workspace.read_with(cx, |workspace, cx| {
-                workspace.current_route() == Route::Calendar
+                workspace.current_route() == Route::Templates
                     || workspace.visible_session(cx).is_some()
             })
         });
@@ -2480,7 +1820,7 @@ mod tests {
         assert_eq!(title, "Drafted meanwhile", "the move saves the title");
         assert_eq!(
             route,
-            Route::Calendar,
+            Route::Templates,
             "the move goes through once the title is saved"
         );
         assert!(!draft_kept);
@@ -2537,7 +1877,7 @@ mod tests {
         };
         workspace.update(cx, |workspace, cx| {
             workspace.set_session_dirty(elsewhere.clone(), true, cx);
-            workspace.open_route(Route::Calendar, false, cx);
+            workspace.open_route(Route::Templates, false, cx);
         });
         cx.run_until_parked();
         assert_eq!(
@@ -2547,10 +1887,10 @@ mod tests {
         );
         workspace.update(cx, |workspace, cx| {
             workspace.set_session_dirty(elsewhere.clone(), false, cx);
-            workspace.open_route(Route::Calendar, false, cx);
+            workspace.open_route(Route::Templates, false, cx);
         });
         cx.run_until_parked();
-        assert_eq!(route(cx), Route::Calendar);
+        assert_eq!(route(cx), Route::Templates);
         let _ = futures::executor::block_on(runtime.shutdown());
     }
 }

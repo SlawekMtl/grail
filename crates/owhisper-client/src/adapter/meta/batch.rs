@@ -20,7 +20,7 @@ impl BatchSttAdapter for MetaAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         language::all_supported(languages)
@@ -127,9 +127,9 @@ async fn do_transcribe_file(
 }
 
 fn encode_mono_wav(path: &Path) -> Result<Vec<u8>, Error> {
-    use anlg_audio_utils::Source;
+    use grail_audio_utils::Source;
 
-    let source = anlg_audio_utils::source_from_path(path)
+    let source = grail_audio_utils::source_from_path(path)
         .map_err(|e| Error::AudioProcessing(e.to_string()))?;
     let channels = usize::from(u16::from(source.channels()));
     let source_rate = u32::from(source.sample_rate());
@@ -138,9 +138,9 @@ fn encode_mono_wav(path: &Path) -> Result<Vec<u8>, Error> {
     } else {
         16_000
     };
-    let samples = anlg_audio_utils::resample_audio(source, rate)
+    let samples = grail_audio_utils::resample_audio(source, rate)
         .map_err(|e| Error::AudioProcessing(e.to_string()))?;
-    let mono: Vec<f32> = anlg_audio_utils::mono_frames(samples.into_iter(), channels).collect();
+    let mono: Vec<f32> = grail_audio_utils::mono_frames(samples.into_iter(), channels).collect();
 
     let spec = hound::WavSpec {
         channels: 1,
@@ -152,7 +152,7 @@ fn encode_mono_wav(path: &Path) -> Result<Vec<u8>, Error> {
     {
         let mut writer = hound::WavWriter::new(&mut cursor, spec)
             .map_err(|e| Error::AudioProcessing(e.to_string()))?;
-        for sample in anlg_audio_utils::f32_to_i16_samples(&mono) {
+        for sample in grail_audio_utils::f32_to_i16_samples(&mono) {
             writer
                 .write_sample(sample)
                 .map_err(|e| Error::AudioProcessing(e.to_string()))?;

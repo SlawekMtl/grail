@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use anlg_listener_core::LiveTranscriptDelta;
-use anlg_transcript::WordState;
+use grail_listener_core::LiveTranscriptDelta;
+use grail_transcript::WordState;
 use desktop_runtime::{Result, RuntimeHandle, ServiceError, Services};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
 

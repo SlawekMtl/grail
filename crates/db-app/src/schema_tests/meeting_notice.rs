@@ -4,8 +4,8 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const NOW: i64 = 1_800_000_000_000;
 
 async fn file_db(path: &std::path::Path) -> Db {
-    let db = Db::open(anlg_db_core::DbOpenOptions {
-        storage: anlg_db_core::DbStorage::Local(path),
+    let db = Db::open(grail_db_core::DbOpenOptions {
+        storage: grail_db_core::DbStorage::Local(path),
         cloudsync_enabled: false,
         journal_mode_wal: true,
         foreign_keys: true,
@@ -212,7 +212,7 @@ async fn an_unconfirmed_delivery_has_its_own_evidence_row() {
             capture_id: "capture-1".into(),
             attempted_at_ms: NOW,
             platform: "zoom".into(),
-            message_version: "anarlog-disclosure-v1".into(),
+            message_version: "grail-disclosure-v1".into(),
             message: "notice".into(),
             delivery: "unconfirmed".into(),
             reason: "".into(),
@@ -240,7 +240,7 @@ async fn notice_claim_migration_is_local_only_and_keeps_old_evidence() {
         .unwrap();
     assert!(matches!(
         migration.scope,
-        anlg_db_migrate::MigrationScope::Plain
+        grail_db_migrate::MigrationScope::Plain
     ));
     assert!(!migration.sql.contains("-- breaking"));
     for table in [
@@ -256,9 +256,9 @@ async fn notice_claim_migration_is_local_only_and_keeps_old_evidence() {
     }
 
     let db = Db::connect_memory_plain().await.unwrap();
-    anlg_db_migrate::migrate(
+    grail_db_migrate::migrate(
         &db,
-        anlg_db_migrate::DbSchema {
+        grail_db_migrate::DbSchema {
             steps: migration_steps_before(id),
             validate_cloudsync_table: cloudsync_alter_guard_required,
         },
@@ -274,7 +274,7 @@ async fn notice_claim_migration_is_local_only_and_keeps_old_evidence() {
     .await
     .unwrap();
 
-    anlg_db_migrate::migrate(&db, schema()).await.unwrap();
+    grail_db_migrate::migrate(&db, schema()).await.unwrap();
 
     let delivery: String = sqlx::query_scalar(
         "SELECT delivery FROM session_disclosure_attempts WHERE id = 'attempt-1'",

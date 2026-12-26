@@ -16,7 +16,7 @@ static REACHED: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 fn timing() -> Option<&'static Timing> {
     TIMING
         .get_or_init(|| {
-            let target = std::env::var_os("ANLG_STARTUP_TIMING")?;
+            let target = std::env::var_os("GRAIL_STARTUP_TIMING")?;
             let file = PathBuf::from(target);
             Some(Timing {
                 start: Instant::now(),
@@ -42,7 +42,7 @@ fn record(timing: &Timing, mark: &'static str) {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     let line = format!(
-        "anarlog-startup {mark} epoch_us={} main_ms={:.1}\n",
+        "grail-startup {mark} epoch_us={} main_ms={:.1}\n",
         epoch.as_micros(),
         timing.start.elapsed().as_secs_f64() * 1000.0
     );

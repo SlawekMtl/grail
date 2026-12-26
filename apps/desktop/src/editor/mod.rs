@@ -22,10 +22,7 @@ pub mod title;
 pub mod transcript;
 mod transform;
 
-pub use attachments::{
-    AttachmentBackupStatus, AttachmentCloudBackup, AttachmentPreview, AttachmentPreviewError,
-    AttachmentService,
-};
+pub use attachments::{AttachmentPreview, AttachmentPreviewError, AttachmentService};
 pub use pane::{EditorPane, EditorReadOnlyLocks, EditorReadOnlyReason};
 
 #[cfg(test)]

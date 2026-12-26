@@ -39,14 +39,6 @@
     ],
     "default": false
   },
-  "export_directory": {
-    "type": "string",
-    "path": [
-      "general",
-      "export_directory"
-    ],
-    "default": ""
-  },
   "export_format": {
     "type": "string",
     "path": [
@@ -86,38 +78,6 @@
       "autostart"
     ],
     "default": false
-  },
-  "automatic_updates": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "automatic_updates"
-    ],
-    "default": true
-  },
-  "restart_for_updates": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "restart_for_updates"
-    ],
-    "default": false
-  },
-  "model_catalog_updates": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "model_catalog_updates"
-    ],
-    "default": true
-  },
-  "antigravity_enabled": {
-    "type": "boolean",
-    "path": [
-      "ai",
-      "antigravity_enabled"
-    ],
-    "default": true
   },
   "auto_stop_meetings": {
     "type": "boolean",
@@ -224,14 +184,6 @@
     ],
     "default": true
   },
-  "show_app_in_dock": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "show_app_in_dock"
-    ],
-    "default": true
-  },
   "show_tray_icon": {
     "type": "boolean",
     "path": [
@@ -256,15 +208,6 @@
       "theme"
     ],
     "default": "system",
-    "synced": true
-  },
-  "app_icon": {
-    "type": "string",
-    "path": [
-      "general",
-      "app_icon"
-    ],
-    "default": "default",
     "synced": true
   },
   "sidebar_show_folder": {
@@ -429,22 +372,6 @@
     ],
     "default": true
   },
-  "telemetry_consent": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "telemetry_consent"
-    ],
-    "default": true
-  },
-  "crash_reporting_consent": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "crash_reporting_consent"
-    ],
-    "default": true
-  },
   "lock_app": {
     "type": "boolean",
     "path": [
@@ -466,14 +393,6 @@
     "path": [
       "general",
       "capture_meeting_chat"
-    ],
-    "default": false
-  },
-  "capture_shared_screens": {
-    "type": "boolean",
-    "path": [
-      "general",
-      "capture_shared_screens"
     ],
     "default": false
   },
@@ -578,36 +497,32 @@
     "path": [
       "ai",
       "current_llm_provider"
-    ]
+    ],
+    "default": "claude_code"
   },
   "current_llm_model": {
     "type": "string",
     "path": [
       "ai",
       "current_llm_model"
-    ]
-  },
-  "current_llm_reasoning_effort": {
-    "type": "string",
-    "path": [
-      "ai",
-      "current_llm_reasoning_effort"
     ],
-    "default": "default"
+    "default": "sonnet"
   },
   "current_stt_provider": {
     "type": "string",
     "path": [
       "ai",
       "current_stt_provider"
-    ]
+    ],
+    "default": "local_file"
   },
   "current_stt_model": {
     "type": "string",
     "path": [
       "ai",
       "current_stt_model"
-    ]
+    ],
+    "default": "whisper-small"
   },
   "local_stt_model_path": {
     "type": "string",

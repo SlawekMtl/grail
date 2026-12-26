@@ -59,7 +59,7 @@ common_derives! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_askama_utils::tpl_snapshot;
+    use grail_askama_utils::tpl_snapshot;
     use askama::Template;
 
     #[derive(Template)]

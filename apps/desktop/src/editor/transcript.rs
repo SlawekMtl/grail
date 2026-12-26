@@ -6,17 +6,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anlg_listener_core::LiveTranscriptSegment;
-use anlg_transcript::{
-    ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment, SegmentKey, SegmentWord,
-    SpeakerContext, SpeakerLabeler,
-};
 use desktop_runtime::{RuntimeHandle, SessionId};
 use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FontStyle, FontWeight, HighlightStyle, Hsla, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, ScrollEvent, SharedString, StyledText,
     Subscription, Task, Window, div, prelude::*, px, rgb, rgba, svg,
+};
+use grail_listener_core::LiveTranscriptSegment;
+use grail_transcript::{
+    ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment, SegmentKey, SegmentWord,
+    SpeakerContext, SpeakerLabeler,
 };
 use serde_json::{Value, json};
 
@@ -2067,7 +2067,6 @@ impl TranscriptView {
             .flat_map(|row| row.words.iter().filter_map(|word| word.id.clone()))
             .filter(|id| self.word_transcripts.get(id) == Some(&transcript))
             .collect();
-        let word_count = word_ids.len();
         let reply = TranscriptStore(self.runtime.clone()).merge(
             transcript,
             first.key.speaker_human_id.clone(),
@@ -2076,9 +2075,6 @@ impl TranscriptView {
         );
         cx.spawn(async move |this, cx| {
             let result = async { reply?.receive().await }.await;
-            if result.is_ok() {
-                speakers::track_assignment("merge", word_count, false);
-            }
             let _ = this.update(cx, |this, cx| {
                 match result {
                     Ok(()) => this.clear_selection(),
@@ -4656,7 +4652,7 @@ mod tests {
 
         let mut meeting = LiveMeeting::new(SessionId("s".into()), SessionMode::Active);
         assert!(!says_why(&meeting, cx));
-        meeting.substituted = Some(crate::meeting::config::Setup::ApiKey);
+        meeting.substituted = Some(crate::meeting::config::Setup::Provider);
         assert!(says_why(&meeting, cx), "under the live status");
         meeting.paused = Some("Live transcription paused.".into());
         assert!(says_why(&meeting, cx), "under the paused status");
@@ -4916,11 +4912,7 @@ mod tests {
         });
 
         let mut secondary = gpui::Modifiers::none();
-        if cfg!(target_os = "macos") {
-            secondary.platform = true;
-        } else {
-            secondary.control = true;
-        }
+        secondary.control = true;
         cx.simulate_mouse_down(there_rect.center(), MouseButton::Left, secondary);
         cx.simulate_mouse_up(there_rect.center(), MouseButton::Left, secondary);
         cx.simulate_mouse_down(

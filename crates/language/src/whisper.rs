@@ -1,5 +1,5 @@
 use crate::{Error, ISO639, Language};
-use anlg_whisper::Language as WL;
+use grail_whisper::Language as WL;
 
 pub(crate) const WHISPER_LANGUAGES: &[(ISO639, WL)] = &[
     (ISO639::Af, WL::Af),

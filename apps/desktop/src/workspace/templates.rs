@@ -249,8 +249,8 @@ pub fn stored_format_for_locale(
     } else {
         normalized
     };
-    anlg_template_app::render(anlg_template_app::Template::EnhanceSystem(
-        anlg_template_app::EnhanceSystem {
+    grail_template_app::render(grail_template_app::Template::EnhanceSystem(
+        grail_template_app::EnhanceSystem {
             language: Some("en".into()),
             format_override: stored.clone(),
             dictionary_terms: Vec::new(),
@@ -489,16 +489,7 @@ pub fn duplicate(runtime: &RuntimeHandle, source: Arc<str>) -> Result<Reply<Arc<
 
 pub fn delete(runtime: &RuntimeHandle, id: Arc<str>) -> Result<Reply<()>> {
     runtime.submit(move |services| async move {
-        let rows = services
-            .executor
-            .execute(
-                "SELECT value_json FROM app_settings WHERE id=?".into(),
-                vec![json!(super::calendar_rules::TEMPLATES_ID)],
-            )
-            .await
-            .map_err(failure)?;
-        let stored = rows.first().and_then(|row| row["value_json"].as_str());
-        let mut statements = vec![
+        let statements = vec![
             statement(
                 "DELETE FROM templates WHERE id=?".into(),
                 vec![json!(id)],
@@ -510,17 +501,6 @@ pub fn delete(runtime: &RuntimeHandle, id: Arc<str>) -> Result<Reply<()>> {
                 None,
             ),
         ];
-        if let Some(next) = super::calendar_rules::template_deleted(stored, &id) {
-            statements.push(statement(
-                "UPDATE app_settings SET value_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND value_json=?".into(),
-                vec![
-                    json!(next),
-                    json!(super::calendar_rules::TEMPLATES_ID),
-                    json!(stored),
-                ],
-                Some(1),
-            ));
-        }
         transaction(&services.executor, statements).await
     })
 }

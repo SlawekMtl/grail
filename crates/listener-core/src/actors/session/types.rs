@@ -2,15 +2,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
 
-use anlg_audio::AudioProvider;
-use anlg_transcript::IdentityAssignment;
+use grail_audio::AudioProvider;
+use grail_transcript::IdentityAssignment;
 
 use crate::{ListenerRuntime, LiveTranscriptEngine, TranscriptionMode};
 
 pub const SESSION_SUPERVISOR_PREFIX: &str = "session_supervisor_";
 
 pub fn session_span(session_id: &str) -> tracing::Span {
-    tracing::info_span!("session", anarlog.session.id = %session_id)
+    tracing::info_span!("session", grail.session.id = %session_id)
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -18,7 +18,7 @@ pub struct SessionParams {
     pub session_id: String,
     #[serde(default)]
     pub retain_audio: Option<bool>,
-    pub languages: Vec<anlg_language::Language>,
+    pub languages: Vec<grail_language::Language>,
     pub onboarding: bool,
     #[serde(default)]
     pub transcription_mode: TranscriptionMode,
@@ -52,7 +52,7 @@ pub struct SessionParams {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SessionConfigUpdate {
     pub session_id: String,
-    pub languages: Vec<anlg_language::Language>,
+    pub languages: Vec<grail_language::Language>,
     #[serde(default)]
     pub participant_human_ids: Vec<String>,
     #[serde(default)]
@@ -65,35 +65,11 @@ pub fn resolve_transcription_mode(
     requested: TranscriptionMode,
     base_url: &str,
     model: &str,
-    languages: &[anlg_language::Language],
+    languages: &[grail_language::Language],
 ) -> TranscriptionMode {
     use owhisper_client::{AdapterKind, Provider};
 
     if requested == TranscriptionMode::Batch {
-        return TranscriptionMode::Batch;
-    }
-
-    if let Some(model) = anlg_transcribe_soniqo::local_model_from_request(base_url, model) {
-        return if model.supports_live_on_current_platform() && model.supports_languages(languages) {
-            TranscriptionMode::Live
-        } else {
-            TranscriptionMode::Batch
-        };
-    }
-
-    if anlg_transcribe_soniqo::is_local_base_url(base_url) {
-        return TranscriptionMode::Batch;
-    }
-
-    if let Some(model) = anlg_transcribe_speechanalyzer::local_model_from_request(base_url, model) {
-        return if model.supports_live_on_current_platform() && model.supports_languages(languages) {
-            TranscriptionMode::Live
-        } else {
-            TranscriptionMode::Batch
-        };
-    }
-
-    if anlg_transcribe_speechanalyzer::is_local_base_url(base_url) {
         return TranscriptionMode::Batch;
     }
 
@@ -150,16 +126,6 @@ impl SessionParams {
             &self.languages,
         )
     }
-
-    pub fn uses_local_soniqo_live_model(&self) -> bool {
-        anlg_transcribe_soniqo::local_model_from_request(&self.base_url, &self.model)
-            .is_some_and(|model| model.supports_live())
-    }
-
-    pub fn uses_local_apple_speech_live_model(&self) -> bool {
-        anlg_transcribe_speechanalyzer::local_model_from_request(&self.base_url, &self.model)
-            .is_some_and(|model| model.supports_live())
-    }
 }
 
 #[derive(Clone)]
@@ -207,45 +173,7 @@ mod tests {
 
     #[test]
     fn effective_transcription_mode_by_provider_and_model() {
-        let soniqo_loopback_expected = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            TranscriptionMode::Live
-        } else {
-            TranscriptionMode::Batch
-        };
-
         for (base_url, model, mode, languages, expected, label) in [
-            (
-                anlg_transcribe_soniqo::LOCAL_BASE_URL,
-                "soniqo-parakeet-streaming",
-                TranscriptionMode::Batch,
-                vec![],
-                TranscriptionMode::Batch,
-                "explicit batch is kept",
-            ),
-            (
-                anlg_transcribe_soniqo::LOCAL_BASE_URL,
-                "soniqo-parakeet-batch",
-                TranscriptionMode::Live,
-                vec![],
-                TranscriptionMode::Batch,
-                "soniqo batch models forced to batch",
-            ),
-            (
-                "http://localhost:50060/v1",
-                "soniqo-parakeet-streaming",
-                TranscriptionMode::Live,
-                vec![],
-                soniqo_loopback_expected,
-                "soniqo loopback base url",
-            ),
-            (
-                anlg_transcribe_soniqo::LOCAL_BASE_URL,
-                "soniqo-parakeet-streaming",
-                TranscriptionMode::Live,
-                vec![anlg_language::ISO639::Ko.into()],
-                TranscriptionMode::Batch,
-                "soniqo live rejected for unsupported language",
-            ),
             (
                 "https://api.openai.com/v1",
                 "gpt-live-transcribe",
@@ -274,7 +202,7 @@ mod tests {
                 "https://api.assemblyai.com",
                 "assemblyai-stt-3-7-realtime",
                 TranscriptionMode::Live,
-                vec![anlg_language::ISO639::Ko.into()],
+                vec![grail_language::ISO639::Ko.into()],
                 TranscriptionMode::Live,
                 "assemblyai stt 3.7 realtime stays live for expanded languages",
             ),
@@ -282,7 +210,7 @@ mod tests {
                 "https://api.assemblyai.com",
                 "assemblyai-stt-3-7-realtime",
                 TranscriptionMode::Live,
-                vec![anlg_language::ISO639::Th.into()],
+                vec![grail_language::ISO639::Th.into()],
                 TranscriptionMode::Batch,
                 "assemblyai stt 3.7 realtime falls back to batch for batch-only languages",
             ),
@@ -298,7 +226,7 @@ mod tests {
                 "https://api.assemblyai.com",
                 "universal-3-6-pro-realtime",
                 TranscriptionMode::Live,
-                vec![anlg_language::ISO639::Ko.into()],
+                vec![grail_language::ISO639::Ko.into()],
                 TranscriptionMode::Live,
                 "assemblyai universal-3-6-pro-realtime stays live for expanded languages",
             ),
@@ -306,7 +234,7 @@ mod tests {
                 "https://api.assemblyai.com",
                 "universal-3-5-pro-realtime",
                 TranscriptionMode::Live,
-                vec![anlg_language::ISO639::Ko.into()],
+                vec![grail_language::ISO639::Ko.into()],
                 TranscriptionMode::Batch,
                 "assemblyai universal-3-5-pro-realtime falls back to batch for korean",
             ),
@@ -390,14 +318,6 @@ mod tests {
                 TranscriptionMode::Live,
                 "realtime providers stay live",
             ),
-            (
-                anlg_transcribe_soniqo::LOCAL_BASE_URL,
-                "missing-model",
-                TranscriptionMode::Live,
-                vec![],
-                TranscriptionMode::Batch,
-                "invalid soniqo model defaults to batch",
-            ),
         ] {
             let mut params = session_params(base_url, model, mode);
             params.languages = languages;
@@ -408,23 +328,6 @@ mod tests {
                 "case: {label}"
             );
         }
-    }
-
-    #[test]
-    fn uses_local_soniqo_live_model_only_for_streaming_model() {
-        let params = session_params(
-            anlg_transcribe_soniqo::LOCAL_BASE_URL,
-            "soniqo-parakeet-streaming",
-            TranscriptionMode::Live,
-        );
-        assert!(params.uses_local_soniqo_live_model());
-
-        let params = session_params(
-            anlg_transcribe_soniqo::LOCAL_BASE_URL,
-            "soniqo-parakeet-batch",
-            TranscriptionMode::Live,
-        );
-        assert!(!params.uses_local_soniqo_live_model());
     }
 
     #[test]

@@ -7,11 +7,11 @@ edition = "2024"
 default = []
 
 [dependencies]
-anlg-audio-norm = { workspace = true }
-anlg-audio-utils = { workspace = true }
-anlg-frontmatter = { workspace = true }
-anlg-fs-format = { workspace = true }
-anlg-vad = { workspace = true, features = ["earshot"] }
+grail-audio-norm = { workspace = true }
+grail-audio-utils = { workspace = true }
+grail-frontmatter = { workspace = true }
+grail-fs-format = { workspace = true }
+grail-vad = { workspace = true, features = ["earshot"] }
 
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -25,7 +25,7 @@ tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
-anlg-data = { workspace = true }
+grail-data = { workspace = true }
 assert_fs = "1"
 criterion = { workspace = true }
 predicates = "3"

@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use anlg_audio::meeting::CaptureIdentity;
+use grail_audio::meeting::CaptureIdentity;
 
 pub const STAGING_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const MANIFEST: &str = "capture.json";

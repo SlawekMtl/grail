@@ -88,8 +88,8 @@ pub struct SessionState {
     source: SourceSlot,
     listener: ListenerSlot,
     recorder: RecorderSlot,
-    source_restarts: anlg_supervisor::RestartTracker,
-    recorder_restarts: anlg_supervisor::RestartTracker,
+    source_restarts: grail_supervisor::RestartTracker,
+    recorder_restarts: grail_supervisor::RestartTracker,
     next_retry_generation: u64,
     lifecycle: SessionLifecycle,
 }
@@ -205,8 +205,8 @@ impl Actor for SessionActor {
                 source: SourceSlot::Stopped,
                 listener: ListenerSlot::Off,
                 recorder: RecorderSlot::Stopped,
-                source_restarts: anlg_supervisor::RestartTracker::new(),
-                recorder_restarts: anlg_supervisor::RestartTracker::new(),
+                source_restarts: grail_supervisor::RestartTracker::new(),
+                recorder_restarts: grail_supervisor::RestartTracker::new(),
                 next_retry_generation: 0,
                 lifecycle: SessionLifecycle::Running,
             };
@@ -678,14 +678,8 @@ fn classify_listener_spawn_failure(
         return degraded.clone();
     }
 
-    if uses_local_live_model(state) {
-        DegradedError::StreamError {
-            message: error.to_string(),
-        }
-    } else {
-        DegradedError::UpstreamUnavailable {
-            message: mode::classify_connection_failure(&state.ctx.params.base_url),
-        }
+    DegradedError::UpstreamUnavailable {
+        message: mode::classify_connection_failure(&state.ctx.params.base_url),
     }
 }
 
@@ -718,11 +712,6 @@ fn listener_retry_delay(
     attempt.hash(&mut hasher);
     let jitter_ms = hasher.finish() % jitter_limit_ms.saturating_add(1);
     Duration::from_millis(base_ms.saturating_add(jitter_ms))
-}
-
-fn uses_local_live_model(state: &SessionState) -> bool {
-    state.ctx.params.uses_local_soniqo_live_model()
-        || state.ctx.params.uses_local_apple_speech_live_model()
 }
 
 async fn source_failed(myself: &ActorRef<SessionMsg>, state: &mut SessionState, budgeted: bool) {
@@ -769,8 +758,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Instant, SystemTime};
 
-    use anlg_audio::{AudioProvider, CaptureConfig, CaptureStream};
-    use anlg_supervisor::RestartTracker;
+    use grail_audio::{AudioProvider, CaptureConfig, CaptureStream};
+    use grail_supervisor::RestartTracker;
     use ractor::ActorStatus;
 
     use super::*;
@@ -781,12 +770,12 @@ mod tests {
 
     struct TestRuntime;
 
-    impl anlg_storage::StorageRuntime for TestRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
     }
@@ -802,14 +791,17 @@ mod tests {
     }
 
     impl AudioProvider for TestRuntime {
-        fn open_capture(&self, _config: CaptureConfig) -> Result<CaptureStream, anlg_audio::Error> {
+        fn open_capture(
+            &self,
+            _config: CaptureConfig,
+        ) -> Result<CaptureStream, grail_audio::Error> {
             Ok(CaptureStream::new(futures_util::stream::pending()))
         }
         fn open_speaker_capture(
             &self,
             _sample_rate: u32,
             _chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unimplemented!()
         }
         fn open_mic_capture(
@@ -817,7 +809,7 @@ mod tests {
             _device: Option<String>,
             _sample_rate: u32,
             _chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
+        ) -> Result<CaptureStream, grail_audio::Error> {
             unimplemented!()
         }
         fn default_device_name(&self) -> String {
@@ -834,10 +826,10 @@ mod tests {
             let (tx, _rx) = std::sync::mpsc::channel();
             tx
         }
-        fn probe_mic(&self, _device: Option<String>) -> Result<(), anlg_audio::Error> {
+        fn probe_mic(&self, _device: Option<String>) -> Result<(), grail_audio::Error> {
             Ok(())
         }
-        fn probe_speaker(&self) -> Result<(), anlg_audio::Error> {
+        fn probe_speaker(&self) -> Result<(), grail_audio::Error> {
             Ok(())
         }
     }
@@ -921,12 +913,12 @@ mod tests {
         lifecycle_events: std::sync::Mutex<Vec<crate::SessionLifecycleEvent>>,
     }
 
-    impl anlg_storage::StorageRuntime for RecordingRuntime {
-        fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for RecordingRuntime {
+        fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
 
-        fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
             Ok(std::env::temp_dir())
         }
     }
@@ -998,7 +990,7 @@ mod tests {
     }
 
     fn test_update(
-        languages: Vec<anlg_language::Language>,
+        languages: Vec<grail_language::Language>,
         participant_human_ids: Vec<&str>,
         self_human_id: Option<&str>,
     ) -> SessionConfigUpdate {
@@ -1021,10 +1013,10 @@ mod tests {
         ctx.params.self_human_id = Some("self".to_string());
         let state = test_state(ctx);
         let mut update = test_update(vec![], vec!["self", "remote-a"], Some("self"));
-        update.speaker_assignments = vec![anlg_transcript::IdentityAssignment {
+        update.speaker_assignments = vec![grail_transcript::IdentityAssignment {
             human_id: "remote-a".to_string(),
-            scope: anlg_transcript::IdentityScope::ChannelSpeaker {
-                channel: anlg_transcript::ChannelProfile::RemoteParty,
+            scope: grail_transcript::IdentityScope::ChannelSpeaker {
+                channel: grail_transcript::ChannelProfile::RemoteParty,
                 speaker_index: 0,
             },
         }];
@@ -1057,12 +1049,12 @@ mod tests {
     #[test]
     fn config_update_refreshes_when_languages_change() {
         let mut ctx = test_ctx();
-        ctx.params.languages = vec![anlg_language::ISO639::En.into()];
+        ctx.params.languages = vec![grail_language::ISO639::En.into()];
         let state = test_state(ctx);
         let update = test_update(
             vec![
-                anlg_language::ISO639::En.into(),
-                anlg_language::ISO639::Ko.into(),
+                grail_language::ISO639::En.into(),
+                grail_language::ISO639::Ko.into(),
             ],
             vec![],
             None,
@@ -1115,277 +1107,6 @@ mod tests {
             classify_listener_spawn_failure(&test_state(test_ctx()), &error),
             DegradedError::ProviderConfiguration { .. }
         ));
-    }
-
-    #[derive(Clone, Default)]
-    struct SteadyAudio {
-        samples: Arc<std::sync::atomic::AtomicUsize>,
-        sample_rate: Arc<std::sync::atomic::AtomicUsize>,
-    }
-
-    impl SteadyAudio {
-        fn captured(&self) -> Duration {
-            let rate = self.sample_rate.load(std::sync::atomic::Ordering::SeqCst);
-            let samples = self.samples.load(std::sync::atomic::Ordering::SeqCst);
-            Duration::from_secs_f64(samples as f64 / rate.max(1) as f64)
-        }
-    }
-
-    impl AudioProvider for SteadyAudio {
-        fn open_capture(&self, config: CaptureConfig) -> Result<CaptureStream, anlg_audio::Error> {
-            let audio = self.clone();
-            audio.sample_rate.store(
-                config.sample_rate as usize,
-                std::sync::atomic::Ordering::SeqCst,
-            );
-            let chunk = config.chunk_size;
-            let period = Duration::from_secs_f64(chunk as f64 / config.sample_rate as f64);
-            let ticks = tokio::time::interval(period);
-            Ok(CaptureStream::new(futures_util::stream::unfold(
-                (audio, ticks),
-                move |(audio, mut ticks)| async move {
-                    ticks.tick().await;
-                    audio
-                        .samples
-                        .fetch_add(chunk, std::sync::atomic::Ordering::SeqCst);
-                    let samples = Arc::<[f32]>::from(vec![0.1; chunk]);
-                    let frame = anlg_audio::CaptureFrame {
-                        raw_mic: samples.clone(),
-                        raw_speaker: samples,
-                        aec_mic: None,
-                    };
-                    Some((Ok(frame), (audio, ticks)))
-                },
-            )))
-        }
-        fn open_speaker_capture(
-            &self,
-            sample_rate: u32,
-            chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
-            TestRuntime.open_speaker_capture(sample_rate, chunk_size)
-        }
-        fn open_mic_capture(
-            &self,
-            device: Option<String>,
-            sample_rate: u32,
-            chunk_size: usize,
-        ) -> Result<CaptureStream, anlg_audio::Error> {
-            TestRuntime.open_mic_capture(device, sample_rate, chunk_size)
-        }
-        fn default_device_name(&self) -> String {
-            TestRuntime.default_device_name()
-        }
-        fn list_mic_devices(&self) -> Vec<String> {
-            TestRuntime.list_mic_devices()
-        }
-        fn play_silence(&self) -> std::sync::mpsc::Sender<()> {
-            TestRuntime.play_silence()
-        }
-        fn play_bytes(&self, bytes: &'static [u8]) -> std::sync::mpsc::Sender<()> {
-            TestRuntime.play_bytes(bytes)
-        }
-        fn probe_mic(&self, device: Option<String>) -> Result<(), anlg_audio::Error> {
-            TestRuntime.probe_mic(device)
-        }
-        fn probe_speaker(&self) -> Result<(), anlg_audio::Error> {
-            TestRuntime.probe_speaker()
-        }
-    }
-
-    #[derive(Clone, Copy, Debug)]
-    enum LocalModelFailure {
-        Backpressure,
-        Crash,
-    }
-
-    struct FailingLocalModel(LocalModelFailure);
-
-    #[ractor::async_trait]
-    impl Actor for FailingLocalModel {
-        type Msg = crate::actors::ListenerMsg;
-        type State = ();
-        type Arguments = ();
-
-        async fn pre_start(
-            &self,
-            _myself: ActorRef<Self::Msg>,
-            _args: Self::Arguments,
-        ) -> Result<Self::State, ActorProcessingErr> {
-            Ok(())
-        }
-
-        async fn handle(
-            &self,
-            _myself: ActorRef<Self::Msg>,
-            message: Self::Msg,
-            _state: &mut Self::State,
-        ) -> Result<(), ActorProcessingErr> {
-            let (crate::actors::ListenerMsg::AudioSingle(_, reply)
-            | crate::actors::ListenerMsg::AudioDual(_, _, reply)) = message
-            else {
-                return Ok(());
-            };
-            match self.0 {
-                LocalModelFailure::Backpressure => {
-                    let _ = reply.send(crate::actors::ListenerAudioResult::Backpressured);
-                    Ok(())
-                }
-                LocalModelFailure::Crash => Err("local model crashed".into()),
-            }
-        }
-    }
-
-    struct LocalLiveSession {
-        failure: LocalModelFailure,
-        retries: tokio::sync::mpsc::UnboundedSender<u64>,
-    }
-
-    #[ractor::async_trait]
-    impl Actor for LocalLiveSession {
-        type Msg = SessionMsg;
-        type State = SessionState;
-        type Arguments = SessionContext;
-
-        async fn pre_start(
-            &self,
-            myself: ActorRef<Self::Msg>,
-            ctx: Self::Arguments,
-        ) -> Result<Self::State, ActorProcessingErr> {
-            let mut state = SessionActor.pre_start(myself.clone(), ctx).await?;
-            let (listener, _) =
-                Actor::spawn_linked(None, FailingLocalModel(self.failure), (), myself.get_cell())
-                    .await
-                    .map_err(|e| -> ActorProcessingErr { Box::new(e) })?;
-            state.listener = ListenerSlot::Attached {
-                cell: listener.get_cell(),
-                mic_isolated: false,
-            };
-            children::attach_listener_to_source(&state).await;
-            Ok(state)
-        }
-
-        async fn handle(
-            &self,
-            myself: ActorRef<Self::Msg>,
-            message: Self::Msg,
-            state: &mut Self::State,
-        ) -> Result<(), ActorProcessingErr> {
-            if let SessionMsg::RetryListener(generation) = message {
-                let _ = self.retries.send(generation);
-                return Ok(());
-            }
-            SessionActor.handle(myself, message, state).await
-        }
-
-        async fn handle_supervisor_evt(
-            &self,
-            myself: ActorRef<Self::Msg>,
-            message: SupervisionEvent,
-            state: &mut Self::State,
-        ) -> Result<(), ActorProcessingErr> {
-            SessionActor
-                .handle_supervisor_evt(myself, message, state)
-                .await
-        }
-
-        async fn post_stop(
-            &self,
-            myself: ActorRef<Self::Msg>,
-            state: &mut Self::State,
-        ) -> Result<(), ActorProcessingErr> {
-            SessionActor.post_stop(myself, state).await
-        }
-    }
-
-    async fn assert_local_listener_failure_keeps_recording(failure: LocalModelFailure) {
-        for (base_url, model) in [
-            (
-                anlg_transcribe_soniqo::LOCAL_BASE_URL,
-                "soniqo-parakeet-streaming",
-            ),
-            (
-                anlg_transcribe_speechanalyzer::LOCAL_BASE_URL,
-                anlg_transcribe_speechanalyzer::MODEL_ID,
-            ),
-        ] {
-            let _writer_slot = crate::actors::recorder::reserve_test_writer_slots(1).await;
-            let dir = tempfile::tempdir().unwrap();
-            let runtime = Arc::new(RecordingRuntime {
-                lifecycle_events: std::sync::Mutex::new(vec![]),
-            });
-            let audio = SteadyAudio::default();
-            let mut ctx = test_ctx();
-            ctx.runtime = runtime.clone();
-            ctx.audio = Arc::new(audio.clone());
-            ctx.app_dir = dir.path().into();
-            ctx.params.session_id = format!("local-live-{failure:?}-{model}");
-            ctx.params.base_url = base_url.to_string();
-            ctx.params.model = model.to_string();
-            ctx.params.retain_audio = Some(true);
-            let session_id = ctx.params.session_id.clone();
-            let (retry_tx, mut retry_rx) = tokio::sync::mpsc::unbounded_channel();
-            let (session, session_handle) = Actor::spawn(
-                None,
-                LocalLiveSession {
-                    failure,
-                    retries: retry_tx,
-                },
-                ctx,
-            )
-            .await
-            .unwrap();
-
-            tokio::time::timeout(Duration::from_secs(10), retry_rx.recv())
-                .await
-                .unwrap_or_else(|_| panic!("{model}: a failed local listener should be retried"))
-                .unwrap();
-            let failed_at = audio.captured();
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            assert_eq!(session.get_status(), ActorStatus::Running, "{model}");
-            assert!(matches!(
-                runtime.lifecycle_events.lock().unwrap().last(),
-                Some(crate::SessionLifecycleEvent::Active {
-                    requested_transcription_mode: TranscriptionMode::Live,
-                    current_transcription_mode: TranscriptionMode::Batch,
-                    error: Some(DegradedError::StreamError { .. }),
-                    ..
-                })
-            ));
-
-            session.cast(SessionMsg::Shutdown).unwrap();
-            tokio::time::timeout(Duration::from_secs(10), session_handle)
-                .await
-                .unwrap()
-                .unwrap();
-            let captured = audio.captured();
-            assert!(
-                captured >= failed_at + Duration::from_millis(500),
-                "{model}: capture stopped with the listener"
-            );
-            let mp3 = crate::actors::recorder::resolve_final_audio_path(dir.path(), &session_id)
-                .unwrap_or_else(|| panic!("{model}: the recording should be saved"));
-            let wav = dir.path().join("decoded.wav");
-            anlg_mp3::decode_to_wav(&mp3, &wav).unwrap();
-            let reader = hound::WavReader::open(wav).unwrap();
-            let stored = Duration::from_secs_f64(
-                reader.duration() as f64 / reader.spec().sample_rate as f64,
-            );
-            assert!(
-                stored + Duration::from_millis(300) >= captured,
-                "{model}: stored {stored:?} of {captured:?} captured"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn sustained_local_model_backpressure_keeps_recording_until_stop() {
-        assert_local_listener_failure_keeps_recording(LocalModelFailure::Backpressure).await;
-    }
-
-    #[tokio::test]
-    async fn local_model_crash_keeps_recording_until_stop() {
-        assert_local_listener_failure_keeps_recording(LocalModelFailure::Crash).await;
     }
 
     #[tokio::test]
@@ -1936,7 +1657,7 @@ mod tests {
                 }
                 Refresh => {
                     let mut update =
-                        test_update(vec![anlg_language::ISO639::Ko.into()], vec![], None);
+                        test_update(vec![grail_language::ISO639::Ko.into()], vec![], None);
                     update.session_id = state.ctx.params.session_id.clone();
                     SessionActor
                         .handle(

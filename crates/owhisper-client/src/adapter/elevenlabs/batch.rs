@@ -19,7 +19,7 @@ impl BatchSttAdapter for ElevenLabsAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         ElevenLabsAdapter::is_supported_languages_batch(languages)

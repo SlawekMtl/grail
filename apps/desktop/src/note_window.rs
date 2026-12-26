@@ -5,15 +5,11 @@ use desktop_runtime::{
 };
 use futures::future::BoxFuture;
 use gpui::{
-    Context, Entity, EventEmitter, FocusHandle, KeyDownEvent, Pixels, Render, Subscription,
-    WeakEntity, Window, div, prelude::*, px,
+    Context, Entity, EventEmitter, FocusHandle, KeyDownEvent, Render, Subscription, WeakEntity,
+    Window, div, prelude::*,
 };
 
 use crate::{
-    chat::{
-        ChatView,
-        state::{ChatEvent, ChatMode},
-    },
     contracts::{EditorEvent, EditorInit, LaneContext, WorkspaceEvent},
     editor::{EditorPane, EditorReadOnlyReason, menu::EditorRequest},
     ui::theme::{system_font, theme},
@@ -36,14 +32,12 @@ pub struct NoteWindow {
     vault: PathBuf,
     note: Entity<NoteView>,
     editor: Option<Entity<EditorPane>>,
-    chat: Entity<ChatView>,
     toasts: Entity<crate::application::toasts::Toasts>,
     focus: FocusHandle,
     restore_focus: Option<FocusHandle>,
     close_state: CloseState,
     paused: bool,
     status: String,
-    widened: Option<Pixels>,
     title: std::sync::Arc<str>,
     editor_subscriptions: Vec<Subscription>,
     _subscriptions: Vec<Subscription>,
@@ -56,9 +50,6 @@ fn window_title<'a>(title: &'a str, cx: &gpui::App) -> &'a str {
         title
     }
 }
-
-pub(crate) const NOTE_MIN_WIDTH: f32 = 420.;
-const RIGHT_PANEL_MIN_WIDTH: f32 = 320.;
 
 impl EventEmitter<EditorEvent> for NoteWindow {}
 impl EventEmitter<EditorRequest> for NoteWindow {}
@@ -84,13 +75,6 @@ impl NoteWindow {
             note
         });
         let toasts = crate::application::toasts::window_stack(window.window_handle(), cx);
-        let chat = cx.new(|cx| {
-            let mut chat = ChatView::new(runtime.clone(), workspace, cx);
-            chat.set_note(note.downgrade());
-            chat.set_toasts(toasts.clone());
-            chat.set_route(Route::Session(id.clone()), cx);
-            chat
-        });
         let title = session.summary.title.clone();
         window.set_window_title(window_title(&title, cx));
         let root = cx.weak_entity();
@@ -103,9 +87,6 @@ impl NoteWindow {
                 if this.input_blocked() {
                     this.focus.focus(window, cx);
                 }
-            }),
-            cx.observe_in(&chat, window, |this, _, window, cx| {
-                this.fit_right_panel(window, cx)
             }),
             cx.subscribe_in(
                 &note,
@@ -162,14 +143,12 @@ impl NoteWindow {
             vault,
             note,
             editor: None,
-            chat,
             toasts,
             focus: cx.focus_handle(),
             restore_focus: None,
             close_state: CloseState::Open,
             paused: false,
             status: String::new(),
-            widened: None,
             title,
             editor_subscriptions: Vec::new(),
             _subscriptions: subscriptions,
@@ -409,32 +388,8 @@ impl NoteWindow {
         .detach();
     }
 
-    fn fit_right_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let open = self.chat.read(cx).mode() == ChatMode::RightPanelOpen;
-        let mut size = window.viewport_size();
-        if open && self.widened.is_none() {
-            let deficit = px(NOTE_MIN_WIDTH + RIGHT_PANEL_MIN_WIDTH) - size.width;
-            self.widened = Some(deficit.max(px(0.)));
-            if deficit > px(0.) {
-                size.width += deficit;
-                window.resize(size);
-            }
-        } else if !open
-            && let Some(widened) = self.widened.take()
-            && widened > px(0.)
-        {
-            size.width -= widened;
-            window.resize(size);
-        }
-    }
-
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.chat.read(cx).mode() != ChatMode::FloatingClosed {
-            self.chat
-                .update(cx, |chat, cx| chat.event(ChatEvent::Close, window, cx));
-        } else {
-            self.close(window, cx);
-        }
+        self.close(window, cx);
     }
 }
 
@@ -484,12 +439,11 @@ impl Render for NoteWindow {
                 .into_any_element()
         } else {
             let route = Route::Session(self.id.clone());
-            let chat_panel = crate::chat::right_panel(&self.chat, window, cx);
             let record = self
                 .note
                 .update(cx, |note, cx| note.dock_record(window, cx));
-            let overlay = crate::chat::overlay(&self.chat, &route, record, None, window, cx);
-            let inset = crate::chat::overlay_inset(&self.chat, &overlay, window, cx);
+            let overlay = crate::workspace::dock::overlay(&route, record, cx);
+            let inset = crate::workspace::dock::overlay_inset(&overlay);
             self.note
                 .update(cx, |note, cx| note.set_bottom_inset(inset, cx));
             div()
@@ -542,12 +496,9 @@ impl Render for NoteWindow {
                                 .flex_col()
                                 .overflow_hidden()
                                 .bg(colors.card)
-                                .when(!cfg!(target_os = "macos"), |card| {
-                                    card.border_1()
-                                        .border_t_0()
-                                        .when(chat_panel.is_some(), |card| card.border_r_0())
-                                        .border_color(colors.border)
-                                })
+                                .border_1()
+                                .border_t_0()
+                                .border_color(colors.border)
                                 .child(div().flex_1().min_h_0().child(self.note.clone()))
                                 .when(!self.status.is_empty(), |card| {
                                     card.child(
@@ -561,7 +512,6 @@ impl Render for NoteWindow {
                                 })
                                 .children(overlay),
                         )
-                        .children(chat_panel)
                         .when(input_blocked, |view| {
                             view.child(
                                 div()
@@ -581,22 +531,7 @@ impl Render for NoteWindow {
                         }),
                 )
                 .child(self.toasts.clone())
-                .children(crate::platform::windows::window_controls_area(cx))
                 .into_any_element()
-        };
-        let body = if cfg!(target_os = "linux")
-            && let Some(strip) =
-                crate::application::chrome::window_strip(None, Self::close, window, cx)
-        {
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(strip)
-                .child(div().flex_1().min_h_0().child(body))
-                .into_any_element()
-        } else {
-            body
         };
         crate::i18n::locale_scope("note-window-locale-root", crate::i18n::SOURCE_LOCALE, body)
     }

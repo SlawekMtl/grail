@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use anlg_db_core::{Db, DbOpenOptions, DbStorage};
+use grail_db_core::{Db, DbOpenOptions, DbStorage};
 use common::{TestEvent, TestSink, next_event};
 use db_reactive::LiveQueryRuntime;
 use serde_json::json;
@@ -76,7 +76,7 @@ async fn cloudsync_pull_refreshes_live_query_subscriptions() {
     db_a.cloudsync_network_sync(Some(5000), Some(3))
         .await
         .unwrap();
-    anlg_cloudsync::network_sync(&pool_b, Some(5000), Some(3))
+    grail_cloudsync::network_sync(&pool_b, Some(5000), Some(3))
         .await
         .unwrap();
 

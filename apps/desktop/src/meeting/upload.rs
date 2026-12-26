@@ -3,11 +3,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use anlg_listener2_core::{BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, run_batch};
-use anlg_transcript::{
-    BatchRefinementOutcome, BatchRefinementRequest, BatchRefinementSource,
-    BatchTranscriptPromotion, StoredLiveTranscriptDelta, StoredSpeakerHint, StoredTranscriptWord,
-};
 use desktop_runtime::{CancellationToken, Result, RuntimeHandle, ServiceError, SessionId};
 use futures::{
     StreamExt,
@@ -17,6 +12,11 @@ use futures::{
 use gpui::{
     App, AppContext, Bounds, Context, Entity, EventEmitter, ExternalPaths, Global, IntoElement,
     SharedString, Window, canvas, div, point, prelude::*, px, rgba, size, svg,
+};
+use grail_listener2_core::{BatchEvent, BatchFailureKind, BatchParams, BatchRuntime, run_batch};
+use grail_transcript::{
+    BatchRefinementOutcome, BatchRefinementRequest, BatchRefinementSource,
+    BatchTranscriptPromotion, StoredLiveTranscriptDelta, StoredSpeakerHint, StoredTranscriptWord,
 };
 use owhisper_interface::batch::Response;
 use serde_json::{Value, json};
@@ -72,7 +72,7 @@ pub struct Transcription {
     pub response: Response,
     pub provider: String,
     pub model: String,
-    pub coverage: Option<anlg_listener2_core::CoverageCounts>,
+    pub coverage: Option<grail_listener2_core::CoverageCounts>,
 }
 
 pub type Transcriber = Arc<
@@ -134,109 +134,58 @@ pub fn provider_transcriber(services: ProviderServices) -> Transcriber {
               -> BoxFuture<'static, Result<Transcription>> {
             let services = services.clone();
             Box::pin(async move {
-                let requested = std::time::Instant::now();
-                let mut provider = None;
-                let mut kind = None;
-                let result = async {
-                    let request = crate::dictation::transcribe::Request {
-                        preferences: config::preferences(&services.runtime).await?,
-                    };
-                    let target = crate::dictation::transcribe::target(&services, &request).await?;
-                    let name = target.provider.to_string();
-                    provider = Some(name.clone());
-                    if let Some(replaced) = &target.replaced {
-                        warn(replaced.clone());
-                    }
-                    let (_, participants, mut keywords) =
-                        services.session_hints(session.clone()).await?;
-                    keywords.extend(request.keywords());
-                    normalize_keywords(&mut keywords);
-                    let speakers = participants.iter().collect::<HashSet<_>>().len() as u32;
-                    let model = target.model.clone();
-                    let languages = target.languages(&request);
-                    let params = BatchParams {
-                        session_id: session.0.to_string(),
-                        provider: target.provider,
-                        file_path: path
-                            .to_str()
-                            .ok_or_else(|| failure("Audio path is not valid UTF-8."))?
-                            .into(),
-                        model: Some(target.model),
-                        base_url: target.base_url,
-                        api_key: target.api_key,
-                        languages,
-                        keywords,
-                        num_speakers: (speakers > 1).then_some(speakers),
-                        min_speakers: None,
-                        max_speakers: None,
-                        known_speakers: Vec::new(),
-                    };
-                    let batch = Arc::new(Batch {
-                        cancellation: cancellation.clone(),
-                        progress,
-                    });
-                    let output = tokio::select! {
-                        _ = cancellation.cancelled() => return Err(ServiceError::Cancelled),
-                        result = run_batch(batch, params) => result.map_err(|error| match error.kind() {
-                            BatchFailureKind::Cancelled => ServiceError::Cancelled,
-                            failed => {
-                                kind = Some(failed);
-                                failure(error)
-                            }
-                        })?,
-                    };
-                    Ok::<_, ServiceError>(Transcription {
-                        response: output.response,
-                        provider: name,
-                        model,
-                        coverage: output.coverage,
-                    })
+                let request = super::batch_target::Request {
+                    preferences: config::preferences(&services.runtime).await?,
+                };
+                let target = super::batch_target::target(&services, &request).await?;
+                let name = target.provider.to_string();
+                if let Some(replaced) = &target.replaced {
+                    warn(replaced.clone());
                 }
-                .await;
-                if let Err(error) = &result {
-                    report_provider_failure(error, provider.as_deref(), kind, requested.elapsed());
-                }
-                result
+                let (_, participants, mut keywords) =
+                    services.session_hints(session.clone()).await?;
+                keywords.extend(request.keywords());
+                normalize_keywords(&mut keywords);
+                let speakers = participants.iter().collect::<HashSet<_>>().len() as u32;
+                let model = target.model.clone();
+                let languages = target.languages(&request);
+                let params = BatchParams {
+                    session_id: session.0.to_string(),
+                    provider: target.provider,
+                    file_path: path
+                        .to_str()
+                        .ok_or_else(|| failure("Audio path is not valid UTF-8."))?
+                        .into(),
+                    model: Some(target.model),
+                    base_url: target.base_url,
+                    api_key: target.api_key,
+                    languages,
+                    keywords,
+                    num_speakers: (speakers > 1).then_some(speakers),
+                    min_speakers: None,
+                    max_speakers: None,
+                    known_speakers: Vec::new(),
+                };
+                let batch = Arc::new(Batch {
+                    cancellation: cancellation.clone(),
+                    progress,
+                });
+                let output = tokio::select! {
+                    _ = cancellation.cancelled() => return Err(ServiceError::Cancelled),
+                    result = run_batch(batch, params) => result.map_err(|error| match error.kind() {
+                        BatchFailureKind::Cancelled => ServiceError::Cancelled,
+                        _ => failure(error),
+                    })?,
+                };
+                Ok::<_, ServiceError>(Transcription {
+                    response: output.response,
+                    provider: name,
+                    model,
+                    coverage: output.coverage,
+                })
             })
         },
     )
-}
-
-fn report_provider_failure(
-    error: &ServiceError,
-    provider: Option<&str>,
-    kind: Option<BatchFailureKind>,
-    latency: std::time::Duration,
-) {
-    if matches!(error, ServiceError::Cancelled) {
-        return;
-    }
-    let [failure_stage, error_code, retryable, attempt] = match kind {
-        Some(kind) => crate::telemetry::failure_code_properties("provider", kind.as_str()),
-        None => crate::telemetry::failure_properties(error, "provider"),
-    };
-    let mut properties = vec![
-        ("mode", json!("batch")),
-        (
-            "transcription_latency_ms",
-            json!(latency.as_millis() as u64),
-        ),
-        failure_stage,
-        error_code,
-        retryable,
-        attempt,
-    ];
-    if let Some(provider) = provider {
-        properties.push(("provider", json!(provider)));
-    }
-    crate::telemetry::track("transcription_failed", &properties);
-    crate::telemetry::capture_operational_error_with_code(
-        "transcription",
-        Some("provider"),
-        &error.to_string(),
-        provider,
-        kind.map(BatchFailureKind::as_str),
-    );
 }
 
 struct Batch {
@@ -257,9 +206,9 @@ impl BatchRuntime for Batch {
 
 struct ImportProgress(Progress);
 
-impl anlg_fs_sync_core::runtime::AudioImportRuntime for ImportProgress {
-    fn emit(&self, event: anlg_fs_sync_core::runtime::AudioImportEvent) {
-        if let anlg_fs_sync_core::runtime::AudioImportEvent::Progress { percentage, .. } = event {
+impl grail_fs_sync_core::runtime::AudioImportRuntime for ImportProgress {
+    fn emit(&self, event: grail_fs_sync_core::runtime::AudioImportEvent) {
+        if let grail_fs_sync_core::runtime::AudioImportEvent::Progress { percentage, .. } = event {
             (self.0)(percentage);
         }
     }
@@ -275,7 +224,7 @@ pub async fn import_audio(
     let id = session.0.to_string();
     let target = directory.clone();
     let path = tokio::task::spawn_blocking(move || {
-        let imported = anlg_fs_sync_core::audio::import_to_session(
+        let imported = grail_fs_sync_core::audio::import_to_session(
             &ImportProgress(progress),
             &id,
             &target,
@@ -326,7 +275,7 @@ fn hash_file(path: &Path) -> std::io::Result<(u64, String)> {
 
 fn audio_file_metadata(
     path: &Path,
-) -> std::io::Result<anlg_fs_sync_core::audio::AudioFileMetadata> {
+) -> std::io::Result<grail_fs_sync_core::audio::AudioFileMetadata> {
     let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -345,7 +294,7 @@ fn audio_file_metadata(
         }
     };
     let (size_bytes, sha256) = hash_file(path)?;
-    Ok(anlg_fs_sync_core::audio::AudioFileMetadata {
+    Ok(grail_fs_sync_core::audio::AudioFileMetadata {
         filename: filename.to_string(),
         content_type: content_type.to_string(),
         size_bytes,
@@ -359,7 +308,7 @@ pub(crate) async fn catalog_session_audio(
     session: SessionId,
 ) -> Result<()> {
     let metadata =
-        tokio::task::spawn_blocking(move || anlg_fs_sync_core::audio::metadata(&directory))
+        tokio::task::spawn_blocking(move || grail_fs_sync_core::audio::metadata(&directory))
             .await
             .map_err(failure)?
             .map_err(failure)?
@@ -382,7 +331,7 @@ pub(crate) async fn catalog_session_audio_file(
 
 async fn catalog_session_audio_metadata(
     runtime: &RuntimeHandle,
-    metadata: anlg_fs_sync_core::audio::AudioFileMetadata,
+    metadata: grail_fs_sync_core::audio::AudioFileMetadata,
     session: SessionId,
     untranscribed: bool,
 ) -> Result<()> {
@@ -398,7 +347,7 @@ async fn catalog_session_audio_metadata(
                 .await
                 .map_err(failure)?;
             let delete_job = uuid::Uuid::new_v4().to_string();
-            anlg_db_app::enqueue_replaced_attachment_delete_by_id(
+            grail_db_app::enqueue_replaced_attachment_delete_by_id(
                 &mut transaction,
                 &delete_job,
                 &session,
@@ -408,7 +357,7 @@ async fn catalog_session_audio_metadata(
             )
             .await
             .map_err(failure)?;
-            let updated = anlg_db_app::update_session_audio_attachment(
+            let updated = grail_db_app::update_session_audio_attachment(
                 &mut transaction,
                 &metadata.filename,
                 &metadata.content_type,
@@ -419,7 +368,7 @@ async fn catalog_session_audio_metadata(
             )
             .await
             .map_err(failure)?;
-            let inserted = anlg_db_app::insert_session_audio_attachment(
+            let inserted = grail_db_app::insert_session_audio_attachment(
                 &mut transaction,
                 &attachment,
                 &metadata.filename,
@@ -434,7 +383,7 @@ async fn catalog_session_audio_metadata(
                 let _ = transaction.rollback().await;
                 return Err(failure("audio session is unavailable"));
             }
-            let local_state = anlg_db_app::upsert_attachment_local_state_by_id(
+            let local_state = grail_db_app::upsert_attachment_local_state_by_id(
                 &mut transaction,
                 &attachment,
                 &session,
@@ -446,7 +395,7 @@ async fn catalog_session_audio_metadata(
                 return Err(failure("audio local state row count mismatch"));
             }
             let upload_job = uuid::Uuid::new_v4().to_string();
-            anlg_db_app::enqueue_attachment_upload_by_id(
+            grail_db_app::enqueue_attachment_upload_by_id(
                 &mut transaction,
                 &upload_job,
                 &session,
@@ -487,7 +436,7 @@ pub(crate) async fn mark_session_audio_transcription_complete(
                 .await
                 .map_err(failure)?;
             if !untranscribed {
-                anlg_db_app::mark_session_audio_transcription_complete(
+                grail_db_app::mark_session_audio_transcription_complete(
                     &mut transaction,
                     &session.0,
                 )
@@ -541,13 +490,13 @@ pub(crate) async fn resolve_session_audio_eviction_sha(
         {
             return Ok(Vec::new());
         }
-        anlg_fs_sync_core::audio::primary_files_metadata(&directory).map_err(failure)
+        grail_fs_sync_core::audio::primary_files_metadata(&directory).map_err(failure)
     })
     .await
     .map_err(failure)??;
     let state = runtime
         .submit(move |services| async move {
-            anlg_db_app::get_session_audio_eviction_state(services.db.pool(), &session.0)
+            grail_db_app::get_session_audio_eviction_state(services.db.pool(), &session.0)
                 .await
                 .map_err(failure)
         })?
@@ -582,7 +531,7 @@ pub(crate) async fn begin_session_audio_unlink(
 ) -> Result<()> {
     runtime
         .submit(move |services| async move {
-            anlg_db_app::begin_session_audio_unlink(
+            grail_db_app::begin_session_audio_unlink(
                 services.db.pool(),
                 &session.0,
                 &expected_sha256,
@@ -602,7 +551,7 @@ pub(crate) async fn finish_session_audio_unlink(
 ) -> Result<()> {
     runtime
         .submit(move |services| async move {
-            anlg_db_app::finish_session_audio_unlink(
+            grail_db_app::finish_session_audio_unlink(
                 services.db.pool(),
                 &session.0,
                 &expected_sha256,
@@ -617,8 +566,8 @@ pub(crate) async fn finish_session_audio_unlink(
 
 async fn read_source_metadata(
     source: PathBuf,
-) -> Option<anlg_fs_sync_core::audio::AudioSourceMetadata> {
-    tokio::task::spawn_blocking(move || anlg_fs_sync_core::audio::source_metadata(&source).ok())
+) -> Option<grail_fs_sync_core::audio::AudioSourceMetadata> {
+    tokio::task::spawn_blocking(move || grail_fs_sync_core::audio::source_metadata(&source).ok())
         .await
         .ok()
         .flatten()
@@ -627,7 +576,7 @@ async fn read_source_metadata(
 async fn date_note(
     runtime: &RuntimeHandle,
     session: SessionId,
-    metadata: Option<anlg_fs_sync_core::audio::AudioSourceMetadata>,
+    metadata: Option<grail_fs_sync_core::audio::AudioSourceMetadata>,
     normalized: Option<PathBuf>,
     dropped: bool,
 ) {
@@ -646,7 +595,7 @@ async fn date_note(
         } else {
             normalized
                 .as_deref()
-                .and_then(|path| anlg_fs_sync_core::audio::source_metadata(path).ok())
+                .and_then(|path| grail_fs_sync_core::audio::source_metadata(path).ok())
                 .and_then(|meta| meta.duration_ms)
                 .or(metadata.duration_ms)
                 .unwrap_or(0)
@@ -684,8 +633,6 @@ pub async fn transcribe(
     cancellation: CancellationToken,
 ) -> Result<()> {
     let started_at = chrono::Utc::now();
-    let requested = std::time::Instant::now();
-    let latency_ms = || json!(requested.elapsed().as_millis() as u64);
     let digest = |audio: PathBuf| async move {
         tokio::task::spawn_blocking(move || hash_file(&audio).map(|(_, sha256)| sha256))
             .await
@@ -706,29 +653,11 @@ pub async fn transcribe(
     if cancellation.is_cancelled() {
         return Err(ServiceError::Cancelled);
     }
-    let provider_for_event = output.provider.clone();
-    let coverage = crate::telemetry::coverage_properties(output.coverage);
     let (words, hints) = stored_words(&output.response, &output.provider);
     if words.is_empty() {
-        crate::telemetry::track(
-            "transcription_failed",
-            &[
-                &[
-                    ("mode", json!("batch")),
-                    ("failure_stage", json!("persist")),
-                    ("provider", json!(provider_for_event)),
-                    ("error_code", json!("empty_transcript")),
-                    ("retryable", json!(false)),
-                    ("attempt", json!(1)),
-                    ("transcription_latency_ms", latency_ms()),
-                ][..],
-                &coverage,
-            ]
-            .concat(),
-        );
         return Err(failure(EMPTY_TRANSCRIPT));
     }
-    let saved = match runtime
+    let saved = runtime
         .submit(move |services| async move {
             save_whole_session(
                 services.db.pool(),
@@ -743,71 +672,10 @@ pub async fn transcribe(
             .await
         })?
         .receive()
-        .await
-    {
-        Ok(saved) => saved,
-        Err(error) => {
-            if !matches!(error, ServiceError::Cancelled) {
-                let [failure_stage, error_code, retryable, attempt] =
-                    crate::telemetry::failure_properties(&error, "persist");
-                crate::telemetry::track(
-                    "transcription_failed",
-                    &[
-                        &[
-                            ("mode", json!("batch")),
-                            ("provider", json!(provider_for_event)),
-                            failure_stage,
-                            error_code,
-                            retryable,
-                            attempt,
-                            ("transcription_latency_ms", latency_ms()),
-                        ][..],
-                        &coverage,
-                    ]
-                    .concat(),
-                );
-                crate::telemetry::capture_operational_error(
-                    "transcription",
-                    Some("persist"),
-                    &error.to_string(),
-                    Some(&provider_for_event),
-                    None,
-                );
-            }
-            return Err(error);
-        }
-    };
+        .await?;
     if !saved {
-        crate::telemetry::track(
-            "transcription_failed",
-            &[
-                &[
-                    ("mode", json!("batch")),
-                    ("failure_stage", json!("persist")),
-                    ("provider", json!(provider_for_event)),
-                    ("error_code", json!("truncated_replacement")),
-                    ("retryable", json!(false)),
-                    ("attempt", json!(1)),
-                    ("transcription_latency_ms", latency_ms()),
-                ][..],
-                &coverage,
-            ]
-            .concat(),
-        );
         return Err(failure(INCOMPLETE_TRANSCRIPT));
     }
-    crate::telemetry::track(
-        "transcription_completed",
-        &[
-            &[
-                ("mode", json!("batch")),
-                ("provider", json!(provider_for_event)),
-                ("transcription_latency_ms", latency_ms()),
-            ][..],
-            &coverage,
-        ]
-        .concat(),
-    );
     Ok(())
 }
 
@@ -824,15 +692,15 @@ async fn save_whole_session(
 ) -> Result<bool> {
     let session = session.0.to_string();
     let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await.map_err(failure)?;
-    let previous = anlg_db_app::load_session_batch_transcripts(&mut transaction, &session)
+    let previous = grail_db_app::load_session_batch_transcripts(&mut transaction, &session)
         .await
         .map_err(failure)?
         .into_iter()
         .map(|row| {
-            let (words, hints) = anlg_transcript::normalize_stored_transcript(
+            let (words, hints) = grail_transcript::normalize_stored_transcript(
                 &row.id,
                 serde_json::from_str(&row.words_json).unwrap_or_default(),
-                anlg_transcript::parse_stored_speaker_hints(&row.speaker_hints_json),
+                grail_transcript::parse_stored_speaker_hints(&row.speaker_hints_json),
             );
             let deltas: Vec<StoredLiveTranscriptDelta> = row
                 .pending_delta_jsons
@@ -840,8 +708,8 @@ async fn save_whole_session(
                 .filter_map(|delta| serde_json::from_str(delta).ok())
                 .collect();
             let (mut words, mut speaker_hints) =
-                anlg_transcript::materialize_live_transcript(words, hints, &deltas);
-            anlg_transcript::normalize_legacy_batch_channels(
+                grail_transcript::materialize_live_transcript(words, hints, &deltas);
+            grail_transcript::normalize_legacy_batch_channels(
                 &row.source,
                 &row.provider,
                 &mut words,
@@ -855,7 +723,7 @@ async fn save_whole_session(
             }
         })
         .collect();
-    let refined = anlg_transcript::refine_batch_transcript(BatchRefinementRequest {
+    let refined = grail_transcript::refine_batch_transcript(BatchRefinementRequest {
         words,
         hints,
         promotion: BatchTranscriptPromotion::WholeSession,
@@ -873,7 +741,7 @@ async fn save_whole_session(
         return Ok(false);
     };
     if !words.is_empty() {
-        let insert = anlg_db_app::BatchTranscriptInsert {
+        let insert = grail_db_app::BatchTranscriptInsert {
             id: uuid::Uuid::new_v4().to_string(),
             session_id: session.clone(),
             owner_user_id: String::new(),
@@ -882,15 +750,15 @@ async fn save_whole_session(
             memo: String::new(),
             provider,
             model,
-            words_json: anlg_transcript::serialize_batch_transcript_words(&words)
+            words_json: grail_transcript::serialize_batch_transcript_words(&words)
                 .map_err(failure)?,
-            speaker_hints_json: anlg_transcript::serialize_batch_transcript_hints(&speaker_hints)
+            speaker_hints_json: grail_transcript::serialize_batch_transcript_hints(&speaker_hints)
                 .map_err(failure)?,
         };
-        anlg_db_app::insert_batch_transcript(
+        grail_db_app::insert_batch_transcript(
             &mut transaction,
             &insert,
-            &anlg_db_app::BatchTranscriptReplace {
+            &grail_db_app::BatchTranscriptReplace {
                 replace_session,
                 replace_transcript_id,
             },
@@ -902,7 +770,7 @@ async fn save_whole_session(
         mark_session_audio_archive_transcribed(&mut transaction, &session, audio_sha256.as_deref())
             .await?;
     if replace_session && covered {
-        anlg_db_app::clear_incomplete_capture_markers(&mut transaction, &session)
+        grail_db_app::clear_incomplete_capture_markers(&mut transaction, &session)
             .await
             .map_err(failure)?;
     }
@@ -1057,7 +925,7 @@ pub async fn import_subtitle(
         .receive()
         .await?;
     let subtitle = tokio::task::spawn_blocking(move || {
-        anlg_listener2_core::parse_subtitle_from_path(&path).map_err(failure)
+        grail_listener2_core::parse_subtitle_from_path(&path).map_err(failure)
     })
     .await
     .map_err(failure)??;
@@ -1119,7 +987,7 @@ pub async fn delete_audio(
                 .begin_with("BEGIN IMMEDIATE")
                 .await
                 .map_err(failure)?;
-            anlg_db_app::tombstone_session_audio_attachment(
+            grail_db_app::tombstone_session_audio_attachment(
                 &mut transaction,
                 &format!("session-audio:{id}"),
                 &id,
@@ -1127,7 +995,7 @@ pub async fn delete_audio(
             .await
             .map_err(failure)?;
             transaction.commit().await.map_err(failure)?;
-            anlg_db_app::get_session_audio_eviction_state(services.db.pool(), &id)
+            grail_db_app::get_session_audio_eviction_state(services.db.pool(), &id)
                 .await
                 .map(|state| state.map(|state| state.catalog_sha256))
                 .map_err(failure)
@@ -1194,7 +1062,7 @@ async fn apply_retention(
             if untranscribed {
                 return Ok(false);
             }
-            anlg_db_app::session_audio_is_processed(pool, &session_for_check.0)
+            grail_db_app::session_audio_is_processed(pool, &session_for_check.0)
                 .await
                 .map_err(failure)
         })?
@@ -1211,7 +1079,7 @@ async fn apply_retention(
         let session_for_exempt = session.clone();
         let exempt_sha = runtime
             .submit(move |services| async move {
-                anlg_db_app::get_session_audio_retention_exempt_sha(
+                grail_db_app::get_session_audio_retention_exempt_sha(
                     services.db.pool(),
                     &session_for_exempt.0,
                 )
@@ -1535,7 +1403,6 @@ impl Uploads {
                     )
                     .await;
                     let _ = updates.unbounded_send(Update::AudioChanged);
-                    crate::telemetry::track("file_uploaded", &[("file_type", json!("audio"))]);
                     let _ = updates.unbounded_send(Update::Phase(Phase::Transcribing));
                     transcribe_and_retain(&host, session, audio, updates, cancellation).await
                 })
@@ -1675,13 +1542,6 @@ impl Uploads {
             if let Ok(cues) = reply.receive().await
                 && cues > 0
             {
-                crate::telemetry::track(
-                    "file_uploaded",
-                    &[
-                        ("file_type", json!("transcript")),
-                        ("token_count", json!(cues)),
-                    ],
-                );
                 let _ = this.update(cx, |this, cx| this.transcribed(session, false, cx));
             }
         })
@@ -1935,7 +1795,7 @@ mod tests {
     impl Fixture {
         async fn new() -> Self {
             let directory =
-                std::env::temp_dir().join(format!("anarlog-upload-{}", uuid::Uuid::new_v4()));
+                std::env::temp_dir().join(format!("grail-upload-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir(&directory).unwrap();
             let (runtime, ready) = RuntimeHandle::start(Profile {
                 database: directory.join("db.sqlite"),
@@ -2240,200 +2100,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn retention_removal_of_backed_up_audio_cancels_queued_restore_and_skips_rehydration() {
-        let fixture = Fixture::new().await;
-        let directory = fixture.audio_directory();
-        import_audio(
-            &fixture.runtime,
-            directory.clone(),
-            fixture.session.clone(),
-            fixture.wav(),
-            quiet(),
-        )
-        .await
-        .unwrap();
-
-        let session_id = fixture.session.0.to_string();
-        let attachment_id = format!("session-audio:{session_id}");
-        let object_key =
-            "11111111-1111-4111-8111-111111111111/88888888-8888-4888-8888-888888888888.anb1";
-        let words =
-            json!([{"id": "w1", "text": "hello", "start_ms": 0, "end_ms": 400, "channel": 0}])
-                .to_string();
-        let s_id = session_id.clone();
-        let att_id = attachment_id.clone();
-        fixture
-            .runtime
-            .submit(move |services| async move {
-                sqlx::query(
-                    "INSERT INTO app_settings (id, value_json) VALUES ('audio_retention', '\"none\"')",
-                )
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                sqlx::query(
-                    "INSERT INTO transcripts (id, session_id, started_at_ms, words_json)
-                     VALUES ('t1', ?, 0, ?)",
-                )
-                .bind(&s_id)
-                .bind(&words)
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                sqlx::query(
-                    "UPDATE session_attachments
-                     SET storage_kind = 'private_cloud',
-                         cloud_object_key = ?,
-                         cloud_sync_enabled = 1,
-                         metadata_json = '{\"transcript_status\":\"complete\"}'
-                     WHERE id = ?",
-                )
-                .bind(object_key)
-                .bind(&att_id)
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                sqlx::query(
-                    "INSERT INTO attachment_transfer_jobs (
-                       id, attachment_id, session_id, workspace_id, direction,
-                       expected_sha256, expected_size_bytes, object_key, phase
-                     )
-                     SELECT 'queued-restore', id, session_id, workspace_id, 'download',
-                            sha256, size_bytes, cloud_object_key, 'queued'
-                     FROM session_attachments WHERE id = ?",
-                )
-                .bind(&att_id)
-                .execute(services.db.pool())
-                .await
-                .map_err(failure)?;
-                Ok(())
-            })
-            .unwrap()
-            .receive()
-            .await
-            .unwrap();
-
-        {
-            let s_id = session_id.clone();
-            let att_id = attachment_id.clone();
-            fixture
-                .runtime
-                .submit(move |services| async move {
-                    let sha: String =
-                        sqlx::query_scalar("SELECT sha256 FROM session_attachments WHERE id = ?")
-                            .bind(&att_id)
-                            .fetch_one(services.db.pool())
-                            .await
-                            .map_err(failure)?;
-                    let mut tx = services
-                        .db
-                        .pool()
-                        .begin_with("BEGIN IMMEDIATE")
-                        .await
-                        .map_err(failure)?;
-                    anlg_db_app::set_session_audio_retention_exempt(&mut tx, &s_id, &sha)
-                        .await
-                        .map_err(failure)?;
-                    tx.commit().await.map_err(failure)
-                })
-                .unwrap()
-                .receive()
-                .await
-                .unwrap();
-        }
-        assert!(
-            !apply_retention(&fixture.runtime, directory.clone(), fixture.session.clone())
-                .await
-                .unwrap()
-        );
-        assert!(directory.join("audio.mp3").exists());
-        {
-            let s_id = session_id.clone();
-            fixture
-                .runtime
-                .submit(move |services| async move {
-                    let mut tx = services
-                        .db
-                        .pool()
-                        .begin_with("BEGIN IMMEDIATE")
-                        .await
-                        .map_err(failure)?;
-                    anlg_db_app::clear_session_audio_retention_exempt(&mut tx, &s_id)
-                        .await
-                        .map_err(failure)?;
-                    tx.commit().await.map_err(failure)
-                })
-                .unwrap()
-                .receive()
-                .await
-                .unwrap();
-        }
-
-        assert!(
-            apply_retention(&fixture.runtime, directory.clone(), fixture.session.clone())
-                .await
-                .unwrap()
-        );
-        assert!(!directory.join("audio.mp3").exists());
-
-        let s_id = session_id.clone();
-        let att_id = attachment_id.clone();
-        let (live_key, availability, queued_phase, reconciled, explicit_enqueued) = fixture
-            .runtime
-            .submit(move |services| async move {
-                let pool = services.db.pool();
-                let (live_key, availability): (String, String) = sqlx::query_as(
-                    "SELECT a.cloud_object_key, l.availability
-                     FROM session_attachments a
-                     JOIN attachment_local_state l ON l.attachment_id = a.id
-                     WHERE a.id = ? AND a.deleted_at IS NULL",
-                )
-                .bind(&att_id)
-                .fetch_one(pool)
-                .await
-                .map_err(failure)?;
-                let queued_phase: String = sqlx::query_scalar(
-                    "SELECT phase FROM attachment_transfer_jobs WHERE id = 'queued-restore'",
-                )
-                .fetch_one(pool)
-                .await
-                .map_err(failure)?;
-                let reconciled = anlg_attachment_sync_core::reconcile_transfer_jobs(pool)
-                    .await
-                    .map_err(failure)?;
-                let active_downloads: i64 = sqlx::query_scalar(
-                    "SELECT COUNT(*) FROM attachment_transfer_jobs
-                     WHERE attachment_id = ? AND direction = 'download' AND phase <> 'completed'",
-                )
-                .bind(&att_id)
-                .fetch_one(pool)
-                .await
-                .map_err(failure)?;
-                assert_eq!(active_downloads, 0);
-                let explicit_enqueued =
-                    anlg_attachment_sync_core::enqueue_attachment_hydration(pool, &s_id, &att_id)
-                        .await
-                        .map_err(failure)?;
-                Ok((
-                    live_key,
-                    availability,
-                    queued_phase,
-                    reconciled,
-                    explicit_enqueued,
-                ))
-            })
-            .unwrap()
-            .receive()
-            .await
-            .unwrap();
-        assert_eq!(live_key, object_key);
-        assert_eq!(availability, "absent");
-        assert_eq!(queued_phase, "completed");
-        assert_eq!(reconciled, 0);
-        assert!(explicit_enqueued);
-    }
-
-    #[tokio::test]
     async fn uploaded_subtitles_become_a_transcript_of_their_cues() {
         let fixture = Fixture::new().await;
         let path = fixture.directory.join("meeting.vtt");
@@ -2616,73 +2282,6 @@ mod tests {
             .await;
         assert_eq!(rows[0]["status"], "complete");
         assert!(rows[0]["untranscribed"].is_null());
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn an_uploaded_transcript_leaves_audio_synced_while_it_was_read_untranscribed() {
-        let fixture = Fixture::new().await;
-        let audio = fixture.audio_directory().join("audio.wav");
-        std::fs::create_dir_all(fixture.audio_directory()).unwrap();
-        std::fs::copy(fixture.wav(), &audio).unwrap();
-        catalog_session_audio_file(&fixture.runtime, audio, fixture.session.clone(), false)
-            .await
-            .unwrap();
-        let path = fixture.directory.join("meeting.srt");
-        assert!(
-            crate::platform::process::command("mkfifo")
-                .arg(&path)
-                .status()
-                .unwrap()
-                .success()
-        );
-        let (reading, reader_opened) = std::sync::mpsc::channel();
-        let (synced, sync_done) = std::sync::mpsc::channel::<()>();
-        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (pipe, finished) = (path.clone(), done.clone());
-        let writer = std::thread::spawn(move || {
-            let mut first = true;
-            loop {
-                let Ok(mut writer) = std::fs::OpenOptions::new().write(true).open(&pipe) else {
-                    return;
-                };
-                if finished.load(std::sync::atomic::Ordering::SeqCst) {
-                    return;
-                }
-                if std::mem::take(&mut first) {
-                    let _ = reading.send(());
-                    let _ = sync_done.recv();
-                }
-                let _ = std::io::Write::write_all(
-                    &mut writer,
-                    b"1\n00:00:01,000 --> 00:00:02,000\nHello.\n",
-                );
-            }
-        });
-        let (runtime, session, pipe) = (
-            fixture.runtime.clone(),
-            fixture.session.clone(),
-            path.clone(),
-        );
-        let import = tokio::spawn(async move { import_subtitle(&runtime, session, pipe).await });
-        tokio::task::spawn_blocking(move || reader_opened.recv().unwrap())
-            .await
-            .unwrap();
-        fixture
-            .rows("UPDATE session_attachments SET sha256 = 'newer-version', metadata_json = json_set(metadata_json, '$.untranscribed_audio', json('true')) WHERE session_id = ? AND source_type = 'session_audio'")
-            .await;
-        synced.send(()).unwrap();
-        assert_eq!(import.await.unwrap().unwrap(), 1);
-        done.store(true, std::sync::atomic::Ordering::SeqCst);
-        let reader = std::fs::File::open(&path).unwrap();
-        writer.join().unwrap();
-        drop(reader);
-
-        let rows = fixture
-            .rows("SELECT json_extract(metadata_json, '$.transcript_status') AS status, json_extract(metadata_json, '$.untranscribed_audio') AS untranscribed FROM session_attachments WHERE session_id = ? AND source_type = 'session_audio'")
-            .await;
-        assert_eq!(rows[0]["status"], "processing");
-        assert_eq!(rows[0]["untranscribed"], 1);
     }
 
     #[tokio::test]
@@ -3370,11 +2969,11 @@ mod tests {
     impl Busy {
         fn new(cx: &mut gpui::TestAppContext) -> Self {
             struct Vault(PathBuf);
-            impl anlg_storage::StorageRuntime for Vault {
-                fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+            impl grail_storage::StorageRuntime for Vault {
+                fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                     Ok(self.0.clone())
                 }
-                fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+                fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                     Ok(self.0.clone())
                 }
             }
@@ -3393,7 +2992,7 @@ mod tests {
                 Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) }));
             let capture = super::super::capture::CaptureService::spawn(
                 runtime.clone(),
-                Arc::new(anlg_audio_mock::MockAudio::new(1)),
+                Arc::new(grail_audio_mock::MockAudio::new(1)),
                 Arc::new(Vault(directory.path().to_path_buf())),
                 resolver,
             )

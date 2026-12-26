@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use anlg_storage::global::compute_default_base_in;
+use grail_storage::global::compute_default_base_in;
 
 use crate::channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
 
@@ -159,23 +159,23 @@ mod tests {
         for (channel, base, database_dir, local_data_dir) in [
             (
                 Channel::Dev,
-                "com.hyprnote.dev",
-                "com.hyprnote.dev",
-                "com.hyprnote.dev",
+                "com.grail.dev",
+                "com.grail.dev",
+                "com.grail.dev",
             ),
             (
                 Channel::Staging,
-                "com.hyprnote.staging",
-                "com.hyprnote.staging",
-                "com.hyprnote.staging",
+                "com.grail.staging",
+                "com.grail.staging",
+                "com.grail.staging",
             ),
             (
                 Channel::Nightly,
-                "com.hyprnote.nightly",
-                "anarlog",
-                "com.hyprnote.nightly",
+                "com.grail.nightly",
+                "grail",
+                "com.grail.nightly",
             ),
-            (Channel::Stable, "anarlog", "anarlog", "com.hyprnote.stable"),
+            (Channel::Stable, "grail", "grail", "com.grail.stable"),
         ] {
             let locations = Locations::resolve_in(
                 data.path(),
@@ -200,7 +200,7 @@ mod tests {
         assert_eq!(LAUNCH_LOCK_FILENAME, "launch.lock");
         assert_eq!(
             channel_lock_filename(STABLE_IDENTIFIER),
-            "com.hyprnote.stable.running.lock"
+            "com.grail.stable.running.lock"
         );
         assert_eq!(DB_RESET_MARKER, "app.db.reset-requested");
         assert_eq!(STORE_FILENAME, "store.json");
@@ -234,10 +234,10 @@ mod tests {
             assert_eq!(locations.database_dir, bundle_dir, "{identifier}");
         }
 
-        std::fs::create_dir(data.path().join("anarlog")).unwrap();
-        std::fs::write(data.path().join("anarlog").join(DB_FILENAME), "").unwrap();
+        std::fs::create_dir(data.path().join("grail")).unwrap();
+        std::fs::write(data.path().join("grail").join(DB_FILENAME), "").unwrap();
         let stable = Locations::resolve_in(data.path(), local.path(), STABLE_IDENTIFIER, false);
-        assert_eq!(relative(data.path(), &stable.database_dir), "anarlog");
+        assert_eq!(relative(data.path(), &stable.database_dir), "grail");
     }
 
     #[test]

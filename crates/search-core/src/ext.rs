@@ -62,8 +62,8 @@ fn create_index_writer(index: &Index) -> tantivy::Result<tantivy::IndexWriter> {
     )
 }
 
-pub fn detect_language(text: &str) -> anlg_language::Language {
-    anlg_language::detect(text)
+pub fn detect_language(text: &str) -> grail_language::Language {
+    grail_language::detect(text)
 }
 
 pub fn parse_query_parts(query: &str) -> (Vec<&str>, Vec<&str>) {

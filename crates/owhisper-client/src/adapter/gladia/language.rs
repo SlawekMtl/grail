@@ -1,5 +1,5 @@
 use crate::adapter::{LanguageQuality, LanguageSupport};
-use anlg_language::ISO639;
+use grail_language::ISO639;
 
 pub(super) const SUPPORTED_LANGUAGES: &[&str] = &[
     "af", "sq", "am", "ar", "hy", "as", "az", "ba", "eu", "be", "bn", "bs", "br", "bg", "ca", "zh",
@@ -13,14 +13,14 @@ pub(super) const SUPPORTED_LANGUAGES: &[&str] = &[
 
 pub(super) const SOLARIA_3_LANGUAGES: &[&str] = &["de", "en", "es", "fr", "it"];
 
-pub(super) fn provider_code(language: &anlg_language::Language) -> &str {
+pub(super) fn provider_code(language: &grail_language::Language) -> &str {
     match language.iso639() {
         ISO639::Jv => "jw",
         _ => language.iso639().code(),
     }
 }
 
-pub(super) fn single_language_support(language: &anlg_language::Language) -> LanguageSupport {
+pub(super) fn single_language_support(language: &grail_language::Language) -> LanguageSupport {
     let code = provider_code(language);
     if SUPPORTED_LANGUAGES.contains(&code) {
         LanguageSupport::Supported {
@@ -31,7 +31,7 @@ pub(super) fn single_language_support(language: &anlg_language::Language) -> Lan
     }
 }
 
-pub(super) fn solaria_3_language_support(language: &anlg_language::Language) -> LanguageSupport {
+pub(super) fn solaria_3_language_support(language: &grail_language::Language) -> LanguageSupport {
     let code = language.iso639().code();
     if SOLARIA_3_LANGUAGES.contains(&code) {
         LanguageSupport::Supported {

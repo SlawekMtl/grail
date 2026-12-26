@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use anlg_audio_utils::Source;
-use anlg_mp3::StereoStreamEncoder;
+use grail_audio_utils::Source;
+use grail_mp3::StereoStreamEncoder;
 use ractor::ActorProcessingErr;
 
 use super::super::SAMPLE_RATE;
@@ -945,7 +945,7 @@ fn is_recovery_partial_name(name: &str) -> bool {
 }
 
 fn partial_is_unreadable(path: &Path) -> bool {
-    anlg_audio_utils::source_from_path(path).is_err()
+    grail_audio_utils::source_from_path(path).is_err()
 }
 
 fn recover_partial_chunks(session_dir: &Path) -> std::io::Result<()> {
@@ -976,7 +976,7 @@ fn recover_partial_chunks(session_dir: &Path) -> std::io::Result<()> {
         ) else {
             continue;
         };
-        let source = match anlg_audio_utils::source_from_path(entry.path()) {
+        let source = match grail_audio_utils::source_from_path(entry.path()) {
             Ok(source) => source,
             Err(error) => {
                 tracing::warn!(?error, path = ?entry.path(), "partial_audio_unreadable");
@@ -1212,7 +1212,7 @@ mod tests {
         assert_eq!(chunks.len(), 1);
         assert_eq!((chunks[0].start_ms, chunks[0].end_ms), (0, 60_000));
         let wav = dir.path().join("decoded.wav");
-        anlg_mp3::decode_to_wav(Path::new(&chunks[0].path), &wav).unwrap();
+        grail_mp3::decode_to_wav(Path::new(&chunks[0].path), &wav).unwrap();
         assert!(hound::WavReader::open(wav).unwrap().duration() >= SAMPLE_RATE * 59);
         acknowledge_recovery_chunk(dir.path(), &chunks[0].id).unwrap();
         sink.finish().unwrap();
@@ -1269,7 +1269,7 @@ mod tests {
         let chunks = list_recovery_chunks(dir.path()).unwrap();
         assert_eq!(chunks.len(), 1);
         let wav = dir.path().join("decoded.wav");
-        anlg_mp3::decode_to_wav(Path::new(&chunks[0].path), &wav).unwrap();
+        grail_mp3::decode_to_wav(Path::new(&chunks[0].path), &wav).unwrap();
         assert!(hound::WavReader::open(wav).unwrap().duration() >= SAMPLE_RATE * 59);
         sink.finish().unwrap();
     }
@@ -1380,7 +1380,7 @@ mod tests {
         assert_eq!(chunks.len(), 3);
         assert_eq!(chunks[2].start_ms, 120_000);
         let wav = dir.path().join("archive.wav");
-        anlg_mp3::decode_to_wav(&dir.path().join("audio.mp3"), &wav).unwrap();
+        grail_mp3::decode_to_wav(&dir.path().join("audio.mp3"), &wav).unwrap();
         assert!(hound::WavReader::open(wav).unwrap().duration() >= SAMPLE_RATE * 149);
     }
 
@@ -1542,7 +1542,7 @@ mod tests {
             (3_660_000, 3_661_000)
         );
         let decoded = dir.path().join("tail.wav");
-        anlg_mp3::decode_to_wav(Path::new(&chunks[0].path), &decoded).unwrap();
+        grail_mp3::decode_to_wav(Path::new(&chunks[0].path), &decoded).unwrap();
         assert!(hound::WavReader::open(decoded).unwrap().duration() >= SAMPLE_RATE);
     }
 
@@ -1596,7 +1596,7 @@ mod tests {
         assert_eq!(chunks[1].audio_start_ms, 58_000);
         assert!((69_000..=70_100).contains(&chunks[1].end_ms));
         assert!(
-            anlg_audio_utils::source_from_path(&chunks[1].path)
+            grail_audio_utils::source_from_path(&chunks[1].path)
                 .unwrap()
                 .count()
                 > 0

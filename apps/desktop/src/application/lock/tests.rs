@@ -404,11 +404,7 @@ fn workspace_shortcuts_work_after_unlocking_app_over_a_locked_note(cx: &mut Test
     });
     cx.run_until_parked();
 
-    let sidebar_shortcut = if cfg!(target_os = "macos") {
-        "cmd-\\"
-    } else {
-        "ctrl-\\"
-    };
+    let sidebar_shortcut = "ctrl-\\";
     let dispatch_shortcut = |cx: &mut TestAppContext| -> gpui::DispatchEventResult {
         let keystroke = gpui::Keystroke::parse(sidebar_shortcut).unwrap();
         cx.update(|cx| {
@@ -588,7 +584,7 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
         meeting::{
             MeetingServices,
             capture::{CAPTURE_TEST_LOCK, CaptureConfig, CaptureService, StartResolver},
-            config::{CloudAccess, ProviderServices},
+            config::ProviderServices,
             model::Retention,
             playback::Playback,
             recovery,
@@ -599,11 +595,11 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
     };
 
     struct TestStorage(PathBuf);
-    impl anlg_storage::StorageRuntime for TestStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestStorage {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
     }
@@ -693,10 +689,13 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
                         }]
                     }]
                 }
-            })
-            .to_string();
+            });
+            let body = format!(
+                "event: batch\ndata: {}\n\n",
+                json!({"type": "result", "response": body})
+            );
             let response = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
             let _ = stream.write_all(response.as_bytes());
@@ -727,11 +726,10 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
 
     sql(
         "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES
-            ('current_stt_provider', '\"deepgram\"'),
-            ('current_stt_model', '\"nova-3\"'),
-            ('spoken_languages', '\"[\\\"en\\\"]\"'),
-            ('ai_provider:stt:deepgram', ?)",
-        vec![json!(json!({"base_url": server_url}).to_string())],
+            ('current_stt_provider', '\"local_file\"'),
+            ('current_stt_model', '\"whisper-small\"'),
+            ('spoken_languages', '\"[\\\"en\\\"]\"')",
+        vec![],
     );
 
     let ok_session = block_on(
@@ -801,16 +799,6 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
 
     let providers = ProviderServices {
         runtime: runtime.clone(),
-        api_url: server_url.clone(),
-        cloud: Arc::new(|| {
-            Box::pin(async {
-                Ok(CloudAccess {
-                    access_token: "fixture-token".into(),
-                    user_id: "fixture-owner".into(),
-                    is_paid: true,
-                })
-            })
-        }),
         local: {
             let url = server_url.clone();
             Arc::new(move |_| {
@@ -819,10 +807,6 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
             })
         },
         on_device: Arc::new(|| Box::pin(async { Default::default() })),
-        secret: Arc::new(|_, _| Box::pin(async { Ok(Some("fixture-key".into())) })),
-        secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-        subscription_coordinator: Default::default(),
-        antigravity: None,
     };
 
     let start_resolver: StartResolver = {
@@ -831,12 +815,12 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
             let recovery = recovery.clone();
             Box::pin(async move {
                 Ok(CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -860,7 +844,7 @@ fn revealing_locked_note_resumes_deferred_recovery_and_unblocks_recording() {
     };
     let capture = CaptureService::spawn(
         runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(TestStorage(vault.clone())),
         start_resolver,
     )
@@ -1035,7 +1019,7 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
         meeting::{
             MeetingServices,
             capture::{CAPTURE_TEST_LOCK, CaptureConfig, CaptureService, StartResolver},
-            config::{CloudAccess, ProviderServices},
+            config::ProviderServices,
             model::Retention,
             playback::Playback,
             retention::session_directory,
@@ -1045,11 +1029,11 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
     };
 
     struct TestStorage(PathBuf);
-    impl anlg_storage::StorageRuntime for TestStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestStorage {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
     }
@@ -1145,22 +1129,8 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
 
     let providers = ProviderServices {
         runtime: runtime.clone(),
-        api_url: "http://127.0.0.1:1".into(),
-        cloud: Arc::new(|| {
-            Box::pin(async {
-                Ok(CloudAccess {
-                    access_token: "fixture-token".into(),
-                    user_id: "fixture-owner".into(),
-                    is_paid: true,
-                })
-            })
-        }),
         local: Arc::new(|_| Box::pin(async { Ok("http://127.0.0.1:1".into()) })),
         on_device: Arc::new(|| Box::pin(async { Default::default() })),
-        secret: Arc::new(|_, _| Box::pin(async { Ok(Some("fixture-key".into())) })),
-        secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-        subscription_coordinator: Default::default(),
-        antigravity: None,
     };
     let start_resolver: StartResolver = {
         let recovery = providers.recovery_resolver();
@@ -1168,12 +1138,12 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
             let recovery = recovery.clone();
             Box::pin(async move {
                 Ok(CaptureConfig {
-                    params: anlg_listener_core::actors::SessionParams {
+                    params: grail_listener_core::actors::SessionParams {
                         session_id: session.0.to_string(),
                         retain_audio: Some(true),
                         languages: Vec::new(),
                         onboarding: false,
-                        transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                        transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                         model: "fixture-batch".into(),
                         base_url: "http://127.0.0.1:1".into(),
                         api_key: String::new(),
@@ -1197,7 +1167,7 @@ fn permanent_unlock_keeps_discard_toast_across_app_relock() {
     };
     let capture = CaptureService::spawn(
         runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(TestStorage(vault.clone())),
         start_resolver,
     )
@@ -1471,11 +1441,11 @@ fn a_note_relocks_once_its_capture_ends_even_if_a_newer_one_started(cx: &mut Tes
     };
 
     struct TestStorage(PathBuf);
-    impl anlg_storage::StorageRuntime for TestStorage {
-        fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for TestStorage {
+        fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
-        fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
             Ok(self.0.clone())
         }
     }
@@ -1499,12 +1469,12 @@ fn a_note_relocks_once_its_capture_ends_even_if_a_newer_one_started(cx: &mut Tes
     let start_resolver: StartResolver = Arc::new(|session| {
         Box::pin(async move {
             Ok(CaptureConfig {
-                params: anlg_listener_core::actors::SessionParams {
+                params: grail_listener_core::actors::SessionParams {
                     session_id: session.0.to_string(),
                     retain_audio: Some(true),
                     languages: Vec::new(),
                     onboarding: false,
-                    transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                    transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                     model: "fixture-batch".into(),
                     base_url: "http://127.0.0.1:1".into(),
                     api_key: String::new(),
@@ -1527,7 +1497,7 @@ fn a_note_relocks_once_its_capture_ends_even_if_a_newer_one_started(cx: &mut Tes
     });
     let capture = CaptureService::spawn(
         runtime.clone(),
-        Arc::new(anlg_audio_mock::MockAudio::new(1)),
+        Arc::new(grail_audio_mock::MockAudio::new(1)),
         Arc::new(TestStorage(vault.clone())),
         start_resolver,
     )

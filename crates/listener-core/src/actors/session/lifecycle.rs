@@ -8,9 +8,9 @@ use crate::{ListenerRuntime, SessionLifecycleEvent};
 
 pub(crate) fn configure_sentry_session_context(params: &SessionParams) {
     sentry::configure_scope(|scope| {
-        scope.set_tag("anarlog.session.id", &params.session_id);
+        scope.set_tag("grail.session.id", &params.session_id);
         scope.set_tag(
-            "anarlog.session.type",
+            "grail.session.type",
             if params.onboarding {
                 "onboarding"
             } else {
@@ -20,27 +20,27 @@ pub(crate) fn configure_sentry_session_context(params: &SessionParams) {
 
         let mut session_context = BTreeMap::new();
         session_context.insert(
-            "anarlog.session.id".to_string(),
+            "grail.session.id".to_string(),
             params.session_id.clone().into(),
         );
         session_context.insert(
-            "anarlog.gen_ai.request.model".to_string(),
+            "grail.gen_ai.request.model".to_string(),
             params.model.clone().into(),
         );
         session_context.insert(
-            "anarlog.session.transcription_mode".to_string(),
+            "grail.session.transcription_mode".to_string(),
             format!("{:?}", params.transcription_mode).into(),
         );
         session_context.insert(
-            "anarlog.session.onboarding".to_string(),
+            "grail.session.onboarding".to_string(),
             params.onboarding.into(),
         );
         session_context.insert(
-            "anarlog.session.language_codes".to_string(),
+            "grail.session.language_codes".to_string(),
             format!("{:?}", params.languages).into(),
         );
         scope.set_context(
-            "anarlog.session",
+            "grail.session",
             sentry::protocol::Context::Other(session_context),
         );
     });
@@ -48,9 +48,9 @@ pub(crate) fn configure_sentry_session_context(params: &SessionParams) {
 
 pub(crate) fn clear_sentry_session_context() {
     sentry::configure_scope(|scope| {
-        scope.remove_tag("anarlog.session.id");
-        scope.remove_tag("anarlog.session.type");
-        scope.remove_context("anarlog.session");
+        scope.remove_tag("grail.session.id");
+        scope.remove_tag("grail.session.type");
+        scope.remove_context("grail.session");
     });
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn emit_session_ended(
     );
 
     if let Some(reason) = failure_reason {
-        tracing::info!(anarlog.session.stop_reason = %reason, "session_stopped");
+        tracing::info!(grail.session.stop_reason = %reason, "session_stopped");
     } else {
         tracing::info!("session_stopped");
     }

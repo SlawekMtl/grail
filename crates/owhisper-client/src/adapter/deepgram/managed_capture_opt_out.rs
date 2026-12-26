@@ -1,4 +1,4 @@
-use anlg_ws_client::client::WebSocketConnectPolicy;
+use grail_ws_client::client::WebSocketConnectPolicy;
 use owhisper_interface::ListenParams;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -11,7 +11,7 @@ fn capture_params() -> ListenParams {
     ListenParams {
         model: Some("nova-3".into()),
         channels: 2,
-        languages: vec![anlg_language::ISO639::En.into()],
+        languages: vec![grail_language::ISO639::En.into()],
         ..Default::default()
     }
 }

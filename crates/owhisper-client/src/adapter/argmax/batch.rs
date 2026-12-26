@@ -2,7 +2,7 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anlg_audio_utils::{
+use grail_audio_utils::{
     Source, f32_to_i16_bytes, for_each_resampled_channel_block, source_from_path,
 };
 use futures_util::StreamExt;
@@ -27,7 +27,7 @@ impl BatchSttAdapter for ArgmaxAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         ArgmaxAdapter::is_supported_languages_batch(languages, model)
@@ -110,7 +110,7 @@ struct PreparedLinear16 {
 #[derive(Debug, thiserror::Error)]
 enum PrepareLinear16Error {
     #[error(transparent)]
-    Audio(#[from] anlg_audio_utils::Error),
+    Audio(#[from] grail_audio_utils::Error),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -158,7 +158,7 @@ fn write_linear16<S, W>(
     sample_rate: u32,
     layout: ChannelLayout,
     writer: &mut W,
-) -> Result<anlg_audio_utils::ResampledAudioInfo, PrepareLinear16Error>
+) -> Result<grail_audio_utils::ResampledAudioInfo, PrepareLinear16Error>
 where
     S: Source,
     W: Write,
@@ -278,10 +278,10 @@ impl ArgmaxAdapter {
     }
 }
 
-fn connect_error(error: anlg_ws_client::Error) -> Error {
+fn connect_error(error: grail_ws_client::Error) -> Error {
     let retryable = match &error {
-        anlg_ws_client::Error::ConnectFailed { retryable, .. } => *retryable,
-        anlg_ws_client::Error::InvalidRequest { .. } => false,
+        grail_ws_client::Error::ConnectFailed { retryable, .. } => *retryable,
+        grail_ws_client::Error::InvalidRequest { .. } => false,
         _ => true,
     };
     Error::ProviderFailure {
@@ -513,7 +513,7 @@ mod tests {
                 &server.uri(),
                 "test-key",
                 &ListenParams::default(),
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
                 None,
             )
             .await
@@ -546,7 +546,7 @@ mod tests {
             &server.uri(),
             "test-key",
             &ListenParams::default(),
-            anlg_data::english_1::AUDIO_PATH.into(),
+            grail_data::english_1::AUDIO_PATH.into(),
         )
         .await
         .unwrap();

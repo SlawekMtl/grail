@@ -24,14 +24,12 @@ enum LoadState {
 pub struct ModelsChanged;
 
 struct ModelTab {
-    language: bool,
     draft: Option<Arc<str>>,
 }
 
 impl ModelTab {
     fn lists(&self, panel: &Panel, id: &str) -> bool {
-        super::models::ModelService::is_language_model(id) == self.language
-            && (self.draft.as_deref() == Some(id) || on_disk_or_downloading(panel, id))
+        self.draft.as_deref() == Some(id) || on_disk_or_downloading(panel, id)
     }
 }
 
@@ -40,7 +38,7 @@ fn on_disk_or_downloading(panel: &Panel, id: &str) -> bool {
         operation.target_id.as_deref() == Some(id)
             && matches!(
                 operation.action,
-                Action::DeleteModel | Action::StopModel | Action::CancelDownload
+                Action::DeleteModel | Action::CancelDownload
             )
     })
 }
@@ -56,7 +54,6 @@ pub struct LocalSettingsView {
     load_state: LoadState,
     confirmation: Option<Operation>,
     suspended: bool,
-    permission_statuses: BTreeMap<String, String>,
     model_tab: Option<ModelTab>,
 }
 
@@ -82,7 +79,6 @@ impl LocalSettingsView {
             load_state: LoadState::Idle,
             confirmation: None,
             suspended: false,
-            permission_statuses: BTreeMap::new(),
             model_tab: None,
         };
         view.reload(cx);
@@ -135,18 +131,11 @@ impl LocalSettingsView {
         self.load(LoadState::Foreground, cx);
     }
 
-    pub fn show_models(&mut self, language: bool, cx: &mut Context<Self>) {
-        if self
-            .model_tab
-            .as_ref()
-            .is_some_and(|tab| tab.language == language)
-        {
+    pub fn show_models(&mut self, cx: &mut Context<Self>) {
+        if self.model_tab.is_some() {
             return;
         }
-        self.model_tab = Some(ModelTab {
-            language,
-            draft: None,
-        });
+        self.model_tab = Some(ModelTab { draft: None });
         self.confirmation = None;
         cx.notify();
     }
@@ -160,7 +149,6 @@ impl LocalSettingsView {
             .iter()
             .filter(|row| {
                 !tab.lists(panel, &row.id)
-                    && super::models::ModelService::is_language_model(&row.id) == tab.language
                     && panel.operations.iter().any(|operation| {
                         operation.target_id.as_deref() == Some(row.id.as_ref())
                             && operation.action == Action::DownloadModel
@@ -234,31 +222,6 @@ impl LocalSettingsView {
                                 field.value.clone()
                             });
                         }
-                        if this.surface == Surface::Permissions {
-                            for row in panel.rows.iter() {
-                                if row.id.as_ref() == "screen_recording" {
-                                    continue;
-                                }
-                                let status = permission_status_label(&row.detail);
-                                let changed = this
-                                    .permission_statuses
-                                    .get(row.id.as_ref())
-                                    .map(String::as_str)
-                                    != Some(status);
-                                if changed {
-                                    this.permission_statuses
-                                        .insert(row.id.to_string(), status.to_owned());
-                                    crate::telemetry::track(
-                                        "permission_resolved",
-                                        &[
-                                            ("permission", serde_json::json!(row.id.as_ref())),
-                                            ("status", serde_json::json!(status)),
-                                            ("entry_point", serde_json::json!("settings")),
-                                        ],
-                                    );
-                                }
-                            }
-                        }
                         let panel_changed = this.panel.as_ref() != Some(&panel);
                         let error_changed = !this.error.is_empty();
                         this.panel = Some(panel);
@@ -327,14 +290,6 @@ impl LocalSettingsView {
                     return;
                 }
                 match result {
-                    Ok(Outcome::OpenSession(id)) => cx.emit(ProductEvent::OpenSession(id)),
-                    Ok(Outcome::IdentityChanged(scope)) => {
-                        this.scope = scope.clone();
-                        this.panel = None;
-                        this.fields.clear();
-                        cx.emit(scope);
-                        this.reload(cx);
-                    }
                     Ok(Outcome::Refresh) => {
                         if this.surface == Surface::Models {
                             cx.emit(ModelsChanged);
@@ -351,23 +306,8 @@ impl LocalSettingsView {
     }
 }
 
-fn permission_action(id: &str, detail: &str, granted: bool) -> &'static str {
-    let denied = cfg!(target_os = "macos") && detail != crate::platform::permissions::NOT_REQUESTED;
-    if granted || denied || id == "accessibility" {
-        "settings"
-    } else {
-        "request"
-    }
-}
-
-fn permission_status_label(detail: &str) -> &'static str {
-    if detail == super::PERMISSION_ALLOWED || detail == super::PERMISSION_NOT_REQUIRED {
-        "authorized"
-    } else if detail == crate::platform::permissions::NOT_REQUESTED {
-        "neverRequested"
-    } else {
-        "denied"
-    }
+fn permission_action(granted: bool) -> &'static str {
+    if granted { "settings" } else { "request" }
 }
 
 impl LocalSettingsView {
@@ -375,15 +315,14 @@ impl LocalSettingsView {
         let busy = self.gate.busy();
         let row = |id: &'static str, cx: &mut Context<Self>| {
             let found = panel.rows.iter().find(|row| row.id.as_ref() == id)?;
-            let granted = found.detail.as_ref() == super::PERMISSION_ALLOWED
-                || found.detail.as_ref() == super::PERMISSION_NOT_REQUIRED;
-            let action = permission_action(id, &found.detail, granted);
+            let granted = found.detail.as_ref() == super::PERMISSION_ALLOWED;
+            let action = permission_action(granted);
             let operation = panel
                 .operations
                 .iter()
                 .find(|operation| operation.id.as_ref() == format!("{id}:{action}"))
                 .cloned();
-            let warning = !granted && id != "screen_recording";
+            let warning = !granted;
             let tint = if warning {
                 gpui::rgb(0xef4444).into()
             } else {
@@ -458,27 +397,8 @@ impl LocalSettingsView {
                                 )
                             })
                             .when_some(operation.filter(|_| !busy), |view, operation| {
-                                let prev = permission_status_label(&found.detail);
-                                let action_name = if action == "settings" {
-                                    "open_settings"
-                                } else {
-                                    "request"
-                                };
                                 view.cursor_pointer().on_click(cx.listener(
-                                    move |this, _, _, cx| {
-                                        if id != "screen_recording" {
-                                            crate::telemetry::track(
-                                                "permission_requested",
-                                                &[
-                                                    ("permission", serde_json::json!(id)),
-                                                    ("previous_status", serde_json::json!(prev)),
-                                                    ("entry_point", serde_json::json!("settings")),
-                                                    ("action", serde_json::json!(action_name)),
-                                                ],
-                                            );
-                                        }
-                                        this.choose(operation.clone(), cx)
-                                    },
+                                    move |this, _, _, cx| this.choose(operation.clone(), cx),
                                 ))
                             }),
                     ),
@@ -514,25 +434,7 @@ impl LocalSettingsView {
                 .flatten()
                 .collect(),
         );
-        div()
-            .flex()
-            .flex_col()
-            .gap_8()
-            .child(audio)
-            .when(cfg!(target_os = "macos"), |view| {
-                view.children(card(
-                    "accessibility-permission",
-                    row("accessibility", cx).into_iter().collect(),
-                ))
-                .child(group(
-                    "other-permissions",
-                    "OTHERS",
-                    [row("calendar", cx), row("screen_recording", cx)]
-                        .into_iter()
-                        .flatten()
-                        .collect(),
-                ))
-            })
+        div().flex().flex_col().gap_8().child(audio)
     }
 }
 
@@ -671,69 +573,6 @@ impl Render for LocalSettingsView {
                     ));
                 }
                 view = view.child(line);
-            }
-            if self.surface == Surface::Exports {
-                view = view.child(
-                    div().flex().gap_2().children(
-                        ["pdf", "txt", "md", "org", "json"]
-                            .into_iter()
-                            .map(|format| {
-                                let selected = self
-                                    .fields
-                                    .get("format")
-                                    .is_some_and(|v| v.as_ref() == format);
-                                div()
-                                    .id(format)
-                                    .a11y_radio(format.to_uppercase(), selected)
-                                    .px_3()
-                                    .py_2()
-                                    .rounded(radius::FULL)
-                                    .border_1()
-                                    .border_color(colors.border)
-                                    .when(selected, |v| v.bg(colors.accent))
-                                    .child(format.to_uppercase())
-                                    .when(!busy, |v| {
-                                        v.cursor_pointer().on_click(cx.listener(
-                                            move |this, _, _, cx| {
-                                                this.fields.insert("format".into(), format.into());
-                                                cx.notify();
-                                            },
-                                        ))
-                                    })
-                            }),
-                    ),
-                );
-                for (key, label) in [
-                    ("memo", "Include memo"),
-                    ("summary", "Include summary"),
-                    ("transcript", "Include transcript"),
-                ] {
-                    let selected = self.fields.get(key).is_some_and(|v| v.as_ref() == "true");
-                    view = view.child(
-                        div()
-                            .id(key)
-                            .a11y_checkbox(label, selected)
-                            .flex()
-                            .gap_2()
-                            .text_sm()
-                            .child(if selected { "☑" } else { "☐" })
-                            .child(label)
-                            .when(!busy, |v| {
-                                v.cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.fields.insert(
-                                            key.into(),
-                                            if selected {
-                                                "false".into()
-                                            } else {
-                                                "true".into()
-                                            },
-                                        );
-                                        cx.notify();
-                                    }))
-                            }),
-                    );
-                }
             }
             view = view.when(self.model_tab.is_none(), |view| {
                 view.child(
@@ -952,28 +791,6 @@ mod tests {
     }
 
     #[test]
-    fn a_denied_permission_opens_system_settings_instead_of_a_prompt_that_cannot_show() {
-        let expected = if cfg!(target_os = "macos") {
-            "settings"
-        } else {
-            "request"
-        };
-        for (id, denied) in [
-            ("microphone", "Microphone access denied in System Settings"),
-            (
-                "screen_recording",
-                "Enable Screen Recording for Grail in System Settings",
-            ),
-        ] {
-            assert_eq!(super::permission_action(id, denied, false), expected);
-            assert_eq!(
-                super::permission_action(id, NOT_REQUESTED, false),
-                "request"
-            );
-        }
-    }
-
-    #[test]
     fn idle_polling_skips_redraws_until_changed_and_manual_refresh_clears_loading() {
         let services = Arc::new(StubProductServices::new(sample_panel("Installed")));
         let (window, notifications) = open_observed_view(services.clone(), Surface::Models);
@@ -1031,44 +848,8 @@ mod tests {
     }
 
     #[test]
-    fn switching_model_tabs_drops_a_delete_waiting_for_confirmation() {
-        let mut panel = sample_panel("Downloaded");
-        panel.operations = Arc::from([crate::product::local::operation(
-            "model-1:delete",
-            "Delete",
-            crate::product::services::Action::DeleteModel,
-            Some("model-1"),
-        )]);
-        let services = Arc::new(StubProductServices::new(panel));
-        let (window, _) = open_observed_view(services, Surface::Models);
-        window.update_view(|view, _, cx| view.show_models(false, cx));
-        let tree = window.draw_tree();
-        window.press(tree.find(Role::Button, "Delete").id);
-        assert!(
-            window
-                .draw_tree()
-                .try_find(Role::Button, "Confirm")
-                .is_some()
-        );
-
-        window.update_view(|view, _, cx| view.show_models(true, cx));
-        assert!(
-            window
-                .draw_tree()
-                .try_find(Role::Button, "Confirm")
-                .is_none()
-        );
-
-        window.update_view(|view, _, _| view.suspend());
-    }
-
-    #[test]
     fn permissions_idle_polling_skips_redraws_until_a_grant_changes() {
-        let (id, title) = if cfg!(target_os = "macos") {
-            ("screen_recording", "Screen recording (optional)")
-        } else {
-            ("microphone", "Microphone")
-        };
+        let (id, title) = ("microphone", "Microphone");
         let make_panel = |detail: &str| Panel {
             scope: Scope::default(),
             status: "".into(),

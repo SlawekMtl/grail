@@ -811,14 +811,9 @@ impl TextInput {
                 _ => {}
             }
         }
-        let word = if cfg!(target_os = "macos") {
-            modifiers.alt
-        } else {
-            modifiers.control
-        };
-        let line = cfg!(target_os = "macos") && modifiers.platform;
+        let word = modifiers.control;
         let keep_preferred_x =
-            self.multiline && matches!(event.keystroke.key.as_str(), "up" | "down") && !line;
+            self.multiline && matches!(event.keystroke.key.as_str(), "up" | "down");
         if !keep_preferred_x {
             self.preferred_x = None;
         }
@@ -838,7 +833,7 @@ impl TextInput {
                     self.changed(true, cx);
                 }
             }
-            "y" if modifiers.secondary(cx) && !cfg!(target_os = "macos") => {
+            "y" if modifiers.secondary(cx) => {
                 if !self.read_only && self.buffer.redo() {
                     self.changed(true, cx);
                 }
@@ -862,46 +857,30 @@ impl TextInput {
                 }
             }
             "left" => {
-                if line && self.multiline {
-                    let (target, wrap_end) = self.visual_line_boundary(false);
-                    self.buffer.move_to(target, modifiers.shift);
-                    self.wrap_end = wrap_end;
-                } else {
-                    self.buffer.move_to(
-                        if line {
-                            self.buffer.line_start()
-                        } else if word {
-                            self.buffer.previous_word()
-                        } else if !modifiers.shift && !self.buffer.selection().is_empty() {
-                            self.buffer.selection().start
-                        } else {
-                            self.buffer.previous()
-                        },
-                        modifiers.shift,
-                    );
-                    self.wrap_end = false;
-                }
+                self.buffer.move_to(
+                    if word {
+                        self.buffer.previous_word()
+                    } else if !modifiers.shift && !self.buffer.selection().is_empty() {
+                        self.buffer.selection().start
+                    } else {
+                        self.buffer.previous()
+                    },
+                    modifiers.shift,
+                );
+                self.wrap_end = false;
             }
             "right" => {
-                if line && self.multiline {
-                    let (target, wrap_end) = self.visual_line_boundary(true);
-                    self.buffer.move_to(target, modifiers.shift);
-                    self.wrap_end = wrap_end;
-                } else {
-                    self.buffer.move_to(
-                        if line {
-                            self.buffer.line_end()
-                        } else if word {
-                            self.buffer.next_word()
-                        } else if !modifiers.shift && !self.buffer.selection().is_empty() {
-                            self.buffer.selection().end
-                        } else {
-                            self.buffer.next()
-                        },
-                        modifiers.shift,
-                    );
-                    self.wrap_end = false;
-                }
+                self.buffer.move_to(
+                    if word {
+                        self.buffer.next_word()
+                    } else if !modifiers.shift && !self.buffer.selection().is_empty() {
+                        self.buffer.selection().end
+                    } else {
+                        self.buffer.next()
+                    },
+                    modifiers.shift,
+                );
+                self.wrap_end = false;
             }
             "home" => {
                 if self.multiline && !modifiers.secondary(cx) {
@@ -924,21 +903,6 @@ impl TextInput {
                 }
             }
             "up" | "down" if self.multiline => {
-                if line {
-                    self.buffer.move_to(
-                        if event.keystroke.key == "up" {
-                            0
-                        } else {
-                            self.buffer.text.len()
-                        },
-                        modifiers.shift,
-                    );
-                    self.wrap_end = false;
-                    self.reveal = true;
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
                 let up = event.keystroke.key == "up";
                 let (target, wrap_end) = self
                     .vertical_target(up)
@@ -950,17 +914,13 @@ impl TextInput {
                 let mut range = self.buffer.selection();
                 if range.is_empty() {
                     if event.keystroke.key == "backspace" {
-                        range.start = if line {
-                            self.buffer.line_start()
-                        } else if word {
+                        range.start = if word {
                             self.buffer.previous_word()
                         } else {
                             self.buffer.previous()
                         };
                     } else {
-                        range.end = if line {
-                            self.buffer.line_end()
-                        } else if word {
+                        range.end = if word {
                             self.buffer.next_word()
                         } else {
                             self.buffer.next()

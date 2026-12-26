@@ -1,4 +1,4 @@
-pub use anlg_host::{fingerprint, fingerprint_from};
+pub use grail_host::{fingerprint, fingerprint_from};
 
 const MAX_DEVICE_NAME_BYTES: usize = 128;
 

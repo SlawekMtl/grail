@@ -1,19 +1,19 @@
 use std::path::Path;
 
-use anlg_transcribe_core::{Engine, EngineError, TARGET_SAMPLE_RATE, Window, WindowText};
+use grail_transcribe_core::{Engine, EngineError, TARGET_SAMPLE_RATE, Window, WindowText};
 
 use crate::service::{build_model_with_languages, load_model};
 
 const MAX_WINDOW_SAMPLES: usize = TARGET_SAMPLE_RATE as usize * 25;
 
 pub struct WhisperEngine {
-    model: anlg_whisper_local::Whisper,
+    model: grail_whisper_local::Whisper,
 }
 
 impl WhisperEngine {
     pub fn new(
         model_path: &Path,
-        languages: Vec<anlg_whisper::Language>,
+        languages: Vec<grail_whisper::Language>,
     ) -> Result<Self, crate::Error> {
         let loaded = load_model(model_path)?;
         Ok(Self {
@@ -50,16 +50,16 @@ impl Engine for WhisperEngine {
 
 #[cfg(test)]
 mod tests {
-    use anlg_transcribe_core::conformance::{check, fixtures};
+    use grail_transcribe_core::conformance::{check, fixtures};
 
     use super::*;
 
     #[test]
-    #[ignore = "needs a whisper.cpp model at ANARLOG_WHISPER_MODEL; FAS-425"]
+    #[ignore = "needs a whisper.cpp model at GRAIL_WHISPER_MODEL; FAS-425"]
     fn whisper_returns_every_window_of_speech() {
-        let model = std::env::var("ANARLOG_WHISPER_MODEL").expect("ANARLOG_WHISPER_MODEL");
+        let model = std::env::var("GRAIL_WHISPER_MODEL").expect("GRAIL_WHISPER_MODEL");
         let mut engine =
-            WhisperEngine::new(Path::new(&model), vec![anlg_whisper::Language::En]).unwrap();
+            WhisperEngine::new(Path::new(&model), vec![grail_whisper::Language::En]).unwrap();
         for fixture in fixtures() {
             let problems = check(&mut engine, &fixture, Some("en"), 0.3);
             assert!(problems.is_empty(), "{}: {problems:?}", fixture.name);

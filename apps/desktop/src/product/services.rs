@@ -13,16 +13,7 @@ pub struct Scope {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Surface {
     Permissions,
-    Account,
-    Billing,
-    Teams,
-    CloudSync,
-    Sharing,
-    Imports,
-    Exports,
     Models,
-    Calendar,
-    Developers,
     Onboarding,
     Storage,
 }
@@ -31,16 +22,7 @@ impl Surface {
     pub fn title(self) -> &'static str {
         match self {
             Self::Permissions => "Permissions",
-            Self::Account => "Account",
-            Self::Billing => "Billing",
-            Self::Teams => "Team",
-            Self::CloudSync => "Sync",
-            Self::Sharing => "Share meeting",
-            Self::Imports => "Imports",
-            Self::Exports => "Export meeting",
             Self::Models => "Local models",
-            Self::Calendar => "Calendar",
-            Self::Developers => "Integrations",
             Self::Onboarding => "Welcome to Grail",
             Self::Storage => "Storage",
         }
@@ -51,38 +33,11 @@ impl Surface {
             Self::Permissions => {
                 "Native microphone, system audio, and Accessibility permission services are not connected."
             }
-            Self::Account => {
-                "Secure session persistence, browser authentication, admission checks, and sign-out coordination are not connected."
-            }
-            Self::Billing => {
-                "Authenticated entitlement, trial, checkout, and billing portal services are not connected."
-            }
-            Self::Teams => {
-                "Workspace membership, invitations, ownership transfer, policy, and SCIM services are not connected."
-            }
-            Self::CloudSync => {
-                "Encrypted sync, device enrollment, recovery keys, Keychain repair, and local-library isolation services are not connected."
-            }
-            Self::Sharing => {
-                "Canonical editor flush, scoped share projections, access management, publication, and conflict reconciliation are not connected."
-            }
-            Self::Imports => {
-                "Provider discovery, authorized connections, parsing, and non-overwriting import transactions are not connected. No files have been imported."
-            }
-            Self::Exports => {
-                "Lossless editor/transcript snapshots, format conversion, PDF generation, and native destination services are not connected. No output has been written."
-            }
             Self::Models => {
                 "The supported-model registry, downloads, file inspection, and engine lifecycle services are not connected. Custom STT GGUF files are unsupported by the shipping engine."
             }
-            Self::Calendar => {
-                "Calendar provider connections are not connected. Apple Calendar requires macOS."
-            }
-            Self::Developers => {
-                "Installed CLI/MCP paths, agent skill installation, Cloud API opt-in, keys, and webhook services are not connected."
-            }
             Self::Onboarding => {
-                "Welcome-session reuse, durable onboarding completion, analytics, and relaunch services are not connected. Setup has not been marked complete."
+                "The durable onboarding completion service is not connected. Setup has not been marked complete."
             }
             Self::Storage => {
                 "The flush, validated copy-before-switch, and relaunch storage service is not connected."
@@ -96,106 +51,20 @@ pub enum Action {
     RequestPermission,
     OpenPermissionSettings,
     DismissPermissionAssistant,
-    SignIn,
-    SignOut,
-    LogoutLibrary,
-    RefreshAccount,
-    StartTrial,
-    Checkout,
-    BillingPortal,
-    CreateWorkspace,
-    AcceptInvitation,
-    DeclineInvitation,
-    InviteMember,
-    ResendInvitation,
-    RevokeInvitation,
-    SetMemberRole,
-    TransferOwnership,
-    LeaveWorkspace,
-    DeleteWorkspace,
-    SetWorkspacePolicy,
-    SetSharingSlug,
-    SetupEncryption,
-    ImportRecoveryKey,
-    CopyRecoveryKey,
-    ExportRecoveryKey,
-    ReplaceDevice,
-    RemoveDevice,
-    PauseSync,
-    ResumeSync,
-    SyncNow,
-    RepairKeychain,
-    ConnectLocalLibrary,
-    CreateShare,
-    InviteToShare,
-    SetShareRole,
-    SetShareScope,
-    EnableShareLink,
-    CopyShareLink,
-    RotateShareLink,
-    RevokeShareLink,
-    DeleteShare,
-    RespondShareRequest,
-    AddComment,
-    DeleteComment,
-    PublishShare,
-    ImportFiles,
-    ConnectImport,
-    SyncImport,
-    CancelImport,
-    RetryImport,
-    Export,
     OpenOutput,
     DownloadModel,
     CancelDownload,
     DeleteModel,
     RetryDownload,
     StartModel,
-    StopModel,
     InspectCustomModel,
-    SelectProvider,
-    ConnectCalendar,
-    DisconnectCalendar,
-    InstallCli,
-    InstallMcp,
-    InstallSkills,
-    EnableCloudApi,
-    BackfillCloudApi,
-    CreateApiKey,
-    CopyApiKey,
-    RevokeApiKey,
-    CreateWebhook,
-    DeleteWebhook,
-    SetWebhookActive,
-    TestWebhook,
     MoveStorage,
     CompleteOnboarding,
-    NextPage,
 }
 
 impl Action {
     pub fn requires_confirmation(&self) -> bool {
-        matches!(
-            self,
-            Self::LogoutLibrary
-                | Self::TransferOwnership
-                | Self::LeaveWorkspace
-                | Self::DeleteWorkspace
-                | Self::RemoveDevice
-                | Self::ReplaceDevice
-                | Self::RevokeShareLink
-                | Self::DeleteShare
-                | Self::DeleteModel
-                | Self::DisconnectCalendar
-                | Self::EnableCloudApi
-                | Self::RevokeApiKey
-                | Self::DeleteWebhook
-                | Self::MoveStorage
-        )
-    }
-
-    pub fn clears_identity(&self) -> bool {
-        matches!(self, Self::SignOut | Self::LogoutLibrary)
+        matches!(self, Self::DeleteModel | Self::MoveStorage)
     }
 }
 
@@ -315,8 +184,6 @@ pub struct Mutation {
 #[derive(Clone, Debug)]
 pub enum Outcome {
     Refresh,
-    OpenSession(SessionId),
-    IdentityChanged(Scope),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -489,9 +356,9 @@ mod tests {
         assert!(panel.validate(&Scope::default()).is_err());
         panel.fields = Arc::from([]);
         panel.operations = Arc::from([Operation {
-            id: "delete-library".into(),
-            label: "Log out library".into(),
-            action: Action::LogoutLibrary,
+            id: "delete-model".into(),
+            label: "Delete model".into(),
+            action: Action::DeleteModel,
             target_id: None,
             disabled_reason: None,
             confirmation: Some(" ".into()),
@@ -504,13 +371,13 @@ mod tests {
         let services = UnavailableServices;
         let request = RequestGate::default().next(Scope::default());
         let result = futures::executor::block_on(services.perform(
-            Surface::Exports,
+            Surface::Storage,
             request,
             Mutation {
                 operation: Operation {
-                    id: "export".into(),
-                    label: "Export".into(),
-                    action: Action::Export,
+                    id: "move".into(),
+                    label: "Change".into(),
+                    action: Action::MoveStorage,
                     target_id: None,
                     disabled_reason: None,
                     confirmation: None,
@@ -523,14 +390,14 @@ mod tests {
 
     #[test]
     fn storage_locations_reports_database_dir_only_when_separate() {
-        let data_dir = std::path::PathBuf::from("/data/anarlog");
+        let data_dir = std::path::PathBuf::from("/data/grail");
         let same = StorageLocations {
             data_dir: data_dir.clone(),
             database_dir: data_dir.clone(),
         };
         assert_eq!(same.separate_database_dir(), None);
 
-        let legacy = std::path::PathBuf::from("/data/com.hyprnote.stable");
+        let legacy = std::path::PathBuf::from("/data/com.grail.stable");
         let fallback = StorageLocations {
             data_dir,
             database_dir: legacy.clone(),

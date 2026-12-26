@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse, Word};
 use serde::{Deserialize, Serialize};
@@ -112,7 +112,7 @@ impl RealtimeSttAdapter for DashScopeStreamingAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         DashScopeAdapter::is_supported_languages_live(languages)
@@ -189,7 +189,7 @@ impl RealtimeSttAdapter for DashScopeStreamingAdapter {
 
         let json = serde_json::to_string(&run_task).ok()?;
         tracing::debug!(
-            anarlog.payload.size_bytes = json.len() as u64,
+            grail.payload.size_bytes = json.len() as u64,
             "dashscope_run_task_payload"
         );
         Some(Message::Text(json.into()))
@@ -215,7 +215,7 @@ impl RealtimeSttAdapter for DashScopeStreamingAdapter {
             Err(_e) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "dashscope_streaming_json_parse_failed"
                 );
                 return vec![];
@@ -251,7 +251,7 @@ impl RealtimeSttAdapter for DashScopeStreamingAdapter {
             }
             _ => {
                 tracing::debug!(
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "dashscope_streaming_unknown_event"
                 );
                 vec![]

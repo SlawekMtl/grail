@@ -19,7 +19,7 @@ impl BatchSttAdapter for CohereAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         CohereAdapter::language_support_batch(languages, model).is_supported()
@@ -118,7 +118,7 @@ fn build_batch_response(transcript: String, language: &str) -> BatchResponse {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::*;
 

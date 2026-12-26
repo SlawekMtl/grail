@@ -32,6 +32,8 @@ pub enum Error {
     MeetingCaptureUnavailable(String),
     #[error("meeting capture failed: {0}")]
     MeetingCaptureFailed(String),
+    #[error("microphone volume unavailable: {0}")]
+    MicVolumeUnavailable(String),
 }
 
 #[derive(Debug, Clone)]
@@ -168,6 +170,23 @@ pub trait AudioProvider: Send + Sync {
 
     fn default_device_name(&self) -> String;
     fn list_mic_devices(&self) -> Vec<String>;
+
+    /// The operating system's input level (0.0 to 1.0) of the named microphone, or of the
+    /// default one when `device` is `None`.
+    fn mic_volume(&self, device: Option<&str>) -> Result<f32, Error> {
+        let _ = device;
+        Err(Error::MicVolumeUnavailable(
+            "not supported by this audio provider".into(),
+        ))
+    }
+
+    /// Sets the operating system's input level (0.0 to 1.0) of the named or default microphone.
+    fn set_mic_volume(&self, device: Option<&str>, volume: f32) -> Result<(), Error> {
+        let _ = (device, volume);
+        Err(Error::MicVolumeUnavailable(
+            "not supported by this audio provider".into(),
+        ))
+    }
 
     fn play_silence(&self) -> std::sync::mpsc::Sender<()>;
     fn play_bytes(&self, bytes: &'static [u8]) -> std::sync::mpsc::Sender<()>;

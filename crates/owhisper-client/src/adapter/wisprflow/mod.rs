@@ -12,7 +12,7 @@ pub struct WisprFlowAdapter {
 }
 
 impl WisprFlowAdapter {
-    pub fn language_support(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }

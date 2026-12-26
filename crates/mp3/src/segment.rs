@@ -3,7 +3,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anlg_audio_utils::Source;
+use grail_audio_utils::Source;
 
 use crate::encoder::f32_to_i16;
 use crate::{Error, MonoStreamEncoder, StereoStreamEncoder};
@@ -24,14 +24,14 @@ pub fn encode_segments(
     segment_duration: Duration,
     output_channels: u16,
 ) -> Result<Vec<PathBuf>, Error> {
-    let source = anlg_audio_utils::source_from_path(source_path)?;
+    let source = grail_audio_utils::source_from_path(source_path)?;
     let sample_rate: u32 = source.sample_rate().into();
     let channels = usize::from(u16::from(source.channels())).max(1);
     if !(1..=2).contains(&output_channels) || (output_channels == 2 && channels != 2) {
         return Err(Error::UnsupportedChannelCount(channels as u16));
     }
     let mut frames: Box<dyn Iterator<Item = (f32, f32)>> = if output_channels == 1 {
-        Box::new(anlg_audio_utils::mono_frames(source, channels).map(|sample| (sample, 0.0)))
+        Box::new(grail_audio_utils::mono_frames(source, channels).map(|sample| (sample, 0.0)))
     } else {
         let mut source = source;
         Box::new(std::iter::from_fn(move || {
@@ -199,7 +199,7 @@ mod stereo_tests {
         let segments = encode_segments(&source, dir.path(), Duration::from_secs(1), 2).unwrap();
         assert_eq!(segments.len(), 2);
         for path in segments {
-            let decoded = anlg_audio_utils::source_from_path(&path).unwrap();
+            let decoded = grail_audio_utils::source_from_path(&path).unwrap();
             assert_eq!(u16::from(decoded.channels()), 2);
             let samples: Vec<f32> = decoded.collect();
             assert!(samples.len() >= 32000);

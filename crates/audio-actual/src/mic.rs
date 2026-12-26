@@ -248,7 +248,7 @@ impl<D, A> CaptureDevice<D, A> {
 }
 
 pub struct MicInput {
-    capture: CaptureDevice<CpalHandles, Arc<anlg_audio_device::BluetoothInputActivation>>,
+    capture: CaptureDevice<CpalHandles, Arc<grail_audio_device::BluetoothInputActivation>>,
     config: cpal::SupportedStreamConfig,
 }
 
@@ -273,13 +273,27 @@ fn build_stream_error_type(error: &cpal::BuildStreamError) -> &'static str {
     }
 }
 
+/// The name Grail shows and matches a microphone by.
+///
+/// On Windows, cpal's `name()` is the endpoint's DeviceDesc, which is usually
+/// just "Microphone" for every device; the distinguishing FriendlyName
+/// ("Microphone (NexiGo N660 FHD Webcam Audio)") is its first extended line.
+fn device_label(description: &cpal::DeviceDescription) -> String {
+    if cfg!(windows)
+        && let Some(friendly) = description.extended().first()
+    {
+        return friendly.clone();
+    }
+    description.name().to_owned()
+}
+
 impl MicInput {
     pub fn device_name(&self) -> String {
         self.capture
             .handles
             .device()
             .description()
-            .map(|d| d.name().to_string())
+            .map(|d| device_label(&d))
             .unwrap_or("Unknown Microphone".to_string())
     }
 
@@ -299,7 +313,7 @@ impl MicInput {
                     let id = d.id().ok().map(|id| id.1);
                     let name = d
                         .description()
-                        .map(|desc| desc.name().to_string())
+                        .map(|desc| device_label(&desc))
                         .unwrap_or("Unknown Microphone".to_string());
                     let keep = !is_unusable_input_device_with_id(id.as_deref(), &name);
                     drop_quietly(d);
@@ -320,7 +334,7 @@ impl MicInput {
                     let id = device.id().ok().map(|id| id.1);
                     let name = device
                         .description()
-                        .map(|d| d.name().to_string())
+                        .map(|d| device_label(&d))
                         .unwrap_or_default();
                     drop_quietly(device);
                     (!name.is_empty() && !is_unusable_input_device_with_id(id.as_deref(), &name))
@@ -348,8 +362,8 @@ impl MicInput {
             .as_deref()
             .filter(|name| !name.is_empty())
             .map(str::to_string)
-            .or_else(anlg_audio_device::default_input_device_name)
-            .and_then(|name| anlg_audio_device::prepare_bluetooth_input_for_capture(&name))
+            .or_else(grail_audio_device::default_input_device_name)
+            .and_then(|name| grail_audio_device::prepare_bluetooth_input_for_capture(&name))
             .map(Arc::new);
         let preferred = match bluetooth.as_ref() {
             Some(activation) => activation.name.clone(),
@@ -360,7 +374,7 @@ impl MicInput {
 
         let get_device_name = |d: &cpal::Device| {
             d.description()
-                .map(|desc| desc.name().to_string())
+                .map(|desc| device_label(&desc))
                 .unwrap_or_default()
         };
         let get_device_id = |d: &cpal::Device| d.id().ok().map(|id| id.1);
@@ -451,7 +465,7 @@ impl MicInput {
                     bluetooth.map(|activation| (activation.name.clone(), activation)),
                 );
                 tracing::info!(
-                    anarlog.audio.sample_rate_hz = ?config.sample_rate(),
+                    grail.audio.sample_rate_hz = ?config.sample_rate(),
                     device_name = name,
                     "mic_input_initialized"
                 );
@@ -662,7 +676,7 @@ impl MicInput {
 pub struct MicStream {
     drop_tx: std::sync::mpsc::Sender<()>,
     config: cpal::SupportedStreamConfig,
-    _bluetooth: Option<Arc<anlg_audio_device::BluetoothInputActivation>>,
+    _bluetooth: Option<Arc<grail_audio_device::BluetoothInputActivation>>,
     reader: RingbufAsyncReader<HeapCons<f32>>,
 }
 
@@ -741,6 +755,27 @@ mod tests {
         &'a [Option<&'a str>],
         Option<usize>,
     );
+
+    #[test]
+    fn microphones_are_labelled_by_their_full_name() {
+        let webcam = cpal::DeviceDescriptionBuilder::new("Microphone")
+            .add_extended_line("Microphone (NexiGo N660 FHD Webcam Audio)")
+            .build();
+        let steam = cpal::DeviceDescriptionBuilder::new("Microphone")
+            .add_extended_line("Microphone (Steam Streaming Microphone)")
+            .build();
+        let plain = cpal::DeviceDescriptionBuilder::new("USB Microphone").build();
+        if cfg!(windows) {
+            assert_eq!(
+                device_label(&webcam),
+                "Microphone (NexiGo N660 FHD Webcam Audio)"
+            );
+            assert_ne!(device_label(&webcam), device_label(&steam));
+        } else {
+            assert_eq!(device_label(&webcam), "Microphone");
+        }
+        assert_eq!(device_label(&plain), "USB Microphone");
+    }
 
     #[test]
     fn unusable_input_devices_are_detected_by_id_or_description() {

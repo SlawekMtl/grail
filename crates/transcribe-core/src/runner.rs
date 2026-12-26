@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_audio_chunking::{Chunker, SpeechChunker, SpeechChunkingConfig};
+use grail_audio_chunking::{Chunker, SpeechChunker, SpeechChunkingConfig};
 
 use crate::{
     Coverage, Engine, TARGET_SAMPLE_RATE, Timing, Window, WindowCoverage, classify_window,
@@ -36,7 +36,7 @@ pub fn run(
     engine: &mut dyn Engine,
     samples: &[f32],
     language: Option<&str>,
-) -> Result<ChannelTranscript, anlg_audio_chunking::Error> {
+) -> Result<ChannelTranscript, grail_audio_chunking::Error> {
     let window_samples = engine.max_window_samples().max(1);
     let mut transcript = ChannelTranscript::default();
 

@@ -3,13 +3,13 @@ use serde::{Serialize, ser::Serializer};
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
-    AnlgOnnxError(#[from] anlg_onnx::Error),
+    GrailOnnxError(#[from] grail_onnx::Error),
     #[error(transparent)]
-    OrtError(#[from] anlg_onnx::ort::Error),
+    OrtError(#[from] grail_onnx::ort::Error),
     #[error(transparent)]
-    ShapeError(#[from] anlg_onnx::ndarray::ShapeError),
+    ShapeError(#[from] grail_onnx::ndarray::ShapeError),
     #[error(transparent)]
-    EmbeddingError(#[from] anlg_embedding::Error),
+    EmbeddingError(#[from] grail_embedding::Error),
     #[error("empty row in outputs")]
     EmptyRowError,
     #[error("segmentation window must hold {expected} samples, got {actual}")]

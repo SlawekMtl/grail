@@ -4,10 +4,6 @@ mod error;
 mod error_detection;
 mod http_client;
 mod live;
-#[cfg(feature = "local")]
-mod local_apple_speech_live;
-#[cfg(feature = "local")]
-mod local_soniqo_live;
 pub(crate) mod polling;
 mod providers;
 
@@ -23,24 +19,24 @@ pub use adapter::StreamingBatchConfig;
 pub use adapter::deepgram::DeepgramModel;
 pub use adapter::soniox::SonioxModel;
 pub use adapter::{
-    AdapterKind, AlebexAdapter, AmazonBedrockAdapter, AnarlogAdapter, AquaVoiceAdapter,
-    ArgmaxAdapter, AssemblyAIAdapter, AwsTranscribeAdapter, AzureSpeechAdapter, BatchSttAdapter,
-    BatchUploadLimit, CallbackResult, CallbackSttAdapter, CartesiaAdapter, CohereAdapter,
-    DashScopeAdapter, DashScopeStreamingAdapter, DeepgramAdapter, DeepgramFluxAdapter,
-    ElevenLabsAdapter, FireworksAdapter, FishAudioAdapter, GladiaAdapter, GoogleCloudAdapter,
-    GoogleGenerativeAiAdapter, GradiumAdapter, GroqAdapter, InworldAdapter, LanguageQuality,
-    LanguageSupport, LiteLlmAdapter, MetaAdapter, MistralAdapter, ModulateAdapter, NariAdapter,
-    NvidiaAdapter, OpenAIAdapter, OpenRouterAdapter, PyannoteAdapter, RealtimeSttAdapter,
-    RevAiAdapter, ScalewayAdapter, SiliconFlowAdapter, SmallestAIAdapter, SonioxAdapter,
-    SpeechmaticsAdapter, TogetherAdapter, WhisperCppAdapter, WisprFlowAdapter, XaiAdapter,
-    ZaiAdapter, ZoomScribeAdapter, append_provider_param, documented_language_codes_live,
-    is_anarlog_proxy, is_local_host, normalize_languages,
+    AdapterKind, AlebexAdapter, AmazonBedrockAdapter, AquaVoiceAdapter, ArgmaxAdapter,
+    AssemblyAIAdapter, AwsTranscribeAdapter, AzureSpeechAdapter, BatchSttAdapter, BatchUploadLimit,
+    CallbackResult, CallbackSttAdapter, CartesiaAdapter, CohereAdapter, DashScopeAdapter,
+    DashScopeStreamingAdapter, DeepgramAdapter, DeepgramFluxAdapter, ElevenLabsAdapter,
+    FireworksAdapter, FishAudioAdapter, GladiaAdapter, GoogleCloudAdapter,
+    GoogleGenerativeAiAdapter, GradiumAdapter, GrailAdapter, GroqAdapter, InworldAdapter,
+    LanguageQuality, LanguageSupport, LiteLlmAdapter, MetaAdapter, MistralAdapter, ModulateAdapter,
+    NariAdapter, NvidiaAdapter, OpenAIAdapter, OpenRouterAdapter, PyannoteAdapter,
+    RealtimeSttAdapter, RevAiAdapter, ScalewayAdapter, SiliconFlowAdapter, SmallestAIAdapter,
+    SonioxAdapter, SpeechmaticsAdapter, TogetherAdapter, WhisperCppAdapter, WisprFlowAdapter,
+    XaiAdapter, ZaiAdapter, ZoomScribeAdapter, append_provider_param,
+    documented_language_codes_live, is_grail_proxy, is_local_host, normalize_languages,
 };
 pub use adapter::{StreamingBatchEvent, StreamingBatchStream};
 
-pub use anlg_ws_client;
 pub use batch::{BatchClient, BatchClientBuilder};
 pub use error::Error;
+pub use grail_ws_client;
 pub use live::{
     DualHandle, FinalizeHandle, ListenClient, ListenClientBuilder, ListenClientDual,
     ListenClientDualInput, ListenClientInput,
@@ -67,32 +63,22 @@ pub(crate) fn log_provider_failure(
         })
         .unwrap_or("unknown");
 
-    if anlg_user_error::is_user_error_text(message) {
+    if grail_user_error::is_user_error_text(message) {
         tracing::warn!(
-            anarlog.stt.provider.name = provider,
+            grail.stt.provider.name = provider,
             error.type = safe_error_type,
             error.code = safe_error_code,
             "provider_request_rejected"
         );
     } else {
         tracing::error!(
-            anarlog.stt.provider.name = provider,
+            grail.stt.provider.name = provider,
             error.type = safe_error_type,
             error.code = safe_error_code,
             "provider_request_failed"
         );
     }
 }
-
-#[cfg(feature = "local")]
-pub use local_apple_speech_live::{
-    LocalAppleSpeechLiveClient, LocalAppleSpeechLiveError, LocalAppleSpeechLiveHandle,
-    LocalAppleSpeechLiveStream,
-};
-#[cfg(feature = "local")]
-pub use local_soniqo_live::{
-    LocalSoniqoLiveClient, LocalSoniqoLiveError, LocalSoniqoLiveHandle, LocalSoniqoLiveStream,
-};
 
 pub fn normalize_listen_params(mut params: ListenParams) -> ListenParams {
     params.languages = adapter::normalize_languages(&params.languages);

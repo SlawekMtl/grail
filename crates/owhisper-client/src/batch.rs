@@ -6,7 +6,7 @@ use owhisper_interface::ListenParams;
 use owhisper_interface::batch::Response as BatchResponse;
 use reqwest_middleware::ClientWithMiddleware;
 
-use crate::adapter::{BatchSttAdapter, append_provider_param, is_anarlog_proxy};
+use crate::adapter::{BatchSttAdapter, append_provider_param, is_grail_proxy};
 use crate::error::Error;
 use crate::http_client::{RequestHeaders, create_client_with_headers};
 use crate::{DeepgramAdapter, normalize_listen_params};
@@ -95,7 +95,7 @@ pub struct BatchClient<A: BatchSttAdapter = DeepgramAdapter> {
 
 impl<A: BatchSttAdapter> BatchClient<A> {
     fn normalize_api_base(api_base: String) -> String {
-        if !is_anarlog_proxy(&api_base) {
+        if !is_grail_proxy(&api_base) {
             return api_base;
         }
         let provider_name = A::default().provider_name();
@@ -136,7 +136,7 @@ impl<A: BatchSttAdapter> BatchClient<A> {
         extra_headers: Vec<(String, String)>,
         request_headers: Option<RequestHeaders>,
     ) -> Self {
-        let extra_headers = if is_anarlog_proxy(&api_base) {
+        let extra_headers = if is_grail_proxy(&api_base) {
             extra_headers
         } else {
             Vec::new()
@@ -173,12 +173,12 @@ impl<A: BatchSttAdapter> BatchClient<A> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AnarlogAdapter, DeepgramAdapter, OpenAIAdapter};
-    use anlg_language::{ISO639, Language};
+    use crate::{GrailAdapter, DeepgramAdapter, OpenAIAdapter};
+    use grail_language::{ISO639, Language};
 
     #[test]
-    fn injects_or_rewrites_provider_param_for_anarlog_proxy() {
-        let client = BatchClient::<AnarlogAdapter>::builder()
+    fn injects_or_rewrites_provider_param_for_grail_proxy() {
+        let client = BatchClient::<GrailAdapter>::builder()
             .api_base("https://api.anarlog.so/stt")
             .api_key("test")
             .build();
@@ -197,11 +197,11 @@ mod tests {
         assert!(client.api_base.contains("provider=deepgram"));
 
         let client = BatchClient::<OpenAIAdapter>::builder()
-            .api_base("https://api.anarlog.so/stt?provider=anarlog&model=whisper-1")
+            .api_base("https://api.anarlog.so/stt?provider=grail&model=whisper-1")
             .api_key("test")
             .build();
         assert!(client.api_base.contains("provider=openai"));
-        assert!(!client.api_base.contains("provider=anarlog"));
+        assert!(!client.api_base.contains("provider=grail"));
         assert!(client.api_base.contains("model=whisper-1"));
     }
 
@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn extra_headers_only_sent_to_anarlog_proxy() {
+    async fn extra_headers_only_sent_to_grail_proxy() {
         use wiremock::matchers::{header, method, path};
         use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -246,13 +246,13 @@ mod tests {
             .mount(&server)
             .await;
 
-        let proxy_client = BatchClient::<crate::AnarlogAdapter>::builder()
+        let proxy_client = BatchClient::<crate::GrailAdapter>::builder()
             .api_base(format!("{}/stt", server.uri()))
             .api_key("test-key")
             .extra_header("x-device-fingerprint", "dev-fp-1")
             .build();
         proxy_client
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await
             .unwrap();
 
@@ -273,7 +273,7 @@ mod tests {
             .extra_header("x-device-fingerprint", "dev-fp-1")
             .build();
         external_client
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await
             .unwrap();
 
@@ -313,13 +313,13 @@ mod tests {
             .mount(&external_server)
             .await;
 
-        let proxy_client = BatchClient::<crate::AnarlogAdapter>::builder()
+        let proxy_client = BatchClient::<crate::GrailAdapter>::builder()
             .api_base(format!("{}/stt", proxy_server.uri()))
             .api_key("test-key")
             .extra_header("x-device-fingerprint", "dev-fp-1")
             .build();
         let result = proxy_client
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await;
         assert!(
             result.is_err(),
@@ -352,13 +352,13 @@ mod tests {
             .mount(&same_host_proxy)
             .await;
 
-        let same_host_client = BatchClient::<crate::AnarlogAdapter>::builder()
+        let same_host_client = BatchClient::<crate::GrailAdapter>::builder()
             .api_base(format!("{}/stt", same_host_proxy.uri()))
             .api_key("test-key")
             .extra_header("x-device-fingerprint", "dev-fp-1")
             .build();
         let same_host_result = same_host_client
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await;
         assert!(
             same_host_result.is_err(),
@@ -389,13 +389,13 @@ mod tests {
             .mount(&same_origin_proxy)
             .await;
 
-        let same_origin_client = BatchClient::<crate::AnarlogAdapter>::builder()
+        let same_origin_client = BatchClient::<crate::GrailAdapter>::builder()
             .api_base(format!("{}/stt", same_origin_proxy.uri()))
             .api_key("test-key")
             .extra_header("x-device-fingerprint", "dev-fp-1")
             .build();
         same_origin_client
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await
             .expect("same-origin proxy redirect should succeed");
     }
@@ -411,7 +411,7 @@ mod tests {
             if shared.load(std::sync::atomic::Ordering::SeqCst) {
                 return Some(Vec::new());
             }
-            Some(vec![("x-anarlog-usage-data".into(), "off".into())])
+            Some(vec![("x-grail-usage-data".into(), "off".into())])
         }
     }
 
@@ -421,7 +421,7 @@ mod tests {
             .map(|request| {
                 request
                     .headers
-                    .get("x-anarlog-usage-data")
+                    .get("x-grail-usage-data")
                     .map(|value| value.to_str().unwrap().to_owned())
             })
             .collect()
@@ -471,7 +471,7 @@ mod tests {
             .api_key("test-key")
             .request_headers(usage_data_off_unless(shared, first_party))
             .build()
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await
             .unwrap();
 
@@ -518,13 +518,13 @@ mod tests {
             .build();
         assert!(
             client
-                .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+                .transcribe_file(grail_data::english_1::AUDIO_PATH)
                 .await
                 .is_err()
         );
         shared.store(false, std::sync::atomic::Ordering::SeqCst);
         client
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await
             .unwrap();
 
@@ -571,7 +571,7 @@ mod tests {
                 .api_key("test-key")
                 .request_headers(usage_data_off_unless(shared, first_party))
                 .build()
-                .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+                .transcribe_file(grail_data::english_1::AUDIO_PATH)
                 .await;
 
             assert!(result.is_err());
@@ -627,7 +627,7 @@ mod tests {
             .api_key("test-key")
             .request_headers(usage_data_off_unless(shared, first_party))
             .build()
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await
             .expect("an out-of-scope chain of ten redirects should be followed");
     }
@@ -662,7 +662,7 @@ mod tests {
             .api_key("test-key")
             .request_headers(usage_data_off_unless(shared, first_party))
             .build()
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await;
 
         assert!(result.is_err());
@@ -706,7 +706,7 @@ mod tests {
                 .api_key(blank_key)
                 .build();
             client
-                .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+                .transcribe_file(grail_data::english_1::AUDIO_PATH)
                 .await
                 .expect("anonymous gateway should accept keyless batch upload");
         }
@@ -716,7 +716,7 @@ mod tests {
             .api_key("dg-secret")
             .build();
         keyed_client
-            .transcribe_file(anlg_data::english_1::AUDIO_PATH)
+            .transcribe_file(grail_data::english_1::AUDIO_PATH)
             .await
             .expect("keyed batch upload should send Token authorization");
 

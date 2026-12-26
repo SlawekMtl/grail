@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_http::ANARLOG_USER_AGENT;
+use grail_http::GRAIL_USER_AGENT;
 use futures_util::future::BoxFuture;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware, Next};
@@ -10,7 +10,7 @@ pub(crate) type RequestHeaders =
     Arc<dyn Fn(&url::Url) -> Option<Vec<(String, String)>> + Send + Sync>;
 
 fn is_loopback(url: &url::Url) -> bool {
-    url.host_str().is_some_and(anlg_http::is_loopback_host)
+    url.host_str().is_some_and(grail_http::is_loopback_host)
 }
 
 fn local_only(
@@ -29,7 +29,7 @@ fn local_only(
 }
 
 pub(crate) fn build_reqwest_client(destination: &str) -> reqwest::Client {
-    let builder = reqwest::Client::builder().user_agent(ANARLOG_USER_AGENT);
+    let builder = reqwest::Client::builder().user_agent(GRAIL_USER_AGENT);
     if url::Url::parse(destination).is_ok_and(|url| is_loopback(&url)) {
         local_only(builder, reqwest::redirect::Policy::default())
     } else {
@@ -41,7 +41,7 @@ pub(crate) fn build_reqwest_client(destination: &str) -> reqwest::Client {
 
 pub(crate) fn create_client_without_redirects(destination: &str) -> ClientWithMiddleware {
     let builder = reqwest::Client::builder()
-        .user_agent(ANARLOG_USER_AGENT)
+        .user_agent(GRAIL_USER_AGENT)
         .redirect(reqwest::redirect::Policy::none());
     let builder = if url::Url::parse(destination).is_ok_and(|url| is_loopback(&url)) {
         builder.no_proxy()
@@ -67,7 +67,7 @@ pub fn create_client_with_headers(
     let build = |local: bool| {
         let builder = |proxy_headers: bool| {
             let policy = redirect_policy(proxy_headers, request_headers.clone());
-            let builder = reqwest::Client::builder().user_agent(ANARLOG_USER_AGENT);
+            let builder = reqwest::Client::builder().user_agent(GRAIL_USER_AGENT);
             if local {
                 local_only(builder, policy)
             } else {
@@ -127,7 +127,7 @@ fn redirect_policy(
                     || (origin.scheme() == "http" && next.scheme() == "https"))
         });
         let leaves_proxy = proxy_headers
-            && !(same_proxy_origin && crate::adapter::is_anarlog_proxy(next.as_str()));
+            && !(same_proxy_origin && crate::adapter::is_grail_proxy(next.as_str()));
         let in_request_headers_scope = |url: &url::Url| {
             request_headers
                 .as_ref()

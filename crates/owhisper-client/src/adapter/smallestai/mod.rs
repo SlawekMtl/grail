@@ -36,7 +36,7 @@ impl SmallestAIAdapter {
 
     fn language_support_impl(
         mode: Mode,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         let Some(model) = Self::resolve_model(model) else {
@@ -62,39 +62,39 @@ impl SmallestAIAdapter {
     }
 
     pub fn language_support_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         Self::language_support_impl(Mode::Live, languages, model)
     }
 
     pub fn language_support_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         Self::language_support_impl(Mode::Batch, languages, model)
     }
 
     pub fn is_supported_languages_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()
     }
 
     pub fn is_supported_languages_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages, model).is_supported()
     }
 
-    pub(crate) fn live_language_query_value(languages: &[anlg_language::Language]) -> String {
+    pub(crate) fn live_language_query_value(languages: &[grail_language::Language]) -> String {
         language::query_value(Mode::Live, languages).unwrap_or_else(|| "en".to_string())
     }
 
     pub(crate) fn batch_language_query_value(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: &str,
     ) -> String {
         if model == PRO_MODEL {
@@ -155,7 +155,7 @@ impl SmallestAIAdapter {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::*;
 

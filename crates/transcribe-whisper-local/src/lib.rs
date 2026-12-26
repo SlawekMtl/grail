@@ -71,7 +71,7 @@ mod tests {
                     "http://{addr}/v1/listen?channels=1&sample_rate=16000"
                 ))
                 .header("content-type", "audio/wav")
-                .body(std::fs::read(anlg_data::english_1::AUDIO_PATH).unwrap());
+                .body(std::fs::read(grail_data::english_1::AUDIO_PATH).unwrap());
             if let Some(accept) = accept {
                 request = request.header("accept", accept);
             }

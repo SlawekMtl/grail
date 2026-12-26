@@ -16,7 +16,7 @@ use crate::error::Error;
 pub struct RevAiAdapter;
 
 impl RevAiAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -30,7 +30,7 @@ impl BatchSttAdapter for RevAiAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -99,7 +99,7 @@ async fn do_transcribe_file(
     Ok(convert_response(transcript))
 }
 
-fn revai_language_code(language: &anlg_language::Language) -> String {
+fn revai_language_code(language: &grail_language::Language) -> String {
     language.bcp47_code().to_ascii_lowercase()
 }
 
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn lowercases_regional_language_codes() {
-        let language: anlg_language::Language = "en-US".parse().unwrap();
+        let language: grail_language::Language = "en-US".parse().unwrap();
 
         assert_eq!(revai_language_code(&language), "en-us");
     }

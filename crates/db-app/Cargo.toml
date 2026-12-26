@@ -4,11 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-cloudsync = { workspace = true }
-anlg-db-core = { workspace = true }
-anlg-db-migrate = { workspace = true }
-anlg-e2ee = { workspace = true }
-anlg-tiptap = { workspace = true }
+grail-cloudsync = { workspace = true }
+grail-db-core = { workspace = true }
+grail-db-migrate = { workspace = true }
+grail-e2ee = { workspace = true }
+grail-tiptap = { workspace = true }
 
 base64 = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

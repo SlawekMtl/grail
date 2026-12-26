@@ -1,4 +1,4 @@
-use anlg_db_core::Db;
+use grail_db_core::Db;
 use db_migrate::{
     DbSchema, MigrateError, MigrationScope, MigrationStep, migrate, migrate_with_progress,
 };
@@ -347,7 +347,7 @@ async fn cloudsync_alter_scope_falls_back_to_plain_for_an_uninitialized_table() 
         .await
         .unwrap();
 
-    let enabled = anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+    let enabled = grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
         .await
         .unwrap();
 
@@ -386,7 +386,7 @@ async fn cloudsync_alter_scope_preserves_an_initialized_cloudsync_table() {
 
     db.cloudsync_init("widgets", None, None).await.unwrap();
 
-    let enabled = anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+    let enabled = grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
         .await
         .unwrap();
     assert!(enabled);
@@ -404,7 +404,7 @@ async fn cloudsync_alter_scope_preserves_an_initialized_cloudsync_table() {
         vec!["id".to_string(), "name".to_string(), "slug".to_string()]
     );
     assert!(
-        anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+        grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
             .await
             .unwrap()
     );
@@ -439,7 +439,7 @@ async fn failed_cloudsync_alter_leaves_no_partial_schema_and_can_be_retried() {
         .unwrap_err();
 
     let compat_floor: i64 =
-        sqlx::query_scalar("SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0")
+        sqlx::query_scalar("SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0")
             .fetch_one(db.pool())
             .await
             .unwrap();
@@ -450,7 +450,7 @@ async fn failed_cloudsync_alter_leaves_no_partial_schema_and_can_be_retried() {
         vec!["id".to_string(), "name".to_string()]
     );
     assert!(
-        anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+        grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
             .await
             .unwrap()
     );
@@ -475,7 +475,7 @@ async fn failed_cloudsync_alter_leaves_no_partial_schema_and_can_be_retried() {
         vec!["id".to_string(), "name".to_string(), "slug".to_string()]
     );
     assert!(
-        anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+        grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
             .await
             .unwrap()
     );
@@ -520,7 +520,7 @@ async fn failed_no_transaction_cloudsync_alter_aborts_window_and_allows_retry() 
     ));
 
     let compat_floor: i64 =
-        sqlx::query_scalar("SELECT min_supported_version FROM _anlg_schema_compat WHERE id = 0")
+        sqlx::query_scalar("SELECT min_supported_version FROM _grail_schema_compat WHERE id = 0")
             .fetch_one(db.pool())
             .await
             .unwrap();
@@ -531,7 +531,7 @@ async fn failed_no_transaction_cloudsync_alter_aborts_window_and_allows_retry() 
         vec!["id".to_string(), "name".to_string()]
     );
     assert!(
-        anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+        grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
             .await
             .unwrap()
     );
@@ -556,7 +556,7 @@ async fn failed_no_transaction_cloudsync_alter_aborts_window_and_allows_retry() 
         vec!["id".to_string(), "name".to_string(), "slug".to_string()]
     );
     assert!(
-        anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+        grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
             .await
             .unwrap()
     );
@@ -660,7 +660,7 @@ async fn successful_no_transaction_cloudsync_alter_completes_claim_and_rerun_ski
         vec!["id".to_string(), "name".to_string(), "slug".to_string()]
     );
     assert!(
-        anlg_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
+        grail_db_core::cloudsync_is_enabled_on(db.pool(), "widgets")
             .await
             .unwrap()
     );

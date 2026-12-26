@@ -23,7 +23,7 @@ const MODERATE_LANGS: &[&str] = &[
     "et", "ta", "cs", "ms", "pa", "lv", "fi", "eu", "ca", "ml", "tl", "kn", "fa", "gl",
 ];
 
-pub(super) fn language_hints(languages: &[anlg_language::Language]) -> Vec<String> {
+pub(super) fn language_hints(languages: &[grail_language::Language]) -> Vec<String> {
     languages
         .iter()
         .map(|language| language.iso639().code())
@@ -32,7 +32,7 @@ pub(super) fn language_hints(languages: &[anlg_language::Language]) -> Vec<Strin
         .collect()
 }
 
-pub(super) fn single_language_support(language: &anlg_language::Language) -> LanguageSupport {
+pub(super) fn single_language_support(language: &grail_language::Language) -> LanguageSupport {
     let code = language.iso639().code();
     let quality = if EXCELLENT_LANGS.contains(&code) {
         LanguageQuality::Excellent

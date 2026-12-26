@@ -20,24 +20,14 @@ impl Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
     Name,
-    JobTitle,
     Email,
-    Phone,
-    LinkedIn,
-    Memo,
-    Organization,
 }
 
 impl Field {
     fn assignment(self) -> &'static str {
         match self {
             Self::Name => "name = ?",
-            Self::JobTitle => "job_title = ?",
             Self::Email => "email = ?",
-            Self::Phone => "phone = ?",
-            Self::LinkedIn => "linkedin_username = ?",
-            Self::Memo => "memo = ?",
-            Self::Organization => "organization_id = ?",
         }
     }
 }
@@ -45,11 +35,6 @@ impl Field {
 #[derive(Clone, Debug)]
 pub enum Write {
     CreateHuman {
-        id: String,
-        owner: String,
-        name: String,
-    },
-    CreateOrganization {
         id: String,
         owner: String,
         name: String,
@@ -63,10 +48,6 @@ pub enum Write {
         id: String,
         emails: Vec<String>,
     },
-    RenameOrganization {
-        id: String,
-        name: String,
-    },
     TogglePin(Kind, String),
     Reorder(Vec<(Kind, String)>),
     Delete(Kind, String),
@@ -75,18 +56,9 @@ pub enum Write {
         id: String,
         owner: String,
     },
-    Avatar(Kind, String, Option<String>),
     Merge {
         selected: String,
         duplicate: String,
-    },
-    Enhance {
-        id: String,
-        owner: String,
-        seen: [String; 3],
-        name: Option<String>,
-        email: Option<String>,
-        company: Option<String>,
     },
 }
 
@@ -111,15 +83,10 @@ pub async fn apply(pool: &SqlitePool, write: Write) -> Result<()> {
 }
 
 async fn run(conn: &mut SqliteConnection, write: Write, now: &str) -> Result<()> {
-    use anlg_db_app as db;
+    use grail_db_app as db;
     match write {
         Write::CreateHuman { id, owner, name } => {
             db::create_human(conn, &id, &owner, &name, "", now)
-                .await
-                .map_err(failure)?;
-        }
-        Write::CreateOrganization { id, owner, name } => {
-            db::create_organization(conn, &id, &owner, &name, now)
                 .await
                 .map_err(failure)?;
         }
@@ -152,11 +119,6 @@ async fn run(conn: &mut SqliteConnection, write: Write, now: &str) -> Result<()>
             let normalized = db::normalize_additional_emails(&primary, emails);
             save_additional_emails(conn, &id, &normalized, now).await?;
         }
-        Write::RenameOrganization { id, name } => {
-            db::update_contact_fields(conn, "organizations", &[("name = ?", name)], now, &id)
-                .await
-                .map_err(failure)?;
-        }
         Write::TogglePin(kind, id) => {
             db::toggle_contact_pin(conn, kind.table(), &id, now)
                 .await
@@ -187,61 +149,10 @@ async fn run(conn: &mut SqliteConnection, write: Write, now: &str) -> Result<()>
         Write::SetSelfHuman(None) => {
             crate::meeting::speaker::clear_self_human_id(conn).await?;
         }
-        Write::Avatar(kind, id, avatar) => {
-            db::update_contact_avatar(conn, kind.table(), avatar.as_deref(), &id, now)
-                .await
-                .map_err(failure)?;
-        }
         Write::Merge {
             selected,
             duplicate,
         } => merge(conn, &selected, &duplicate, now).await?,
-        Write::Enhance {
-            id,
-            owner,
-            seen,
-            name,
-            email,
-            company,
-        } => {
-            let current: Option<(String, String, String)> = sqlx::query_as(
-                "SELECT name, email, organization_id FROM humans WHERE id = ? AND deleted_at IS NULL",
-            )
-            .bind(&id)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(failure)?;
-            let [seen_name, seen_email, seen_organization] = seen;
-            if current != Some((seen_name, seen_email, seen_organization)) {
-                return Ok(());
-            }
-            let company = company.unwrap_or_default();
-            if !company.is_empty() {
-                db::insert_organization_by_name_if_missing(
-                    conn,
-                    &uuid::Uuid::new_v4().to_string(),
-                    &owner,
-                    &company,
-                    now,
-                )
-                .await
-                .map_err(failure)?;
-            }
-            let mut assignments: Vec<(&'static str, String)> = Vec::new();
-            assignments.extend(name.map(|name| ("name = ?", name)));
-            assignments.extend(email.map(|email| ("email = ?", email)));
-            if !company.is_empty() {
-                assignments.push((
-                    "organization_id = CASE WHEN organization_id = '' THEN COALESCE((SELECT id FROM organizations WHERE lower(name) = lower(?) AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1), organization_id) ELSE organization_id END",
-                    company,
-                ));
-            }
-            if !assignments.is_empty() {
-                db::update_contact_fields(conn, "humans", &assignments, now, &id)
-                    .await
-                    .map_err(failure)?;
-            }
-        }
     }
     Ok(())
 }
@@ -253,7 +164,7 @@ async fn stored_additional_emails(conn: &mut SqliteConnection, id: &str) -> Resu
             .fetch_optional(&mut *conn)
             .await
             .map_err(failure)?;
-    Ok(anlg_db_app::human_additional_emails_from_metadata(
+    Ok(grail_db_app::human_additional_emails_from_metadata(
         metadata.as_deref().unwrap_or("{}"),
     ))
 }
@@ -268,7 +179,7 @@ async fn save_additional_emails(
         .then(|| serde_json::to_string(emails))
         .transpose()
         .map_err(failure)?;
-    anlg_db_app::update_human_additional_emails(conn, json.as_deref(), now, id)
+    grail_db_app::update_human_additional_emails(conn, json.as_deref(), now, id)
         .await
         .map_err(failure)?;
     Ok(())
@@ -288,7 +199,7 @@ async fn merge(
     duplicate: &str,
     now: &str,
 ) -> Result<()> {
-    use anlg_db_app as db;
+    use grail_db_app as db;
     let rows = db::list_merge_humans(conn, selected, duplicate)
         .await
         .map_err(failure)?;

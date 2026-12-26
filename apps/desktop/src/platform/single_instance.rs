@@ -7,8 +7,8 @@ use tokio::{
     time::timeout,
 };
 
-const MAX_REQUEST_BYTES: u32 = 256 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
+const ACTIVATE: u8 = 1;
 
 pub struct Instance {
     _runtime: Runtime,
@@ -16,8 +16,7 @@ pub struct Instance {
 
 pub fn claim(
     profile: &Path,
-    urls: &[String],
-    open: impl Fn(Vec<String>) -> bool + Send + Sync + 'static,
+    activate: impl Fn() -> bool + Send + Sync + 'static,
 ) -> io::Result<Option<Instance>> {
     std::fs::create_dir_all(profile)?;
     let profile = std::fs::canonicalize(profile)?;
@@ -30,27 +29,16 @@ pub fn claim(
         .thread_name("single-instance")
         .enable_all()
         .build()?;
-    let Some(listener) = runtime.block_on(transport::claim(&digest, urls))? else {
+    let Some(listener) = runtime.block_on(transport::claim(&digest))? else {
         return Ok(None);
     };
-    runtime.spawn(serve(listener, open));
+    runtime.spawn(serve(listener, activate));
     Ok(Some(Instance { _runtime: runtime }))
 }
 
-async fn forward(
-    mut stream: impl AsyncRead + AsyncWrite + Unpin,
-    urls: &[String],
-) -> io::Result<()> {
-    let request = serde_json::to_vec(urls)?;
-    if request.len() > MAX_REQUEST_BYTES as usize {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "launch too long",
-        ));
-    }
+async fn forward(mut stream: impl AsyncRead + AsyncWrite + Unpin) -> io::Result<()> {
     let answer = timeout(TIMEOUT, async {
-        stream.write_u32(request.len() as u32).await?;
-        stream.write_all(&request).await?;
+        stream.write_u8(ACTIVATE).await?;
         stream.flush().await?;
         stream.read_u8().await
     })
@@ -62,7 +50,7 @@ async fn forward(
     }
 }
 
-async fn serve(mut listener: transport::Listener, open: impl Fn(Vec<String>) -> bool) {
+async fn serve(mut listener: transport::Listener, activate: impl Fn() -> bool) {
     loop {
         let mut stream = match listener.accept().await {
             Ok(stream) => stream,
@@ -73,16 +61,14 @@ async fn serve(mut listener: transport::Listener, open: impl Fn(Vec<String>) -> 
             }
         };
         let served = timeout(TIMEOUT, async {
-            let length = stream.read_u32().await?;
-            if length > MAX_REQUEST_BYTES {
+            let request = stream.read_u8().await?;
+            if request != ACTIVATE {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "launch too long",
+                    "unknown launch request",
                 ));
             }
-            let mut request = vec![0; length as usize];
-            stream.read_exact(&mut request).await?;
-            let taken = serde_json::from_slice(&request).is_ok_and(&open);
+            let taken = activate();
             stream.write_u8(u8::from(taken)).await?;
             stream.flush().await?;
             let _ = stream.read_u8().await;
@@ -97,105 +83,6 @@ async fn serve(mut listener: transport::Listener, open: impl Fn(Vec<String>) -> 
     }
 }
 
-#[cfg(target_os = "linux")]
-mod transport {
-    use std::{
-        io,
-        os::{
-            linux::net::SocketAddrExt,
-            unix::net::{SocketAddr, UnixListener as StdUnixListener},
-        },
-        time::Duration,
-    };
-
-    use tokio::{
-        net::{UnixListener, UnixStream},
-        time::{Instant, sleep, timeout_at},
-    };
-
-    pub struct Listener {
-        socket: UnixListener,
-        user: u32,
-    }
-
-    fn name(digest: &str) -> String {
-        let user = nix::unistd::geteuid().as_raw();
-        format!("anarlog-gpui-{user}-{digest}")
-    }
-
-    pub fn address(digest: &str) -> io::Result<SocketAddr> {
-        SocketAddr::from_abstract_name(name(digest))
-    }
-
-    pub async fn claim(digest: &str, urls: &[String]) -> io::Result<Option<Listener>> {
-        let user = nix::unistd::geteuid().as_raw();
-        let address = address(digest)?;
-        let path = format!("\0{}", name(digest));
-        let deadline = Instant::now() + super::TIMEOUT;
-        loop {
-            match StdUnixListener::bind_addr(&address) {
-                Ok(socket) => {
-                    socket.set_nonblocking(true)?;
-                    return Ok(Some(Listener {
-                        socket: UnixListener::from_std(socket)?,
-                        user,
-                    }));
-                }
-                Err(error) if error.kind() == io::ErrorKind::AddrInUse => {}
-                Err(error) => return Err(error),
-            }
-            let handed = timeout_at(deadline, async {
-                let stream = UnixStream::connect(&path).await?;
-                same_user(&stream, user)?;
-                super::forward(stream, urls).await
-            })
-            .await
-            .unwrap_or_else(|_| {
-                Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "The running app did not answer",
-                ))
-            });
-            match handed {
-                Ok(()) => return Ok(None),
-                Err(error)
-                    if (matches!(
-                        error.kind(),
-                        io::ErrorKind::ConnectionRefused
-                            | io::ErrorKind::ConnectionReset
-                            | io::ErrorKind::BrokenPipe
-                            | io::ErrorKind::WouldBlock
-                    ) || error.kind() == io::ErrorKind::UnexpectedEof && urls.is_empty())
-                        && Instant::now() < deadline =>
-                {
-                    sleep(Duration::from_millis(25)).await;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-    }
-
-    impl Listener {
-        pub async fn accept(&mut self) -> io::Result<UnixStream> {
-            let (stream, _) = self.socket.accept().await?;
-            same_user(&stream, self.user)?;
-            Ok(stream)
-        }
-    }
-
-    fn same_user(stream: &UnixStream, user: u32) -> io::Result<()> {
-        if stream.peer_cred()?.uid() == user {
-            Ok(())
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "the other end belongs to another user",
-            ))
-        }
-    }
-}
-
-#[cfg(target_os = "windows")]
 mod transport {
     use std::{io, os::windows::io::AsRawHandle, time::Duration};
 
@@ -211,8 +98,8 @@ mod transport {
         next: NamedPipeServer,
     }
 
-    pub async fn claim(digest: &str, urls: &[String]) -> io::Result<Option<Listener>> {
-        let name = format!(r"\\.\pipe\anarlog-gpui-{digest}");
+    pub async fn claim(digest: &str) -> io::Result<Option<Listener>> {
+        let name = format!(r"\\.\pipe\grail-gpui-{digest}");
         let deadline = Instant::now() + super::TIMEOUT;
         loop {
             match ServerOptions::new()
@@ -228,7 +115,7 @@ mod transport {
                 Ok(client) => {
                     let server = same_user(&client)?;
                     allow_foreground(server);
-                    super::forward(client, urls).await?;
+                    super::forward(client).await?;
                     return Ok(None);
                 }
                 Err(error)
@@ -321,18 +208,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_later_launch_hands_its_link_to_the_running_instance_and_exits() {
+    fn a_later_launch_shows_the_running_instance_and_exits() {
         let profile = tempfile::tempdir().unwrap();
         let events = NativeEvents::default();
         let running = {
             let events = events.clone();
-            claim(profile.path(), &[], move |urls| events.relaunched(urls))
+            claim(profile.path(), move || events.relaunched())
         }
         .unwrap();
         assert!(running.is_some());
 
-        let link = "anarlog-staging://auth/callback?code=test";
-        let later = claim(&profile.path().join("."), &[link.into()], |_| {
+        let later = claim(&profile.path().join("."), || {
             panic!("the running instance serves the profile")
         })
         .unwrap();
@@ -341,92 +227,35 @@ mod tests {
             events.next(),
             Some(NativeEvent::Action(TrayAction::Open))
         ));
-        assert!(matches!(events.next(), Some(NativeEvent::DeepLink { raw, .. }) if raw == link));
+        assert!(events.next().is_none());
 
         drop(running);
         assert!(
-            claim(profile.path(), &[], |_| true).unwrap().is_some(),
+            claim(profile.path(), || true).unwrap().is_some(),
             "the next launch serves once the running instance exits"
         );
     }
 
     #[test]
-    fn a_fresh_profiles_first_launch_receives_the_sign_in_callback() {
+    fn a_fresh_profiles_first_launch_serves_later_launches() {
         let parent = tempfile::tempdir().unwrap();
         let profile = parent.path().join("profile");
         let events = NativeEvents::default();
         let running = {
             let events = events.clone();
-            claim(&profile, &[], move |urls| events.relaunched(urls))
+            claim(&profile, move || events.relaunched())
         }
         .unwrap();
         assert!(running.is_some());
 
-        let link = "anarlog-staging://auth/callback?code=test";
-        let callback = claim(&profile, &[link.into()], |_| {
+        let later = claim(&profile, || {
             panic!("the first launch serves the profile it created")
         })
         .unwrap();
-        assert!(callback.is_none());
+        assert!(later.is_none());
         assert!(matches!(
             events.next(),
             Some(NativeEvent::Action(TrayAction::Open))
         ));
-        assert!(matches!(events.next(), Some(NativeEvent::DeepLink { raw, .. }) if raw == link));
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_launch_racing_an_exiting_instance_serves_the_profile_once_it_is_gone() {
-        let digest = format!("exiting-{}", std::process::id());
-        let exiting =
-            std::os::unix::net::UnixListener::bind_addr(&transport::address(&digest).unwrap())
-                .unwrap();
-        let quitting = std::thread::spawn(move || drop(exiting.accept().unwrap()));
-
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let claimed = runtime.block_on(transport::claim(&digest, &[]));
-        quitting.join().unwrap();
-        assert!(
-            claimed.unwrap().is_some(),
-            "the launch serves the profile once the exiting instance is gone"
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_launch_an_exiting_instance_read_never_resends_links_but_still_opens_a_window() {
-        use std::io::Read;
-
-        let claim_after_read = |name: &str, urls: &[String]| {
-            let digest = format!("{name}-{}", std::process::id());
-            let exiting =
-                std::os::unix::net::UnixListener::bind_addr(&transport::address(&digest).unwrap())
-                    .unwrap();
-            let quitting = std::thread::spawn(move || {
-                let (mut stream, _) = exiting.accept().unwrap();
-                let mut length = [0; 4];
-                stream.read_exact(&mut length).unwrap();
-                stream
-                    .read_exact(&mut vec![0; u32::from_be_bytes(length) as usize])
-                    .unwrap();
-            });
-            let runtime = tokio::runtime::Runtime::new().unwrap();
-            let claimed = runtime
-                .block_on(transport::claim(&digest, urls))
-                .map(|listener| listener.is_some());
-            quitting.join().unwrap();
-            claimed
-        };
-
-        let link = "anarlog-staging://auth/callback?code=test".to_string();
-        assert!(
-            claim_after_read("links", &[link]).is_err(),
-            "a link the exiting instance may have opened is not opened again"
-        );
-        assert!(
-            claim_after_read("plain", &[]).unwrap(),
-            "a plain launch serves the profile once the exiting instance is gone"
-        );
     }
 }

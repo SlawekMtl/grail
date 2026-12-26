@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anlg_audio_utils::Source;
+use grail_audio_utils::Source;
 use owhisper_client::BatchUploadLimit;
 
-pub(in crate::batch) const CHANNEL_FILE_PREFIX: &str = "anarlog_channel_";
+pub(in crate::batch) const CHANNEL_FILE_PREFIX: &str = "grail_channel_";
 
 pub(in crate::batch) fn is_recovery_directory(path: &std::path::Path) -> bool {
     path.file_name()
@@ -62,7 +62,7 @@ pub(in crate::batch) fn temporary_audio_directory(
 }
 
 pub(super) fn audio_duration(file_path: &str) -> Option<Duration> {
-    anlg_audio_utils::source_from_path(file_path)
+    grail_audio_utils::source_from_path(file_path)
         .ok()
         .and_then(|source| source.total_duration())
 }
@@ -124,7 +124,7 @@ pub(super) async fn split_batch_upload_with_channels(
     let source = PathBuf::from(file_path);
     let output_dir = temp_dir.path().to_path_buf();
     let paths = tokio::task::spawn_blocking(move || {
-        anlg_mp3::encode_segments(&source, &output_dir, segment_duration, u16::from(channels))
+        grail_mp3::encode_segments(&source, &output_dir, segment_duration, u16::from(channels))
     })
     .await
     .map_err(|_error| {

@@ -47,21 +47,7 @@ type TimeoutHandler = Rc<dyn Fn(&mut App)>;
 struct ToastAction {
     label: SharedString,
     locale: Option<&'static str>,
-    press: Press,
-}
-
-#[derive(Clone)]
-enum Press {
-    Run(Handler),
-    Countdown(Countdown),
-}
-
-#[derive(Clone)]
-struct Countdown {
-    automatic: bool,
-    duration: Duration,
-    label: Rc<dyn Fn(u64) -> (String, &'static str)>,
-    handler: TimeoutHandler,
+    press: Handler,
 }
 
 #[derive(Clone)]
@@ -147,7 +133,7 @@ impl Toast {
         self.action = Some(ToastAction {
             label: label.into(),
             locale: None,
-            press: Press::Run(Rc::new(handler)),
+            press: Rc::new(handler),
         });
         self
     }
@@ -160,47 +146,7 @@ impl Toast {
         self.action = Some(ToastAction {
             label: label.text.into(),
             locale: Some(crate::i18n::resolve_display_locale(label.locale)),
-            press: Press::Run(Rc::new(handler)),
-        });
-        self
-    }
-
-    pub fn countdown_action(
-        mut self,
-        label: crate::i18n::LocalizedText,
-        duration: Duration,
-        counting: impl Fn(u64) -> (String, &'static str) + 'static,
-        handler: impl Fn(&mut App) + 'static,
-    ) -> Self {
-        self.action = Some(ToastAction {
-            label: label.text.into(),
-            locale: Some(crate::i18n::resolve_display_locale(label.locale)),
-            press: Press::Countdown(Countdown {
-                automatic: false,
-                duration,
-                label: Rc::new(counting),
-                handler: Rc::new(handler),
-            }),
-        });
-        self
-    }
-
-    pub(super) fn automatic_countdown(
-        mut self,
-        duration: Duration,
-        counting: impl Fn(u64) -> (String, &'static str) + 'static,
-        handler: impl Fn(&mut App) + 'static,
-    ) -> Self {
-        self.duration = None;
-        self.action = Some(ToastAction {
-            label: SharedString::default(),
-            locale: None,
-            press: Press::Countdown(Countdown {
-                automatic: true,
-                duration,
-                label: Rc::new(counting),
-                handler: Rc::new(handler),
-            }),
+            press: Rc::new(handler),
         });
         self
     }
@@ -255,8 +201,6 @@ struct Item {
     deadline: Option<Instant>,
     expanded: bool,
     leaving: Option<Instant>,
-    counting: Option<Instant>,
-    submitted: bool,
 }
 
 impl Item {
@@ -269,17 +213,6 @@ impl Item {
 
     fn has_details(&self) -> bool {
         self.toast.description.is_some()
-    }
-
-    fn countdown(&self) -> Option<&Countdown> {
-        match &self.toast.action.as_ref()?.press {
-            Press::Countdown(countdown) => Some(countdown),
-            Press::Run(_) => None,
-        }
-    }
-
-    fn automatic(&self) -> bool {
-        self.countdown().is_some_and(|action| action.automatic)
     }
 }
 
@@ -385,8 +318,6 @@ impl Toasts {
             deadline: None,
             expanded: true,
             leaving: None,
-            counting: None,
-            submitted: false,
             toast,
         };
         match self
@@ -408,26 +339,9 @@ impl Toasts {
     }
 
     fn run_timers(&mut self, now: Instant) {
-        let front = self
-            .items
-            .iter()
-            .rfind(|item| item.leaving.is_none())
-            .map(|item| item.toast.id.clone());
-        self.items.retain(|item| {
-            !item.automatic() || (!self.hidden && Some(&item.toast.id) == front.as_ref())
-        });
         let held = self.hovered || self.hidden;
-        let live = (0..self.items.len())
-            .filter(|&index| self.items[index].leaving.is_none())
-            .collect::<Vec<_>>();
-        let shown = &live[live.len().saturating_sub(VISIBLE)..];
-        let front = shown.last().copied();
-        let stacked = shown.len() > 1 && !self.hovered;
-        for (index, item) in self.items.iter_mut().enumerate() {
-            if !shown.contains(&index) || (stacked && Some(index) != front) {
-                item.counting = None;
-            }
-            let run = !held && item.leaving.is_none() && item.counting.is_none();
+        for item in self.items.iter_mut() {
+            let run = !held && item.leaving.is_none();
             match item.deadline {
                 Some(deadline) if !run => {
                     item.remaining = Some(deadline.saturating_duration_since(now));
@@ -448,15 +362,8 @@ impl Toasts {
         self.hidden = hidden;
         if hidden {
             self.hovered = false;
-            self.stop_countdowns();
         }
         self.run_timers(now);
-    }
-
-    fn stop_countdowns(&mut self) {
-        for item in &mut self.items {
-            item.counting = None;
-        }
     }
 
     pub(crate) fn set_hidden(&mut self, hidden: bool, cx: &mut Context<Self>) {
@@ -467,17 +374,6 @@ impl Toasts {
     }
 
     fn dismiss(&mut self, id: &str, now: Instant) -> bool {
-        if let Some(index) = self
-            .items
-            .iter()
-            .position(|item| item.toast.id == id && item.automatic())
-        {
-            self.items.remove(index);
-            if self.items.is_empty() {
-                self.hovered = false;
-            }
-            return true;
-        }
         match self
             .items
             .iter_mut()
@@ -494,50 +390,10 @@ impl Toasts {
         }
     }
 
-    fn toggle_countdown(&mut self, id: &str, now: Instant) -> bool {
-        let Some(item) = self.items.iter_mut().find(|item| {
-            item.toast.id.as_ref() == id && item.leaving.is_none() && item.countdown().is_some()
-        }) else {
-            return false;
-        };
-        item.counting = match item.counting {
-            Some(_) => None,
-            None => Some(now),
-        };
-        self.run_timers(now);
-        true
-    }
-
-    #[cfg(test)]
     fn expire(&mut self, now: Instant) -> Vec<TimeoutHandler> {
-        self.expire_at(now, now)
-    }
-
-    fn expire_at(&mut self, now: Instant, automatic_now: Instant) -> Vec<TimeoutHandler> {
         let mut timed_out = Vec::new();
-        for item in self
-            .items
-            .iter_mut()
-            .filter(|item| item.leaving.is_none() && !item.submitted)
-        {
-            let filled = item.countdown().and_then(|countdown| {
-                let now = if countdown.automatic {
-                    automatic_now
-                } else {
-                    now
-                };
-                item.counting
-                    .filter(|started| now >= *started + countdown.duration)
-                    .map(|_| countdown.handler.clone())
-            });
-            if let Some(handler) = filled {
-                if item.automatic() {
-                    item.submitted = true;
-                } else {
-                    item.leaving = Some(now);
-                }
-                timed_out.push(handler);
-            } else if item.deadline.is_some_and(|deadline| deadline <= now) {
+        for item in self.items.iter_mut().filter(|item| item.leaving.is_none()) {
+            if item.deadline.is_some_and(|deadline| deadline <= now) {
                 item.deadline = None;
                 item.remaining = Some(Duration::ZERO);
                 item.leaving = Some(now);
@@ -553,9 +409,9 @@ impl Toasts {
     }
 
     fn busy(&self) -> bool {
-        self.items.iter().any(|item| {
-            item.deadline.is_some() || item.leaving.is_some() || item.counting.is_some()
-        })
+        self.items
+            .iter()
+            .any(|item| item.deadline.is_some() || item.leaving.is_some())
     }
 
     fn watch(&mut self, cx: &mut Context<Self>) {
@@ -568,7 +424,7 @@ impl Toasts {
                     .timer(Duration::from_millis(100))
                     .await;
                 let Ok((busy, timed_out)) = this.update(cx, |this, cx| {
-                    let timed_out = this.expire_at(Instant::now(), cx.background_executor().now());
+                    let timed_out = this.expire(Instant::now());
                     cx.notify();
                     let busy = this.busy();
                     if !busy {
@@ -595,29 +451,6 @@ impl Toasts {
             self.watch(cx);
             cx.notify();
         }
-    }
-
-    fn press_countdown(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
-        if let Some(item) = self
-            .items
-            .iter_mut()
-            .find(|item| item.toast.id == id && item.automatic())
-        {
-            if item.submitted || item.leaving.is_some() || item.counting.is_none() {
-                return false;
-            }
-            item.submitted = true;
-            let handler = item.countdown().unwrap().handler.clone();
-            cx.defer(move |cx| handler(cx));
-            cx.notify();
-            return true;
-        }
-        let pressed = self.toggle_countdown(id, Instant::now());
-        if pressed {
-            self.watch(cx);
-            cx.notify();
-        }
-        pressed
     }
 
     pub(crate) fn time_left(&self, id: &str) -> Option<Duration> {
@@ -675,13 +508,7 @@ pub(crate) fn trigger_action(id: &str, window: &mut Window, cx: &mut App) -> boo
     let Some((press, close)) = action else {
         return false;
     };
-    let handler = match press {
-        Press::Run(handler) => handler,
-        Press::Countdown(_) => {
-            return store.update(cx, |this, cx| this.press_countdown(id, cx));
-        }
-    };
-    handler(window, cx);
+    press(window, cx);
     if close {
         let id = SharedString::from(id.to_owned());
         store.update(cx, |this, cx| this.close(id, cx));
@@ -851,39 +678,8 @@ impl Toasts {
             .unwrap_or_else(|| crate::i18n::t_resolved("Dismiss", cx));
         let mut actions = Vec::new();
         if let Some(action) = toast.action.clone() {
-            let counting = item
-                .counting
-                .zip(item.countdown())
-                .map(|(started, countdown)| {
-                    let now = if countdown.automatic {
-                        cx.background_executor().now()
-                    } else {
-                        now
-                    };
-                    let elapsed = now
-                        .saturating_duration_since(started)
-                        .min(countdown.duration);
-                    let seconds = (countdown.duration - elapsed).as_millis().div_ceil(1_000);
-                    let filled =
-                        elapsed.as_secs_f32() / countdown.duration.as_secs_f32().max(f32::EPSILON);
-                    ((countdown.label)(seconds.max(1) as u64), filled)
-                });
-            let (label, locale) = match &counting {
-                _ if item.submitted => {
-                    let checking = crate::i18n::t_resolved("Checking…", cx);
-                    (checking.text.into(), Some(checking.locale))
-                }
-                Some(((text, locale), _)) => (
-                    SharedString::from(text.clone()),
-                    Some(crate::i18n::resolve_display_locale(locale)),
-                ),
-                None => (action.label, action.locale),
-            };
-            let filled = match counting {
-                Some((_, filled)) => (!reduce_motion).then_some(filled),
-                None if !dismiss_button => timer.map(left),
-                None => None,
-            };
+            let (label, locale) = (action.label, action.locale);
+            let filled = (!dismiss_button).then(|| timer.map(left)).flatten();
             let fill = move |opacity: f32| -> Background {
                 let fill = colors.primary.opacity(opacity);
                 match filled {
@@ -903,32 +699,18 @@ impl Toasts {
                 ghost,
                 &colors,
             )
-            .when(item.automatic(), |button| {
-                button.debug_selector(|| "record-countdown".into())
-            })
             .bg(fill(1.))
             .hover(move |style| style.bg(fill(0.8)))
             .when_some(locale.filter(|_| !ghost), |button, locale| {
                 button.a11y_language(locale)
             });
-            actions.push(match action.press {
-                Press::Run(handler) => button
+            actions.push(
+                button
                     .when(!ghost, |button| {
-                        button.on_click(run(id.clone(), Some(handler), toast.action_dismisses))
+                        button.on_click(run(id.clone(), Some(action.press), toast.action_dismisses))
                     })
                     .into_any_element(),
-                Press::Countdown(_) => {
-                    let id = id.clone();
-                    button
-                        .when(!ghost, |button| {
-                            button.on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.press_countdown(&id, cx);
-                            }))
-                        })
-                        .into_any_element()
-                }
-            });
+            );
         }
         if dismiss_button {
             let seconds = timer.map(|(remaining, total)| {
@@ -954,28 +736,7 @@ impl Toasts {
                             .child(seconds.to_string()),
                     )
                 })
-                .when(!item.automatic(), |button| {
-                    button.debug_selector(|| "toast-dismiss".into())
-                })
-                .when(item.automatic() && !ghost, |button| {
-                    let id = id.clone();
-                    button.debug_selector(|| "cancel-countdown".into()).child(
-                        gpui::canvas(
-                            |bounds, window, _| {
-                                window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal)
-                            },
-                            move |_, hitbox, window, cx| {
-                                window.defer(cx, move |window, cx| {
-                                    if !hitbox.is_hovered_at(hitbox.bounds.center(), window) {
-                                        self::dismiss(&id, cx);
-                                    }
-                                });
-                            },
-                        )
-                        .absolute()
-                        .inset_0(),
-                    )
-                })
+                .debug_selector(|| "toast-dismiss".into())
                 .when(!ghost, |button| {
                     button.on_click(run(id.clone(), toast.on_dismiss.clone(), true))
                 })
@@ -1166,20 +927,8 @@ fn toast_shadow(window: &Window) -> Vec<BoxShadow> {
 impl Render for Toasts {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
-        if let Some(item) = self.items.last_mut()
-            && item.automatic()
-            && item.leaving.is_none()
-            && item.counting.is_none()
-        {
-            item.counting = Some(cx.background_executor().now());
-            self.watch(cx);
-        }
         let colors = theme(window);
-        if self
-            .items
-            .iter()
-            .any(|item| item.deadline.is_some() || item.counting.is_some())
-        {
+        if self.items.iter().any(|item| item.deadline.is_some()) {
             window.request_animation_frame();
         }
         let live = (0..self.items.len())
@@ -1383,74 +1132,17 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_countdown_action_acts_only_once_its_gauge_fills_after_a_click(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let start = cx.executor().now();
-        let at = |ms: u64| start + Duration::from_millis(ms);
-        let restart = || {
-            Toast::info("Grail 1.2.0 is ready to install")
-                .id("update")
-                .countdown_action(
-                    crate::i18n::LocalizedText::english("Restart"),
-                    Duration::from_secs(3),
-                    |seconds| (format!("Restarting in {seconds}s"), "en"),
-                    |_| {},
-                )
-        };
-        let mut toasts = store();
-
-        toasts.insert(restart(), at(0));
-        assert!(toasts.expire(at(10_000)).is_empty());
-        assert!(!toasts.showing("update"));
-
-        toasts.insert(restart(), at(10_000));
-        assert!(toasts.toggle_countdown("update", at(12_000)));
-        assert!(toasts.expire(at(14_900)).is_empty());
-        assert!(toasts.showing("update"));
-        assert_eq!(toasts.expire(at(15_000)).len(), 1);
-        assert!(!toasts.showing("update"));
-        assert!(toasts.expire(at(16_000)).is_empty());
-
-        toasts.insert(restart(), at(20_000));
-        toasts.toggle_countdown("update", at(22_000));
-        assert!(toasts.toggle_countdown("update", at(24_000)));
-        assert!(toasts.expire(at(25_900)).is_empty());
-        assert!(toasts.showing("update"));
-        assert!(toasts.expire(at(26_000)).is_empty(), "it only times out");
-        assert!(!toasts.showing("update"));
-
-        toasts.insert(restart(), at(30_000));
-        toasts.toggle_countdown("update", at(30_000));
-        assert!(toasts.dismiss("update", at(31_000)));
-        assert!(toasts.expire(at(40_000)).is_empty());
-
-        toasts.insert(restart(), at(40_000));
-        toasts.toggle_countdown("update", at(40_000));
-        toasts.hide(true, at(41_000));
-        toasts.hide(false, at(42_000));
-        assert!(toasts.expire(at(45_000)).is_empty());
-        assert!(toasts.showing("update"));
-    }
-
-    #[gpui::test]
     fn locking_the_app_holds_the_toasts_without_a_redraw(cx: &mut gpui::TestAppContext) {
         let start = cx.executor().now();
         let store = cx.update(|cx| {
             let store = install(cx);
             store.update(cx, |toasts, _| {
                 toasts.insert(
-                    Toast::info("Grail 1.2.0 is ready to install")
+                    Toast::info("Saved")
                         .id("update")
-                        .countdown_action(
-                            crate::i18n::LocalizedText::english("Restart"),
-                            Duration::from_secs(3),
-                            |seconds| (format!("Restarting in {seconds}s"), "en"),
-                            |_| {},
-                        ),
+                        .duration(Duration::from_secs(3)),
                     start,
                 );
-                assert!(toasts.toggle_countdown("update", start));
             });
             store
         });
@@ -1489,64 +1181,6 @@ mod tests {
             assert!(!main.read(cx).showing("Could not update this setting."));
             assert!(main.read(cx).showing("Could not start sign-in."));
         });
-    }
-
-    #[gpui::test]
-    fn a_countdown_stops_once_a_newer_toast_covers_its_gauge(cx: &mut gpui::TestAppContext) {
-        let start = cx.executor().now();
-        let at = |ms: u64| start + Duration::from_millis(ms);
-        let counting_under = |newer: Toast, leave: Option<u64>| {
-            let mut toasts = store();
-            toasts.insert(
-                Toast::info("Grail 1.2.0 is ready to install")
-                    .id("update")
-                    .countdown_action(
-                        crate::i18n::LocalizedText::english("Restart"),
-                        Duration::from_secs(3),
-                        |seconds| (format!("Restarting in {seconds}s"), "en"),
-                        |_| {},
-                    ),
-                at(0),
-            );
-            toasts.hover(true, at(0));
-            toasts.toggle_countdown("update", at(0));
-            toasts.insert(newer, at(1_000));
-            if let Some(leave) = leave {
-                toasts.hover(false, at(leave));
-            }
-            let acted = toasts.expire(at(3_000)).len();
-            (acted, toasts.showing("update"))
-        };
-
-        assert_eq!(
-            counting_under(Toast::info("Saved").id("saved"), None),
-            (1, false)
-        );
-        assert_eq!(
-            counting_under(Toast::info("Saved").id("saved"), Some(1_500)),
-            (0, true)
-        );
-    }
-
-    #[gpui::test]
-    fn a_countdown_starts_under_a_newer_toast_that_is_leaving(cx: &mut gpui::TestAppContext) {
-        let start = cx.executor().now();
-        let mut toasts = store();
-        toasts.insert(
-            Toast::info("Grail 1.2.0 is ready to install")
-                .id("update")
-                .countdown_action(
-                    crate::i18n::LocalizedText::english("Restart"),
-                    Duration::from_secs(3),
-                    |seconds| (format!("Restarting in {seconds}s"), "en"),
-                    |_| {},
-                ),
-            start,
-        );
-        toasts.insert(Toast::info("Saved").id("saved"), start);
-        assert!(toasts.dismiss("saved", start));
-        assert!(toasts.toggle_countdown("update", start));
-        assert_eq!(toasts.expire(start + Duration::from_secs(3)).len(), 1);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_audio_interface::AsyncSource;
+use grail_audio_interface::AsyncSource;
 use futures_util::{Stream, StreamExt, future, stream};
 
 use crate::{AudioChunk, Chunker};

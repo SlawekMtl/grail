@@ -16,7 +16,6 @@ use serde_json::{Value, json};
 use super::{NoteEvent, NoteView, icon, is_dark};
 use crate::ui::a11y::Accessible;
 use crate::{
-    chat::state::distance_to_now,
     contracts::LaneContext,
     editor::EditorPane,
     ui::theme::{MEDIUM, Theme, radius},
@@ -1473,7 +1472,7 @@ fn resolve_all(runtime: &RuntimeHandle, session: SessionId) -> Result<Reply<()>>
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(failure)?;
-        anlg_db_app::resolve_session_note_conflicts(&mut transaction, &session.0)
+        grail_db_app::resolve_session_note_conflicts(&mut transaction, &session.0)
             .await
             .map_err(failure)?;
         transaction.commit().await.map_err(failure)
@@ -1483,7 +1482,7 @@ fn resolve_all(runtime: &RuntimeHandle, session: SessionId) -> Result<Reply<()>>
 fn resolve_one(runtime: &RuntimeHandle, conflict: Arc<str>) -> Result<Reply<()>> {
     runtime.submit(move |services| async move {
         let mut connection = services.db.pool().acquire().await.map_err(failure)?;
-        anlg_db_app::resolve_session_conflict(&mut connection, &conflict)
+        grail_db_app::resolve_session_conflict(&mut connection, &conflict)
             .await
             .map_err(failure)?;
         Ok(())
@@ -1535,6 +1534,53 @@ fn watch_rows(
         let _ = watch.unsubscribe().await;
     })
     .detach();
+}
+
+fn distance_to_now(
+    at: chrono::DateTime<chrono::Utc>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> String {
+    let seconds = (now - at).num_seconds();
+    let (past, seconds) = (seconds >= 0, seconds.unsigned_abs());
+    let minutes = (seconds as f64 / 60.).round() as u64;
+    let plural = |count: u64, unit: &str| {
+        if count == 1 {
+            format!("1 {unit}")
+        } else {
+            format!("{count} {unit}s")
+        }
+    };
+    let months = minutes / 43_200;
+    let distance = match minutes {
+        0..=0 if seconds < 30 => "less than a minute".into(),
+        0..=1 => "1 minute".into(),
+        2..=44 => plural(minutes, "minute"),
+        45..=89 => "about 1 hour".into(),
+        90..=1_439 => format!(
+            "about {}",
+            plural((minutes as f64 / 60.).round() as u64, "hour")
+        ),
+        1_440..=2_519 => "1 day".into(),
+        2_520..=43_199 => plural((minutes as f64 / 1_440.).round() as u64, "day"),
+        43_200..=86_399 => format!(
+            "about {}",
+            plural((minutes as f64 / 43_200.).round() as u64, "month")
+        ),
+        _ if months < 12 => plural(months, "month"),
+        _ => {
+            let years = months / 12;
+            match months % 12 {
+                0..=2 => format!("about {}", plural(years, "year")),
+                3..=8 => format!("over {}", plural(years, "year")),
+                _ => format!("almost {}", plural(years + 1, "year")),
+            }
+        }
+    };
+    if past {
+        format!("{distance} ago")
+    } else {
+        format!("in {distance}")
+    }
 }
 
 #[cfg(test)]
@@ -1998,7 +2044,7 @@ mod tests {
                 !note.load_phase.is_opening(),
                 "open must be refused while a version operation is in flight"
             );
-            let flushes = note.flush_drafts(std::slice::from_ref(&first_id), &[], cx);
+            let flushes = note.flush_drafts(std::slice::from_ref(&first_id), cx);
             assert_eq!(flushes.len(), 1);
             assert!(matches!(
                 block_on(flushes.into_iter().next().unwrap()),
@@ -2018,5 +2064,20 @@ mod tests {
         });
         drop(note);
         block_on(runtime.shutdown()).unwrap();
+    }
+
+    #[test]
+    fn distance_matches_date_fns_buckets() {
+        use chrono::Duration;
+        let now = chrono::Utc::now();
+        let ago = |duration: Duration| distance_to_now(now - duration, now);
+        assert_eq!(ago(Duration::seconds(10)), "less than a minute ago");
+        assert_eq!(ago(Duration::minutes(5)), "5 minutes ago");
+        assert_eq!(ago(Duration::minutes(50)), "about 1 hour ago");
+        assert_eq!(ago(Duration::hours(3)), "about 3 hours ago");
+        assert_eq!(ago(Duration::hours(30)), "1 day ago");
+        assert_eq!(ago(Duration::days(6)), "6 days ago");
+        assert_eq!(ago(Duration::days(40)), "about 1 month ago");
+        assert_eq!(ago(Duration::days(400)), "about 1 year ago");
     }
 }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde::{Deserialize, Serialize};
@@ -91,7 +91,7 @@ impl RealtimeSttAdapter for GladiaAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         GladiaAdapter::is_supported_languages_live(languages, model)
@@ -259,7 +259,7 @@ impl RealtimeSttAdapter for GladiaAdapter {
             Err(_e) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "gladia_json_parse_failed"
                 );
                 return vec![];
@@ -279,7 +279,7 @@ impl RealtimeSttAdapter for GladiaAdapter {
                     1
                 });
                 tracing::debug!(
-                    anarlog.audio.channel_count = channels,
+                    grail.audio.channel_count = channels,
                     "gladia_session_ended"
                 );
                 vec![StreamResponse::TerminalResponse {
@@ -310,7 +310,7 @@ impl RealtimeSttAdapter for GladiaAdapter {
             }
             GladiaMessage::Unknown => {
                 tracing::debug!(
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "gladia_unknown_message"
                 );
                 vec![]
@@ -566,7 +566,7 @@ impl GladiaAdapter {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::{GladiaAdapter, LanguageConfig, MAX_SESSION_CHANNELS, SessionChannels};
     use crate::RealtimeSttAdapter;
@@ -592,16 +592,16 @@ mod tests {
     #[test]
     fn test_build_language_config() {
         for (languages, expected) in [
-            (vec![anlg_language::ISO639::En], vec!["en"]),
+            (vec![grail_language::ISO639::En], vec!["en"]),
             (
-                vec![anlg_language::ISO639::En, anlg_language::ISO639::Es],
+                vec![grail_language::ISO639::En, grail_language::ISO639::Es],
                 vec!["en", "es"],
             ),
             (
                 vec![
-                    anlg_language::ISO639::En,
-                    anlg_language::ISO639::Ko,
-                    anlg_language::ISO639::Ja,
+                    grail_language::ISO639::En,
+                    grail_language::ISO639::Ko,
+                    grail_language::ISO639::Ja,
                 ],
                 vec!["en", "ko", "ja"],
             ),

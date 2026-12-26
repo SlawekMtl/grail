@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use anlg_transcript::{ChannelProfile, SegmentKey};
 use desktop_runtime::CancellationToken;
 use gpui::{
     AnyElement, Context, Entity, Focusable, FontWeight, MouseButton, SharedString, Subscription,
     Window, div, prelude::*, px, svg,
 };
+use grail_transcript::{ChannelProfile, SegmentKey};
 use serde_json::{Value, json};
 
 use super::{Row, TranscriptView};
@@ -439,7 +439,6 @@ impl TranscriptView {
                     },
                 );
                 let transcript = split.transcript.clone();
-                let created_speaker = new_name.is_some();
                 let reply = TranscriptStore(self.runtime.clone()).split_speaker(
                     self.session.clone(),
                     SpeakerSplit {
@@ -455,11 +454,6 @@ impl TranscriptView {
                 let segment_id = split.segment_id;
                 cx.spawn(async move |this, cx| {
                     let result = async { reply?.receive().await }.await;
-                    if let Ok((_, assigned)) = result
-                        && assigned > 0
-                    {
-                        track_assignment("selection", assigned, created_speaker);
-                    }
                     let _ = this.update(cx, |this, cx| {
                         let waiters = match this.pending_splits.remove(&segment_id) {
                             Some(super::SplitState::Saving { waiters }) => waiters,
@@ -568,15 +562,6 @@ impl TranscriptView {
                     return;
                 }
                 picker.assigning = true;
-                let scope = if selection {
-                    "selection"
-                } else if all {
-                    "all"
-                } else {
-                    "segment"
-                };
-                let word_count: usize = targets.iter().map(|target| target.word_ids.len()).sum();
-                let created_speaker = new_name.is_some();
                 let reply = TranscriptStore(self.runtime.clone()).assign_participants(
                     self.session.clone(),
                     assignments,
@@ -585,9 +570,6 @@ impl TranscriptView {
                 );
                 cx.spawn(async move |this, cx| {
                     let result = async { reply?.receive().await }.await;
-                    if result.is_ok() {
-                        track_assignment(scope, word_count, created_speaker);
-                    }
                     let _ = this.update(cx, |this, cx| {
                         match result {
                             Ok(()) => {
@@ -973,25 +955,6 @@ impl TranscriptView {
     }
 }
 
-pub(super) fn track_assignment(scope: &'static str, word_count: usize, created_speaker: bool) {
-    crate::telemetry::track(
-        "participant_assigned",
-        &[
-            ("assignment_scope", serde_json::json!(scope)),
-            ("word_count", serde_json::json!(word_count)),
-        ],
-    );
-    if created_speaker {
-        crate::telemetry::track(
-            "contact_created",
-            &[
-                ("entry_point", serde_json::json!("speaker_assignment")),
-                ("has_email", serde_json::json!(false)),
-            ],
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1030,7 +993,7 @@ mod tests {
 
     #[test]
     fn unnumbered_same_speaker_lookup_excludes_other_labels_channels_and_transcripts() {
-        use anlg_transcript::{RenderedTranscriptSegment, SegmentWord};
+        use grail_transcript::{RenderedTranscriptSegment, SegmentWord};
 
         let seg = |id: &str, channel: ChannelProfile, label: &str, word_id: &str| {
             RenderedTranscriptSegment {
@@ -1105,8 +1068,8 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         use crate::meeting::live::{LiveMeeting, LiveState, SessionMode};
-        use anlg_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
-        use anlg_transcript::{FinalizedWord, SegmentWord, WordState};
+        use grail_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
+        use grail_transcript::{FinalizedWord, SegmentWord, WordState};
 
         cx.executor().allow_parking();
         cx.update(crate::ui::theme::UiFonts::init);
@@ -1366,8 +1329,8 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         use crate::meeting::live::{LiveMeeting, LiveState, SessionMode};
-        use anlg_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
-        use anlg_transcript::{FinalizedWord, SegmentWord, WordState};
+        use grail_listener_core::{LiveTranscriptDelta, LiveTranscriptSegment};
+        use grail_transcript::{FinalizedWord, SegmentWord, WordState};
 
         cx.executor().allow_parking();
         cx.update(crate::ui::theme::UiFonts::init);

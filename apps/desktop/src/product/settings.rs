@@ -57,7 +57,6 @@ pub fn definition(key: &str) -> Result<&'static Definition> {
 
 pub fn write_gate(key: &str) -> Option<&'static str> {
     match key {
-        "app_icon" if !cfg!(target_os = "macos") => Some("Requires the application icon service."),
         "cloud_sync_enabled" => Some("Requires the CloudSync lifecycle service."),
         "current_stt_provider" | "current_stt_model" | "local_stt_model_path" => {
             Some("Requires model inspection and successful engine startup before persistence.")
@@ -131,16 +130,6 @@ pub fn apply_stored_preferences(runtime: &RuntimeHandle, cx: &mut gpui::App) {
                     .to_owned()
             };
             apply_theme(&text("theme"), cx);
-            if cfg!(target_os = "macos") {
-                let icon = crate::platform::system_settings::dock_icon(
-                    &text("app_icon"),
-                    &text("theme"),
-                    is_dark(cx),
-                );
-                if let Err(error) = crate::platform::system_settings::apply_effect(icon, cx) {
-                    tracing::warn!(%error, "stored app icon could not be applied");
-                }
-            }
             for key in crate::platform::system_settings::KEYS {
                 if let Some(setting) = snapshot.get(key)
                     && let Err(error) =
@@ -182,7 +171,6 @@ pub struct Timeline {
     pub timezone: Option<chrono_tz::Tz>,
     pub show_folder: bool,
     pub show_tags: bool,
-    pub upcoming_meetings_only: bool,
 }
 
 impl Timeline {
@@ -201,7 +189,6 @@ impl Timeline {
                 .and_then(|timezone| timezone.parse().ok()),
             show_folder: flag("sidebar_show_folder", true),
             show_tags: flag("sidebar_show_tags", false),
-            upcoming_meetings_only: flag("home_upcoming_meetings_only", true),
         }
     }
 }
@@ -400,7 +387,6 @@ pub fn save(
     }
     let value = normalize(def, value, true)
         .ok_or_else(|| ServiceError::Failed("Invalid preference value".into()))?;
-    crate::telemetry::consent_saving(&key, &value);
     runtime.submit(move |services| async move {
         let serialized = value.to_string();
         if serialized.len() > MAX_VALUE_BYTES {

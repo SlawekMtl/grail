@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse, Word};
 
@@ -16,7 +16,7 @@ impl RealtimeSttAdapter for XaiAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages).is_supported()
@@ -97,7 +97,7 @@ impl RealtimeSttAdapter for XaiAdapter {
             Err(_error) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "xai_json_parse_failed"
                 );
                 return Vec::new();
@@ -199,7 +199,7 @@ mod tests {
     fn builds_direct_and_proxy_urls() {
         let params = ListenParams {
             sample_rate: 16_000,
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             keywords: vec!["Grail".to_string()],
             ..Default::default()
         };

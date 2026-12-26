@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde::Deserialize;
@@ -16,7 +16,7 @@ impl RealtimeSttAdapter for CartesiaAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         CartesiaAdapter::is_supported_languages_live(languages)
@@ -62,7 +62,7 @@ impl RealtimeSttAdapter for CartesiaAdapter {
             Err(_error) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "cartesia_json_parse_failed"
                 );
                 return vec![];

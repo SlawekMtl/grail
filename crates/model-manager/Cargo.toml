@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [features]
-whisper-local = ["anlg-whisper-local"]
+whisper-local = ["grail-whisper-local"]
 
 [dependencies]
-anlg-whisper-local = { workspace = true, optional = true }
+grail-whisper-local = { workspace = true, optional = true }
 
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }

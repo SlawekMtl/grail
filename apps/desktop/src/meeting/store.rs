@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use anlg_db_execute::TransactionStatement;
-use anlg_listener_core::LiveTranscriptDelta;
-use anlg_transcript::{RenderTranscriptHuman, RenderTranscriptRequest, RenderedTranscriptSegment};
+use grail_db_execute::TransactionStatement;
+use grail_listener_core::LiveTranscriptDelta;
+use grail_transcript::{RenderTranscriptHuman, RenderTranscriptRequest, RenderedTranscriptSegment};
 use desktop_runtime::{
     CancellationToken, Reply, Result, RuntimeHandle, ServiceError, Services, SessionId,
 };
@@ -20,7 +20,7 @@ pub struct SessionTranscript {
     pub segments: Vec<Arc<RenderedTranscriptSegment>>,
     pub transcripts: Vec<Transcript>,
     pub self_identity: super::speaker::SelfIdentity,
-    pub speaker_context: Option<anlg_transcript::SpeakerContext>,
+    pub speaker_context: Option<grail_transcript::SpeakerContext>,
     pub sole_remote: Option<RenderTranscriptHuman>,
 }
 
@@ -64,7 +64,7 @@ pub struct SegmentTextCommit {
 pub struct SplitExpectedSource {
     pub words: Vec<SplitSourceWord>,
     pub pending_save_texts: Vec<String>,
-    pub segment_key: Option<anlg_transcript::SegmentKey>,
+    pub segment_key: Option<grail_transcript::SegmentKey>,
     pub alignment_baseline: std::collections::HashMap<String, String>,
 }
 
@@ -85,7 +85,7 @@ pub enum SpeakerScope {
         speaker_index: i32,
     },
     AllUnnumbered {
-        key: anlg_transcript::SegmentKey,
+        key: grail_transcript::SegmentKey,
         speaker_label: String,
     },
     Segment {
@@ -681,7 +681,7 @@ impl TranscriptStore {
                 statements.extend(save_statements(snapshot)?);
             }
             services.executor.execute_transaction(statements).await.map_err(|error| match error {
-                anlg_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
+                grail_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
                 error => failure(error),
             })?;
             Ok(())
@@ -752,7 +752,7 @@ impl TranscriptStore {
                 statements.extend(save_statements(&snapshot)?);
                 match services.executor.execute_transaction(statements).await {
                     Ok(_) => return Ok((committed_revision, assigned.unwrap_or(0))),
-                    Err(anlg_db_execute::Error::UnexpectedRowsAffected { .. }) => continue,
+                    Err(grail_db_execute::Error::UnexpectedRowsAffected { .. }) => continue,
                     Err(error) => return Err(failure(error)),
                 }
             }
@@ -1358,7 +1358,7 @@ fn render_snapshot_segments(
     {
         word.text = "_".into();
     }
-    Ok(anlg_transcript::render_transcript_segments(
+    Ok(grail_transcript::render_transcript_segments(
         RenderTranscriptRequest {
             transcripts: vec![input],
             speaker_context: None,
@@ -1831,10 +1831,10 @@ fn unify_speaker_index(snapshot: &mut Transcript, word_ids: &[String], speaker_i
 fn resolved_speaker_target<'a>(
     rendered: &'a [RenderedTranscriptSegment],
     anchor: &str,
-    fallback_key: &'a anlg_transcript::SegmentKey,
+    fallback_key: &'a grail_transcript::SegmentKey,
     fallback_label: &'a str,
 ) -> (
-    &'a anlg_transcript::SegmentKey,
+    &'a grail_transcript::SegmentKey,
     &'a str,
     Option<Option<&'a str>>,
 ) {
@@ -1864,7 +1864,7 @@ fn resolved_speaker_target<'a>(
 fn matching_speaker_word_ids(
     rendered: &[RenderedTranscriptSegment],
     transcript_words: &std::collections::HashSet<&str>,
-    target_key: &anlg_transcript::SegmentKey,
+    target_key: &grail_transcript::SegmentKey,
     target_label: &str,
     target_provisional_human_id: Option<Option<&str>>,
 ) -> Vec<String> {
@@ -1896,7 +1896,7 @@ fn matching_speaker_word_ids(
 }
 
 fn can_expand_unnumbered_across_transcripts(
-    target_key: &anlg_transcript::SegmentKey,
+    target_key: &grail_transcript::SegmentKey,
     source_self_override: &super::speaker::TranscriptSelfOverride,
     source_default_direct_mic_self: bool,
     target_self_override: &super::speaker::TranscriptSelfOverride,
@@ -1905,7 +1905,7 @@ fn can_expand_unnumbered_across_transcripts(
     if target_key.speaker_human_id.is_some() {
         return true;
     }
-    if target_key.channel != anlg_transcript::ChannelProfile::DirectMic {
+    if target_key.channel != grail_transcript::ChannelProfile::DirectMic {
         return false;
     }
     if !source_default_direct_mic_self || !target_default_direct_mic_self {
@@ -1924,7 +1924,7 @@ pub(crate) fn same_speaker_word_ids_in_transcript(
     rendered: &[RenderedTranscriptSegment],
     transcript_words: &std::collections::HashSet<&str>,
     anchor: &str,
-    fallback_key: &anlg_transcript::SegmentKey,
+    fallback_key: &grail_transcript::SegmentKey,
     fallback_label: &str,
 ) -> Vec<String> {
     let (target_key, target_label, target_provisional_human_id) =
@@ -1942,7 +1942,7 @@ async fn load_transcript_render_context(
     services: &Services,
     transcript_id: &str,
 ) -> Result<(
-    Option<anlg_transcript::SpeakerContext>,
+    Option<grail_transcript::SpeakerContext>,
     super::speaker::SelfIdentity,
     bool,
 )> {
@@ -1972,7 +1972,7 @@ async fn load_transcript_render_context(
 fn apply_assignment(
     snapshot: &mut Transcript,
     assignment: &SpeakerAssignment,
-    speaker_context: Option<anlg_transcript::SpeakerContext>,
+    speaker_context: Option<grail_transcript::SpeakerContext>,
     self_identity: &super::speaker::SelfIdentity,
     default_direct_mic_self: bool,
 ) -> Result<()> {
@@ -2152,7 +2152,7 @@ pub(super) async fn save(services: &Services, snapshot: Transcript) -> Result<()
         .execute_transaction(save_statements(&snapshot)?)
         .await
         .map_err(|error| match error {
-            anlg_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
+            grail_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
             error => failure(error),
         })?;
     Ok(())
@@ -2285,7 +2285,7 @@ mod tests {
             ],
         };
         let speakers = |transcript: &Transcript| {
-            anlg_transcript::render_transcript_segments(RenderTranscriptRequest {
+            grail_transcript::render_transcript_segments(RenderTranscriptRequest {
                 transcripts: vec![transcript.render_input().unwrap()],
                 speaker_context: None,
                 preview: None,
@@ -2490,7 +2490,7 @@ mod tests {
 
         unify_speaker_index(&mut transcript, &["numbered".into(), "turn1".into()], 0);
 
-        let rendered = anlg_transcript::render_transcript_segments(RenderTranscriptRequest {
+        let rendered = grail_transcript::render_transcript_segments(RenderTranscriptRequest {
             transcripts: vec![transcript.render_input().unwrap()],
             speaker_context: None,
             preview: None,
@@ -2526,7 +2526,7 @@ mod tests {
 
     #[tokio::test]
     async fn unnumbered_apply_to_all_fans_out_across_matching_transcripts_in_session() {
-        use anlg_transcript::{ChannelProfile, FinalizedWord, SegmentKey, WordState};
+        use grail_transcript::{ChannelProfile, FinalizedWord, SegmentKey, WordState};
 
         let directory = tempfile::tempdir().unwrap();
         let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
@@ -2670,7 +2670,7 @@ mod tests {
 
     #[tokio::test]
     async fn unnumbered_remote_and_mixed_apply_to_all_stays_within_selected_transcript() {
-        use anlg_transcript::{ChannelProfile, FinalizedWord, SegmentKey, WordState};
+        use grail_transcript::{ChannelProfile, FinalizedWord, SegmentKey, WordState};
 
         let directory = tempfile::tempdir().unwrap();
         let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
@@ -2893,7 +2893,7 @@ mod tests {
             extra: Default::default(),
         };
         let render = |transcript: &Transcript| {
-            anlg_transcript::render_transcript_segments(RenderTranscriptRequest {
+            grail_transcript::render_transcript_segments(RenderTranscriptRequest {
                 transcripts: vec![transcript.render_input().unwrap()],
                 speaker_context: None,
                 preview: None,
@@ -3181,7 +3181,7 @@ mod tests {
             extra: Default::default(),
         };
         let render = |transcript: &Transcript| {
-            anlg_transcript::render_transcript_segments(RenderTranscriptRequest {
+            grail_transcript::render_transcript_segments(RenderTranscriptRequest {
                 transcripts: vec![transcript.render_input().unwrap()],
                 speaker_context: None,
                 preview: None,
@@ -3319,8 +3319,8 @@ mod tests {
         let expected_source = SplitExpectedSource {
             words: initial_words.iter().map(SplitSourceWord::from).collect(),
             pending_save_texts: Vec::new(),
-            segment_key: Some(anlg_transcript::SegmentKey {
-                channel: anlg_transcript::ChannelProfile::DirectMic,
+            segment_key: Some(grail_transcript::SegmentKey {
+                channel: grail_transcript::ChannelProfile::DirectMic,
                 speaker_index: None,
                 speaker_human_id: None,
             }),
@@ -3775,8 +3775,8 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let segment_key = anlg_transcript::SegmentKey {
-            channel: anlg_transcript::ChannelProfile::DirectMic,
+        let segment_key = grail_transcript::SegmentKey {
+            channel: grail_transcript::ChannelProfile::DirectMic,
             speaker_index: None,
             speaker_human_id: None,
         };
@@ -4134,7 +4134,7 @@ mod tests {
     #[tokio::test]
     async fn unnumbered_apply_to_all_excludes_imported_anonymous_speakers_when_local_self_is_cleared()
      {
-        use anlg_transcript::{ChannelProfile, SegmentKey};
+        use grail_transcript::{ChannelProfile, SegmentKey};
 
         let directory = tempfile::tempdir().unwrap();
         let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {

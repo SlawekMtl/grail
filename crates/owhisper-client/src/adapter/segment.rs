@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde_json::Value;
 

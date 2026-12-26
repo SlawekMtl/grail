@@ -1,7 +1,7 @@
-pub const DEV_IDENTIFIER: &str = "com.hyprnote.dev";
-pub const STAGING_IDENTIFIER: &str = "com.hyprnote.staging";
-pub const NIGHTLY_IDENTIFIER: &str = "com.hyprnote.nightly";
-pub const STABLE_IDENTIFIER: &str = "com.hyprnote.stable";
+pub const DEV_IDENTIFIER: &str = "com.grail.dev";
+pub const STAGING_IDENTIFIER: &str = "com.grail.staging";
+pub const NIGHTLY_IDENTIFIER: &str = "com.grail.nightly";
+pub const STABLE_IDENTIFIER: &str = "com.grail.stable";
 pub const LEGACY_STABLE_IDENTIFIER: &str = "com.hyprnote.Hyprnote";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,19 +48,10 @@ impl Channel {
 
     pub fn executable(self) -> &'static str {
         match self {
-            Self::Dev => "anarlog-dev",
-            Self::Staging => "anarlog-staging",
-            Self::Nightly => "anarlog-nightly",
-            Self::Stable => "anarlog",
-        }
-    }
-
-    pub fn schemes(self) -> &'static [&'static str] {
-        match self {
-            Self::Dev => &["anarlog-dev", "hypr", "char"],
-            Self::Staging => &["anarlog-staging", "hyprnote-staging"],
-            Self::Nightly => &["anarlog-nightly", "hyprnote-nightly"],
-            Self::Stable => &["anarlog", "hyprnote"],
+            Self::Dev => "grail-dev",
+            Self::Staging => "grail-staging",
+            Self::Nightly => "grail-nightly",
+            Self::Stable => "grail",
         }
     }
 
@@ -92,13 +83,6 @@ mod tests {
     fn channels_match_the_shipping_desktop_configs() {
         for channel in Channel::ALL {
             let config = desktop_config(channel);
-            let schemes: Vec<&str> = config["deepLink"]["schemes"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|scheme| scheme.as_str().unwrap())
-                .collect();
-
             assert_eq!(config["identifier"], channel.identifier(), "{channel:?}");
             assert_eq!(config["productName"], channel.product_name(), "{channel:?}");
             assert_eq!(
@@ -106,7 +90,6 @@ mod tests {
                 channel.executable(),
                 "{channel:?}"
             );
-            assert_eq!(schemes, channel.schemes(), "{channel:?}");
             assert_eq!(Channel::from_name(channel.name()), Some(channel));
         }
         assert_eq!(Channel::from_name("Stable"), None);

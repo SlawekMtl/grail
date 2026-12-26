@@ -4,7 +4,6 @@ use desktop_runtime::{
     CancellationToken, DocumentSnapshot, RenameSession, Result, RuntimeHandle, ServiceError,
     SessionId, SessionSummary,
 };
-use serde_json::{Value, json};
 
 use crate::meeting::{
     ai::{ProviderAdapter, generate_with},
@@ -30,13 +29,13 @@ pub(super) async fn name_untitled(
     }
     let note = serde_json::from_str(&summary.body)
         .map_err(failure)
-        .and_then(|body| anlg_tiptap::tiptap_json_to_md(&body).map_err(failure))?;
-    let system = anlg_template_app::render(anlg_template_app::Template::TitleSystem(
-        anlg_template_app::TitleSystem { language },
+        .and_then(|body| grail_tiptap::tiptap_json_to_md(&body).map_err(failure))?;
+    let system = grail_template_app::render(grail_template_app::Template::TitleSystem(
+        grail_template_app::TitleSystem { language },
     ))
     .map_err(failure)?;
-    let prompt = anlg_template_app::render(anlg_template_app::Template::TitleUser(
-        anlg_template_app::TitleUser {
+    let prompt = grail_template_app::render(grail_template_app::Template::TitleUser(
+        grail_template_app::TitleUser {
             enhanced_note: note,
         },
     ))
@@ -94,37 +93,6 @@ fn is_untitled(title: &str) -> bool {
     title.is_empty()
         || title.eq_ignore_ascii_case("untitled note")
         || title == crate::i18n::t_for(crate::i18n::active_locale(), "Untitled Note")
-}
-
-pub(super) fn record_failure(is_auto: bool, provider: &str, error: &ServiceError) -> Option<Value> {
-    if matches!(
-        error,
-        ServiceError::Cancelled | ServiceError::Busy | ServiceError::Conflict
-    ) {
-        return None;
-    }
-    let [failure_stage, error_code, retryable, attempt] =
-        crate::telemetry::failure_properties(error, "generation");
-    let code = error_code.1.clone();
-    crate::telemetry::track(
-        "title_generation_failed",
-        &[
-            ("is_auto", json!(is_auto)),
-            ("llm_provider", json!(provider)),
-            failure_stage,
-            error_code,
-            retryable,
-            attempt,
-        ],
-    );
-    crate::telemetry::capture_operational_error(
-        "note_title",
-        Some("generation"),
-        &error.to_string(),
-        Some(provider),
-        None,
-    );
-    Some(code)
 }
 
 fn parse(reply: &str) -> Option<String> {
@@ -207,6 +175,8 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::super::summary::{SummaryEvent, SummaryJobs};
+    use serde_json::{Value, json};
+
     use super::*;
     use crate::editor::holds::EditorRevisions;
     use crate::meeting::ai::{AiServices, Part, ProviderEvent, Request};
@@ -283,18 +253,13 @@ mod tests {
                             Box::pin(async move { Ok(provider) })
                         }
                     }),
-                    Arc::new(|_, _, _| Box::pin(async { Ok(serde_json::Value::Null) })),
                     Arc::new(|_| false),
                 )
                 .unwrap(),
             );
             let events = Arc::new(Mutex::new(Vec::new()));
             let (jobs, subscription) = cx.update(|cx| {
-                cx.set_global(AiViewServices {
-                    ai,
-                    context: crate::meeting::context::resolver(runtime.clone()),
-                    approvals: crate::meeting::tools::Approvals::default(),
-                });
+                cx.set_global(AiViewServices { ai });
                 let jobs = SummaryJobs::global(cx);
                 let events = events.clone();
                 let subscription = cx.subscribe(&jobs, move |_, event, _| {
@@ -535,9 +500,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn failed_title_leaves_the_note_untitled_and_is_reported_with_a_reason_code(
-        cx: &mut TestAppContext,
-    ) {
+    fn failed_title_leaves_the_note_untitled(cx: &mut TestAppContext) {
         let error = failure("OpenAI request failed: HTTP 429 Too Many Requests");
         let fixture = Fixture::new(cx, Err(error));
         let session = fixture.note("s", "");
@@ -548,44 +511,6 @@ mod tests {
         assert_eq!(fixture.title(&session), json!(""));
         assert_eq!(fixture.completed_title(&session).as_deref(), Some(""));
 
-        let summary = futures::executor::block_on(
-            fixture
-                .runtime
-                .open_session(session.clone(), CancellationToken::new())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let document: DocumentSnapshot = serde_json::from_value(
-            fixture.sql(
-                "SELECT id, session_id, body_format, body, updated_at FROM session_documents WHERE session_id = ?",
-                vec![json!(summary.summary.id.0.as_ref())],
-            )[0]
-                .clone(),
-        )
-        .unwrap();
-        let error = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(name_untitled(
-                &fixture.runtime,
-                fixture.provider.as_ref(),
-                &document,
-                None,
-                || false,
-                CancellationToken::new(),
-            ))
-            .unwrap_err();
-        assert_eq!(
-            record_failure(true, "openai", &error),
-            Some(json!("rate_limited"))
-        );
-        assert_eq!(
-            record_failure(true, "openai", &ServiceError::Conflict),
-            None,
-            "a title saved meanwhile is not a failure"
-        );
         futures::executor::block_on(fixture.runtime.shutdown()).unwrap();
     }
 

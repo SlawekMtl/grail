@@ -15,16 +15,8 @@ use super::{
 };
 use crate::ui::a11y::Accessible;
 use crate::{
-    contracts::{LaneContext, ProductRoute},
+    contracts::LaneContext,
     editor::{EditorPane, comment_anchors::EditorExternalEvent},
-    product::{
-        account,
-        cloud::resources::ResourceKind,
-        sharing::{
-            resource_dialog::{ResourceDialogEvent, ResourceShareDialog},
-            shared_library::SharedLibrary,
-        },
-    },
     ui::{
         components::floating,
         input::{InputEvent, TextInput},
@@ -37,8 +29,6 @@ const SAVE_FAILED: &str = "template-save-failed";
 
 pub enum TemplatesEvent {
     Back,
-    Product(ProductRoute),
-    Navigate(super::navigation::Route),
 }
 
 impl EventEmitter<TemplatesEvent> for TemplatesView {}
@@ -85,9 +75,6 @@ pub struct TemplatesView {
     form: Option<Form>,
     saves: u64,
     picker: Option<(Entity<IconPicker>, Subscription)>,
-    signed_in: bool,
-    sharing: Option<(Entity<ResourceShareDialog>, Subscription)>,
-    shared_library: Entity<SharedLibrary>,
     message: String,
     cancel: CancellationToken,
     focus: FocusHandle,
@@ -159,9 +146,6 @@ impl TemplatesView {
             }
             cx.notify();
         });
-        let shared_library = cx.new(|cx| {
-            SharedLibrary::new(runtime.clone(), ResourceKind::Template, search.clone(), cx)
-        });
         Self {
             runtime,
             library: Arc::default(),
@@ -173,9 +157,6 @@ impl TemplatesView {
             form: None,
             saves: 0,
             picker: None,
-            signed_in: false,
-            sharing: None,
-            shared_library,
             message: String::new(),
             auto: None,
             dragged_section: None,
@@ -183,11 +164,6 @@ impl TemplatesView {
             focus: cx.focus_handle(),
             _subscriptions: vec![subscription, locale_subscription],
         }
-    }
-
-    pub fn set_signed_in(&mut self, signed_in: bool, cx: &mut Context<Self>) {
-        self.signed_in = signed_in;
-        cx.notify();
     }
 
     pub fn activate(&mut self, cx: &mut Context<Self>) {
@@ -219,32 +195,6 @@ impl TemplatesView {
         self.message.clear();
         self.library = Arc::new(library);
         self.sync_form(cx);
-    }
-
-    fn share(&mut self, cx: &mut Context<Self>) {
-        let (source, title): (Arc<str>, Arc<str>) = match self.current() {
-            Selection::Mine(id) => {
-                let title = self
-                    .template(&id)
-                    .map(|template| template.title.trim().to_owned())
-                    .filter(|title| !title.is_empty())
-                    .unwrap_or_else(|| crate::i18n::t("Untitled template", cx).into());
-                (id.clone(), title.into())
-            }
-            Selection::Auto => ("auto".into(), "Auto".into()),
-        };
-        let runtime = self.runtime.clone();
-        let dialog = cx
-            .new(|cx| ResourceShareDialog::new(runtime, ResourceKind::Template, source, title, cx));
-        let subscription = cx.subscribe(&dialog, |this, _, event, cx| {
-            this.sharing = None;
-            if let ResourceDialogEvent::Navigate(route) = event {
-                cx.emit(TemplatesEvent::Navigate(route.clone()));
-            }
-            cx.notify();
-        });
-        self.sharing = Some((dialog, subscription));
-        cx.notify();
     }
 
     fn current(&self) -> Selection {
@@ -516,18 +466,6 @@ impl TemplatesView {
         cx.notify();
     }
 
-    fn notify_pro(&mut self, cx: &mut Context<Self>) {
-        let view = cx.entity().downgrade();
-        crate::product::account::plan_required_toast(
-            move |_, cx| {
-                let _ = view.update(cx, |_, cx| {
-                    cx.emit(TemplatesEvent::Product(ProductRoute::Billing))
-                });
-            },
-            cx,
-        );
-    }
-
     fn run<T: 'static>(
         &mut self,
         reply: desktop_runtime::Result<Reply<T>>,
@@ -554,22 +492,10 @@ impl TemplatesView {
     }
 
     fn create(&mut self, cx: &mut Context<Self>) {
-        if !account::is_pro(cx) {
-            self.notify_pro(cx);
-            return;
-        }
         let reply = templates::create(&self.runtime);
         self.run(
             reply,
             |this, id, cx| {
-                crate::telemetry::track(
-                    "template_created",
-                    &[
-                        ("entry_point", serde_json::json!("templates")),
-                        ("section_count", serde_json::json!(0)),
-                        ("target_count", serde_json::json!(0)),
-                    ],
-                );
                 this.select(Selection::Mine(id), cx);
             },
             cx,
@@ -579,30 +505,11 @@ impl TemplatesView {
     fn duplicate(&mut self, id: Arc<str>, cx: &mut Context<Self>) {
         self.menu = None;
         self.context = None;
-        if !account::is_pro(cx) {
-            self.notify_pro(cx);
-            return;
-        }
-        let (section_count, target_count) = self
-            .library
-            .templates
-            .iter()
-            .find(|template| template.id == id)
-            .map(|template| (template.sections.len(), template.targets.len()))
-            .unwrap_or((0, 0));
         self.flush(cx).detach();
         let reply = templates::duplicate(&self.runtime, id);
         self.run(
             reply,
             move |this, id, cx| {
-                crate::telemetry::track(
-                    "template_created",
-                    &[
-                        ("entry_point", serde_json::json!("templates")),
-                        ("section_count", serde_json::json!(section_count)),
-                        ("target_count", serde_json::json!(target_count)),
-                    ],
-                );
                 this.select(Selection::Mine(id), cx);
             },
             cx,
@@ -618,10 +525,6 @@ impl TemplatesView {
         self.run(
             reply,
             |this, (), cx| {
-                crate::telemetry::track(
-                    "template_deleted",
-                    &[("entry_point", serde_json::json!("templates"))],
-                );
                 this.selected = None;
                 this.sync_form(cx);
             },
@@ -655,14 +558,10 @@ impl TemplatesView {
     }
 
     fn default_format() -> &'static str {
-        anlg_template_app::template_source(anlg_template_app::EditableTemplate::EnhanceFormat)
+        grail_template_app::template_source(grail_template_app::EditableTemplate::EnhanceFormat)
     }
 
     fn save_auto_format(&mut self, source: String, cx: &mut Context<Self>) {
-        if !account::is_pro(cx) {
-            self.notify_pro(cx);
-            return;
-        }
         match templates::stored_format_for_locale(
             &source,
             Self::default_format(),
@@ -904,50 +803,41 @@ impl TemplatesView {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(
-                        list::list_rows()
-                            .map(|view| {
-                                if items.is_empty() {
-                                    view.child(
-                                        list::empty_list(
-                                            "BookOpenTextIcon",
-                                            if searching {
-                                                "No templates found"
-                                            } else {
-                                                crate::i18n::t("No templates yet", cx)
-                                            },
-                                            colors,
-                                        )
-                                        .when(
-                                            !searching,
-                                            |empty| {
-                                                empty.child(
-                                                    div()
-                                                        .id("create-first-template")
-                                                        .a11y_button("Create my first template")
-                                                        .mt_3()
-                                                        .text_sm()
-                                                        .underline()
-                                                        .cursor_pointer()
-                                                        .hover(|style| {
-                                                            style.text_color(colors.foreground)
-                                                        })
-                                                        .child("Create my first template")
-                                                        .on_click(cx.listener(|this, _, _, cx| {
-                                                            this.create(cx)
-                                                        })),
-                                                )
-                                            },
-                                        ),
+                    .child(list::list_rows().map(|view| {
+                        if items.is_empty() {
+                            view.child(
+                                list::empty_list(
+                                    "BookOpenTextIcon",
+                                    if searching {
+                                        "No templates found"
+                                    } else {
+                                        crate::i18n::t("No templates yet", cx)
+                                    },
+                                    colors,
+                                )
+                                .when(!searching, |empty| {
+                                    empty.child(
+                                        div()
+                                            .id("create-first-template")
+                                            .a11y_button("Create my first template")
+                                            .mt_3()
+                                            .text_sm()
+                                            .underline()
+                                            .cursor_pointer()
+                                            .hover(|style| style.text_color(colors.foreground))
+                                            .child("Create my first template")
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| this.create(cx)),
+                                            ),
                                     )
-                                } else {
-                                    view.children(items.into_iter().map(|item| {
-                                        self.list_item(item.clone(), item == current, colors, cx)
-                                    }))
-                                }
-                            })
-                            .child(self.shared_library.clone()),
-                    ),
+                                }),
+                            )
+                        } else {
+                            view.children(items.into_iter().map(|item| {
+                                self.list_item(item.clone(), item == current, colors, cx)
+                            }))
+                        }
+                    })),
             )
             .when_some(self.context.clone(), |view, (position, id)| {
                 view.child(list::drawn_context_menu(
@@ -1151,7 +1041,7 @@ impl TemplatesView {
         let is_default = self.library.default_id == id;
         let pinned = template.pinned;
         let rose: gpui::Hsla = rgb(0xf43f5e).into();
-        let sections_editable = account::is_pro(cx) && template.warnings.is_empty();
+        let sections_editable = template.warnings.is_empty();
         let actions_open = self.menu == Some(Menu::Actions);
         let (default_id, favorite_id) = (id.clone(), id.clone());
         div()
@@ -1169,55 +1059,45 @@ impl TemplatesView {
                     .pr_1()
                     .pl_3()
                     .child(
-                        self.gate(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .id("template-icon")
-                                        .size(px(28.))
-                                        .flex_shrink_0()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(radius::FULL)
-                                        .cursor_pointer()
-                                        .hover(|style| style.bg(colors.accent))
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| this.open_picker(cx)),
-                                        )
-                                        .child(form.icon.render(16.))
-                                        .when_some(self.picker.as_ref(), |trigger, (picker, _)| {
-                                            trigger.child(list::popover(
-                                                picker.clone().into_any_element(),
-                                                cx,
-                                            ))
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .text_sm()
-                                        .font(crate::ui::theme::heading_font())
-                                        .child(form.title.clone()),
-                                ),
-                            cx,
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("template-icon")
+                                    .size(px(28.))
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(radius::FULL)
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(colors.accent))
+                                    .on_click(cx.listener(|this, _, _, cx| this.open_picker(cx)))
+                                    .child(form.icon.render(16.))
+                                    .when_some(self.picker.as_ref(), |trigger, (picker, _)| {
+                                        trigger.child(list::popover(
+                                            picker.clone().into_any_element(),
+                                            cx,
+                                        ))
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_sm()
+                                    .font(crate::ui::theme::heading_font())
+                                    .child(form.title.clone()),
+                            ),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .child(list::share_button("template-share", colors, cx).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.share(cx);
-                                }),
-                            ))
                             .child(
                                 Self::header_button(
                                     "template-default",
@@ -1303,62 +1183,33 @@ impl TemplatesView {
                     .pt_3()
                     .pb_6()
                     .child(
-                        self.gate(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .h(px(24.))
+                                    .overflow_hidden()
+                                    .text_sm()
+                                    .child(div().mt(px(-2.)).child(form.description.clone())),
+                            )
+                            .child(self.render_targets(form, colors, cx))
+                            .when(!template.warnings.is_empty(), |view| {
+                                view.children(template.warnings.iter().map(|warning| {
                                     div()
-                                        .h(px(24.))
-                                        .overflow_hidden()
-                                        .text_sm()
-                                        .child(div().mt(px(-2.)).child(form.description.clone())),
-                                )
-                                .child(self.render_targets(form, colors, cx))
-                                .when(!template.warnings.is_empty(), |view| {
-                                    view.children(template.warnings.iter().map(|warning| {
-                                        div()
-                                            .mt_2()
-                                            .text_xs()
-                                            .text_color(colors.destructive)
-                                            .child(SharedString::from(warning.clone()))
-                                    }))
-                                })
-                                .child(self.render_sections(
-                                    form,
-                                    sections_editable,
-                                    window,
-                                    colors,
-                                    cx,
-                                )),
-                            cx,
-                        ),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    fn gate(&self, content: gpui::Div, cx: &mut Context<Self>) -> AnyElement {
-        if account::is_pro(cx) {
-            return content.into_any_element();
-        }
-        content
-            .relative()
-            .opacity(0.6)
-            .cursor_not_allowed()
-            .child(
-                div()
-                    .id("plan-gate")
-                    .absolute()
-                    .inset_0()
-                    .occlude()
-                    .cursor_not_allowed()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.notify_pro(cx);
-                        }),
+                                        .mt_2()
+                                        .text_xs()
+                                        .text_color(colors.destructive)
+                                        .child(SharedString::from(warning.clone()))
+                                }))
+                            })
+                            .child(self.render_sections(
+                                form,
+                                sections_editable,
+                                window,
+                                colors,
+                                cx,
+                            )),
                     ),
             )
             .into_any_element()
@@ -1826,7 +1677,6 @@ impl TemplatesView {
                                     .child("Auto"),
                             ),
                     )
-                    .children(crate::platform::windows::title_bar_space())
                     .child(
                         div()
                             .flex_shrink_0()
@@ -1928,37 +1778,10 @@ impl TemplatesView {
                                                         cx,
                                                     )),
                                             ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("improve-format")
-                                            .flex_shrink_0()
-                                            .h(px(28.))
-                                            .px_3()
-                                            .flex()
-                                            .items_center()
-                                            .gap_2()
-                                            .rounded(radius::FULL)
-                                            .border_1()
-                                            .border_color(colors.input)
-                                            .bg(colors.background)
-                                            .shadow_xs()
-                                            .text_xs()
-                                            .font_weight(crate::ui::theme::MEDIUM)
-                                            .cursor_pointer()
-                                            .hover(|style| style.bg(colors.accent))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                if !account::is_pro(cx) {
-                                                    this.notify_pro(cx);
-                                                }
-                                            }))
-                                            .child(icon("MagicWand01Icon", 16., colors.foreground))
-                                            .child(crate::i18n::t("Improve with examples", cx)),
                                     ),
                             )
                             .child(
-                                self.gate(
-                                    div()
+                                div()
                                         .flex()
                                         .flex_col()
                                         .gap_5()
@@ -2015,8 +1838,6 @@ impl TemplatesView {
                                                     .child(crate::i18n::t("Save", cx)),
                                             ),
                                         ),
-                                    cx,
-                                ),
                             ),
                     ),
             )
@@ -2068,9 +1889,6 @@ impl Render for TemplatesView {
                         .text_color(colors.destructive)
                         .child(self.message.clone()),
                 )
-            })
-            .when_some(self.sharing.as_ref(), |view, (dialog, _)| {
-                view.child(list::modal(window, dialog.clone().into_any_element()))
             })
     }
 }
@@ -2384,21 +2202,6 @@ mod tests {
         let before = stored();
         let library = templates::decode_library(&sql(templates::LIBRARY_SQL, vec![]));
         cx.update(crate::ui::theme::UiFonts::init);
-        cx.update(|cx| {
-            use crate::product::account::{self, Account, Claims};
-            let claims = Claims {
-                entitlements: vec!["hyprnote_pro".into()],
-                subscription_status: Some("active".into()),
-                ..Claims::default()
-            };
-            account::set(
-                Account {
-                    claims: Some(claims),
-                    ..Account::default()
-                },
-                cx,
-            );
-        });
         let (view, cx) = cx.add_window_view(|_, cx| TemplatesView::new(runtime.clone(), cx));
         let draw = |cx: &mut gpui::VisualTestContext| {
             cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -2419,8 +2222,8 @@ mod tests {
         });
         assert_eq!((text.as_str(), initial.as_str()), (format, format));
         let prompt = |format: &str| {
-            anlg_template_app::render(anlg_template_app::Template::EnhanceSystem(
-                anlg_template_app::EnhanceSystem {
+            grail_template_app::render(grail_template_app::Template::EnhanceSystem(
+                grail_template_app::EnhanceSystem {
                     language: Some("en".into()),
                     format_override: format.into(),
                     dictionary_terms: Vec::new(),
@@ -2489,37 +2292,6 @@ mod tests {
                 },
             ]
         );
-        block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn the_pro_notice_is_an_app_toast_whose_upgrade_opens_billing(cx: &mut gpui::TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        block_on(ready.receive()).unwrap();
-        let cx = cx.add_empty_window();
-        cx.update(|_, cx| crate::application::toasts::install(cx));
-        let view = cx.new(|cx| TemplatesView::new(runtime.clone(), cx));
-        let billing = std::rc::Rc::new(std::cell::Cell::new(false));
-        cx.update(|_, cx| {
-            let billing = billing.clone();
-            cx.subscribe(&view, move |_, event, _| {
-                if matches!(event, TemplatesEvent::Product(ProductRoute::Billing)) {
-                    billing.set(true);
-                }
-            })
-            .detach();
-        });
-        view.update(cx, |view, cx| view.notify_pro(cx));
-        assert!(cx.update(|_, cx| crate::application::toasts::is_showing("plan-required", cx)));
-        assert!(cx.update(|window, cx| {
-            crate::application::toasts::trigger_action("plan-required", window, cx)
-        }));
-        assert!(billing.get());
         block_on(runtime.shutdown()).unwrap();
     }
 }

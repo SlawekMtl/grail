@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use anlg_template_app::{EnhanceUser, Segment, Template, Transcript};
+use grail_template_app::{EnhanceUser, Segment, Template, Transcript};
 use desktop_runtime::{CancellationToken, Result, ServiceError, SessionId};
 
 use super::{Message, Part, ProviderAdapter, Request, Role, StreamObserver, consume};
@@ -155,5 +155,5 @@ fn render(user: &EnhanceUser, notes: &[String]) -> Result<String> {
         ended_at: None,
         now_ms: None,
     }];
-    anlg_template_app::render(Template::EnhanceUser(Box::new(user))).map_err(failure)
+    grail_template_app::render(Template::EnhanceUser(Box::new(user))).map_err(failure)
 }

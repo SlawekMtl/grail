@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ impl RealtimeSttAdapter for MistralAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         MistralAdapter::is_supported_languages_live(languages)
@@ -88,7 +88,7 @@ impl RealtimeSttAdapter for MistralAdapter {
 
         let json = serde_json::to_string(&session_update).ok()?;
         tracing::debug!(
-            anarlog.payload.size_bytes = json.len() as u64,
+            grail.payload.size_bytes = json.len() as u64,
             "mistral_session_update_payload"
         );
         Some(Message::Text(json.into()))
@@ -107,7 +107,7 @@ impl RealtimeSttAdapter for MistralAdapter {
             Err(_e) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "mistral_json_parse_failed"
                 );
                 return vec![];
@@ -126,14 +126,14 @@ impl RealtimeSttAdapter for MistralAdapter {
             }
             MistralEvent::TranscriptionLanguage { audio_language } => {
                 tracing::debug!(
-                    anarlog.stt.language_code = %audio_language,
+                    grail.stt.language_code = %audio_language,
                     "mistral_transcription_language"
                 );
                 vec![]
             }
             MistralEvent::TranscriptionTextDelta { text } => {
                 tracing::debug!(
-                    anarlog.transcript.char_count = text.chars().count() as u64,
+                    grail.transcript.char_count = text.chars().count() as u64,
                     "mistral_transcription_text_delta"
                 );
                 self.build_delta_response(&text)
@@ -142,9 +142,9 @@ impl RealtimeSttAdapter for MistralAdapter {
                 text, start, end, ..
             } => {
                 tracing::debug!(
-                    anarlog.transcript.char_count = text.chars().count() as u64,
-                    anarlog.segment.start_s = start,
-                    anarlog.segment.end_s = end,
+                    grail.transcript.char_count = text.chars().count() as u64,
+                    grail.segment.start_s = start,
+                    grail.segment.end_s = end,
                     "mistral_transcription_segment"
                 );
                 Self::build_segment_response(&text, start, end)
@@ -169,7 +169,7 @@ impl RealtimeSttAdapter for MistralAdapter {
             }
             MistralEvent::Unknown => {
                 tracing::debug!(
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "mistral_unknown_event"
                 );
                 vec![]
@@ -361,7 +361,7 @@ mod tests {
             .api_base("wss://api.mistral.ai")
             .api_key(std::env::var("MISTRAL_API_KEY").expect("MISTRAL_API_KEY not set"))
             .params(owhisper_interface::ListenParams {
-                languages: vec![anlg_language::ISO639::En.into()],
+                languages: vec![grail_language::ISO639::En.into()],
                 sample_rate: MISTRAL_SAMPLE_RATE,
                 ..Default::default()
             })

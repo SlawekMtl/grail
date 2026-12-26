@@ -1,4 +1,4 @@
-use anlg_audio_utils::{pcm_i16_to_f32, pcm_i32_to_f32};
+use grail_audio_utils::{pcm_i16_to_f32, pcm_i32_to_f32};
 use anyhow::{Context, Result};
 use futures_util::Stream;
 use futures_util::task::AtomicWaker;
@@ -206,7 +206,7 @@ fn capture_audio_loop(
 
     current_sample_rate.store(capture.format.sample_rate, Ordering::Release);
     tracing::info!(
-        anarlog.audio.sample_rate_hz = capture.format.sample_rate,
+        grail.audio.sample_rate_hz = capture.format.sample_rate,
         device = ?capture.device_name,
         "wasapi_loopback_initialized"
     );
@@ -227,7 +227,7 @@ fn capture_audio_loop(
                         capture = next;
                         follower = EndpointFollower::new(capture.device_id.clone());
                         tracing::info!(
-                            anarlog.audio.sample_rate_hz = capture.format.sample_rate,
+                            grail.audio.sample_rate_hz = capture.format.sample_rate,
                             device = ?capture.device_name,
                             "wasapi_loopback_endpoint_switched"
                         );

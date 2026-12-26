@@ -11,7 +11,6 @@ use super::playback::{Command, Playback, RATES, Snapshot, State};
 use super::upload::Uploads;
 use crate::ui::a11y::Accessible;
 use crate::{
-    product::account,
     ui::theme::{Theme, monospace_font, radius, theme},
     workspace::resource_list,
 };
@@ -251,11 +250,6 @@ impl PlayerView {
         self.command(Command::Open(path), cx);
     }
 
-    #[cfg(test)]
-    pub(crate) fn loaded_playback_path(&self) -> Option<PathBuf> {
-        self.playback.snapshot().path
-    }
-
     fn command(&mut self, command: Command, cx: &mut Context<Self>) {
         if let Err(error) = self.playback.send(command) {
             self.snapshot.error = Some(error);
@@ -309,7 +303,6 @@ fn bars(peaks: &[[f32; 2]], width: f32) -> Vec<[f32; 2]> {
 
 impl Render for PlayerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pro = account::is_pro(cx);
         let colors = theme(window);
         let row = div()
             .relative()
@@ -443,7 +436,7 @@ impl Render for PlayerView {
                 .child("/")
                 .child(clock(duration)),
         )
-        .when(pro, |row| {
+        .map(|row| {
             let current_label = rate_label(self.snapshot.rate);
             row.child(
                 div()

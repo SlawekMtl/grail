@@ -1,4 +1,4 @@
-use anlg_onnx::{
+use grail_onnx::{
     ndarray::{self, Axis},
     ort::{self, session::Session, value::TensorRef},
 };
@@ -60,7 +60,7 @@ pub struct Segmenter {
 
 impl Segmenter {
     pub fn new() -> Result<Self, crate::Error> {
-        let session = anlg_onnx::load_model_from_bytes(SEGMENTATION_ONNX)?;
+        let session = grail_onnx::load_model_from_bytes(SEGMENTATION_ONNX)?;
         Ok(Self { session })
     }
 
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn window_produces_frames_with_speech() {
-        let audio = pcm_bytes_to_f32(anlg_data::english_1::AUDIO);
+        let audio = pcm_bytes_to_f32(grail_data::english_1::AUDIO);
         let mut window = audio[..WINDOW_SAMPLES.min(audio.len())].to_vec();
         window.resize(WINDOW_SAMPLES, 0.0);
 

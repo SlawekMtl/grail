@@ -1,30 +1,26 @@
 use std::{ffi::OsString, path::PathBuf, sync::Arc};
 
-use anlg_desktop_identity::{
+use grail_desktop_identity::{
     Channel, Locations,
     paths::STORE_FILENAME,
     store_json::StoreJson,
     webview_storage::{self, WebviewStorage},
 };
 
-use crate::platform::deeplinks::SCHEMES;
+pub const COMPILED_CHANNEL: Option<&str> = option_env!("GRAIL_CHANNEL");
 
-pub const COMPILED_CHANNEL: Option<&str> = option_env!("ANARLOG_CHANNEL");
-
-const SANDBOX_DIRECTORY: &str = ".anarlog-gpui-sandbox";
-const CRASH_REPORTER_SERVER_ARG: &str = "--crash-reporter-server";
+const SANDBOX_DIRECTORY: &str = ".grail-gpui-sandbox";
 const PRINT_PACKAGE_ARG: &str = "--print-package";
 #[used]
 static PRINT_PACKAGE_ARG_BYTES: &str = PRINT_PACKAGE_ARG;
 
-pub const HELP: &str = "Grail native preview\nUsage: desktop-gpui [--profile DIRECTORY]\nDefault: $HOME/.anarlog-gpui-sandbox/library.sqlite\nUse only an isolated profile or a backup copy, never the shipping app's live profile.";
+pub const HELP: &str = "Grail native preview\nUsage: desktop-gpui [--profile DIRECTORY]\nDefault: $HOME/.grail-gpui-sandbox/library.sqlite\nUse only an isolated profile or a backup copy, never the shipping app's live profile.";
 
 #[derive(Debug, PartialEq)]
 pub enum Launch {
     Help,
-    CrashReporter,
     Package,
-    Run { mode: Mode, urls: Vec<String> },
+    Run(Mode),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,13 +54,6 @@ impl Storage {
         }
     }
 
-    pub fn pending_update(&self) -> PathBuf {
-        self.channel
-            .and_then(|channel| anlg_desktop_identity::app_cache_dir(channel.identifier()))
-            .unwrap_or_else(|| self.root.clone())
-            .join("pending-update")
-    }
-
     pub fn shipping_store(&self) -> Option<Arc<StoreJson>> {
         self.channel
             .map(|_| Arc::new(StoreJson::at(self.root.join(STORE_FILENAME))))
@@ -82,16 +71,7 @@ pub fn parse(
     is_debug: bool,
     home: Option<PathBuf>,
 ) -> anyhow::Result<Launch> {
-    let args: Vec<OsString> = args.into_iter().collect();
-    if args.iter().any(|arg| {
-        arg.to_str()
-            .is_some_and(|arg| arg.starts_with(CRASH_REPORTER_SERVER_ARG))
-    }) {
-        return Ok(Launch::CrashReporter);
-    }
-
     let mut profile = None;
-    let mut urls = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let Some(text) = arg.to_str() else {
@@ -113,8 +93,7 @@ pub fn parse(
             "--onboarding" => {
                 args.next();
             }
-            text if text.starts_with("--onboarding=") || text.starts_with("--updater2-") => {}
-            text if is_deep_link(text) => urls.push(text.to_owned()),
+            text if text.starts_with("--onboarding=") => {}
             text => tracing::warn!(argument = text, "ignoring an unknown launch argument"),
         }
     }
@@ -136,19 +115,7 @@ pub fn parse(
                 .join(SANDBOX_DIRECTORY),
         ),
     };
-    Ok(Launch::Run { mode, urls })
-}
-
-pub fn relaunch_args(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
-    args.into_iter()
-        .filter(|arg| !arg.to_str().is_some_and(is_deep_link))
-        .collect()
-}
-
-fn is_deep_link(argument: &str) -> bool {
-    argument
-        .split_once(':')
-        .is_some_and(|(scheme, _)| SCHEMES.contains(&scheme))
+    Ok(Launch::Run(mode))
 }
 
 #[cfg(test)]
@@ -169,17 +136,14 @@ mod tests {
     }
 
     fn sandbox(path: &str) -> Launch {
-        Launch::Run {
-            mode: Mode::Sandbox(PathBuf::from(path)),
-            urls: vec![],
-        }
+        Launch::Run(Mode::Sandbox(PathBuf::from(path)))
     }
 
     #[test]
     fn unconfigured_builds_run_in_the_sandbox() {
         assert_eq!(
             run(&[], None, false).unwrap(),
-            sandbox("/home/user/.anarlog-gpui-sandbox")
+            sandbox("/home/user/.grail-gpui-sandbox")
         );
         assert!(parse(args(&[]), None, true, None).is_err());
     }
@@ -195,10 +159,7 @@ mod tests {
 
     #[test]
     fn channel_builds_use_their_channel_only_on_the_matching_build_kind() {
-        let channel = |channel| Launch::Run {
-            mode: Mode::Channel(channel),
-            urls: vec![],
-        };
+        let channel = |channel| Launch::Run(Mode::Channel(channel));
         assert_eq!(
             run(&[], Some("stable"), false).unwrap(),
             channel(Channel::Stable)
@@ -228,10 +189,8 @@ mod tests {
                     "--onboarding",
                     "0",
                     "--onboarding=123",
-                    "--updater2-skip-startup-migration=1",
                     "-psn_0_12345",
                     "--unknown",
-                    "anarlog://auth/callback?code=1",
                     "C:\\Users\\me",
                     "mailto:me@example.com",
                 ],
@@ -239,41 +198,12 @@ mod tests {
                 false,
             )
             .unwrap(),
-            Launch::Run {
-                mode: Mode::Channel(Channel::Stable),
-                urls: vec!["anarlog://auth/callback?code=1".into()],
-            }
+            Launch::Run(Mode::Channel(Channel::Stable))
         );
         assert_eq!(
             run(&["--background", "--help"], None, true).unwrap(),
             Launch::Help
         );
-    }
-
-    #[test]
-    fn a_restart_does_not_open_the_launch_link_again() {
-        assert_eq!(
-            relaunch_args(args(&[
-                "--profile",
-                "/tmp/p",
-                "anarlog://auth/callback?code=1",
-                "--background",
-            ])),
-            args(&["--profile", "/tmp/p", "--background"])
-        );
-    }
-
-    #[test]
-    fn a_crash_reporter_relaunch_exits() {
-        for argument in [
-            "--crash-reporter-server",
-            "--crash-reporter-server=/tmp/socket",
-        ] {
-            assert_eq!(
-                run(&["--help", argument], Some("stable"), true).unwrap(),
-                Launch::CrashReporter
-            );
-        }
     }
 
     #[test]
@@ -303,7 +233,7 @@ mod tests {
             Channel::Stable,
         ] {
             let is_debug = channel == Channel::Dev;
-            let shipping = anlg_storage::global::compute_default_base_in(
+            let shipping = grail_storage::global::compute_default_base_in(
                 data.path(),
                 channel.identifier(),
                 is_debug,
@@ -321,7 +251,7 @@ mod tests {
         let bundle_dir = legacy_data.path().join(Channel::Stable.identifier());
         std::fs::create_dir(&bundle_dir).unwrap();
         std::fs::write(
-            bundle_dir.join(anlg_desktop_identity::paths::DB_FILENAME),
+            bundle_dir.join(grail_desktop_identity::paths::DB_FILENAME),
             "",
         )
         .unwrap();

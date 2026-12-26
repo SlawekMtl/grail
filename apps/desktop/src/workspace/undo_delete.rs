@@ -1,8 +1,8 @@
 use std::{sync::Arc, time::Duration};
 
-use anlg_db_app::IgnoredCalendarItemKind;
 use desktop_runtime::{Reply, Result, RuntimeHandle, SessionId};
 use gpui::{App, Context, Entity, Task};
+use grail_db_app::IgnoredCalendarItemKind;
 use serde_json::json;
 
 use super::{
@@ -17,7 +17,6 @@ use crate::{
     editor::{holds::NoteHolds, persistence::Flush},
     meeting::capture::Phase,
     note_window::NoteWindow,
-    product::sharing::SharingCloud,
 };
 
 pub const UNDO_TIMEOUT: Duration = Duration::from_secs(5);
@@ -39,7 +38,7 @@ pub fn soft_delete(
     runtime.submit(move |services| async move {
         let pool = services.db.pool();
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.map_err(failure)?;
-        let Some(row) = anlg_db_app::load_session_delete_row(&mut tx, &id.0)
+        let Some(row) = grail_db_app::load_session_delete_row(&mut tx, &id.0)
             .await
             .map_err(failure)?
         else {
@@ -60,7 +59,7 @@ pub fn soft_delete(
         }
         if let Some(tracking) = tracking.filter(|tracking| !tracking.is_empty()) {
             let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-            anlg_db_app::update_ignored_calendar_item(
+            grail_db_app::update_ignored_calendar_item(
                 pool,
                 IgnoredCalendarItemKind::Events,
                 &tracking,
@@ -83,7 +82,7 @@ pub fn restore(runtime: &RuntimeHandle, id: SessionId, tombstone: Arc<str>) -> R
             .await
             .map_err(failure)?;
         let restored = tombstone_rows(&mut tx, &id.0, &tombstone, true).await?;
-        let alive = anlg_db_app::session_is_alive(&mut tx, &id.0)
+        let alive = grail_db_app::session_is_alive(&mut tx, &id.0)
             .await
             .map_err(failure)?;
         tx.commit().await.map_err(failure)?;
@@ -102,14 +101,14 @@ async fn tombstone_rows(
     restore: bool,
 ) -> Result<u64> {
     for table in CHILD_TABLES {
-        anlg_db_app::update_session_child_tombstone(tx, table, id, tombstone, restore)
+        grail_db_app::update_session_child_tombstone(tx, table, id, tombstone, restore)
             .await
             .map_err(failure)?;
     }
-    anlg_db_app::update_entity_mentions_tombstone(tx, id, tombstone, restore)
+    grail_db_app::update_entity_mentions_tombstone(tx, id, tombstone, restore)
         .await
         .map_err(failure)?;
-    anlg_db_app::update_sessions_tombstone(tx, id, tombstone, restore)
+    grail_db_app::update_sessions_tombstone(tx, id, tombstone, restore)
         .await
         .map_err(failure)
 }
@@ -131,11 +130,11 @@ fn finalize(
         if rows.is_empty() {
             return Ok(());
         }
-        let fs = super::folders::filesystem(&services.vault);
+        let fs = grail_fs_sync_core::FsSyncCore::new(services.vault.as_ref().clone());
         let session_id = id.0.clone();
         tokio::task::spawn_blocking(move || {
             let path = fs.resolve_session_dir(&session_id).map_err(failure)?;
-            anlg_fs_sync_core::session::delete_session_dir(&path).map_err(failure)
+            grail_fs_sync_core::session::delete_session_dir(&path).map_err(failure)
         })
         .await
         .map_err(failure)??;
@@ -250,17 +249,13 @@ impl WorkspaceView {
 
     fn flush_drafts(&mut self, ids: &[SessionId], cx: &mut Context<Self>) -> Vec<Flush> {
         let notes = self.notes(cx);
-        let dirty_memos: Vec<_> = notes
-            .iter()
-            .filter_map(|note| note.read(cx).dirty_memo(cx))
-            .collect();
         let mut flushes = ids
             .iter()
             .filter_map(|id| self.saving.get(id))
             .map(|(editor, _)| editor.update(cx, |editor, _| editor.flush()))
             .collect::<Vec<_>>();
         for note in notes {
-            flushes.extend(note.update(cx, |note, cx| note.flush_drafts(ids, &dirty_memos, cx)));
+            flushes.extend(note.update(cx, |note, cx| note.flush_drafts(ids, cx)));
         }
         flushes
     }
@@ -343,12 +338,7 @@ impl WorkspaceView {
             let mut skipped = Vec::new();
             for (id, reply) in ids.into_iter().zip(replies) {
                 match async { reply?.receive().await }.await {
-                    Ok(Some(_)) => {
-                        crate::telemetry::track(
-                            "session_deleted",
-                            &[("includes_recording", json!(true))],
-                        );
-                    }
+                    Ok(Some(_)) => {}
                     Ok(None) => skipped.push(id),
                     Err(_) => failed.push(id),
                 }
@@ -560,29 +550,11 @@ impl WorkspaceView {
                 finalize(&self.runtime, id.clone(), !capture_active)
             })
             .collect::<Vec<_>>();
-        let revoked = cx
-            .try_global::<SharingCloud>()
-            .map(|cloud| cloud.0.revoke_deleted_shares(ids));
-        cx.spawn(async move |_, cx| {
+        cx.spawn(async move |_, _| {
             for reply in finalized {
                 if let Err(error) = async { reply?.receive().await }.await {
                     tracing::warn!(%error, "deleted note folder was not removed");
                 }
-            }
-            if let Some(revoked) = revoked
-                && let Err(error) = async { revoked?.receive().await }.await
-            {
-                tracing::warn!(%error, "deleted note's shared link was not removed");
-                cx.update(|cx| {
-                    toasts::show(
-                        toasts::Toast::warning(
-                            "Note deleted, but its shared link could not be removed.",
-                        )
-                        .id("shared-link-removal-failed")
-                        .sticky(),
-                        cx,
-                    )
-                });
             }
         })
         .detach();
@@ -1170,198 +1142,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn deleting_a_background_note_rolls_back_its_streaming_brief_before_tombstone(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let (_directory, runtime, workspace, cx) = workspace(cx);
-        cx.update(|_, cx| NoteView::install_pausing_brief_provider(&runtime, cx));
-        let target = block_on(
-            runtime
-                .create_note("Pricing sync".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let other = block_on(runtime.create_note("Other note".into()).unwrap().receive()).unwrap();
-        let target_id = target.summary.id.clone();
-        let other_id = other.summary.id.clone();
-
-        workspace.update(cx, |workspace, cx| {
-            workspace.open_session(target_id.clone(), cx);
-        });
-        settle(cx, |cx| {
-            workspace.read_with(cx, |workspace, cx| {
-                workspace.note.read(cx).session_id() == Some(&target_id)
-            })
-        });
-        let target_memo = memo(&runtime, &target, cx);
-        workspace.update(cx, |workspace, cx| {
-            workspace.set_editor_content(&target_id, target_memo.clone().into(), cx);
-            workspace
-                .note
-                .update(cx, |note, cx| note.start_test_brief(cx));
-        });
-        settle(cx, |cx| {
-            !target_memo.read_with(cx, |editor, _| editor.is_pristine())
-        });
-        block_on(target_memo.update(cx, |editor, _| editor.flush()))
-            .unwrap()
-            .unwrap();
-
-        workspace.update(cx, |workspace, cx| {
-            workspace.open_session(other_id.clone(), cx);
-        });
-        settle(cx, |cx| {
-            workspace.read_with(cx, |workspace, cx| {
-                workspace.note.read(cx).session_id() == Some(&other_id)
-            })
-        });
-        workspace.update(cx, |workspace, cx| {
-            workspace.delete_notes(std::slice::from_ref(&target_id), false, cx);
-        });
-        settle(cx, |_| deleted(&runtime, &target_id));
-        workspace.update(cx, |workspace, cx| {
-            workspace.undo_deletion(&target_id.0, cx)
-        });
-        settle(cx, |_| !deleted(&runtime, &target_id));
-        let restored = block_on(
-            runtime
-                .open_session(target_id.clone(), CancellationToken::new())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let body = restored.note.unwrap().body;
-        assert!(!body.contains("Confirm pricing"), "{body}");
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
-            json!({"type": "doc", "content": [{"type": "paragraph"}]})
-        );
-        drop(target_memo);
-        shut_down(&runtime, cx);
-    }
-
-    #[gpui::test]
-    fn deleting_a_note_with_dirty_edits_in_another_window_cancels_brief_without_conflict(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let (directory, runtime, workspace, cx) = workspace(cx);
-        cx.update(|_, cx| {
-            crate::ui::theme::UiFonts::init(cx);
-            NoteView::install_pausing_brief_provider(&runtime, cx);
-        });
-        let target = block_on(
-            runtime
-                .create_note("Pricing sync".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let other = block_on(runtime.create_note("Other note".into()).unwrap().receive()).unwrap();
-        let target_id = target.summary.id.clone();
-        let other_id = other.summary.id.clone();
-
-        workspace.update(cx, |workspace, cx| {
-            workspace.open_session(target_id.clone(), cx);
-        });
-        settle(cx, |cx| {
-            workspace.read_with(cx, |workspace, cx| {
-                workspace.note.read(cx).session_id() == Some(&target_id)
-            })
-        });
-        let target_memo = memo(&runtime, &target, cx);
-        workspace.update(cx, |workspace, cx| {
-            workspace.set_editor_content(&target_id, target_memo.clone().into(), cx);
-            workspace
-                .note
-                .update(cx, |note, cx| note.start_test_brief(cx));
-        });
-        settle(cx, |cx| {
-            !target_memo.read_with(cx, |editor, _| editor.is_pristine())
-        });
-        block_on(target_memo.update(cx, |editor, _| editor.flush()))
-            .unwrap()
-            .unwrap();
-
-        workspace.update(cx, |workspace, cx| {
-            workspace.open_session(other_id.clone(), cx);
-        });
-        settle(cx, |cx| {
-            workspace.read_with(cx, |workspace, cx| {
-                workspace.note.read(cx).session_id() == Some(&other_id)
-            })
-        });
-
-        let reopened = block_on(
-            runtime
-                .open_session(target_id.clone(), CancellationToken::new())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let window_runtime = runtime.clone();
-        let vault = directory.path().to_path_buf();
-        let weak_workspace = workspace.downgrade();
-        let standalone = cx
-            .update(|_, cx| {
-                cx.open_window(Default::default(), move |window, cx| {
-                    cx.new(|cx| {
-                        NoteWindow::new(window_runtime, reopened, vault, weak_workspace, window, cx)
-                    })
-                })
-            })
-            .unwrap();
-        settle(cx, |cx| {
-            standalone
-                .read_with(cx, |view, cx| {
-                    view.note()
-                        .read(cx)
-                        .memo_editor_for_test()
-                        .and_then(|editor| editor.read(cx).document_body())
-                })
-                .ok()
-                .flatten()
-                .is_some()
-        });
-        let standalone_memo = standalone
-            .read_with(cx, |view, cx| {
-                view.note().read(cx).memo_editor_for_test().unwrap()
-            })
-            .unwrap();
-        let edited_body = json!({"type": "doc", "content": [
-            {"type": "paragraph", "content": [{"type": "text", "text": "Send the price sheet"}]}
-        ]})
-        .to_string();
-        settle(cx, |cx| {
-            standalone_memo.update(cx, |editor, cx| {
-                if !editor.is_dirty() {
-                    editor.replace_content(&edited_body, cx);
-                }
-            });
-            standalone_memo.read_with(cx, |editor, _| editor.is_dirty())
-        });
-
-        workspace.update(cx, |workspace, cx| {
-            workspace.delete_notes(std::slice::from_ref(&target_id), false, cx);
-        });
-        settle(cx, |_| deleted(&runtime, &target_id));
-        workspace.update(cx, |workspace, cx| {
-            workspace.undo_deletion(&target_id.0, cx)
-        });
-        settle(cx, |_| !deleted(&runtime, &target_id));
-        let restored = block_on(
-            runtime
-                .open_session(target_id.clone(), CancellationToken::new())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        assert!(restored.note.unwrap().body.contains("Send the price sheet"));
-        drop((target_memo, standalone_memo, standalone));
-        shut_down(&runtime, cx);
-    }
-
-    #[gpui::test]
     fn undo_preserves_recovery_marker_and_confirming_deletion_removes_it(
         cx: &mut gpui::TestAppContext,
     ) {
@@ -1403,7 +1183,7 @@ mod tests {
                 .receive(),
         )
         .unwrap();
-        let session_dir = super::super::folders::filesystem(&vault)
+        let session_dir = grail_fs_sync_core::FsSyncCore::new(vault.as_ref().clone())
             .resolve_session_dir(&session.0)
             .unwrap();
         std::fs::create_dir_all(session_dir.join("audio-recovery")).unwrap();
@@ -1547,7 +1327,7 @@ mod tests {
                 .receive(),
         )
         .unwrap();
-        let session_dir = super::super::folders::filesystem(&vault)
+        let session_dir = grail_fs_sync_core::FsSyncCore::new(vault.as_ref().clone())
             .resolve_session_dir(&session.0)
             .unwrap();
         let chunk_path = session_dir.join("audio-recovery").join("1000-0-1000-0.mp3");
@@ -1676,7 +1456,7 @@ mod tests {
             meeting::{
                 MeetingServices,
                 capture::{CAPTURE_TEST_LOCK, CaptureConfig, CaptureService, Phase, StartResolver},
-                config::{CloudAccess, ProviderServices},
+                config::ProviderServices,
                 model::Retention,
                 playback::Playback,
                 retention::session_directory,
@@ -1685,11 +1465,11 @@ mod tests {
         };
 
         struct TestStorage(PathBuf);
-        impl anlg_storage::StorageRuntime for TestStorage {
-            fn global_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+        impl grail_storage::StorageRuntime for TestStorage {
+            fn global_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
-            fn vault_base(&self) -> std::result::Result<PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> std::result::Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
         }
@@ -1910,22 +1690,8 @@ mod tests {
 
         let providers = ProviderServices {
             runtime: runtime.clone(),
-            api_url: "http://127.0.0.1:1".into(),
-            cloud: Arc::new(|| {
-                Box::pin(async {
-                    Ok(CloudAccess {
-                        access_token: "fixture-token".into(),
-                        user_id: "fixture-owner".into(),
-                        is_paid: true,
-                    })
-                })
-            }),
             local: Arc::new(|_| Box::pin(async { Ok("http://127.0.0.1:1".into()) })),
             on_device: Arc::new(|| Box::pin(async { Default::default() })),
-            secret: Arc::new(|_, _| Box::pin(async { Ok(Some("fixture-key".into())) })),
-            secret_write: Arc::new(|_, _, _| Box::pin(async { Ok(()) })),
-            subscription_coordinator: Default::default(),
-            antigravity: None,
         };
         let start_resolver: StartResolver = {
             let recovery = providers.recovery_resolver();
@@ -1933,12 +1699,12 @@ mod tests {
                 let recovery = recovery.clone();
                 Box::pin(async move {
                     Ok(CaptureConfig {
-                        params: anlg_listener_core::actors::SessionParams {
+                        params: grail_listener_core::actors::SessionParams {
                             session_id: session.0.to_string(),
                             retain_audio: Some(true),
                             languages: Vec::new(),
                             onboarding: false,
-                            transcription_mode: anlg_listener_core::TranscriptionMode::Batch,
+                            transcription_mode: grail_listener_core::TranscriptionMode::Batch,
                             model: "fixture-batch".into(),
                             base_url: "http://127.0.0.1:1".into(),
                             api_key: String::new(),
@@ -1962,7 +1728,7 @@ mod tests {
         };
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(TestStorage(vault.to_path_buf())),
             start_resolver,
         )

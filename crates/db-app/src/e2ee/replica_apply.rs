@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use anlg_e2ee::WorkspaceKeyring;
+use grail_e2ee::WorkspaceKeyring;
 use serde_json::{Value, json};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool, Transaction};
 
@@ -374,7 +374,7 @@ pub(super) async fn apply_e2ee_replica_changes_inner(
     delete_reconciled_replica_entries(pool, &reconciled, is_cancelled).await?;
 
     let mut column_cache = HashMap::<String, HashSet<String>>::new();
-    let mut opened_cache = HashMap::<(String, String), anlg_e2ee::OpenedField>::new();
+    let mut opened_cache = HashMap::<(String, String), grail_e2ee::OpenedField>::new();
     let mut opened_cache_bytes = 0_usize;
     if !selected_ids.is_empty() {
         check_e2ee_apply_cancellation(is_cancelled)?;
@@ -562,7 +562,7 @@ pub(super) async fn apply_e2ee_replica_changes_inner(
             {
                 return Err(E2eeReplicaError::InvalidField);
             }
-            let payload_hash = anlg_e2ee::payload_hash(&record.payload);
+            let payload_hash = grail_e2ee::payload_hash(&record.payload);
             check_e2ee_apply_cancellation(is_cancelled)?;
             let field_name = field.field.clone();
             let candidate = DecryptedRecord {
@@ -1298,7 +1298,7 @@ async fn load_remaining_chunk_records(
             unwitnessed_fields.insert(field.field);
             continue;
         }
-        let payload_hash = anlg_e2ee::payload_hash(&record.payload);
+        let payload_hash = grail_e2ee::payload_hash(&record.payload);
         records_by_field
             .entry(field.field.clone())
             .or_insert(DecryptedRecord {
@@ -1525,7 +1525,7 @@ async fn apply_chunked_column(
 }
 
 fn local_state_for_record(
-    key: &anlg_e2ee::WorkspaceKey,
+    key: &grail_e2ee::WorkspaceKey,
     table: &str,
     row_id: &str,
     record: &DecryptedRecord,
@@ -1771,7 +1771,7 @@ fn estimate_json_value_bytes(value: &Value) -> usize {
     }
 }
 
-fn estimate_opened_field_bytes(field: &anlg_e2ee::OpenedField) -> usize {
+fn estimate_opened_field_bytes(field: &grail_e2ee::OpenedField) -> usize {
     field
         .key_id
         .len()

@@ -1,36 +1,5 @@
-# Security Policy
+# Security
 
-## Supported Versions
+Grail runs only on your machine. It has no accounts or cloud services; its only network traffic is the Whisper model download from `models.anarlog.so` and the traffic of the Claude Code CLI it runs for summaries. Meeting audio, transcripts, and notes stay in the local profile.
 
-Grail moves fast and we only ship fixes forward. Security updates are applied to the latest release only.
-
-| Version        | Supported          |
-| -------------- | ------------------ |
-| Latest release | :white_check_mark: |
-| Older versions | :x:                |
-
-If you're on an older version, please update to the latest release before reporting an issue you can no longer reproduce.
-
-## Reporting a Vulnerability
-
-Please do not open a public issue for security vulnerabilities.
-
-Instead, use one of these private channels:
-
-- **GitHub**: [Report a vulnerability](https://github.com/fastrepl/anarlog/security/advisories/new) via private vulnerability reporting (preferred)
-- **Email**: team@fastrepl.com
-
-When reporting, please include:
-
-- A description of the vulnerability and its potential impact
-- Steps to reproduce, a proof of concept, or affected code paths
-- The Grail version and platform you tested against
-
-## What to Expect
-
-- We'll acknowledge your report within 3 business days.
-- We'll keep you updated as we investigate, and let you know whether the report is accepted or declined.
-- If accepted, we'll work on a fix and credit you in the release notes unless you prefer to stay anonymous.
-- Please give us a reasonable window to ship a fix before any public disclosure.
-
-Thanks for helping keep Grail and its users safe.
+Report a vulnerability privately to the repository owner rather than in a public issue. Vulnerabilities in code inherited unchanged from upstream can also be reported to the [Anarlog project](https://github.com/fastrepl/anarlog/security/advisories/new).

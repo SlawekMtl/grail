@@ -3,10 +3,9 @@ use std::{cell::RefCell, collections::HashMap, f64::consts::PI, sync::Arc};
 use base64::Engine;
 use gpui::{
     Hsla, Image, ImageFormat, ObjectFit, RenderImage, SharedString, div, img, prelude::*, px, rgba,
-    svg,
 };
 
-use crate::ui::theme::{Theme, radius};
+use crate::ui::theme::radius;
 
 const RASTER: usize = 64;
 const BAYER: [f64; 16] = [
@@ -303,32 +302,6 @@ pub fn person(avatar: Option<&SharedString>, name: &str, size: f32) -> gpui::Div
         Some(avatar) => contact_image(avatar, name, size),
         None => facehash(name, size),
     }
-}
-
-pub fn organization(
-    avatar: Option<&SharedString>,
-    name: &str,
-    size: f32,
-    background: Hsla,
-    colors: Theme,
-) -> gpui::Div {
-    if let Some(avatar) = avatar {
-        return contact_image(avatar, name, size);
-    }
-    div()
-        .size(px(size))
-        .rounded(radius::FULL)
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(background)
-        .child(
-            svg()
-                .path("contacts/Building03Icon.svg")
-                .size(px(size / 2.))
-                .text_color(colors.muted_foreground),
-        )
 }
 
 #[cfg(test)]

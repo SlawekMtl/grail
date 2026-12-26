@@ -19,8 +19,7 @@ use consolidate::consolidate_hosted_speakers;
 pub use diarize::KnownSpeaker;
 use diarize::apply_local_diarization;
 use progressive::run_progressive_batch_session;
-pub use simple::{AppleSpeechEngine, SoniqoEngine};
-use simple::{run_apple_speech_batch, run_direct_batch_for_adapter_kind, run_soniqo_batch};
+use simple::run_direct_batch_for_adapter_kind;
 pub use upload::remove_derived_recovery_audio;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, strum::Display, strum::EnumString)]
@@ -50,10 +49,8 @@ pub enum BatchProvider {
     ZoomScribe,
     Meta,
     #[serde(alias = "hyprnote")]
-    Anarlog,
+    Grail,
     Am,
-    Soniqo,
-    AppleSpeech,
     AquaVoice,
     Cartesia,
     Cohere,
@@ -99,7 +96,7 @@ impl BatchProvider {
             Self::Mistral => Some(AdapterKind::Mistral),
             Self::ZoomScribe => Some(AdapterKind::ZoomScribe),
             Self::Meta => Some(AdapterKind::Meta),
-            Self::Anarlog => Some(AdapterKind::Anarlog),
+            Self::Grail => Some(AdapterKind::Grail),
             Self::AquaVoice => Some(AdapterKind::AquaVoice),
             Self::Cartesia => Some(AdapterKind::Cartesia),
             Self::Cohere => Some(AdapterKind::Cohere),
@@ -116,9 +113,7 @@ impl BatchProvider {
             Self::Xai => Some(AdapterKind::Xai),
             Self::SmallestAI => Some(AdapterKind::SmallestAI),
             Self::WisprFlow => Some(AdapterKind::WisprFlow),
-            Self::Am | Self::WhisperLocal | Self::Soniqo | Self::AppleSpeech | Self::DashScope => {
-                None
-            }
+            Self::Am | Self::WhisperLocal | Self::DashScope => None,
         }
     }
 }
@@ -133,7 +128,7 @@ pub struct BatchParams {
     pub base_url: String,
     pub api_key: String,
     #[serde(default)]
-    pub languages: Vec<anlg_language::Language>,
+    pub languages: Vec<grail_language::Language>,
     #[serde(default)]
     pub keywords: Vec<String>,
     #[serde(default)]
@@ -163,7 +158,7 @@ pub struct BatchRunOutput {
     pub response: owhisper_interface::batch::Response,
     /// Window coverage, for engines whose windows the pipeline runs itself. In-process only.
     #[serde(skip)]
-    pub coverage: Option<anlg_transcribe_core::CoverageCounts>,
+    pub coverage: Option<grail_transcribe_core::CoverageCounts>,
 }
 
 pub async fn run_batch(
@@ -233,7 +228,7 @@ async fn run_batch_inner(
 ) -> crate::Result<BatchRunOutput> {
     let metadata_joined = tokio::task::spawn_blocking({
         let path = params.file_path.clone();
-        move || anlg_audio_utils::audio_file_metadata(path)
+        move || grail_audio_utils::audio_file_metadata(path)
     })
     .await;
 
@@ -271,8 +266,6 @@ async fn run_batch_inner(
         BatchProvider::WhisperLocal => {
             run_progressive_batch_session(runtime, params, listen_params).await
         }
-        BatchProvider::Soniqo => run_soniqo_batch(runtime, params, listen_params).await,
-        BatchProvider::AppleSpeech => run_apple_speech_batch(runtime, params, listen_params).await,
         BatchProvider::DashScope => Err(crate::BatchFailure::BatchCapabilityUnsupported {
             provider: batch_provider_label(BatchProvider::DashScope),
         }
@@ -352,15 +345,15 @@ pub(super) fn session_span(session_id: &str) -> tracing::Span {
 }
 
 pub(super) fn log_batch_failure(operation: &str, error: &str) {
-    if anlg_user_error::is_user_error_text(error) {
+    if grail_user_error::is_user_error_text(error) {
         tracing::warn!(
-            anarlog.operation = operation,
+            grail.operation = operation,
             error.type = "user_error",
             "batch_operation_rejected"
         );
     } else {
         tracing::warn!(
-            anarlog.operation = operation,
+            grail.operation = operation,
             error.type = "batch_operation_failed",
             "batch_operation_failed"
         );
@@ -419,7 +412,7 @@ mod tests {
     fn listen_params(model: Option<&str>) -> owhisper_interface::ListenParams {
         owhisper_interface::ListenParams {
             model: model.map(ToOwned::to_owned),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         }
     }
@@ -432,7 +425,7 @@ mod tests {
             model: None,
             base_url: base_url.to_string(),
             api_key: "key".to_string(),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             keywords: vec![],
             num_speakers: None,
             min_speakers: None,
@@ -548,7 +541,7 @@ mod tests {
     #[test]
     fn only_local_batches_expect_progressive() {
         let cases = [
-            (BatchProvider::Anarlog, "https://api.anarlog.so/stt", false),
+            (BatchProvider::Grail, "https://api.anarlog.so/stt", false),
             (BatchProvider::Am, "https://api.anarlog.so/stt", false),
             (BatchProvider::Am, "http://localhost:50060/v1", true),
             (BatchProvider::OpenAI, "http://localhost:9000/v1", true),

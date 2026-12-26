@@ -4824,7 +4824,7 @@ msgstr ""
 #: src/settings/general/app-settings.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Start Grail at login"
-msgstr "Indítsa el az Anarlogot bejelentkezéskor"
+msgstr "Indítsa el az Grailot bejelentkezéskor"
 
 #: src/settings/general/billing.tsx
 msgid "Start free trial"

@@ -88,7 +88,7 @@ impl Catalog {
         };
 
         let magic = read_bytes(&mut cursor, 4)?;
-        anyhow::ensure!(magic == b"ANLG", "invalid i18n catalog header");
+        anyhow::ensure!(magic == b"GRAL", "invalid i18n catalog header");
         let version = read_u32(&mut cursor)?;
         anyhow::ensure!(version == 1, "unsupported i18n catalog version {version}");
         let msgid_count = read_u32(&mut cursor)? as usize;
@@ -646,10 +646,7 @@ mod tests {
 
         assert_eq!(t_for("ko", "Main language"), "기본 언어");
         assert_eq!(t_for("ko-KR", "Language & Region"), "언어 및 지역");
-        assert_eq!(
-            t_for("ko", "Start Grail at login"),
-            "로그인 시 Grail 시작"
-        );
+        assert_eq!(t_for("ko", "Start Grail at login"), "로그인 시 Grail 시작");
         assert_eq!(t_for("es", "Copied"), "Copiado");
         assert_eq!(t_for("es-MX", "Add language"), "Añadir idioma");
         assert_eq!(t_for("ja", "Language & Region"), "言語と地域");

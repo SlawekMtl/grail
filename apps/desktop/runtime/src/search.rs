@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use anlg_search_core::{
+use grail_search_core::{
     CollectionConfig, DEFAULT_COLLECTION_NAME, DEFAULT_INDEX_PATH, SearchDocument, SearchEngine,
     SearchFilters, SearchOptions, SearchRequest, SearchResult, is_index_corruption,
 };
@@ -119,11 +119,11 @@ impl SearchService {
     async fn run_blocking<T, F, Fut>(
         &self,
         work: F,
-    ) -> std::result::Result<T, anlg_search_core::Error>
+    ) -> std::result::Result<T, grail_search_core::Error>
     where
         T: Send + 'static,
         F: FnOnce(Arc<SearchEngine>) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = std::result::Result<T, anlg_search_core::Error>>
+        Fut: std::future::Future<Output = std::result::Result<T, grail_search_core::Error>>
             + Send
             + 'static,
     {
@@ -132,7 +132,7 @@ impl SearchService {
         tokio::task::spawn_blocking(move || handle.block_on(work(engine)))
             .await
             .map_err(|error| {
-                anlg_search_core::Error::Io(std::io::Error::other(error.to_string()))
+                grail_search_core::Error::Io(std::io::Error::other(error.to_string()))
             })?
     }
 
@@ -252,7 +252,7 @@ impl SearchService {
         }
     }
 
-    async fn document_count(&self) -> std::result::Result<usize, anlg_search_core::Error> {
+    async fn document_count(&self) -> std::result::Result<usize, grail_search_core::Error> {
         let result = self
             .run_blocking(|engine| async move {
                 engine
@@ -1453,8 +1453,8 @@ mod tests {
 
     #[tokio::test]
     async fn acknowledgement_preserves_concurrent_generation_bump() {
-        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
-        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let db = grail_db_core::Db::connect_memory_plain().await.unwrap();
+        grail_db_app::prepare_schema(&db).await.unwrap();
         sqlx::query("INSERT INTO sessions (id, title) VALUES ('s1', 'Initial')")
             .execute(db.pool())
             .await

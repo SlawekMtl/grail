@@ -40,13 +40,13 @@ const PAYLOAD_AAD_DOMAIN: &[u8] = b"anarlog-e2ee-payload-v1";
 const PAYLOAD_AAD_V2_DOMAIN: &[u8] = b"anarlog-e2ee-payload-v2";
 const COMPRESS_FIELD_MIN_BYTES: usize = 256;
 const MAX_DECOMPRESSED_FIELD_BYTES: usize = 16 * 1024 * 1024;
-const DEVICE_ENROLLMENT_KEY_PREFIX: &str = "anarlog-device-key-v1:";
-const DEVICE_ENROLLMENT_APPROVER_PREFIX: &str = "anarlog-device-approver-v1:";
-const DEVICE_ENROLLMENT_KDF_SALT: &[u8] = b"anarlog-device-enrollment-kdf-v1";
-const DEVICE_ENROLLMENT_AAD_DOMAIN: &[u8] = b"anarlog-device-enrollment-v1";
-const DEVICE_ENROLLMENT_PICKUP_DOMAIN: &[u8] = b"anarlog-device-enrollment-pickup-v1";
-const DEVICE_ENROLLMENT_COMMITMENT_DOMAIN: &[u8] = b"anarlog-device-enrollment-commitment-v1";
-const DEVICE_ENROLLMENT_CODE_DOMAIN: &[u8] = b"anarlog-device-enrollment-code-v1";
+const DEVICE_ENROLLMENT_KEY_PREFIX: &str = "grail-device-key-v1:";
+const DEVICE_ENROLLMENT_APPROVER_PREFIX: &str = "grail-device-approver-v1:";
+const DEVICE_ENROLLMENT_KDF_SALT: &[u8] = b"grail-device-enrollment-kdf-v1";
+const DEVICE_ENROLLMENT_AAD_DOMAIN: &[u8] = b"grail-device-enrollment-v1";
+const DEVICE_ENROLLMENT_PICKUP_DOMAIN: &[u8] = b"grail-device-enrollment-pickup-v1";
+const DEVICE_ENROLLMENT_COMMITMENT_DOMAIN: &[u8] = b"grail-device-enrollment-commitment-v1";
+const DEVICE_ENROLLMENT_CODE_DOMAIN: &[u8] = b"grail-device-enrollment-code-v1";
 const DEVICE_ENROLLMENT_CODE_MODULUS: u64 = 1_000_000;
 
 #[derive(Debug, thiserror::Error)]

@@ -1,37 +1,26 @@
 pub mod access;
 pub mod ai;
 pub mod ai_view;
-pub mod antigravity;
-pub mod automation;
-pub mod browser;
-pub mod camera;
+pub mod batch_target;
 pub mod capture;
+pub mod claude_code;
 pub mod config;
 pub mod context;
-pub mod correction;
 pub mod floating;
-pub mod foundation;
-pub mod hooks;
 pub mod host;
 pub mod icons;
-pub mod litellm;
 pub mod live;
 pub mod model;
-pub mod openrouter;
 pub mod persistence;
 pub mod playback;
 pub mod player_view;
 pub mod provider;
 pub mod recovery;
 pub mod retention;
-pub mod schedule;
 pub mod speaker;
 pub mod store;
-pub mod subscription;
 #[cfg(test)]
 mod tests;
-pub mod tool_search;
-pub mod tools;
 pub mod upload;
 mod views;
 pub mod widgets;
@@ -93,12 +82,9 @@ pub struct MeetingPane {
     editor: Option<Editor>,
     services: Option<MeetingServices>,
     player: Option<Entity<player_view::PlayerView>>,
-    ai: Option<Entity<ai_view::AiPane>>,
-    ai_open: bool,
     devices: Option<capture::Devices>,
     microphone: String,
     _subscription: Subscription,
-    _ai_subscription: Option<Subscription>,
     _capture: Option<Subscription>,
     _poll: Task<()>,
 }
@@ -122,13 +108,6 @@ impl MeetingPane {
         let player = services.as_ref().map(|services| {
             cx.new(|cx| player_view::PlayerView::new(services.playback.clone(), cx))
         });
-        let ai_services = cx.try_global::<ai_view::AiViewServices>().cloned();
-        let ai = session
-            .as_ref()
-            .zip(ai_services)
-            .map(|(session, services)| {
-                cx.new(|cx| ai_view::AiPane::new(session.clone(), services, cx))
-            });
         let poll = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -138,13 +117,6 @@ impl MeetingPane {
                     break;
                 }
             }
-        });
-        let ai_subscription = ai.as_ref().map(|ai| {
-            cx.subscribe(ai, |this, _, event, cx| {
-                let ai_view::AiEvent::SummarySaved(document) = event;
-                cx.emit(MeetingEvent::NoteEnhanced(document.session_id.clone()));
-                this.reload(cx);
-            })
         });
         let mut pane = Self {
             context,
@@ -160,12 +132,9 @@ impl MeetingPane {
             editor: None,
             services,
             player,
-            ai,
-            ai_open: false,
             devices: None,
             microphone: "Microphone for next recording".into(),
             _subscription: subscription,
-            _ai_subscription: ai_subscription,
             _capture: live::LiveState::global(cx).map(|live| {
                 cx.subscribe(&live, |this, _, event, cx| this.capture_changed(event, cx))
             }),
@@ -511,8 +480,6 @@ impl MeetingPane {
 
     fn save_editor(&mut self, delete: bool, cx: &mut Context<Self>) {
         let store = TranscriptStore(self.context.runtime.clone());
-        let mut speaker_assignment = None;
-        let mut created_speaker = false;
         let request = match &self.editor {
             Some(Editor::Word {
                 transcript,
@@ -525,7 +492,6 @@ impl MeetingPane {
             ),
             Some(Editor::Speaker {
                 assignment,
-                segment_ids,
                 previous_human,
                 input,
                 ..
@@ -540,16 +506,10 @@ impl MeetingPane {
                         return;
                     }
                     assignment.human_id = uuid::Uuid::new_v4().to_string();
-                    created_speaker = true;
                     Some(name)
                 } else {
                     None
                 };
-                let scope = match assignment.scope {
-                    SpeakerScope::All { .. } | SpeakerScope::AllUnnumbered { .. } => "all",
-                    SpeakerScope::Segment { .. } => "segment",
-                };
-                speaker_assignment = Some((scope, segment_ids.len()));
                 let previous = matches!(
                     assignment.scope,
                     SpeakerScope::All { .. } | SpeakerScope::AllUnnumbered { .. }
@@ -567,24 +527,6 @@ impl MeetingPane {
             };
             let _ = this.update(cx, |this, cx| match result {
                 Ok(()) => {
-                    if let Some((scope, word_count)) = speaker_assignment {
-                        crate::telemetry::track(
-                            "participant_assigned",
-                            &[
-                                ("assignment_scope", serde_json::json!(scope)),
-                                ("word_count", serde_json::json!(word_count)),
-                            ],
-                        );
-                    }
-                    if created_speaker {
-                        crate::telemetry::track(
-                            "contact_created",
-                            &[
-                                ("entry_point", serde_json::json!("transcript_speaker")),
-                                ("has_email", serde_json::json!(false)),
-                            ],
-                        );
-                    }
                     this.editor = None;
                     this.reload(cx);
                 }
@@ -656,17 +598,18 @@ impl Render for MeetingPane {
                             .child("Reload")
                             .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
                     )
-                    .child(div().id("meeting-ai").cursor_pointer().child(if self.ai_open { "Transcript" } else { "Chat / summary" }).on_click(cx.listener(|this, _, _, cx| {
-                        if this.ai.is_some() {
-                            this.ai_open = !this.ai_open;
-                            if this.ai_open && let Some(services) = &this.services { let _ = services.playback.send(playback::Command::Pause); }
-                            cx.notify();
-                        } else { this.failed(ServiceError::Unsupported("Meeting AI provider and context services have not been installed.".into()), cx); }
-                    })))
                     .when(!running && self.phase != Phase::Finalizing, |view| {
-                        view.child(div().id("microphone").max_w_full().truncate().cursor_pointer().child(self.microphone.clone()).on_click(cx.listener(|this, _, _, cx| this.devices(cx))))
+                        view.child(
+                            div()
+                                .id("microphone")
+                                .max_w_full()
+                                .truncate()
+                                .cursor_pointer()
+                                .child(self.microphone.clone())
+                                .on_click(cx.listener(|this, _, _, cx| this.devices(cx))),
+                        )
                     })
-                    .when(!self.ai_open && !running && self.phase != Phase::Finalizing, |view| {
+                    .when(!running && self.phase != Phase::Finalizing, |view| {
                         view.child(
                             div()
                                 .id("open-audio")
@@ -685,23 +628,33 @@ impl Render for MeetingPane {
                 )
             })
             .when_some(self.devices.as_ref(), |view, devices| {
-                let mut selector = div().flex().flex_wrap().gap_2().p_2().child(div().id("default-microphone").cursor_pointer()
-                    .child(format!("Current default ({})", devices.default))
-                    .on_click(cx.listener(|this, _, _, cx| this.microphone(None, cx))));
+                let mut selector = div().flex().flex_wrap().gap_2().p_2().child(
+                    div()
+                        .id("default-microphone")
+                        .cursor_pointer()
+                        .child(format!("Current default ({})", devices.default))
+                        .on_click(cx.listener(|this, _, _, cx| this.microphone(None, cx))),
+                );
                 for microphone in &devices.microphones {
                     let device = microphone.clone();
-                    selector = selector.child(div().id(SharedString::from(microphone.clone())).cursor_pointer().child(microphone.clone())
-                        .on_click(cx.listener(move |this, _, _, cx| this.microphone(Some(device.clone()), cx))));
+                    selector = selector.child(
+                        div()
+                            .id(SharedString::from(microphone.clone()))
+                            .cursor_pointer()
+                            .child(microphone.clone())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.microphone(Some(device.clone()), cx)
+                            })),
+                    );
                 }
                 view.child(selector)
             })
-            .when(!self.ai_open && !running && self.phase != Phase::Finalizing, |view| {
+            .when(!running && self.phase != Phase::Finalizing, |view| {
                 view.when_some(self.player.as_ref(), |view, player| {
                     view.child(player.clone())
                 })
             })
-            .when(!self.ai_open, |view| view.child(div().flex_1().min_h_0().child(self.transcript.clone())))
-            .when(self.ai_open, |view| view.when_some(self.ai.as_ref(), |view, ai| view.child(div().flex().flex_1().min_h_0().child(ai.clone()))));
+            .child(div().flex_1().min_h_0().child(self.transcript.clone()));
         if let Some(editor) = &self.editor {
             let mut form = div()
                 .p_3()

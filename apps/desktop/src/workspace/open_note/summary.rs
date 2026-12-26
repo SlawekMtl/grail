@@ -127,8 +127,6 @@ impl GenerateOutcome {
 #[derive(Clone, Copy, Default)]
 pub(super) struct ModelState {
     pub(super) configured: bool,
-    pub(super) hosted: bool,
-    pub(super) local: bool,
 }
 
 pub(super) fn load_model(runtime: &RuntimeHandle) -> Result<desktop_runtime::Reply<ModelState>> {
@@ -141,17 +139,12 @@ pub(super) fn load_model(runtime: &RuntimeHandle) -> Result<desktop_runtime::Rep
 
 fn model_state(settings: &crate::meeting::config::Preferences) -> ModelState {
     let provider = settings.text("current_llm_provider");
-    let hosted = matches!(provider.as_str(), "anarlog" | "hyprnote");
-    let base_url =
-        settings.provider(crate::meeting::config::ProviderKind::Llm, &provider)["base_url"]
-            .as_str()
-            .unwrap_or_default();
     ModelState {
         configured: settings.value("intelligence_disabled") != &Value::Bool(true)
-            && !provider.is_empty()
+            && crate::product::provider_catalog::LLM
+                .iter()
+                .any(|info| info.id == provider)
             && !settings.text("current_llm_model").is_empty(),
-        hosted,
-        local: crate::meeting::provider::is_local_provider(&provider, base_url),
     }
 }
 
@@ -243,14 +236,13 @@ pub(super) async fn auto_summary(
     runtime: &RuntimeHandle,
     session: SessionId,
     if_empty: bool,
-    pro: bool,
 ) -> Result<AutoSummary> {
     let settings = crate::meeting::config::preferences(runtime).await?;
     if settings.value("auto_summarize_meetings") == &Value::Bool(false) {
         return Ok(AutoSummary::Skip);
     }
     let model = model_state(&settings);
-    if !model.configured || (model.hosted && !pro) {
+    if !model.configured {
         return Ok(AutoSummary::Skip);
     }
     let id = session.clone();
@@ -1104,9 +1096,8 @@ impl SummaryJobs {
                         continue;
                     };
                     let (generation, runtime, if_empty) = (*generation, runtime.clone(), *if_empty);
-                    let pro = crate::product::account::is_pro(cx);
                     cx.spawn(async move |this, cx| {
-                        let decision = auto_summary(&runtime, session.clone(), if_empty, pro)
+                        let decision = auto_summary(&runtime, session.clone(), if_empty)
                             .await
                             .unwrap_or(AutoSummary::Skip);
                         let decided = Event::Decided(session, generation, decision);
@@ -1240,7 +1231,6 @@ impl SummaryJobs {
             .try_global::<AiViewServices>()
             .cloned()
             .ok_or_else(|| failure("Summary generation is not ready yet."))?;
-        let is_auto = matches!(trigger, SummaryTrigger::Auto { .. });
         let brief = matches!(trigger, SummaryTrigger::Brief);
         let if_empty = brief || matches!(trigger, SummaryTrigger::Auto { if_empty: true });
         let if_unwritten = matches!(
@@ -1283,32 +1273,10 @@ impl SummaryJobs {
             if cancellation.is_cancelled() {
                 return Err(desktop_runtime::ServiceError::Cancelled);
             }
-            let used_template = context.user.template.is_some();
-            let prefs = crate::meeting::config::preferences(&runtime).await.ok();
-            let provider = prefs
-                .as_ref()
-                .map(|p| p.text("current_llm_provider"))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "unknown".to_owned());
-            let model = prefs
-                .as_ref()
-                .map(|p| p.text("current_llm_model"))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "unknown".to_owned());
             let language = context.system.language.clone();
-            let started = std::time::Instant::now();
-            let result = ai
+            let (saved, llm) = ai
                 .summarize_with_provider(base, context, cancellation.clone(), observer)
-                .await;
-            crate::meeting::ai::record_enhancement_result(
-                is_auto,
-                &provider,
-                &model,
-                used_template,
-                started.elapsed(),
-                &result,
-            );
-            let (saved, llm) = result?;
+                .await?;
             let named_title = super::auto_title::name_untitled(
                 &runtime,
                 llm.as_ref(),
@@ -1319,7 +1287,14 @@ impl SummaryJobs {
             )
             .await
             .unwrap_or_else(|error| {
-                super::auto_title::record_failure(is_auto, &provider, &error);
+                if !matches!(
+                    error,
+                    desktop_runtime::ServiceError::Cancelled
+                        | desktop_runtime::ServiceError::Busy
+                        | desktop_runtime::ServiceError::Conflict
+                ) {
+                    tracing::warn!(%error, "the summary's title could not be generated");
+                }
                 None
             });
             let title = match runtime.read(CancellationToken::new(), move |services| async move {
@@ -1644,10 +1619,7 @@ impl NoteView {
                 Slot::Claiming { .. } | Slot::Deferred { .. } | Slot::TooShort => {}
             }
         }
-        let pro = crate::product::account::is_pro(cx);
-        let config_error = self
-            .model
-            .is_some_and(|model| !model.configured || (model.hosted && !pro));
+        let config_error = self.model.is_some_and(|model| !model.configured);
         let short = self.details.has_transcript
             && SummaryJobs::try_global(cx).is_some_and(|jobs| jobs.read(cx).too_short(&session));
         match document {
@@ -1734,11 +1706,10 @@ impl NoteView {
     fn config_error(&self, colors: Theme, cx: &mut Context<Self>) -> AnyElement {
         let heading = crate::i18n::t_resolved("Set up AI summaries", cx);
         let description = crate::i18n::t_resolved(
-            "Start a Pro trial or add your own LLM API key to generate a summary from this transcript.",
+            "Choose a language model to generate a summary from this transcript.",
             cx,
         );
-        let get_pro = crate::i18n::t_resolved("Get Pro", cx);
-        let add_key = crate::i18n::t_resolved("Add API key", cx);
+        let choose = crate::i18n::t_resolved("Choose model", cx);
         centered()
             .min_h(px(504.))
             .flex()
@@ -1777,31 +1748,14 @@ impl NoteView {
                     ),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        Button::new("summary-get-pro", ButtonVariant::Primary, &colors)
-                            .large()
-                            .label(get_pro.text)
-                            .a11y_language(get_pro.locale)
-                            .shadow_none()
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(WorkspaceEvent::Product(ProductRoute::Billing))
-                            })),
-                    )
-                    .child(
-                        Button::new("summary-api-key", ButtonVariant::Outline, &colors)
-                            .text_color(colors.foreground)
-                            .large()
-                            .label(add_key.text)
-                            .a11y_language(add_key.locale)
-                            .shadow_none()
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(WorkspaceEvent::Product(ProductRoute::Intelligence))
-                            })),
-                    ),
+                Button::new("summary-choose-model", ButtonVariant::Primary, &colors)
+                    .large()
+                    .label(choose.text)
+                    .a11y_language(choose.locale)
+                    .shadow_none()
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(WorkspaceEvent::Product(ProductRoute::Intelligence))
+                    })),
             )
             .into_any_element()
     }
@@ -1809,8 +1763,6 @@ impl NoteView {
     fn enhance_error(&self, error: String, colors: Theme, cx: &mut Context<Self>) -> AnyElement {
         let failed = crate::i18n::t_resolved("Summary generation failed", cx);
         let retry = crate::i18n::t_resolved("Retry", cx);
-        let reconnect = crate::meeting::subscription::asks_to_reconnect(&error)
-            .then(|| crate::i18n::t_resolved("Open Settings", cx));
         centered()
             .min_h(px(504.))
             .flex()
@@ -1853,58 +1805,40 @@ impl NoteView {
                     ),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .when_some(reconnect, |row, reconnect| {
-                        row.child(
-                            Button::new("summary-reconnect", ButtonVariant::Outline, &colors)
-                                .text_color(colors.foreground)
-                                .label(reconnect.text)
-                                .a11y_language(reconnect.locale)
-                                .on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(WorkspaceEvent::Product(ProductRoute::Intelligence))
-                                })),
-                        )
-                    })
-                    .child(
-                        Button::new("summary-retry", ButtonVariant::Primary, &colors)
-                            .label(retry.text)
-                            .a11y_language(retry.locale)
-                            .child(icon(
-                                "editor/RefreshIcon.svg",
-                                16.,
-                                colors.primary_foreground,
-                            ))
-                            .flex_row_reverse()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if this.is_writers_paused_or_closing()
-                                    || SummaryJobs::global(cx).read(cx).is_paused()
-                                {
-                                    return;
-                                }
-                                let Some(session) = this
-                                    .current
-                                    .as_ref()
-                                    .map(|session| session.summary.id.clone())
-                                else {
-                                    return;
-                                };
-                                let (target, trigger) = SummaryJobs::global(cx)
-                                    .update(cx, |jobs, cx| jobs.take_error_target(&session, cx))
-                                    .unwrap_or((None, SummaryTrigger::Manual));
-                                this.generate_summary_with_trigger(
-                                    session, target, None, trigger, cx,
-                                );
-                            })),
-                    ),
+                div().flex().items_center().gap_2().child(
+                    Button::new("summary-retry", ButtonVariant::Primary, &colors)
+                        .label(retry.text)
+                        .a11y_language(retry.locale)
+                        .child(icon(
+                            "editor/RefreshIcon.svg",
+                            16.,
+                            colors.primary_foreground,
+                        ))
+                        .flex_row_reverse()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.is_writers_paused_or_closing()
+                                || SummaryJobs::global(cx).read(cx).is_paused()
+                            {
+                                return;
+                            }
+                            let Some(session) = this
+                                .current
+                                .as_ref()
+                                .map(|session| session.summary.id.clone())
+                            else {
+                                return;
+                            };
+                            let (target, trigger) = SummaryJobs::global(cx)
+                                .update(cx, |jobs, cx| jobs.take_error_target(&session, cx))
+                                .unwrap_or((None, SummaryTrigger::Manual));
+                            this.generate_summary_with_trigger(session, target, None, trigger, cx);
+                        })),
+                ),
             )
             .into_any_element()
     }
 
     fn streaming(&self, job: &ActiveSummaryJob, colors: Theme, cx: &gpui::App) -> AnyElement {
-        let local = self.model.is_some_and(|model| model.local);
         let frame = div().px_3().pt_2();
         if job.text.trim().is_empty() {
             let (status, tip) = if job.reasoning {
@@ -1912,14 +1846,6 @@ impl NoteView {
                     crate::i18n::t("Model is thinking...", cx),
                     crate::i18n::t(
                         "Reasoning models think through the transcript before writing.",
-                        cx,
-                    ),
-                )
-            } else if local {
-                (
-                    crate::i18n::t("Analyzing structure...", cx),
-                    crate::i18n::t(
-                        "On-device models can take a few minutes to warm up before text appears.",
                         cx,
                     ),
                 )
@@ -2426,13 +2352,17 @@ mod tests {
         )
         .await;
         let session = SessionId("s".into());
-        let decide =
-            |session: SessionId, if_empty: bool| auto_summary(&runtime, session, if_empty, false);
+        let decide = |session: SessionId, if_empty: bool| auto_summary(&runtime, session, if_empty);
+        sql(
+            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"\"')",
+            vec![],
+        )
+        .await;
         assert_eq!(
             decide(session.clone(), true).await.unwrap(),
             AutoSummary::Skip
         );
-        sql("INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')", vec![]).await;
+        sql("INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')", vec![]).await;
         assert_eq!(
             decide(session.clone(), true).await.unwrap(),
             AutoSummary::Generate
@@ -2611,7 +2541,7 @@ mod tests {
             vec![],
         );
         sql(
-            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"'),('selected_template_id','\"tpl-1\"')",
+            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"'),('selected_template_id','\"tpl-1\"')",
             vec![],
         );
         let empty_body = json!({"type": "doc", "content": []}).to_string();
@@ -2647,7 +2577,6 @@ mod tests {
                     let provider = provider.clone();
                     Box::pin(async move { Ok(provider) })
                 }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
                 Arc::new(|_| false),
             )
             .unwrap(),
@@ -2665,11 +2594,7 @@ mod tests {
         let toast_updates = Arc::new(AtomicUsize::new(0));
         let toast_updates_sub = toast_updates.clone();
         let (jobs, _subs) = cx.update(|cx| {
-            cx.set_global(AiViewServices {
-                ai: ai.clone(),
-                context: context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
+            cx.set_global(AiViewServices { ai: ai.clone() });
             let toasts = crate::application::toasts::install(cx);
             let toast_sub = cx.observe(&toasts, move |_, _| {
                 toast_updates_sub.fetch_add(1, Ordering::SeqCst);
@@ -3083,7 +3008,7 @@ mod tests {
         )
         .to_string();
         sql(
-            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         let empty_body = json!({"type": "doc", "content": []}).to_string();
@@ -3115,7 +3040,6 @@ mod tests {
                     let provider = provider.clone();
                     Box::pin(async move { Ok(provider) })
                 }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
                 Arc::new(|_| false),
             )
             .unwrap(),
@@ -3124,11 +3048,7 @@ mod tests {
         let events = Arc::new(Mutex::new(Vec::<SummaryEvent>::new()));
         let events_sub = events.clone();
         let (jobs, _sub) = cx.update(|cx| {
-            cx.set_global(AiViewServices {
-                ai: ai.clone(),
-                context: context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
+            cx.set_global(AiViewServices { ai: ai.clone() });
             let jobs = SummaryJobs::global(cx);
             let sub = cx.subscribe(&jobs, move |_, event, _| {
                 events_sub.lock().unwrap().push(event.clone());
@@ -3497,7 +3417,7 @@ mod tests {
         })
         .to_string();
         sql(
-            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         for (sid, did, body) in [
@@ -3549,17 +3469,12 @@ mod tests {
                     let provider = provider.clone();
                     Box::pin(async move { Ok(provider) })
                 }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
                 Arc::new(|_| false),
             )
             .unwrap(),
         );
         let jobs = cx.update(|cx| {
-            cx.set_global(AiViewServices {
-                ai: ai.clone(),
-                context: crate::meeting::context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
+            cx.set_global(AiViewServices { ai: ai.clone() });
             SummaryJobs::global(cx)
         });
         let completed = Arc::new(Mutex::new(Vec::<SessionId>::new()));
@@ -3917,191 +3832,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn auto_summary_uses_recurring_series_default_template_and_falls_back_when_deleted(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use futures::StreamExt;
-
-        cx.executor().allow_parking();
-
-        struct StubProvider;
-
-        impl crate::meeting::ai::ProviderAdapter for StubProvider {
-            fn stream(
-                &self,
-                _request: crate::meeting::ai::Request,
-            ) -> futures::future::BoxFuture<
-                'static,
-                Result<
-                    futures::stream::BoxStream<'static, Result<crate::meeting::ai::ProviderEvent>>,
-                >,
-            > {
-                Box::pin(async move {
-                    Ok(futures::stream::once(async {
-                        Ok(crate::meeting::ai::ProviderEvent::Text(
-                            "# Decisions\n\n- Shipped".into(),
-                        ))
-                    })
-                    .boxed())
-                })
-            }
-        }
-
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = desktop_runtime::RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("auto_summary_series.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-
-        let sql = |query: &'static str, params: Vec<Value>| {
-            let runtime = runtime.clone();
-            futures::executor::block_on(
-                runtime
-                    .submit(move |services| async move {
-                        services
-                            .executor
-                            .execute(query.into(), params)
-                            .await
-                            .map_err(failure)
-                    })
-                    .unwrap()
-                    .receive(),
-            )
-            .unwrap()
-        };
-
-        let transcript = json!(
-            "We agreed to ship the recurring template update after reviewing all details. "
-                .repeat(4)
-                .split_whitespace()
-                .enumerate()
-                .map(|(index, word)| {
-                    let start_ms = index as i64 * 100;
-                    json!({
-                        "id": format!("w-{index}"),
-                        "text": word,
-                        "start_ms": start_ms,
-                        "end_ms": start_ms + 80,
-                        "channel": 0,
-                    })
-                })
-                .collect::<Vec<_>>()
-        )
-        .to_string();
-
-        sql(
-            "INSERT INTO templates(id,title,description,sections_json) VALUES
-             ('tpl-global','Global','Default','[{\"title\":\"Global\"}]'),
-             ('tpl-series','Weekly Standup','Series','[{\"title\":\"Updates\"}]')",
-            vec![],
-        );
-        sql(
-            "INSERT INTO app_settings(id,value_json) VALUES
-             ('current_llm_provider','\"openai\"'),
-             ('current_llm_model','\"gpt-5\"'),
-             ('selected_template_id','\"tpl-global\"'),
-             ('recurring_series_templates','[{\"series_id\":\"weekly-sync\",\"template_id\":\"tpl-series\"}]')",
-            vec![],
-        );
-        sql(
-            "INSERT INTO sessions(id,title,series_id,event_json) VALUES
-             ('s-series','Weekly 1','weekly-sync','{\"recurrence_series_id\":\"weekly-sync\"}'),
-             ('s-deleted-tpl','Weekly 2','weekly-sync','{\"recurrence_series_id\":\"weekly-sync\"}')",
-            vec![],
-        );
-        sql(
-            "INSERT INTO transcripts(id,session_id,words_json) VALUES
-             ('t-1','s-series',?),
-             ('t-2','s-deleted-tpl',?)",
-            vec![json!(transcript), json!(transcript)],
-        );
-
-        let provider: Arc<dyn crate::meeting::ai::ProviderAdapter> = Arc::new(StubProvider);
-        let ai = Arc::new(
-            crate::meeting::ai::AiServices::new(
-                runtime.clone(),
-                Arc::new(move |_| {
-                    let provider = provider.clone();
-                    Box::pin(async move { Ok(provider) })
-                }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
-                Arc::new(|_| false),
-            )
-            .unwrap(),
-        );
-
-        let jobs = cx.update(|cx| {
-            cx.set_global(AiViewServices {
-                ai: ai.clone(),
-                context: context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
-            crate::application::toasts::install(cx);
-            SummaryJobs::global(cx)
-        });
-
-        let run_auto = |cx: &mut gpui::TestAppContext, session: &SessionId| {
-            cx.update(|cx| {
-                let uploads = crate::meeting::upload::Uploads::global(cx);
-                uploads.update(cx, |uploads, cx| {
-                    uploads.capture_transcribed(session.clone(), cx);
-                });
-                jobs.update(cx, |jobs, cx| {
-                    jobs.claim_auto_summary(runtime.clone(), session.clone(), cx);
-                });
-            });
-            for _ in 0..1000 {
-                cx.executor().advance_clock(Duration::from_millis(5));
-                cx.run_until_parked();
-                let done = cx.read(|cx| {
-                    if let Some(error) = jobs
-                        .read(cx)
-                        .failed(session)
-                        .map(|failed| failed.error.as_str())
-                    {
-                        panic!("auto-summary failed unexpectedly: {error}");
-                    }
-                    !jobs.read(cx).has_job(session)
-                });
-                let has_doc = !sql(
-                    "SELECT id FROM session_documents WHERE session_id = ? AND kind IN ('summary','template_output')",
-                    vec![json!(session.0)],
-                )
-                .is_empty();
-                if done && has_doc {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            panic!("auto-summary did not finish for {}", session.0);
-        };
-
-        let first = SessionId("s-series".into());
-        run_auto(cx, &first);
-        let first_doc = &sql(
-            "SELECT kind, template_id, title FROM session_documents WHERE session_id = 's-series' AND kind IN ('summary','template_output')",
-            vec![],
-        )[0];
-        assert_eq!(first_doc["kind"], "template_output");
-        assert_eq!(first_doc["template_id"], "tpl-series");
-        assert_eq!(first_doc["title"], "Weekly Standup");
-
-        sql("DELETE FROM templates WHERE id = 'tpl-series'", vec![]);
-        let second = SessionId("s-deleted-tpl".into());
-        run_auto(cx, &second);
-        let second_doc = &sql(
-            "SELECT kind, template_id, title FROM session_documents WHERE session_id = 's-deleted-tpl' AND kind IN ('summary','template_output')",
-            vec![],
-        )[0];
-        assert_eq!(second_doc["kind"], "template_output");
-        assert_eq!(second_doc["template_id"], "tpl-global");
-        assert_eq!(second_doc["title"], "Global");
-
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
     fn pause_all_replays_mid_stream_cancelled_auto_summary_and_retries_busy_completion_validation(
         cx: &mut gpui::TestAppContext,
     ) {
@@ -4225,7 +3955,7 @@ mod tests {
         .to_string();
         let empty_body = json!({"type": "doc", "content": []}).to_string();
         sql(
-            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
             vec![],
         );
         for (sid, did) in [
@@ -4281,17 +4011,12 @@ mod tests {
                     let provider = provider.clone();
                     Box::pin(async move { Ok(provider) })
                 }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
                 Arc::new(|_| false),
             )
             .unwrap(),
         );
         let jobs = cx.update(|cx| {
-            cx.set_global(AiViewServices {
-                ai: ai.clone(),
-                context: crate::meeting::context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
+            cx.set_global(AiViewServices { ai: ai.clone() });
             SummaryJobs::global(cx)
         });
         let completed = Arc::new(Mutex::new(Vec::<SessionId>::new()));
@@ -4651,7 +4376,7 @@ mod tests {
             .collect();
         for (query, params) in [
             (
-                "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"openai\"'),('current_llm_model','\"gpt-5\"')",
+                "INSERT INTO app_settings(id,value_json) VALUES ('current_llm_provider','\"claude_code\"'),('current_llm_model','\"sonnet\"')",
                 vec![],
             ),
             (
@@ -4690,18 +4415,13 @@ mod tests {
                     let provider = provider.clone();
                     Box::pin(async move { Ok(provider) })
                 }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
                 Arc::new(|_| false),
             )
             .unwrap(),
         );
         let events = Arc::new(Mutex::new(Vec::new()));
         let jobs = cx.update(|cx| {
-            cx.set_global(AiViewServices {
-                ai,
-                context: context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
+            cx.set_global(AiViewServices { ai });
             let jobs = SummaryJobs::global(cx);
             let events = events.clone();
             cx.subscribe(&jobs, move |_, event, _| {

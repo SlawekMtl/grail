@@ -2,7 +2,7 @@ mod joiner;
 mod recovery;
 mod stream;
 
-use anlg_audio::{CaptureConfig, CaptureStream, Error};
+use grail_audio::{CaptureConfig, CaptureStream, Error};
 pub(crate) use stream::{AecReferenceAligner, build_aec, process_aec};
 use stream::{CaptureSide, setup_mic_stream, setup_speaker_stream};
 

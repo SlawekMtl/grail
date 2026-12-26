@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde::Deserialize;
@@ -14,7 +14,7 @@ impl RealtimeSttAdapter for AssemblyAIAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         languages.is_empty() || Self::language_support_live(languages, model).is_supported()
@@ -83,7 +83,7 @@ impl RealtimeSttAdapter for AssemblyAIAdapter {
             Err(_e) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "assemblyai_json_parse_failed"
                 );
                 return vec![];
@@ -93,7 +93,7 @@ impl RealtimeSttAdapter for AssemblyAIAdapter {
         match msg {
             AssemblyAIMessage::Begin { id: _, expires_at } => {
                 tracing::debug!(
-                    anarlog.stt.provider_session.expires_at = %expires_at,
+                    grail.stt.provider_session.expires_at = %expires_at,
                     "assemblyai_session_began"
                 );
                 vec![]
@@ -104,8 +104,8 @@ impl RealtimeSttAdapter for AssemblyAIAdapter {
                 session_duration_seconds,
             } => {
                 tracing::debug!(
-                    anarlog.audio.duration_s = audio_duration_seconds,
-                    anarlog.stt.provider_session.duration_s = session_duration_seconds,
+                    grail.audio.duration_s = audio_duration_seconds,
+                    grail.stt.provider_session.duration_s = session_duration_seconds,
                     "assemblyai_session_terminated"
                 );
                 vec![StreamResponse::TerminalResponse {
@@ -125,7 +125,7 @@ impl RealtimeSttAdapter for AssemblyAIAdapter {
             }
             AssemblyAIMessage::Unknown => {
                 tracing::debug!(
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "assemblyai_unknown_message"
                 );
                 vec![]
@@ -312,7 +312,7 @@ impl AssemblyAIAdapter {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
     use owhisper_interface::stream::StreamResponse;
 
     use super::{AssemblyAIAdapter, AssemblyAIWord, TurnMessage};

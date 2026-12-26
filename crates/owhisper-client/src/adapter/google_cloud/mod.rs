@@ -17,7 +17,7 @@ const INLINE_AUDIO_LIMIT_BYTES: u64 = 10 * 1024 * 1024;
 pub struct GoogleCloudAdapter;
 
 impl GoogleCloudAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -31,7 +31,7 @@ impl BatchSttAdapter for GoogleCloudAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -72,7 +72,7 @@ async fn do_transcribe_file(
     let language_code = params
         .languages
         .first()
-        .map(anlg_language::Language::bcp47_code)
+        .map(grail_language::Language::bcp47_code)
         .filter(|code| !code.is_empty())
         .unwrap_or_else(|| "en-US".to_string());
     let model = match params.model.as_deref() {

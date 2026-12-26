@@ -986,7 +986,7 @@ fn attachment_import_catalogues_local_state_and_rolls_back_deleted_session() {
     .unwrap();
     assert!(block_on(service.import(session.summary.id.clone(), source)).is_err());
     assert_eq!(
-        anlg_fs_sync_core::FsSyncCore::new(vault)
+        grail_fs_sync_core::FsSyncCore::new(vault)
             .attachment_list(&session.summary.id.0)
             .unwrap()
             .len(),

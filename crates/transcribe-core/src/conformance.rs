@@ -181,7 +181,7 @@ fn sample_index(seconds: f64) -> usize {
 }
 
 fn english_1_audio() -> Vec<f32> {
-    anlg_data::english_1::AUDIO
+    grail_data::english_1::AUDIO
         .chunks_exact(2)
         .map(|sample| f32::from(i16::from_le_bytes([sample[0], sample[1]])) / 32768.0)
         .collect()
@@ -189,7 +189,7 @@ fn english_1_audio() -> Vec<f32> {
 
 fn english_1_words() -> Vec<Timing> {
     let words: Vec<serde_json::Value> =
-        serde_json::from_str(anlg_data::english_1::TRANSCRIPTION_JSON).expect("english_1 words");
+        serde_json::from_str(grail_data::english_1::TRANSCRIPTION_JSON).expect("english_1 words");
     words
         .iter()
         .map(|word| Timing {

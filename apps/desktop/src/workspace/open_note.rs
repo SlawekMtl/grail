@@ -1,24 +1,14 @@
 mod auto_title;
-pub(super) mod brief;
-mod event_contacts;
-mod export_modal;
 mod header;
-mod home;
 mod meeting_info;
-pub(super) mod meeting_records;
 mod memo;
 mod summary;
 mod versions;
 
 pub use meeting_info::Clock;
-pub(crate) use summary::{SummaryEvent, SummaryJobs};
+pub(crate) use summary::SummaryJobs;
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use desktop_runtime::{
     CancellationToken, DocumentId, DocumentSnapshot, Generation, OpenSession, RenameSession,
@@ -32,8 +22,7 @@ use gpui::{
 use serde_json::{Value, json};
 
 use super::{
-    folder_picker::{FolderPicker, FolderPickerEvent},
-    library::{OpenNote, folder_label},
+    library::OpenNote,
     navigation::Route,
     resource_list,
     templates::{self, Library, Template},
@@ -58,29 +47,12 @@ use crate::{
         upload::{self, Job, UploadEvent, Uploads},
         widgets::{dancing_sticks, spinner},
     },
-    product::{
-        account,
-        cloud::shared_view::parse_attachments,
-        sharing::{
-            self, SharePopover, SharePopoverEvent, SharingCloud,
-            attachments::{
-                SessionShareAttachment, add_shared_attachment_ids,
-                match_shared_attachments_to_local,
-            },
-            comments::{
-                CommentsController, CommentsEvent, CommentsPopover, CommentsPopoverEvent,
-                ManagedShareSnapshotInput, ReconciliationOutcome, WebEditBase, anchor_comments,
-            },
-            shared_note::{SharedNotesSynced, canonicalize_shared_note_document},
-        },
-    },
     ui::{
         components::floating,
         input::{InputEvent, TextInput},
         theme::{Theme, radius, theme},
     },
 };
-use export_modal::{ExportEvent, ExportModal};
 use meeting_info::{MeetingInfo, MeetingInfoEvent};
 
 const RECORD_RED: u32 = 0xef4444;
@@ -179,6 +151,7 @@ pub struct NoteView {
     mode: SessionMode,
     audio: Option<PathBuf>,
     audio_task: Option<Task<()>>,
+    stopwatch: Option<Task<()>>,
     batch: Option<Job>,
     menu_note_content: bool,
     transcript_events: Vec<Subscription>,
@@ -195,40 +168,23 @@ pub struct NoteView {
     transcript: Option<Entity<TranscriptView>>,
     details_task: Option<Task<()>>,
     details_pending: bool,
-    share: Option<(SessionId, Entity<SharePopover>, Subscription)>,
-    share_comments: Option<(SessionId, String, Entity<CommentsController>, Subscription)>,
-    published_share_summary_id: Option<DocumentId>,
-    published_share_key: Option<(String, u64)>,
-    deferred_share_reconciliation: Option<SessionId>,
-    comments_open: bool,
-    comments_popover: Option<(Entity<CommentsPopover>, Subscription)>,
-    share_lookup_cancel: CancellationToken,
     model: Option<summary::ModelState>,
     picker: Option<summary::TemplatePicker>,
     templates: Arc<Library>,
     templates_cancel: CancellationToken,
     memo_template: Option<(SessionId, Arc<str>)>,
     memo_saved: Option<Subscription>,
-    edited_notes: HashSet<SessionId>,
-    folder_picker: Entity<FolderPicker>,
-    folder_open: bool,
-    home: home::HomeState,
     clock: Clock,
     floating_bar_enabled: bool,
     always_on_top: Option<bool>,
     meeting_info: Option<(Entity<MeetingInfo>, Subscription)>,
     window: gpui::AnyWindowHandle,
     menu_bounds: Option<gpui::Bounds<Pixels>>,
-    export: Option<(Entity<ExportModal>, Subscription)>,
     tab_menu: Option<(Point<Pixels>, TabMenu)>,
-    pending_edits: Entity<super::edit_review::PendingEdits>,
     versions: versions::Versions,
     standalone: bool,
     title_bar: Option<AnyView>,
     find: Entity<FindBar>,
-    brief: Option<Arc<brief::Brief>>,
-    brief_job: brief::BriefJob,
-    automation_client: Option<super::automation_runner::AutomationClient>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -260,7 +216,6 @@ pub enum NoteEvent {
     OpenTemplates,
     Open(Route),
     OpenFloatingPanel,
-    OpenReview(Arc<str>),
 }
 
 impl EventEmitter<NoteEvent> for NoteView {}
@@ -268,8 +223,6 @@ impl EventEmitter<NoteEvent> for NoteView {}
 #[derive(Default)]
 struct Details {
     metadata: meeting_info::Metadata,
-    folder_path: Arc<str>,
-    folder_id: Option<Arc<str>>,
     memo: (String, String),
     event_ended: bool,
     has_transcript: bool,
@@ -277,9 +230,7 @@ struct Details {
     summary_meta: HashMap<Arc<str>, (Arc<str>, Arc<str>)>,
     event_text: String,
     participants: usize,
-    is_welcome: Option<bool>,
     lock_row: Option<(&'static str, &'static str, bool)>,
-    home: home::Home,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -287,25 +238,6 @@ enum NoteTab {
     Summary(Arc<str>),
     Memos,
     Transcript,
-}
-
-fn value_has_non_empty_text(node: &Value) -> bool {
-    node.get("text")
-        .and_then(Value::as_str)
-        .is_some_and(|text| !text.trim().is_empty())
-        || node
-            .get("content")
-            .and_then(Value::as_array)
-            .is_some_and(|children| children.iter().any(value_has_non_empty_text))
-}
-
-fn snapshot_has_content(snapshot: &DocumentSnapshot) -> bool {
-    if snapshot.body_format.as_ref() == "prosemirror_json" {
-        serde_json::from_str::<Value>(snapshot.body.as_ref())
-            .is_ok_and(|doc| value_has_non_empty_text(&doc))
-    } else {
-        !snapshot.body.trim().is_empty()
-    }
 }
 
 fn note_tabs(summaries: &[Arc<str>], transcript: bool) -> Vec<NoteTab> {
@@ -442,39 +374,15 @@ pub(crate) fn summary_has_content(body: &str, title: &str) -> bool {
         .any(has_meaningful_content)
 }
 
-fn summary_document_has_body(mut document: Value, title: &str) -> bool {
-    fn blocks(document: &mut Value) -> Option<&mut Vec<Value>> {
-        document.get_mut("content")?.as_array_mut()
-    }
-    if let Some(blocks) = blocks(&mut document)
-        && blocks
-            .first()
-            .is_some_and(|block| block["type"] == "heading")
-    {
-        blocks.remove(0);
-    }
-    let title = title.trim();
-    if !title.is_empty()
-        && first_line_title(&document.to_string()).as_deref() == Some(title)
-        && let Some(blocks) = blocks(&mut document)
-    {
-        blocks.remove(0);
-    }
-    summary_has_content(&document.to_string(), "")
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum MenuAction {
     MeetingInfo,
-    MoveTo,
-    Home,
     VersionHistory,
     Listen { start: bool },
     Retranscribe,
     UploadAudio,
     UploadTranscript,
     ShowAudio,
-    Export,
     OpenWindow,
     FloatingPanel,
     AlwaysOnTop,
@@ -565,7 +473,7 @@ fn stored_markdown(body: &str, format: &str) -> String {
     }
     serde_json::from_str::<Value>(trimmed)
         .ok()
-        .and_then(|doc| anlg_tiptap::tiptap_json_to_md(&doc).ok())
+        .and_then(|doc| grail_tiptap::tiptap_json_to_md(&doc).ok())
         .map(|markdown| markdown.trim().to_owned())
         .unwrap_or_default()
 }
@@ -578,99 +486,6 @@ fn adjacent_tab(tabs: &[NoteTab], current: &NoteTab, forward: bool) -> Option<No
         (index + tabs.len() - 1) % tabs.len()
     };
     tabs.get(next).cloned()
-}
-
-fn confirm_published_summary_id(
-    cache_row: &Value,
-    journal_row: Option<&Value>,
-    summary_rows: &[Value],
-    attachment_rows: &[Value],
-    previous_key: Option<&(String, u64)>,
-    previous_summary_id: Option<&DocumentId>,
-) -> Option<DocumentId> {
-    let share_id = cache_row["share_id"].as_str()?;
-    let content_revision = cache_row["content_revision"].as_u64()?;
-
-    if let Some(journal) = journal_row
-        .and_then(|row| row["value_json"].as_str())
-        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-        && journal["share_id"].as_str() == Some(share_id)
-        && journal["revision"].as_u64() == Some(content_revision)
-        && let Some(recorded_id) = journal["summary_id"].as_str()
-    {
-        return summary_rows
-            .iter()
-            .any(|row| row["id"].as_str() == Some(recorded_id))
-            .then(|| DocumentId(recorded_id.into()));
-    }
-
-    if previous_key.is_some_and(|(sh, rev)| sh == share_id && *rev == content_revision)
-        && let Some(prev_id) = previous_summary_id
-        && summary_rows
-            .iter()
-            .any(|row| row["id"].as_str() == Some(prev_id.0.as_ref()))
-    {
-        return Some(prev_id.clone());
-    }
-
-    let primary = summary_rows.first()?;
-    let primary_id = primary["id"].as_str()?;
-    let published_body: Value = serde_json::from_str(cache_row["body_json"].as_str()?).ok()?;
-    let published_attachments: Vec<Value> = cache_row["attachments_json"]
-        .as_str()
-        .and_then(|raw| serde_json::from_str(raw).ok())
-        .unwrap_or_default();
-    let allowed_attachment_ids: Vec<String> = published_attachments
-        .iter()
-        .filter_map(|item| item["id"].as_str().map(str::to_owned))
-        .collect();
-    let local_body_raw = primary["body"].as_str()?;
-    let local_doc: Value = match primary["body_format"].as_str().unwrap_or_default() {
-        "prosemirror_json" => serde_json::from_str(local_body_raw).ok()?,
-        "markdown" => anlg_tiptap::md_to_tiptap_json(local_body_raw).ok()?,
-        _ => return None,
-    };
-    let local_attachments: Vec<SessionShareAttachment> = attachment_rows
-        .iter()
-        .filter_map(|row| {
-            Some(SessionShareAttachment {
-                id: row["id"].as_str()?.to_owned(),
-                filename: row["filename"].as_str().unwrap_or_default().to_owned(),
-                content_type: row["content_type"].as_str().unwrap_or_default().to_owned(),
-                size_bytes: row["size_bytes"]
-                    .as_u64()
-                    .or_else(|| {
-                        row["size_bytes"]
-                            .as_i64()
-                            .and_then(|value| u64::try_from(value).ok())
-                    })
-                    .unwrap_or(0),
-                sha256: row["sha256"].as_str().unwrap_or_default().to_owned(),
-                source_type: row["source_type"].as_str().unwrap_or_default().to_owned(),
-                source_id: row["source_id"].as_str().unwrap_or_default().to_owned(),
-                cloud_sync_enabled: row["cloud_sync_enabled"].as_i64().unwrap_or(0) == 1
-                    || row["cloud_sync_enabled"].as_bool().unwrap_or(false),
-                cloud_object_key: row["cloud_object_key"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-                local_present: row["local_availability"].as_str() == Some("present"),
-            })
-        })
-        .collect();
-    let projected_local = match parse_attachments(&Value::Array(published_attachments)) {
-        Ok(shared_attachments) => {
-            let local_to_shared =
-                match_shared_attachments_to_local(&local_attachments, &shared_attachments);
-            add_shared_attachment_ids(&local_doc, &local_attachments, &local_to_shared)
-        }
-        Err(_) => local_doc,
-    };
-    let canonical_local =
-        canonicalize_shared_note_document(&projected_local, &allowed_attachment_ids);
-    let canonical_published =
-        canonicalize_shared_note_document(&published_body, &allowed_attachment_ids);
-    (canonical_local == canonical_published).then(|| DocumentId(primary_id.into()))
 }
 
 impl NoteView {
@@ -725,9 +540,6 @@ impl NoteView {
             }),
             cx.observe_global::<MeetingServices>(|this, cx| this.load_audio(cx)),
             cx.observe_global::<NoteHolds>(|this, cx| this.hold_title(cx)),
-            cx.observe_global::<super::automation_runner::PreparingBrief>(|_, cx| cx.notify()),
-            cx.observe_global::<account::Account>(|this, cx| this.load_active_share(cx)),
-            cx.observe_global::<SharedNotesSynced>(|this, cx| this.load_active_share(cx)),
             cx.observe(&uploads, |this, _, cx| this.sync_batch(cx)),
             cx.subscribe(&uploads, |this, _, event, cx| match event {
                 UploadEvent::AudioChanged(session) => {
@@ -772,20 +584,6 @@ impl NoteView {
         if let Some(live) = LiveState::global(cx) {
             subscriptions.push(cx.observe(&live, |this, _, cx| this.live_changed(cx)));
         }
-        let folder_picker =
-            cx.new(|cx| FolderPicker::new(runtime.clone(), floating::panel_radius(), cx));
-        subscriptions.push(cx.subscribe_in(
-            &folder_picker,
-            window,
-            |this, _, event, window, cx| this.folder_picked(event, window, cx),
-        ));
-        let pending_edits = cx.new(|cx| super::edit_review::PendingEdits::new(runtime.clone(), cx));
-        subscriptions.push(cx.subscribe(
-            &pending_edits,
-            |_, _, event: &super::edit_review::OpenReview, cx| {
-                cx.emit(NoteEvent::OpenReview(event.0.clone()))
-            },
-        ));
         let templates_cancel = CancellationToken::new();
         resource_list::watch(
             &runtime,
@@ -814,6 +612,7 @@ impl NoteView {
             mode: SessionMode::Inactive,
             audio: None,
             audio_task: None,
+            stopwatch: None,
             batch: None,
             menu_note_content: false,
             transcript_events: Vec::new(),
@@ -830,49 +629,25 @@ impl NoteView {
             transcript: None,
             details_task: None,
             details_pending: false,
-            share: None,
-            share_comments: None,
-            published_share_summary_id: None,
-            published_share_key: None,
-            deferred_share_reconciliation: None,
-            comments_open: false,
-            comments_popover: None,
-            share_lookup_cancel: CancellationToken::new(),
             model: None,
             picker: None,
             templates: Arc::default(),
             templates_cancel,
             memo_template: None,
             memo_saved: None,
-            edited_notes: HashSet::new(),
-            folder_picker,
-            folder_open: false,
-            home: Default::default(),
             clock: Clock::default(),
             floating_bar_enabled: true,
             always_on_top: None,
             meeting_info: None,
             window: window.window_handle(),
             menu_bounds: None,
-            export: None,
             tab_menu: None,
-            pending_edits,
             versions: Default::default(),
             standalone: false,
             title_bar: None,
             find: cx.new(FindBar::new),
-            brief: None,
-            brief_job: brief::BriefJob::default(),
-            automation_client: None,
             _subscriptions: subscriptions,
         }
-    }
-
-    pub(super) fn set_automation_client(
-        &mut self,
-        client: Option<super::automation_runner::AutomationClient>,
-    ) {
-        self.automation_client = client;
     }
 
     pub fn set_standalone(&mut self, main: Option<&Entity<Self>>, cx: &mut Context<Self>) {
@@ -887,374 +662,6 @@ impl NoteView {
 
     pub(super) fn set_title_bar(&mut self, leading: AnyView) {
         self.title_bar = Some(leading);
-    }
-
-    fn toggle_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.current.as_ref().map(|s| s.summary.id.clone()) else {
-            return;
-        };
-        if self.share.take().is_some() {
-            cx.notify();
-            return;
-        }
-        let runtime = self.runtime.clone();
-        let popover = cx.new(|cx| SharePopover::new(session.clone(), runtime, window, cx));
-        let subscription = cx.subscribe(&popover, |this, _, event, cx| {
-            this.share = None;
-            if let SharePopoverEvent::Open(route) = event {
-                cx.emit(WorkspaceEvent::Product(route.clone()));
-            }
-            this.load_active_share(cx);
-            cx.notify();
-        });
-        self.share = Some((session, popover, subscription));
-        cx.notify();
-    }
-
-    fn toggle_comments(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.share_comments.is_none() {
-            return;
-        }
-        self.comments_open = !self.comments_open;
-        if self.comments_open {
-            self.ensure_comments_popover(window, cx);
-            if let Some((_, _, controller, _)) = &self.share_comments {
-                controller.update(cx, |ctrl, cx| ctrl.refresh(cx));
-            }
-        } else {
-            self.comments_popover = None;
-        }
-        cx.notify();
-    }
-
-    fn ensure_comments_popover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.comments_open {
-            self.comments_popover = None;
-            return;
-        }
-        if self.comments_popover.is_some() {
-            return;
-        }
-        let Some((_, _, controller, _)) = &self.share_comments else {
-            return;
-        };
-        let controller = controller.clone();
-        let popover = cx.new(|cx| CommentsPopover::new(controller, window, cx));
-        let sub = cx.subscribe(&popover, |this, _, event: &CommentsPopoverEvent, cx| {
-            if matches!(event, CommentsPopoverEvent::Dismiss) {
-                this.comments_open = false;
-                this.comments_popover = None;
-                cx.notify();
-            }
-        });
-        self.comments_popover = Some((popover, sub));
-    }
-
-    fn clear_share_comments(&mut self, cx: &mut Context<Self>) {
-        if let Some((_, _, controller, _)) = self.share_comments.take() {
-            controller.update(cx, |ctrl, cx| ctrl.detach_editor(cx));
-        }
-        self.published_share_summary_id = None;
-        self.published_share_key = None;
-        self.deferred_share_reconciliation = None;
-        self.comments_open = false;
-        self.comments_popover = None;
-    }
-
-    fn attach_share_comments_to_summary(&mut self, cx: &mut Context<Self>) {
-        let Some((_, _, controller, _)) = &self.share_comments else {
-            return;
-        };
-        let editor = self
-            .published_share_summary_id
-            .as_ref()
-            .filter(|id| {
-                self.details
-                    .summaries
-                    .iter()
-                    .any(|summary| &summary.id == *id)
-            })
-            .and_then(|id| self.summary_editors.get(id))
-            .map(|summary| summary.editor.clone());
-        match editor {
-            Some(editor) => controller.update(cx, |ctrl, cx| ctrl.attach_editor(&editor, cx)),
-            None => controller.update(cx, |ctrl, cx| ctrl.detach_editor(cx)),
-        }
-    }
-
-    fn load_active_share(&mut self, cx: &mut Context<Self>) {
-        self.share_lookup_cancel.cancel();
-        let Some(session_id) = self.current.as_ref().map(|s| s.summary.id.clone()) else {
-            self.clear_share_comments(cx);
-            return;
-        };
-        let Some(viewer) = account::current(cx).user.map(|u| u.id) else {
-            self.clear_share_comments(cx);
-            return;
-        };
-        let cached_managed = sharing::managed(&session_id, cx).map(|m| m.share_id.to_string());
-        self.share_lookup_cancel = CancellationToken::new();
-        let cancel = self.share_lookup_cancel.clone();
-        let session_for_sql = session_id.clone();
-        let viewer_for_sql = viewer.clone();
-        let journal_key = format!("gpui.share.{}.{}", viewer.as_ref(), session_id.0.as_ref());
-        let reply = self.runtime.read(cancel.clone(), move |services| async move {
-            let cache_rows = services
-                .executor
-                .execute(
-                    "SELECT share_id, workspace_id, content_revision, title, body_json, attachments_json,
-                            web_edit_base_content_revision, web_edit_base_title, web_edit_base_body_json
-                     FROM shared_session_cache
-                     WHERE viewer_user_id = ? AND session_id = ? AND manage_access = 1
-                     LIMIT 1"
-                        .into(),
-                    vec![json!(viewer_for_sql), json!(session_for_sql)],
-                )
-                .await
-                .map_err(|error| desktop_runtime::ServiceError::Failed(error.to_string().into()))?;
-            let journal_rows = services
-                .executor
-                .execute(
-                    "SELECT value_json FROM app_settings WHERE id = ? LIMIT 1".into(),
-                    vec![json!(journal_key)],
-                )
-                .await
-                .unwrap_or_default();
-            let summary_rows = services
-                .executor
-                .execute(
-                    "SELECT id, body, body_format
-                     FROM session_documents
-                     WHERE session_id = ? AND kind IN ('summary', 'template_output') AND deleted_at IS NULL
-                     ORDER BY sort_order, id"
-                        .into(),
-                    vec![json!(session_for_sql)],
-                )
-                .await
-                .unwrap_or_default();
-            let attachment_rows = services
-                .executor
-                .execute(
-                    "SELECT
-                       attachment.id,
-                       attachment.filename,
-                       attachment.content_type,
-                       attachment.size_bytes,
-                       attachment.sha256,
-                       attachment.source_type,
-                       attachment.source_id,
-                       attachment.cloud_sync_enabled,
-                       attachment.cloud_object_key,
-                       COALESCE(local.availability, 'absent') AS local_availability
-                     FROM session_attachments AS attachment
-                     LEFT JOIN attachment_local_state AS local
-                       ON local.attachment_id = attachment.id
-                     WHERE attachment.session_id = ?
-                       AND attachment.deleted_at IS NULL
-                     ORDER BY attachment.source_type = 'session_audio' DESC,
-                       attachment.filename COLLATE NOCASE,
-                       attachment.id"
-                        .into(),
-                    vec![json!(session_for_sql)],
-                )
-                .await
-                .unwrap_or_default();
-            Ok((cache_rows, journal_rows, summary_rows, attachment_rows))
-        });
-        cx.spawn(async move |this, cx| {
-            let loaded = match reply {
-                Ok(reply) => reply.receive().await.ok(),
-                Err(_) => None,
-            };
-            if cancel.is_cancelled() {
-                return;
-            }
-            let _ = this.update(cx, |this, cx| {
-                if this.current.as_ref().map(|s| &s.summary.id) != Some(&session_id) {
-                    return;
-                }
-                if account::current(cx).user.as_ref().map(|u| u.id.as_ref())
-                    != Some(viewer.as_ref())
-                {
-                    return;
-                }
-                let (row, journal_row, summary_rows, attachment_rows) = match loaded {
-                    Some((cache_rows, journal_rows, summary_rows, attachment_rows)) => (
-                        cache_rows.into_iter().next(),
-                        journal_rows.into_iter().next(),
-                        summary_rows,
-                        attachment_rows,
-                    ),
-                    None => (None, None, Vec::new(), Vec::new()),
-                };
-                let resolved = if let Some(ref row) = row {
-                    row["share_id"]
-                        .as_str()
-                        .map(|id| (id.to_owned(), row["content_revision"].as_u64()))
-                } else {
-                    cached_managed.map(|id| (id, None))
-                };
-
-                if let Some((share_id, content_revision)) = resolved {
-                    let same = this
-                        .share_comments
-                        .as_ref()
-                        .is_some_and(|(sid, sh, _, _)| sid == &session_id && sh == &share_id);
-                    if same {
-                        if let Some((_, _, controller, _)) = &this.share_comments {
-                            controller.update(cx, |ctrl, cx| {
-                                ctrl.update_access(true, true, content_revision, cx);
-                            });
-                        }
-                    } else {
-                        this.clear_share_comments(cx);
-                        let controller = cx.new(|cx| {
-                            CommentsController::new(
-                                share_id.clone(),
-                                true,
-                                true,
-                                content_revision,
-                                cx,
-                            )
-                        });
-                        let sub =
-                            cx.subscribe(&controller, |this, _, event: &CommentsEvent, cx| {
-                                if matches!(event, CommentsEvent::OpenRequested) {
-                                    this.comments_open = true;
-                                    cx.notify();
-                                }
-                            });
-                        this.share_comments =
-                            Some((session_id.clone(), share_id.clone(), controller, sub));
-                        this.comments_popover = None;
-                    }
-
-                    let confirmed_summary_id = row.as_ref().and_then(|row| {
-                        confirm_published_summary_id(
-                            row,
-                            journal_row.as_ref(),
-                            &summary_rows,
-                            &attachment_rows,
-                            this.published_share_key.as_ref(),
-                            this.published_share_summary_id.as_ref(),
-                        )
-                    });
-                    this.published_share_summary_id = confirmed_summary_id;
-                    this.published_share_key = this
-                        .published_share_summary_id
-                        .as_ref()
-                        .map(|_| (share_id.clone(), content_revision.unwrap_or(0)));
-                    this.attach_share_comments_to_summary(cx);
-
-                    if let Some(row) = row
-                        && let Some(body) = row["body_json"]
-                            .as_str()
-                            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-                        && let Some(cloud) = cx.try_global::<SharingCloud>().map(|c| c.0.clone())
-                    {
-                        let web_edit_base = if row["web_edit_base_content_revision"].is_null() {
-                            Some(None)
-                        } else if let Some(base_rev) =
-                            row["web_edit_base_content_revision"].as_u64()
-                            && let Some(base_title) = row["web_edit_base_title"].as_str()
-                            && let Some(base_body) = row["web_edit_base_body_json"]
-                                .as_str()
-                                .and_then(|s| serde_json::from_str::<Value>(s).ok())
-                        {
-                            Some(Some(WebEditBase {
-                                content_revision: base_rev,
-                                title: base_title.to_owned(),
-                                body: base_body,
-                            }))
-                        } else {
-                            None
-                        };
-                        if let Some(web_edit_base) = web_edit_base {
-                            let attachments = row["attachments_json"]
-                                .as_str()
-                                .and_then(|s| serde_json::from_str::<Vec<Value>>(s).ok())
-                                .unwrap_or_default();
-                            let input = ManagedShareSnapshotInput {
-                                account_id: viewer.to_string(),
-                                share_id: row["share_id"].as_str().unwrap_or_default().to_owned(),
-                                session_id: session_id.0.to_string(),
-                                workspace_id: row["workspace_id"]
-                                    .as_str()
-                                    .unwrap_or_default()
-                                    .to_owned(),
-                                content_revision: row["content_revision"]
-                                    .as_u64()
-                                    .unwrap_or(1)
-                                    .max(1),
-                                title: row["title"].as_str().unwrap_or_default().to_owned(),
-                                body,
-                                attachments,
-                                web_edit_base,
-                            };
-                            let reconcile_session = session_id.clone();
-                            let reconcile_viewer = viewer.clone();
-                            cx.spawn(async move |this, cx| {
-                                let outcome = cloud.reconcile_managed_share_snapshot(input).await;
-                                let _ = this.update(cx, |this, cx| {
-                                    if this.current.as_ref().map(|s| &s.summary.id)
-                                        != Some(&reconcile_session)
-                                        || account::current(cx).user.as_ref().map(|u| u.id.as_ref())
-                                            != Some(reconcile_viewer.as_ref())
-                                    {
-                                        return;
-                                    }
-                                    match outcome {
-                                        Ok(ReconciliationOutcome::Deferred) => {
-                                            this.deferred_share_reconciliation =
-                                                Some(reconcile_session);
-                                        }
-                                        Ok(ReconciliationOutcome::Imported) => {
-                                            if this.deferred_share_reconciliation.as_ref()
-                                                == Some(&reconcile_session)
-                                            {
-                                                this.deferred_share_reconciliation = None;
-                                            }
-                                            this.load_active_share(cx);
-                                        }
-                                        Ok(_) => {
-                                            if this.deferred_share_reconciliation.as_ref()
-                                                == Some(&reconcile_session)
-                                            {
-                                                this.deferred_share_reconciliation = None;
-                                            }
-                                        }
-                                        Err(_) => {}
-                                    }
-                                });
-                            })
-                            .detach();
-                        }
-                    }
-                } else {
-                    this.clear_share_comments(cx);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn retry_deferred_share_reconciliation(
-        &mut self,
-        session_id: &SessionId,
-        cx: &mut Context<Self>,
-    ) {
-        if self.deferred_share_reconciliation.as_ref() == Some(session_id) {
-            self.deferred_share_reconciliation = None;
-            self.load_active_share(cx);
-        }
-    }
-
-    fn schedule_owner_auto_publish(&self, session_id: SessionId, cx: &mut Context<Self>) {
-        let Some(cloud) = cx.try_global::<SharingCloud>().map(|c| c.0.clone()) else {
-            return;
-        };
-        cloud.schedule_managed_share_auto_publish(session_id, Duration::from_millis(1000));
     }
 
     pub fn has_unsaved_title(&self, cx: &gpui::App) -> bool {
@@ -1311,6 +718,7 @@ impl NoteView {
             self.mode = mode;
             cx.notify();
         }
+        self.sync_stopwatch(cx);
         if ended {
             self.player = None;
             self.load_audio(cx);
@@ -1375,7 +783,6 @@ impl NoteView {
             if let Ok(editor) = content.clone().downcast::<EditorPane>() {
                 let header = self.note_header(false, cx);
                 editor.update(cx, |editor, _| editor.set_first_block(header));
-                self.adopt_brief_editor(&editor, cx);
                 if let Some(service) = editor.read(cx).attachment_service() {
                     for summary in self.summary_editors.values() {
                         summary.editor.update(cx, |summary, cx| {
@@ -1387,16 +794,8 @@ impl NoteView {
             self.memo_saved = content.clone().downcast::<EditorPane>().ok().map(|editor| {
                 let session = session_id.clone();
                 cx.subscribe(&editor, move |this, _, event: &EditorEvent, cx| {
-                    if let EditorEvent::Saved(snapshot) = event {
-                        if session.0.as_ref() != "anarlog-onboarding-demo-v1"
-                            && this.details.is_welcome == Some(false)
-                            && snapshot_has_content(snapshot)
-                            && this.edited_notes.insert(session.clone())
-                        {
-                            crate::telemetry::track("note_edited", &[("has_content", json!(true))]);
-                        }
+                    if let EditorEvent::Saved(_) = event {
                         this.memo_saved(&session, cx);
-                        this.retry_deferred_share_reconciliation(&session, cx);
                     }
                 })
             });
@@ -1433,7 +832,6 @@ impl NoteView {
     }
 
     pub fn remove_sessions(&mut self, ids: &[SessionId], cx: &mut Context<Self>) {
-        let _ = self.cancel_brief(ids, &[], cx);
         if let Some(jobs) = summary::SummaryJobs::try_global(cx) {
             jobs.update(cx, |jobs, cx| jobs.cancel_sessions(ids, cx));
         }
@@ -1460,9 +858,7 @@ impl NoteView {
     }
 
     fn reset_details(&mut self) {
-        self.folder_open = false;
         self.meeting_info = None;
-        self.export = None;
         self.tab_menu = None;
         self.details = Details::default();
         self.details_task = None;
@@ -1477,15 +873,6 @@ impl NoteView {
         self.player = None;
         self.picker = None;
         self.versions.reset();
-        self.brief = None;
-        self.share_lookup_cancel.cancel();
-        self.share_comments = None;
-        self.published_share_summary_id = None;
-        self.published_share_key = None;
-        self.deferred_share_reconciliation = None;
-        self.comments_open = false;
-        self.comments_popover = None;
-        self.home = Default::default();
     }
 
     fn restore_title(&mut self, cx: &mut Context<Self>) {
@@ -1660,7 +1047,6 @@ impl NoteView {
         self.content = None;
         self.menu = false;
         self.reset_details();
-        self.details.folder_path = session.summary.folder_path.clone();
         self.watch_details(session.summary.id.clone(), cx);
         self.watch_conflicts(session.summary.id.clone(), cx);
         let session = Arc::new(session);
@@ -1677,16 +1063,12 @@ impl NoteView {
         });
         self.message.clear();
         self.mode = LiveState::mode(cx, &session.summary.id);
-        let id = session.summary.id.0.clone();
-        self.pending_edits
-            .update(cx, |banner, cx| banner.set_session(Some(id), cx));
         self.current = Some(session);
+        self.sync_stopwatch(cx);
         self.hold_title(cx);
         self.sync_batch(cx);
         self.load_audio(cx);
         self.load_model(cx);
-        self.load_brief(cx);
-        self.load_active_share(cx);
         cx.notify();
     }
 
@@ -1710,8 +1092,6 @@ impl NoteView {
         self.details_pending = true;
         let reply = self.runtime.watch_query(
             format!("SELECT s.*,
-               (SELECT f.id FROM folders f WHERE f.path = s.folder_path AND f.deleted_at IS NULL
-                 LIMIT 1) AS folder_id,
                EXISTS (SELECT 1 FROM transcripts t WHERE t.session_id = s.id AND t.deleted_at IS NULL
                  AND CASE WHEN json_valid(t.words_json) THEN json_array_length(t.words_json) ELSE 0 END > 0
                ) AS has_transcript,
@@ -1728,9 +1108,8 @@ impl NoteView {
                 FROM (SELECT * FROM session_documents WHERE session_id = s.id
                   AND kind IN ('summary', 'template_output') AND deleted_at IS NULL
                   ORDER BY sort_order, id) d
-               ) AS summaries,
-               {home}
-             FROM ({info}) s", home = home::HOME_SQL, info = meeting_info::INFO_QUERY),
+               ) AS summaries
+             FROM ({info}) s", info = meeting_info::INFO_QUERY),
             vec![json!(id)],
         );
         self.details_task = Some(cx.spawn(async move |this, cx| {
@@ -1766,7 +1145,6 @@ impl NoteView {
                             this.message = format!("Note details unavailable: {error}");
                         } else if let Some(row) = rows.first() {
                             this.apply_details(row);
-                            this.attach_share_comments_to_summary(cx);
                         }
                         cx.notify();
                     })
@@ -1810,7 +1188,6 @@ impl NoteView {
             .as_str()
             .and_then(|memo| serde_json::from_str::<Value>(memo).ok())
             .unwrap_or_default();
-        let folder_path: Arc<str> = row["folder_path"].as_str().unwrap_or_default().into();
         let summaries: Vec<DocumentSnapshot> = summaries
             .into_iter()
             .filter(|row| {
@@ -1822,8 +1199,6 @@ impl NoteView {
             .collect();
         self.details = Details {
             metadata: meeting_info::Metadata::from_row(row),
-            folder_id: row["folder_id"].as_str().map(Into::into),
-            folder_path,
             memo: (
                 memo["body"].as_str().unwrap_or_default().to_owned(),
                 memo["body_format"].as_str().unwrap_or_default().to_owned(),
@@ -1835,9 +1210,7 @@ impl NoteView {
                 event["description"].as_str().unwrap_or_default()
             ),
             participants: event["participants"].as_array().map_or(0, Vec::len),
-            is_welcome: Some(event["tracking_id"].as_str() == Some("anarlog-onboarding-demo-v1")),
             lock_row: self.details.lock_row,
-            home: home::Home::parse(row["home"].as_str()),
             event_ended: row["event_json"]
                 .as_str()
                 .and_then(|event| serde_json::from_str::<Value>(event).ok())
@@ -1920,11 +1293,6 @@ impl NoteView {
         ))
     }
 
-    #[cfg(test)]
-    pub(super) fn memo_editor_for_test(&self) -> Option<Entity<EditorPane>> {
-        self.memo_editor()
-    }
-
     pub fn dirty_memo(&self, cx: &gpui::App) -> Option<(SessionId, Entity<EditorPane>)> {
         self.session_id().cloned().zip(
             self.memo_editor()
@@ -1932,21 +1300,13 @@ impl NoteView {
         )
     }
 
-    pub fn flush_drafts(
-        &mut self,
-        ids: &[SessionId],
-        dirty_memos: &[(SessionId, Entity<EditorPane>)],
-        cx: &mut Context<Self>,
-    ) -> Vec<Flush> {
+    pub fn flush_drafts(&mut self, ids: &[SessionId], cx: &mut Context<Self>) -> Vec<Flush> {
         let mut flushes = Vec::new();
         if self.session_id().is_some_and(|id| ids.contains(id)) && self.versions.is_busy() {
             let (tx, rx) = futures::channel::oneshot::channel();
             let _ = tx.send(Err(desktop_runtime::ServiceError::Busy));
             flushes.push(rx);
             return flushes;
-        }
-        if let Some(flush) = self.cancel_brief(ids, dirty_memos, cx) {
-            flushes.push(flush);
         }
         if !self.session_id().is_some_and(|id| ids.contains(id)) {
             return flushes;
@@ -2019,14 +1379,6 @@ impl NoteView {
                 cx,
             )
         });
-        if let Some(id) = self
-            .brief_job
-            .session()
-            .cloned()
-            .filter(|id| NoteHolds::held(cx, id))
-        {
-            let _ = self.cancel_brief(std::slice::from_ref(&id), &[], cx);
-        }
         if !deletion_held {
             self.apply_saved_summary_headings(false, cx);
         }
@@ -2156,8 +1508,6 @@ impl NoteView {
                         this.newer_session = None;
                         cx.emit(NoteEvent::TitleUpdated(updated));
                         this.message.clear();
-                        this.retry_deferred_share_reconciliation(&session_id, cx);
-                        this.schedule_owner_auto_publish(session_id.clone(), cx);
                         if pending_rerun
                             && !this.rename_state.is_saving()
                             && this.session_id() == Some(&session_id)
@@ -2233,22 +1583,6 @@ impl NoteView {
             .chain(self.recording_menu_items(cx))
             .collect(),
             [
-                Some(MenuItem::new(
-                    MoveTo,
-                    "workspace/Folder01Icon.svg",
-                    crate::i18n::t("Move to", cx),
-                )),
-                self.home_menu_item(cx),
-                Some(MenuItem::new(
-                    Export,
-                    "editor/FileDownloadIcon.svg",
-                    crate::i18n::t("Export", cx),
-                )),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            [
                 (!self.standalone).then(|| {
                     MenuItem::new(
                         OpenWindow,
@@ -2259,7 +1593,7 @@ impl NoteView {
                 (self.floating_bar_enabled && self.mode == SessionMode::Active).then(|| {
                     MenuItem::new(
                         FloatingPanel,
-                        "chat/PictureInPictureIcon.svg",
+                        "workspace/PictureInPictureIcon.svg",
                         crate::i18n::t("Open floating panel", cx),
                     )
                 }),
@@ -2314,51 +1648,18 @@ impl NoteView {
         let window = self.window;
         let info = cx.new(|cx| MeetingInfo::new(runtime, session, clock, window, cx));
         let subscription = cx.subscribe(&info, |this, _, event, cx| match event {
-            MeetingInfoEvent::OpenContact(human) => {
-                this.menu = false;
-                this.meeting_info = None;
-                cx.emit(NoteEvent::Open(Route::Human(human.clone())));
-                cx.notify();
-            }
-            MeetingInfoEvent::OpenTemplates => {
-                this.menu = false;
-                this.meeting_info = None;
-                cx.emit(NoteEvent::OpenTemplates);
-                cx.notify();
-            }
             MeetingInfoEvent::DateChanged => this.refresh_session(None, cx),
         });
         self.meeting_info = Some((info, subscription));
         cx.notify();
     }
 
-    fn folder_route(&self) -> Route {
-        match &self.details.folder_id {
-            Some(id) => Route::Folder(id.clone()),
-            None => Route::Folders,
-        }
-    }
-
-    fn open_move_to(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.folder_open || self.current.is_none() {
-            return;
-        }
-        self.meeting_info = None;
-        self.folder_open = true;
-        let path = self.details.folder_path.clone();
-        self.folder_picker
-            .update(cx, |picker, cx| picker.open(path, window, cx));
-        cx.notify();
-    }
-
     fn close_submenus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let moving = std::mem::take(&mut self.folder_open);
         let info = self.meeting_info.take();
-        if info.is_some() || moving {
-            if moving
-                || info
-                    .as_ref()
-                    .is_some_and(|(info, _)| info.focus_handle(cx).contains_focused(window, cx))
+        if info.is_some() {
+            if info
+                .as_ref()
+                .is_some_and(|(info, _)| info.focus_handle(cx).contains_focused(window, cx))
             {
                 self.menu_focus.focus(window, cx);
             }
@@ -2369,20 +1670,13 @@ impl NoteView {
     fn submenu_open(&self, action: MenuAction) -> Option<bool> {
         match action {
             MenuAction::MeetingInfo => Some(self.meeting_info.is_some()),
-            MenuAction::MoveTo => Some(self.folder_open),
             _ => None,
         }
     }
 
-    fn open_submenu(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_submenu(&mut self, action: MenuAction, _window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            MenuAction::MeetingInfo => {
-                if self.folder_open {
-                    self.close_submenus(window, cx);
-                }
-                self.open_meeting_info(cx)
-            }
-            MenuAction::MoveTo => self.open_move_to(window, cx),
+            MenuAction::MeetingInfo => self.open_meeting_info(cx),
             _ => {}
         }
     }
@@ -2458,79 +1752,6 @@ impl NoteView {
         match levels.set_always_on_top(window, !previous) {
             Ok(()) => self.always_on_top = Some(!previous),
             Err(error) => tracing::warn!(%error, "always on top failed"),
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn open_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.current.clone() else {
-            return;
-        };
-        let tabs = self.tabs();
-        let summary = match current_tab(self.view.as_ref(), self.mode == SessionMode::Active, &tabs)
-        {
-            NoteTab::Summary(id)
-                if self
-                    .details
-                    .summaries
-                    .iter()
-                    .any(|summary| summary.id.0 == id) =>
-            {
-                Some(DocumentId(id))
-            }
-            _ => None,
-        };
-        let runtime = self.runtime.clone();
-        let editors = self
-            .editors()
-            .iter()
-            .map(|editor| editor.downgrade())
-            .collect();
-        let modal = cx.new(|cx| {
-            ExportModal::new(
-                runtime,
-                session.summary.id.clone(),
-                session.summary.title.clone(),
-                summary,
-                editors,
-                window,
-                cx,
-            )
-        });
-        let subscription = cx.subscribe_in(&modal, window, |this, _, event, window, cx| {
-            let ExportEvent::Close = event;
-            this.export = None;
-            if let Some(focus) = this.return_focus.take() {
-                focus.focus(window, cx);
-            }
-            cx.notify();
-        });
-        self.export = Some((modal, subscription));
-        cx.notify();
-    }
-
-    fn folder_picked(
-        &mut self,
-        event: &FolderPickerEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.close_menu(window, cx);
-        match event {
-            FolderPickerEvent::Choose { path, create } => {
-                if let Some(session) = &self.current {
-                    cx.emit(NoteEvent::Request(OpenNote::Move {
-                        ids: vec![session.summary.id.clone()].into(),
-                        folder: path.clone(),
-                        create: *create,
-                    }));
-                }
-            }
-            FolderPickerEvent::SeeAll => cx.emit(NoteEvent::Open(self.folder_route())),
-            FolderPickerEvent::Dismiss => {}
-        }
-        if let Some(focus) = self.return_focus.take() {
-            focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -2759,13 +1980,7 @@ impl NoteView {
             items.push(row(
                 MenuAction::ShowAudio,
                 "meeting/FolderOpenIcon.svg",
-                if cfg!(target_os = "macos") {
-                    crate::i18n::t("Show Audio in Finder", cx)
-                } else if cfg!(target_os = "windows") {
-                    crate::i18n::t("Show Audio in Explorer", cx)
-                } else {
-                    crate::i18n::t("Show Audio in Folder", cx)
-                },
+                crate::i18n::t("Show Audio in Explorer", cx),
             ));
         }
         items
@@ -2802,10 +2017,7 @@ impl NoteView {
 
     fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = false;
-        self.folder_open = false;
-        if self.meeting_info.take().is_some() {
-            self.load_brief(cx);
-        }
+        self.meeting_info = None;
         if self.menu_focus.contains_focused(window, cx)
             && let Some(focus) = self.return_focus.take()
         {
@@ -2816,18 +2028,11 @@ impl NoteView {
 
     fn choose_menu(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            MenuAction::MeetingInfo | MenuAction::MoveTo => {
-                return self.open_submenu(action, window, cx);
-            }
+            MenuAction::MeetingInfo => return self.open_submenu(action, window, cx),
             MenuAction::AlwaysOnTop => return self.toggle_always_on_top(window, cx),
             _ => {}
         }
-        let keep_focus = action == MenuAction::Export;
-        let return_focus = keep_focus.then(|| self.return_focus.clone()).flatten();
         self.close_menu(window, cx);
-        if keep_focus {
-            self.return_focus = return_focus;
-        }
         let Some(session) = &self.current else {
             return;
         };
@@ -2853,7 +2058,6 @@ impl NoteView {
             MenuAction::ShowAudio => {
                 Uploads::global(cx).update(cx, |uploads, cx| uploads.show_audio(id, cx));
             }
-            MenuAction::Export => self.open_export(window, cx),
             MenuAction::OpenWindow => cx.emit(NoteEvent::Request(OpenNote::Window(id))),
             MenuAction::FloatingPanel => cx.emit(NoteEvent::OpenFloatingPanel),
             MenuAction::VersionHistory => self.open_history(window, cx),
@@ -2867,8 +2071,7 @@ impl NoteView {
                 }
             }
             MenuAction::Lock => super::note_lock::toggle_from_menu(id, cx),
-            MenuAction::Home => self.choose_home(cx),
-            MenuAction::MeetingInfo | MenuAction::MoveTo | MenuAction::AlwaysOnTop => {}
+            MenuAction::MeetingInfo | MenuAction::AlwaysOnTop => {}
         }
     }
 
@@ -2994,10 +2197,6 @@ impl NoteView {
                 self.open_summary_editor(&session.summary.id, document, title, window, cx)
             }
         };
-        if crate::telemetry::first_summary_viewed_pending() && self.shows_summary_body(&editor, cx)
-        {
-            crate::telemetry::track_first_summary_viewed(self.details.is_welcome != Some(false));
-        }
         let titled = !editor.read(cx).load_failed();
         Some((
             div()
@@ -3010,17 +2209,6 @@ impl NoteView {
                 .into_any_element(),
             titled,
         ))
-    }
-
-    fn shows_summary_body(&self, editor: &Entity<EditorPane>, cx: &gpui::App) -> bool {
-        let Some(session) = &self.current else {
-            return false;
-        };
-        let editor = editor.read(cx);
-        editor.is_loaded()
-            && editor
-                .document_value()
-                .is_some_and(|document| summary_document_has_body(document, &session.summary.title))
     }
 
     fn open_summary_editor(
@@ -3096,7 +2284,6 @@ impl NoteView {
                 _subscriptions: subscriptions,
             },
         );
-        self.attach_share_comments_to_summary(cx);
         editor
     }
 
@@ -3104,10 +2291,6 @@ impl NoteView {
         match event {
             EditorEvent::Saved(_) => {
                 self.apply_saved_summary_headings(false, cx);
-                if let Some(session_id) = self.current.as_ref().map(|s| s.summary.id.clone()) {
-                    self.retry_deferred_share_reconciliation(&session_id, cx);
-                    self.schedule_owner_auto_publish(session_id, cx);
-                }
                 cx.notify();
             }
             EditorEvent::Dirty { .. } | EditorEvent::SaveFailed { .. } => cx.notify(),
@@ -3148,12 +2331,6 @@ impl NoteView {
 
     pub fn lock_summaries(&mut self, reason: EditorReadOnlyReason, cx: &mut Context<Self>) {
         self.summary_locks.insert(reason);
-        if matches!(
-            reason,
-            EditorReadOnlyReason::WritersPaused | EditorReadOnlyReason::WindowClosing
-        ) {
-            self.abort_brief(cx);
-        }
         for summary in self.summary_editors.values() {
             summary
                 .editor
@@ -3246,12 +2423,6 @@ impl NoteView {
 
     pub fn is_renaming(&self) -> bool {
         self.rename_state.is_saving()
-    }
-
-    pub(crate) fn summary_editor_for(&self, id: &str) -> Option<Entity<EditorPane>> {
-        self.summary_editors
-            .get(&DocumentId(id.into()))
-            .map(|summary| summary.editor.clone())
     }
 
     #[cfg(test)]
@@ -3587,58 +2758,31 @@ impl NoteView {
         )
     }
 
-    fn meeting_control(&self, colors: Theme, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        (self.mode != SessionMode::Finalizing && self.meeting_over())
-            .then(|| self.share_button(colors, cx))
-    }
-
-    fn share_button(&self, colors: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let popover = self
-            .share
-            .as_ref()
-            .filter(|(session, ..)| self.current.as_ref().map(|s| &s.summary.id) == Some(session))
-            .map(|(_, popover, _)| popover.clone());
-        let open = popover.is_some();
-        let tint = if open {
-            colors.foreground
-        } else {
-            colors.muted_foreground
-        };
-        let share = crate::i18n::t_resolved("Share", cx);
-        div()
-            .relative()
-            .flex_shrink_0()
-            .child(
-                div()
-                    .id("share-note")
-                    .a11y_button(share.text)
-                    .a11y_language(share.locale)
-                    .aria_expanded(open)
-                    .size(px(28.))
-                    .rounded(radius::FULL)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(tint)
-                    .when(open, |view| view.bg(colors.accent))
-                    .hover(|view| view.bg(colors.accent).text_color(colors.foreground))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_share(window, cx)))
-                    .group("note-share")
-                    .child(
-                        icon("editor/Share08Icon.svg", 16., tint)
-                            .group_hover("note-share", |style| style.text_color(colors.foreground)),
-                    ),
-            )
-            .when_some(popover, |view, popover| {
-                view.child(sharing::anchor(popover))
-            })
-    }
-
     pub(crate) fn set_bottom_inset(&self, inset: Pixels, cx: &mut Context<Self>) {
         for editor in self.editors() {
             editor.update(cx, |editor, cx| editor.set_bottom_inset(inset, cx));
         }
+    }
+
+    /// Repaints once a second while recording so the stopwatch on the stop button advances.
+    fn sync_stopwatch(&mut self, cx: &mut Context<Self>) {
+        if self.mode != SessionMode::Active {
+            self.stopwatch = None;
+            return;
+        }
+        if self.stopwatch.is_some() {
+            return;
+        }
+        self.stopwatch = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(1))
+                    .await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        }));
     }
 
     pub(crate) fn dock_record(
@@ -3666,24 +2810,37 @@ impl NoteView {
         let label = crate::i18n::t_resolved(
             if recording || finalizing {
                 "Stop"
-            } else if self.details.is_welcome == Some(true) {
-                "Join & record"
             } else {
                 "Record"
             },
             cx,
         );
+        let elapsed = recording
+            .then(|| {
+                LiveState::global(cx)
+                    .and_then(|live| live.read(cx).session(&current.summary.id)?.started)
+            })
+            .flatten()
+            .map(|started| stopwatch(started.elapsed()));
         Some(
-            crate::chat::dock_button(
+            super::dock::dock_button(
                 "record-note",
                 label,
                 recording || finalizing,
                 !finalizing,
                 None,
-                None,
                 window,
-                cx,
             )
+            .when_some(elapsed, |button, elapsed| {
+                button.child(
+                    div()
+                        .id("record-stopwatch")
+                        .debug_selector(|| "record-stopwatch".to_string())
+                        .flex_none()
+                        .opacity(0.85)
+                        .child(elapsed),
+                )
+            })
             .when(!finalizing, |button| {
                 button
                     .on_click(cx.listener(move |this, _, _, cx| this.start_or_stop(!recording, cx)))
@@ -3704,18 +2861,7 @@ impl NoteView {
     }
 
     fn header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.ensure_comments_popover(window, cx);
         let colors = theme(window);
-        let has_share_comments = self.share_comments.is_some();
-        let comment_count = self
-            .share_comments
-            .as_ref()
-            .map_or(0, |(_, _, ctrl, _)| ctrl.read(cx).count());
-        let comments_open = self.comments_open;
-        let comments_popover = self
-            .comments_popover
-            .as_ref()
-            .map(|(popover, _)| popover.clone());
         let tabs = self.tabs();
         let current = current_tab(self.view.as_ref(), self.mode == SessionMode::Active, &tabs);
         let switcher = tabs.len() > 1;
@@ -3733,7 +2879,7 @@ impl NoteView {
                 },
             )
             .when(self.standalone, |v| {
-                v.pl(crate::zoom::window_controls_gutter(cx)).child(
+                v.pl(crate::zoom::WINDOW_CONTROLS_GUTTER).child(
                     super::sidebar::back_home(colors, cx)
                         .flex_shrink_0()
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(NoteEvent::Open(Route::Home)))),
@@ -3758,51 +2904,6 @@ impl NoteView {
                                 .child(self.view_switcher(&tabs, &current, colors, cx)),
                         )
                     })
-                    .when(has_share_comments, |view| {
-                        let tint = if comments_open {
-                            colors.foreground
-                        } else {
-                            colors.muted_foreground
-                        };
-                        view.child(
-                            div()
-                                .relative()
-                                .flex_shrink_0()
-                                .child(
-                                    div()
-                                        .id("note-comments")
-                                        .a11y_button("Comments")
-                                        .aria_expanded(comments_open)
-                                        .h(px(28.))
-                                        .rounded(radius::FULL)
-                                        .flex()
-                                        .items_center()
-                                        .when_else(
-                                            comment_count > 0,
-                                            |btn| btn.px(px(10.)).gap(px(4.)),
-                                            |btn| btn.w(px(28.)).justify_center(),
-                                        )
-                                        .text_xs()
-                                        .text_color(tint)
-                                        .when(comments_open, |btn| btn.bg(colors.accent))
-                                        .hover(|btn| {
-                                            btn.bg(colors.accent).text_color(colors.foreground)
-                                        })
-                                        .cursor_pointer()
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.toggle_comments(window, cx)
-                                        }))
-                                        .child(icon("editor/QuotesIcon.svg", 15., tint))
-                                        .when(comment_count > 0, |btn| {
-                                            btn.child(comment_count.to_string())
-                                        }),
-                                )
-                                .when_some(comments_popover, |holder, popover| {
-                                    holder.child(anchor_comments(popover))
-                                }),
-                        )
-                    })
-                    .children(self.meeting_control(colors, cx))
                     .child({
                         let more = crate::i18n::t_resolved("More", cx);
                         div()
@@ -3859,7 +2960,6 @@ impl NoteView {
         let red = neutral(colors, 0xdc2626, 0xf87171);
         let submenu = self.meeting_info.as_ref().map(|(info, _)| info.clone());
         let meeting_info_top = menu_row_top(&items, MenuAction::MeetingInfo);
-        let move_to_top = menu_row_top(&items, MenuAction::MoveTo).filter(|_| self.folder_open);
         floating::ring(colors)
             .id("note-actions")
             .debug_selector(|| "note-actions".into())
@@ -4034,31 +3134,6 @@ impl NoteView {
                         .w_full()
                         .occlude()
                         .child(info),
-                ))
-            })
-            .when_some(move_to_top, |view, top| {
-                let select_folder = crate::i18n::t_resolved("Select folder", cx);
-                view.child(note_submenu(
-                    top,
-                    224.,
-                    room,
-                    crate::i18n::locale_scope(
-                        "note-folder-picker-locale",
-                        select_folder.locale,
-                        floating::ring(colors)
-                            .w_full()
-                            .id("note-folder-picker")
-                            .debug_selector(|| "note-folder-picker".into())
-                            .a11y_dialog(select_folder.text)
-                            .pb_0()
-                            .occlude()
-                            .on_key_down(|event: &gpui::KeyDownEvent, _, cx| {
-                                if event.keystroke.key != "escape" {
-                                    cx.stop_propagation();
-                                }
-                            })
-                            .child(self.folder_picker.clone()),
-                    ),
                 ))
             })
     }
@@ -4383,7 +3458,6 @@ impl Render for NoteView {
                     ))
                 },
             )
-            .when(ready, |view| view.child(self.pending_edits.clone()))
             .when(find_shown, |view| {
                 view.child(div().px_3().pt_1().child(self.find.clone()))
             })
@@ -4448,74 +3522,15 @@ impl Render for NoteView {
             .when_some(self.tab_menu.clone(), |view, (position, menu)| {
                 view.child(self.tab_menu_view(position, menu, colors, cx))
             })
-            .when_some(
-                self.export.as_ref().map(|(modal, _)| modal.clone()),
-                |view, modal| view.child(modal),
-            )
             .children(self.history_dialog(colors, window, cx))
-            .children(self.home_dialog(colors, window, cx))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::time::Duration;
 
-    #[test]
-    fn a_summary_with_only_its_heading_is_not_counted_as_viewed() {
-        let heading = |text: &str| {
-            json!({
-                "type": "heading",
-                "attrs": {"level": 1},
-                "content": [{"type": "text", "text": text}],
-            })
-        };
-        let paragraph =
-            json!({"type": "paragraph", "content": [{"type": "text", "text": "Shipped"}]});
-        let doc = |blocks: Vec<Value>| json!({"type": "doc", "content": blocks}).to_string();
-        for (body_format, body, viewed) in [
-            ("markdown", "# Standup".to_owned(), false),
-            ("markdown", "\n## Standup  \n\n".to_owned(), false),
-            ("markdown", "Standup\n=======".to_owned(), false),
-            ("markdown", "Standup".to_owned(), false),
-            ("markdown", "# Standup\n\n- Shipped".to_owned(), true),
-            ("markdown", "#hashtag only".to_owned(), true),
-            ("markdown", "  \n".to_owned(), false),
-            (
-                "prosemirror_json",
-                doc(vec![heading("Renamed since")]),
-                false,
-            ),
-            (
-                "prosemirror_json",
-                doc(vec![heading("Standup"), paragraph.clone()]),
-                true,
-            ),
-            ("prosemirror_json", doc(vec![paragraph]), true),
-            (
-                "prosemirror_json",
-                doc(vec![
-                    json!({"type": "paragraph", "content": [{"type": "text", "text": "Standup"}]}),
-                ]),
-                false,
-            ),
-            (
-                "prosemirror_json",
-                doc(vec![json!({"type": "paragraph"})]),
-                false,
-            ),
-        ] {
-            let document = match body_format {
-                "markdown" => anlg_tiptap::md_to_tiptap_json(&body).unwrap(),
-                _ => serde_json::from_str(&body).unwrap(),
-            };
-            assert_eq!(
-                summary_document_has_body(document, "Standup"),
-                viewed,
-                "{body}"
-            );
-        }
-    }
+    use super::{summary::SummaryEvent, *};
 
     #[test]
     fn note_tabs_follow_shipping_switcher_rules() {
@@ -4551,7 +3566,7 @@ mod tests {
         let rows = menu_rows(vec![
             vec![row(MenuAction::MeetingInfo)],
             vec![],
-            vec![row(MenuAction::Export), row(MenuAction::OpenWindow)],
+            vec![row(MenuAction::Delete), row(MenuAction::OpenWindow)],
         ]);
         assert_eq!(
             rows.iter()
@@ -4559,7 +3574,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 (MenuAction::MeetingInfo, false),
-                (MenuAction::Export, true),
+                (MenuAction::Delete, true),
                 (MenuAction::OpenWindow, false)
             ]
         );
@@ -4726,10 +3741,6 @@ mod tests {
                         "INSERT INTO transcripts (id, session_id, words_json) VALUES ('planning-transcript', ?, ?)",
                         vec![json!(id), json!(words)],
                     ),
-                    (
-                        "UPDATE sessions SET folder_path = 'Clients/Northwind enterprise renewals' WHERE id = ?",
-                        vec![json!(id)],
-                    ),
                 ] {
                     services
                         .executor
@@ -4756,15 +3767,13 @@ mod tests {
         for _ in 0..400 {
             cx.update(|window, cx| window.draw(cx).clear(cx));
             cx.run_until_parked();
-            settled = note.read_with(cx, |note, _| {
-                note.tabs().len() == 3 && !note.details.folder_path.is_empty()
-            });
+            settled = note.read_with(cx, |note, _| note.tabs().len() == 3);
             if settled {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(settled, "the note opens with three tabs and a folder");
+        assert!(settled, "the note opens with three tabs");
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let more = cx.debug_bounds("note-more").expect("the header shows More");
         assert!(
@@ -4891,19 +3900,19 @@ mod tests {
         use crate::meeting::{capture::CaptureService, playback::Playback};
 
         struct Vault(PathBuf);
-        impl anlg_storage::StorageRuntime for Vault {
-            fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        impl grail_storage::StorageRuntime for Vault {
+            fn global_base(&self) -> Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
 
-            fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> Result<PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
         }
 
         let capture = CaptureService::spawn(
             runtime.clone(),
-            Arc::new(anlg_audio_mock::MockAudio::new(1)),
+            Arc::new(grail_audio_mock::MockAudio::new(1)),
             Arc::new(Vault(directory.into())),
             Arc::new(|_| Box::pin(async { Err(desktop_runtime::ServiceError::Closed) })),
         )
@@ -4945,98 +3954,6 @@ mod tests {
             )
         });
         (runtime, workspace, cx)
-    }
-
-    #[gpui::test]
-    fn the_dock_centers_standalone_actions_and_hides_record_after_capture(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use crate::chat::state::ChatEvent;
-        use futures::executor::block_on;
-
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, workspace, cx) = recording_workspace(cx, directory.path());
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        let (chat, note) =
-            workspace.read_with(cx, |view, _| (view.chat().clone(), view.note().clone()));
-        let switch = |cx: &mut gpui::VisualTestContext, event| {
-            chat.update_in(cx, |chat, window, cx| chat.event(event, window, cx));
-            settle(cx, |_| true);
-        };
-        let centered = |cx: &mut gpui::VisualTestContext, selector| {
-            let panel = cx.debug_bounds("chat-right-panel").unwrap();
-            let button = cx.debug_bounds(selector).unwrap();
-            assert!((button.center().x - panel.left() / 2.).abs() <= px(1.));
-            assert!(button.right() < panel.left());
-            assert!(cx.debug_bounds("chat-cta").is_none());
-        };
-        assert!(cx.debug_bounds("chat-new-note").is_some());
-        assert!(cx.debug_bounds("chat-cta").is_some());
-        switch(cx, ChatEvent::OpenRightPanel);
-        centered(cx, "chat-new-note");
-        switch(cx, ChatEvent::Close);
-        let session =
-            block_on(runtime.create_note("Weekly sync".into()).unwrap().receive()).unwrap();
-        workspace.update(cx, |view, cx| {
-            view.open_session(session.summary.id.clone(), cx)
-        });
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| {
-                note.current.is_some() && !note.details_pending
-            })
-        });
-        assert!(cx.debug_bounds("record-note").is_none());
-        install_recording_services(&runtime, directory.path(), cx);
-        settle(cx, |cx| cx.debug_bounds("record-note").is_some());
-        let record = cx.debug_bounds("record-note").unwrap();
-        let ask = cx.debug_bounds("chat-cta").unwrap();
-        assert!(record.right() < ask.left());
-        switch(cx, ChatEvent::OpenRightPanel);
-        centered(cx, "record-note");
-        let recorded = block_on(runtime.create_note("Recorded".into()).unwrap().receive()).unwrap();
-        let audio =
-            crate::meeting::retention::session_directory(directory.path(), &recorded.summary.id)
-                .unwrap();
-        std::fs::create_dir_all(&audio).unwrap();
-        std::fs::write(audio.join("audio.wav"), []).unwrap();
-        note.update(cx, |note, cx| {
-            note.show(recorded.clone(), cx);
-            note.show(session.clone(), cx);
-        });
-        settle(cx, |cx| cx.debug_bounds("record-note").is_some());
-        note.update(cx, |note, cx| note.show(recorded, cx));
-        settle(cx, |cx| note.read_with(cx, |note, _| note.audio.is_some()));
-        assert!(cx.debug_bounds("record-note").is_none());
-        assert!(cx.debug_bounds("chat-cta").is_none());
-        switch(cx, ChatEvent::Close);
-        let full = cx.debug_bounds("chat-cta").unwrap();
-        assert_eq!((full.left(), full.right()), (record.left(), ask.right()));
-        switch(cx, ChatEvent::Open);
-        assert!(cx.debug_bounds("chat-cta").is_none());
-        assert!(cx.debug_bounds("record-note").is_none());
-        execute(
-            &runtime,
-            "INSERT INTO transcripts (id, session_id, words_json) VALUES ('t', ?, ?)",
-            vec![json!(session.summary.id.0), json!(r#"[{"text":"Hello"}]"#)],
-        );
-        note.update_in(cx, |note, window, cx| {
-            note.show(session, cx);
-            assert!(note.dock_record(window, cx).is_none());
-        });
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.details.has_transcript)
-        });
-        switch(cx, ChatEvent::OpenRightPanel);
-        assert!(cx.debug_bounds("record-note").is_none());
-        for mode in [SessionMode::Active, SessionMode::Finalizing] {
-            note.update(cx, |note, cx| {
-                note.mode = mode;
-                cx.notify();
-            });
-            settle(cx, |_| true);
-            centered(cx, "record-note");
-        }
-        block_on(runtime.shutdown()).unwrap();
     }
 
     #[gpui::test]
@@ -5136,305 +4053,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn move_to_in_the_more_menu_files_the_note(cx: &mut gpui::TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let create = |title: &str| {
-            futures::executor::block_on(runtime.create_note(title.into()).unwrap().receive())
-                .unwrap()
-        };
-        let filed = create("Pricing review").summary.id;
-        for folder in (1..=12)
-            .map(|n| format!("Team {n:02}"))
-            .chain(["Clients".into()])
-        {
-            futures::executor::block_on(super::super::folder_picker::move_notes(
-                &runtime,
-                vec![filed.clone()].into(),
-                folder.into(),
-                true,
-            ))
-            .unwrap();
-        }
-        let id = create("Quarterly planning").summary.id;
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        let moves = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        cx.update(|_, cx| {
-            let moves = moves.clone();
-            cx.subscribe(&note, move |_, event: &NoteEvent, _| {
-                if let NoteEvent::Request(OpenNote::Move {
-                    ids,
-                    folder,
-                    create,
-                }) = event
-                {
-                    moves
-                        .borrow_mut()
-                        .push((ids.clone(), folder.clone(), *create));
-                }
-            })
-            .detach();
-        });
-        note.update(cx, |note, cx| note.open(id.clone(), cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.current.is_some())
-        });
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let menu = cx.debug_bounds("note-actions").unwrap();
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_click(move_to, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        let picker = cx.debug_bounds("note-folder-picker").unwrap();
-        assert!(
-            !picker.intersects(&menu),
-            "the folder picker {picker:?} covers the menu {menu:?}"
-        );
-        settle(cx, |cx| cx.debug_bounds("folder-picker:Clients").is_some());
-        assert_eq!(
-            cx.debug_bounds("folder-picker:Clients")
-                .unwrap()
-                .size
-                .height,
-            px(28.),
-            "a list longer than the picker scrolls instead of squeezing its rows"
-        );
-        cx.simulate_input("Clients");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        let (ids, folder, create) = moves.borrow_mut().pop().expect("picking a folder moves");
-        assert_eq!(
-            (&*ids, &*folder, create),
-            (&[id.clone()][..], "Clients", false)
-        );
-        assert!(note.read_with(cx, |note, _| !note.menu && !note.folder_open));
-        futures::executor::block_on(super::super::folder_picker::move_notes(
-            &runtime, ids, folder, create,
-        ))
-        .unwrap();
-        assert_eq!(
-            execute(
-                &runtime,
-                "SELECT folder_path FROM sessions WHERE id = ?",
-                vec![json!(id.0.as_ref())],
-            )[0]["folder_path"],
-            json!("Clients")
-        );
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    fn menu_row(
-        note: &Entity<NoteView>,
-        action: MenuAction,
-        cx: &mut gpui::VisualTestContext,
-    ) -> gpui::Point<Pixels> {
-        let menu = cx.debug_bounds("note-actions").unwrap();
-        let top = note
-            .read_with(cx, |note, cx| menu_row_top(&note.menu_items(cx), action))
-            .unwrap();
-        gpui::point(menu.left() + px(40.), menu.top() + top + px(16.))
-    }
-
-    #[gpui::test]
-    fn hovering_from_move_to_to_meeting_info_keeps_the_menu_focused(cx: &mut gpui::TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let open = futures::executor::block_on(
-            runtime
-                .create_note("Quarterly planning".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        note.update(cx, |note, cx| note.open(open.summary.id.clone(), cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.current.is_some())
-        });
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_mouse_move(move_to, None, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        let meeting_info = menu_row(&note, MenuAction::MeetingInfo, cx);
-        cx.simulate_mouse_move(meeting_info, None, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("meeting-info-submenu").is_some());
-        assert!(
-            cx.update(|window, cx| note.read(cx).menu_focus.is_focused(window)),
-            "the menu lost focus"
-        );
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
-        assert!(note.read_with(cx, |note, _| !note.menu && note.current.is_some()));
-
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        cx.simulate_keystrokes("down right");
-        settle(cx, |cx| cx.debug_bounds("meeting-info-submenu").is_some());
-        let selected = note.read_with(cx, |note, _| note.menu_index);
-        assert!(
-            cx.update(|window, cx| !note.read(cx).menu_focus.is_focused(window)),
-            "focus stayed on the menu"
-        );
-        cx.simulate_keystrokes("up enter");
-        cx.run_until_parked();
-        assert!(note.read_with(cx, |note, _| note.menu
-            && note.menu_index == selected
-            && note.meeting_info.is_some()));
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn pressing_outside_move_to_hands_focus_back(cx: &mut gpui::TestAppContext) {
-        struct Pane {
-            note: Entity<NoteView>,
-            focus: FocusHandle,
-        }
-        impl Render for Pane {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div()
-                    .size_full()
-                    .track_focus(&self.focus)
-                    .child(self.note.clone())
-            }
-        }
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let open = futures::executor::block_on(
-            runtime
-                .create_note("Quarterly planning".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (pane, cx) = cx.add_window_view(|window, cx| Pane {
-            note: cx.new(|cx| NoteView::new(runtime.clone(), window, cx)),
-            focus: cx.focus_handle(),
-        });
-        let (note, focus) = pane.read_with(cx, |pane, _| (pane.note.clone(), pane.focus.clone()));
-        note.update(cx, |note, cx| note.open(open.summary.id.clone(), cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.current.is_some())
-        });
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_mouse_move(move_to, None, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        assert!(!cx.update(|window, _| focus.is_focused(window)));
-        cx.simulate_click(gpui::point(px(40.), px(500.)), gpui::Modifiers::none());
-        cx.run_until_parked();
-        assert!(note.read_with(cx, |note, _| !note.menu && !note.folder_open));
-        assert!(
-            cx.update(|window, _| focus.is_focused(window)),
-            "focus did not return to the pane"
-        );
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
-    fn see_all_folders_and_the_breadcrumb_open_the_notes_folder(cx: &mut gpui::TestAppContext) {
-        cx.executor().allow_parking();
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let id = futures::executor::block_on(
-            runtime
-                .create_note("Weekly product sync".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap()
-        .summary
-        .id;
-        futures::executor::block_on(super::super::folder_picker::move_notes(
-            &runtime,
-            vec![id.clone()].into(),
-            "Research".into(),
-            true,
-        ))
-        .unwrap();
-        let folder: Arc<str> = execute(
-            &runtime,
-            "SELECT id FROM folders WHERE path = 'Research'",
-            vec![],
-        )[0]["id"]
-            .as_str()
-            .unwrap()
-            .into();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        let routes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        cx.update(|_, cx| {
-            let routes = routes.clone();
-            cx.subscribe(&note, move |_, event: &NoteEvent, _| {
-                if let NoteEvent::Open(route) = event {
-                    routes.borrow_mut().push(route.clone());
-                }
-            })
-            .detach();
-        });
-        note.update(cx, |note, cx| note.open(id, cx));
-        cx.simulate_resize(gpui::size(px(910.), px(600.)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.details.folder_id.is_some())
-                && cx.debug_bounds("note-breadcrumb-folder").is_some()
-        });
-        let breadcrumb = cx.debug_bounds("note-breadcrumb-folder").unwrap();
-        cx.simulate_click(breadcrumb.center(), gpui::Modifiers::none());
-        cx.run_until_parked();
-        assert_eq!(
-            routes.borrow_mut().pop(),
-            Some(Route::Folder(folder.clone()))
-        );
-
-        let more = cx.debug_bounds("note-more").expect("the header shows More");
-        cx.simulate_click(more.center(), gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-actions").is_some());
-        let move_to = menu_row(&note, MenuAction::MoveTo, cx);
-        cx.simulate_click(move_to, gpui::Modifiers::none());
-        settle(cx, |cx| cx.debug_bounds("note-folder-picker").is_some());
-        let picker = cx.debug_bounds("note-folder-picker").unwrap();
-        cx.simulate_click(
-            gpui::point(picker.center().x, picker.bottom() - px(12.)),
-            gpui::Modifiers::none(),
-        );
-        cx.run_until_parked();
-        assert_eq!(routes.borrow_mut().pop(), Some(Route::Folder(folder)));
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
     fn a_streaming_summary_scrolls_with_the_wheel(cx: &mut gpui::TestAppContext) {
         use futures::StreamExt;
 
@@ -5507,7 +4125,7 @@ mod tests {
         );
         execute(
             &runtime,
-            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"openai\"'), ('current_llm_model', '\"gpt-5\"')",
+            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"claude_code\"'), ('current_llm_model', '\"sonnet\"')",
             vec![],
         );
         let ai = Arc::new(
@@ -5519,17 +4137,12 @@ mod tests {
                         async move { Ok(provider as Arc<dyn crate::meeting::ai::ProviderAdapter>) },
                     )
                 }),
-                Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) })),
                 Arc::new(|_| false),
             )
             .unwrap(),
         );
         cx.update(|cx| {
-            cx.set_global(crate::meeting::ai_view::AiViewServices {
-                ai,
-                context: crate::meeting::context::resolver(runtime.clone()),
-                approvals: crate::meeting::tools::Approvals::default(),
-            });
+            cx.set_global(crate::meeting::ai_view::AiViewServices { ai });
             crate::ui::theme::UiFonts::init(cx);
         });
         let (note, cx) =
@@ -5593,7 +4206,7 @@ mod tests {
         let session = open.summary.id.clone();
         execute(
             &runtime,
-            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"ollama\"'), ('current_llm_model', '\"qwen3:1.7b\"')",
+            "INSERT OR REPLACE INTO app_settings (id, value_json) VALUES ('current_llm_provider', '\"claude_code\"'), ('current_llm_model', '\"sonnet\"')",
             vec![],
         );
         execute(
@@ -6041,25 +4654,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_title_only_draft_on_screen_is_not_a_viewed_summary(cx: &mut gpui::TestAppContext) {
-        let (fixture, cx) = summary_fixture(cx, "Standup", &["summary"]);
-        let note = fixture.note.clone();
-        let editor = summary_editor(&note, "summary", cx);
-        settle(cx, |cx| {
-            editor.read_with(cx, |editor, _| editor.is_loaded())
-        });
-        assert!(
-            note.read_with(cx, |note, cx| note.shows_summary_body(&editor, cx)),
-            "a clean editor showing the stored summary counts"
-        );
-        let title_only = json!({"type": "doc", "content": [
-            {"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Standup"}]}
-        ]});
-        edit_summary(&editor, title_only.to_string(), cx);
-        assert!(!note.read_with(cx, |note, cx| note.shows_summary_body(&editor, cx)));
-    }
-
-    #[gpui::test]
     fn a_summary_draft_that_lost_its_save_survives_switching_summaries(
         cx: &mut gpui::TestAppContext,
     ) {
@@ -6244,7 +4838,8 @@ mod tests {
                 Some(renamed)
             );
             let markdown =
-                anlg_tiptap::md_to_tiptap_json(&stored_body(&fixture.runtime, "markdown")).unwrap();
+                grail_tiptap::md_to_tiptap_json(&stored_body(&fixture.runtime, "markdown"))
+                    .unwrap();
             assert_eq!(
                 first_line_title(&markdown.to_string()).as_deref(),
                 Some(renamed)
@@ -6469,23 +5064,21 @@ mod tests {
         note.update(cx, |note, cx| note.set_content(&session, memo.into(), cx));
         let summary = summary_editor(&note, "summary", cx);
         assert!(summary.read_with(cx, |summary, _| summary.attachment_service().is_some()));
-        let mentioned = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         cx.update(|_, cx| {
-            let mentioned = mentioned.clone();
+            let opened = opened.clone();
             cx.subscribe(&note, move |_, event: &EditorEvent, _| {
-                if let EditorEvent::MentionHuman(id) = event {
-                    mentioned.borrow_mut().push(id.clone());
+                if let EditorEvent::OpenLink(link) = event {
+                    opened.borrow_mut().push(link.clone());
                 }
             })
             .detach();
         });
         summary.update(cx, |_, cx| {
-            cx.emit(EditorEvent::MentionHuman(desktop_runtime::HumanId(
-                "maya".into(),
-            )))
+            cx.emit(EditorEvent::OpenLink("https://example.com".into()))
         });
         cx.run_until_parked();
-        assert_eq!(mentioned.borrow().len(), 1);
+        assert_eq!(opened.borrow().len(), 1);
     }
 
     #[test]
@@ -6506,734 +5099,6 @@ mod tests {
         assert_eq!(
             summary_ids(&[], &session, true),
             [Arc::<str>::from("summary:s")]
-        );
-    }
-
-    #[test]
-    fn snapshot_has_content_checks_saved_body() {
-        let session = SessionId("s".into());
-        assert!(!snapshot_has_content(&DocumentSnapshot::unsaved_note(
-            session.clone()
-        )));
-        let whitespace_pm = DocumentSnapshot {
-            id: DocumentId("d1".into()),
-            session_id: session.clone(),
-            body_format: "prosemirror_json".into(),
-            body: r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"   \n\t "}]}]}"#.into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(!snapshot_has_content(&whitespace_pm));
-        let populated_pm = DocumentSnapshot {
-            id: DocumentId("d2".into()),
-            session_id: session.clone(),
-            body_format: "prosemirror_json".into(),
-            body: r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello"}]}]}"#.into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(snapshot_has_content(&populated_pm));
-        let whitespace_md = DocumentSnapshot {
-            id: DocumentId("d3".into()),
-            session_id: session.clone(),
-            body_format: "markdown".into(),
-            body: "   \n ".into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(!snapshot_has_content(&whitespace_md));
-        let populated_md = DocumentSnapshot {
-            id: DocumentId("d4".into()),
-            session_id: session,
-            body_format: "markdown".into(),
-            body: "# Notes".into(),
-            updated_at: "t".into(),
-            observed_seq: None,
-        };
-        assert!(snapshot_has_content(&populated_md));
-    }
-
-    #[gpui::test]
-    fn anchored_comments_attach_only_to_published_primary_summary_and_detach_on_change(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        const ACCOUNT: &str = "180dc97e-633a-4766-9184-799f89db530b";
-        const SHARE: &str = "73d1e15a-9117-4260-8c78-5081a0c5012e";
-
-        let (fixture, cx) = summary_fixture(cx, "Shared Sync", &["first", "second"]);
-        let note = fixture.note.clone();
-        let session = fixture.open.summary.id.clone();
-
-        let alpha_body = summary_body("Shared Sync", "Published alpha body");
-        let beta_body = summary_body("Shared Sync", "Unpublished beta body");
-        execute(
-            &fixture.runtime,
-            "UPDATE session_documents SET body = ? WHERE id = 'first'",
-            vec![json!(alpha_body)],
-        );
-        execute(
-            &fixture.runtime,
-            "UPDATE session_documents SET body = ? WHERE id = 'second'",
-            vec![json!(beta_body)],
-        );
-        execute(
-            &fixture.runtime,
-            "INSERT INTO shared_session_cache
-              (share_id, viewer_user_id, workspace_id, session_id, schema_version, content_revision,
-               title, body_json, attachments_json, capability, manage_access, access_version, web_editable, published_at)
-             VALUES (?, ?, ?, ?, 1, 1, 'Shared Sync', ?, '[]', 'editor', 1, 1, 1, '2026-07-21T10:00:00Z')",
-            vec![
-                json!(SHARE),
-                json!(ACCOUNT),
-                json!(ACCOUNT),
-                json!(session.0.as_ref()),
-                json!(alpha_body),
-            ],
-        );
-
-        note.update(cx, |note, cx| {
-            note.select_tab(NoteTab::Summary("second".into()), cx);
-        });
-        let second_id = DocumentId("second".into());
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.summary_editors.contains_key(&second_id))
-        });
-        note.update(cx, |note, _| {
-            note.summary_editors.remove(&DocumentId("first".into()));
-        });
-        cx.update(|_, cx| {
-            cx.set_global(account::Account {
-                user: Some(account::User {
-                    id: ACCOUNT.into(),
-                    email: Some("owner@example.invalid".into()),
-                    created_at: None,
-                }),
-                ..account::Account::default()
-            });
-        });
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| {
-                note.published_share_summary_id
-                    .as_ref()
-                    .map(|d| d.0.as_ref())
-                    == Some("first")
-            })
-        });
-
-        let second = summary_editor(&note, "second", cx);
-        assert!(
-            !second.read_with(cx, |e, _| e.can_comment()),
-            "secondary summary must not receive anchored comment controls"
-        );
-
-        note.update(cx, |note, cx| {
-            note.select_tab(NoteTab::Summary("first".into()), cx);
-        });
-        let first_id = DocumentId("first".into());
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.summary_editors.contains_key(&first_id))
-        });
-        let first = summary_editor(&note, "first", cx);
-        assert!(first.read_with(cx, |e, _| e.can_comment()));
-        assert!(!second.read_with(cx, |e, _| e.can_comment()));
-
-        execute(
-            &fixture.runtime,
-            "UPDATE session_documents SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 'first'",
-            vec![],
-        );
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| {
-                !note
-                    .details
-                    .summaries
-                    .iter()
-                    .any(|s| s.id.0.as_ref() == "first")
-            })
-        });
-        assert!(
-            !first.read_with(cx, |e, _| e.can_comment()),
-            "removed published summary must be detached from share comments"
-        );
-        assert!(
-            !second.read_with(cx, |e, _| e.can_comment()),
-            "unpublished fallback summary must NOT receive selection comments before it is published"
-        );
-
-        cx.update(|_, cx| cx.set_global(SharedNotesSynced(1)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| note.published_share_summary_id.is_none())
-        });
-        assert!(!second.read_with(cx, |e, _| e.can_comment()));
-
-        execute(
-            &fixture.runtime,
-            "UPDATE shared_session_cache
-             SET content_revision = 2, body_json = ?
-             WHERE viewer_user_id = ? AND share_id = ?",
-            vec![json!(beta_body), json!(ACCOUNT), json!(SHARE)],
-        );
-        cx.update(|_, cx| cx.set_global(SharedNotesSynced(2)));
-        settle(cx, |cx| {
-            note.read_with(cx, |note, _| {
-                note.published_share_summary_id
-                    .as_ref()
-                    .map(|d| d.0.as_ref())
-                    == Some("second")
-            })
-        });
-        assert!(
-            second.read_with(cx, |e, _| e.can_comment()),
-            "summary must receive selection comments once its published snapshot matches"
-        );
-    }
-
-    #[gpui::test]
-    fn deferred_reconciliation_retries_after_editor_flush_recovers_on_save(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use std::{
-            collections::HashMap,
-            sync::{
-                Arc,
-                atomic::{AtomicBool, Ordering},
-            },
-            time::{SystemTime, UNIX_EPOCH},
-        };
-
-        use futures::future::BoxFuture;
-        use tokio::sync::Mutex;
-        use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{body_json, method, path},
-        };
-        use zeroize::Zeroizing;
-
-        use crate::product::cloud::{
-            CloudConfig, CloudHost, CloudServices, SecretNames, auth::SecureStore,
-        };
-
-        const ACCOUNT: &str = "180dc97e-633a-4766-9184-799f89db530b";
-        const SHARE: &str = "73d1e15a-9117-4260-8c78-5081a0c5012e";
-
-        #[derive(Clone, Default)]
-        struct MemoryStore(Arc<Mutex<HashMap<String, Zeroizing<String>>>>);
-
-        impl SecureStore for MemoryStore {
-            fn read(
-                &self,
-                key: String,
-            ) -> BoxFuture<'static, desktop_runtime::Result<Option<Zeroizing<String>>>>
-            {
-                let this = self.clone();
-                Box::pin(async move { Ok(this.0.lock().await.get(&key).cloned()) })
-            }
-            fn write(
-                &self,
-                key: String,
-                value: Zeroizing<String>,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                let this = self.clone();
-                Box::pin(async move {
-                    this.0.lock().await.insert(key, value);
-                    Ok(())
-                })
-            }
-            fn remove(&self, key: String) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                let this = self.clone();
-                Box::pin(async move {
-                    this.0.lock().await.remove(&key);
-                    Ok(())
-                })
-            }
-        }
-
-        struct ToggleFlushHost(Arc<AtomicBool>);
-
-        impl CloudHost for ToggleFlushHost {
-            fn open_url(&self, _: reqwest::Url) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                Box::pin(async { Ok(()) })
-            }
-            fn copy_text(
-                &self,
-                _: Zeroizing<String>,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                Box::pin(async { Ok(()) })
-            }
-            fn export_recovery(
-                &self,
-                _: Zeroizing<String>,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                Box::pin(async { Ok(()) })
-            }
-            fn flush_editor(
-                &self,
-                _: SessionId,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                let fail = self.0.load(Ordering::SeqCst);
-                Box::pin(async move {
-                    if fail {
-                        Err(desktop_runtime::ServiceError::Failed(
-                            "Finish composition before flushing".into(),
-                        ))
-                    } else {
-                        Ok(())
-                    }
-                })
-            }
-        }
-
-        let (fixture, cx) = summary_fixture(cx, "Base Title", &["summary"]);
-        let note = fixture.note.clone();
-        let runtime = fixture.runtime.clone();
-        let session_id = fixture.open.summary.id.clone();
-
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let server = rt.block_on(MockServer::start());
-
-        let store = Arc::new(MemoryStore::default());
-        let expiry = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs()
-            + 3600;
-        let session = json!({
-            "access_token": "fixture-token",
-            "refresh_token": "fixture-refresh",
-            "token_type": "bearer",
-            "expires_at": expiry,
-            "expires_in": 3600,
-            "user": {
-                "id": ACCOUNT,
-                "email": "fixture@example.invalid",
-                "is_anonymous": false,
-                "aud": "authenticated",
-                "role": "authenticated",
-                "app_metadata": {},
-                "user_metadata": {},
-                "created_at": "2026-01-01T00:00:00Z"
-            }
-        });
-        futures::executor::block_on(store.write(
-            "fixture:session".into(),
-            Zeroizing::new(session.to_string()),
-        ))
-        .unwrap();
-
-        let fail_flush = Arc::new(AtomicBool::new(true));
-        let cloud = futures::executor::block_on(CloudServices::new(
-            runtime.clone(),
-            CloudConfig {
-                supabase: server.uri().parse().unwrap(),
-                api: server.uri().parse().unwrap(),
-                web: server.uri().parse().unwrap(),
-                anon_key: "fixture-anon".into(),
-                callback: "anarlog-dev://auth/callback".parse().unwrap(),
-                secrets: SecretNames::Sandbox("fixture".into()),
-                device_fingerprint: "fixture-device".into(),
-                device_name: "Fixture device".into(),
-            },
-            store,
-            Arc::new(ToggleFlushHost(fail_flush.clone())),
-        ))
-        .unwrap();
-
-        let base_body = stored_body(&runtime, "summary");
-        let web_body = summary_body("Web Edited Title", "Collaborator imported edit");
-        execute(
-            &runtime,
-            "INSERT OR IGNORE INTO workspaces (id, owner_user_id) VALUES (?, ?)",
-            vec![json!(ACCOUNT), json!(ACCOUNT)],
-        );
-        execute(
-            &runtime,
-            "UPDATE sessions SET workspace_id = ?, owner_user_id = ? WHERE id = ?",
-            vec![json!(ACCOUNT), json!(ACCOUNT), json!(session_id.0.as_ref())],
-        );
-        execute(
-            &runtime,
-            "INSERT INTO shared_session_cache
-              (share_id, viewer_user_id, workspace_id, session_id, schema_version, content_revision,
-               title, body_json, attachments_json, capability, manage_access, access_version, web_editable,
-               web_edit_base_content_revision, web_edit_base_title, web_edit_base_body_json, published_at)
-             VALUES (?, ?, ?, ?, 1, 2, 'Web Edited Title', ?, '[]', 'editor', 1, 1, 1,
-                     1, 'Base Title', ?, '2026-07-21T12:00:00Z')",
-            vec![
-                json!(SHARE),
-                json!(ACCOUNT),
-                json!(ACCOUNT),
-                json!(session_id.0.as_ref()),
-                json!(web_body),
-                json!(base_body),
-            ],
-        );
-
-        let ack_mock = rt.block_on(
-            Mock::given(method("POST"))
-                .and(path("/rest/v1/rpc/acknowledge_session_share_web_edits"))
-                .and(body_json(json!({
-                    "p_share_id": SHARE,
-                    "p_expected_content_revision": 2
-                })))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-                    "share_id": SHARE,
-                    "acknowledged_content_revision": 2,
-                    "was_pending": true
-                }])))
-                .expect(1)
-                .mount_as_scoped(&server),
-        );
-
-        cx.update(|_, cx| {
-            cx.set_global(SharingCloud(cloud));
-            cx.set_global(account::Account {
-                user: Some(account::User {
-                    id: ACCOUNT.into(),
-                    email: Some("fixture@example.invalid".into()),
-                    created_at: None,
-                }),
-                ..account::Account::default()
-            });
-        });
-        settle(cx, |cx| {
-            note.read_with(cx, |n, _| {
-                n.deferred_share_reconciliation.as_ref() == Some(&session_id)
-            })
-        });
-        assert!(stored_body(&runtime, "summary").contains("Body"));
-
-        fail_flush.store(false, Ordering::SeqCst);
-        let snap = note.read_with(cx, |n, _| n.details.summaries[0].clone());
-        note.update(cx, |n, cx| {
-            n.summary_event(&DocumentId("summary".into()), &EditorEvent::Saved(snap), cx);
-        });
-        settle(cx, |cx| {
-            let web_base_cleared = execute(
-                &runtime,
-                "SELECT web_edit_base_content_revision FROM shared_session_cache
-                 WHERE viewer_user_id = ? AND share_id = ?",
-                vec![json!(ACCOUNT), json!(SHARE)],
-            )
-            .first()
-            .is_some_and(|row| row["web_edit_base_content_revision"].is_null());
-            stored_body(&runtime, "summary").contains("Collaborator imported edit")
-                && web_base_cleared
-                && note.read_with(cx, |n, _| n.deferred_share_reconciliation.is_none())
-        });
-        drop(ack_mock);
-    }
-
-    #[gpui::test]
-    fn standalone_title_rename_schedules_auto_publish_without_comments_lookup_and_survives_note_switch(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use std::{
-            collections::HashMap,
-            sync::Arc,
-            time::{SystemTime, UNIX_EPOCH},
-        };
-
-        use futures::future::BoxFuture;
-        use tokio::sync::Mutex;
-        use wiremock::{
-            Mock, MockServer, ResponseTemplate,
-            matchers::{body_partial_json, method, path},
-        };
-        use zeroize::Zeroizing;
-
-        use crate::product::cloud::{
-            CloudConfig, CloudHost, CloudServices, SecretNames, auth::SecureStore,
-        };
-
-        const ACCOUNT: &str = "180dc97e-633a-4766-9184-799f89db530b";
-        const SHARE: &str = "73d1e15a-9117-4260-8c78-5081a0c5012e";
-
-        #[derive(Clone, Default)]
-        struct MemoryStore(Arc<Mutex<HashMap<String, Zeroizing<String>>>>);
-
-        impl SecureStore for MemoryStore {
-            fn read(
-                &self,
-                key: String,
-            ) -> BoxFuture<'static, desktop_runtime::Result<Option<Zeroizing<String>>>>
-            {
-                let this = self.clone();
-                Box::pin(async move { Ok(this.0.lock().await.get(&key).cloned()) })
-            }
-            fn write(
-                &self,
-                key: String,
-                value: Zeroizing<String>,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                let this = self.clone();
-                Box::pin(async move {
-                    this.0.lock().await.insert(key, value);
-                    Ok(())
-                })
-            }
-            fn remove(&self, key: String) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                let this = self.clone();
-                Box::pin(async move {
-                    this.0.lock().await.remove(&key);
-                    Ok(())
-                })
-            }
-        }
-
-        struct NoopHost;
-
-        impl CloudHost for NoopHost {
-            fn open_url(&self, _: reqwest::Url) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                Box::pin(async { Ok(()) })
-            }
-            fn copy_text(
-                &self,
-                _: Zeroizing<String>,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                Box::pin(async { Ok(()) })
-            }
-            fn export_recovery(
-                &self,
-                _: Zeroizing<String>,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                Box::pin(async { Ok(()) })
-            }
-            fn flush_editor(
-                &self,
-                _: SessionId,
-            ) -> BoxFuture<'static, desktop_runtime::Result<()>> {
-                Box::pin(async { Ok(()) })
-            }
-        }
-
-        let (fixture, cx) = summary_fixture(cx, "Initial Title", &["summary"]);
-        let note = fixture.note.clone();
-        let runtime = fixture.runtime.clone();
-        let session_a = fixture.open.summary.id.clone();
-
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let server = rt.block_on(MockServer::start());
-
-        let store = Arc::new(MemoryStore::default());
-        let expiry = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs()
-            + 3600;
-        let session = json!({
-            "access_token": "fixture-token",
-            "refresh_token": "fixture-refresh",
-            "token_type": "bearer",
-            "expires_at": expiry,
-            "expires_in": 3600,
-            "user": {
-                "id": ACCOUNT,
-                "email": "fixture@example.invalid",
-                "is_anonymous": false,
-                "aud": "authenticated",
-                "role": "authenticated",
-                "app_metadata": {},
-                "user_metadata": {},
-                "created_at": "2026-01-01T00:00:00Z"
-            }
-        });
-        futures::executor::block_on(store.write(
-            "fixture:session".into(),
-            Zeroizing::new(session.to_string()),
-        ))
-        .unwrap();
-        let cloud = futures::executor::block_on(CloudServices::new(
-            runtime.clone(),
-            CloudConfig {
-                supabase: server.uri().parse().unwrap(),
-                api: server.uri().parse().unwrap(),
-                web: server.uri().parse().unwrap(),
-                anon_key: "fixture-anon".into(),
-                callback: "anarlog-dev://auth/callback".parse().unwrap(),
-                secrets: SecretNames::Sandbox("fixture".into()),
-                device_fingerprint: "fixture-device".into(),
-                device_name: "Fixture device".into(),
-            },
-            store,
-            Arc::new(NoopHost),
-        ))
-        .unwrap();
-        cx.update(|_, cx| cx.set_global(SharingCloud(cloud)));
-
-        let body_raw = stored_body(&runtime, "summary");
-        let body_val: Value = serde_json::from_str(&body_raw).unwrap();
-        let baseline_hash =
-            crate::product::sharing::comments::hash_share_projection("Initial Title", &body_val);
-        execute(
-            &runtime,
-            "INSERT OR IGNORE INTO workspaces (id, owner_user_id) VALUES (?, ?)",
-            vec![json!(ACCOUNT), json!(ACCOUNT)],
-        );
-        execute(
-            &runtime,
-            "UPDATE sessions SET workspace_id = ?, owner_user_id = ? WHERE id = ?",
-            vec![json!(ACCOUNT), json!(ACCOUNT), json!(session_a.0.as_ref())],
-        );
-        execute(
-            &runtime,
-            "INSERT INTO shared_session_cache
-              (share_id, viewer_user_id, workspace_id, session_id, schema_version, content_revision,
-               title, body_json, attachments_json, capability, manage_access, access_version, web_editable, published_at)
-             VALUES (?, ?, ?, ?, 1, 1, 'Initial Title', ?, '[]', 'editor', 1, 1, 1, '2026-07-21T10:00:00Z')",
-            vec![
-                json!(SHARE),
-                json!(ACCOUNT),
-                json!(ACCOUNT),
-                json!(session_a.0.as_ref()),
-                json!(body_raw),
-            ],
-        );
-        execute(
-            &runtime,
-            "INSERT INTO session_share_sync_state
-               (viewer_user_id, share_id, session_id, acknowledged_content_revision, baseline_source_hash, status, updated_at)
-             VALUES (?, ?, ?, 1, ?, 'clean', '2026-07-21T10:00:00Z')",
-            vec![
-                json!(ACCOUNT),
-                json!(SHARE),
-                json!(session_a.0.as_ref()),
-                json!(baseline_hash),
-            ],
-        );
-
-        let publish_mock = rt.block_on(
-            Mock::given(method("PUT"))
-                .and(path(format!("/sync/shares/{SHARE}/snapshot")))
-                .and(body_partial_json(json!({
-                    "title": "Renamed Shared Title"
-                })))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                    "shareId": SHARE,
-                    "schemaVersion": 1,
-                    "contentRevision": 2,
-                    "title": "Renamed Shared Title",
-                    "body": body_val,
-                    "attachments": [],
-                    "webEditable": true,
-                    "accessVersion": 1,
-                    "publishedAt": "2026-07-21T12:00:00Z"
-                })))
-                .expect(1)
-                .mount_as_scoped(&server),
-        );
-
-        assert!(note.read_with(cx, |n, _| n.share_comments.is_none()));
-
-        note.update(cx, |n, cx| {
-            n.title
-                .update(cx, |t, cx| t.set_text("Renamed Shared Title".into(), cx));
-            n.rename(cx);
-        });
-        settle(cx, |cx| {
-            note.read_with(cx, |n, _| {
-                n.current
-                    .as_ref()
-                    .is_some_and(|s| s.summary.title.as_ref() == "Renamed Shared Title")
-            })
-        });
-
-        let other = futures::executor::block_on(
-            runtime.create_note("Other Note".into()).unwrap().receive(),
-        )
-        .unwrap();
-        note.update(cx, |n, cx| n.open(other.summary.id.clone(), cx));
-        settle(cx, |cx| {
-            note.read_with(cx, |n, _| n.session_id() == Some(&other.summary.id))
-        });
-
-        let deadline = std::time::Instant::now() + Duration::from_secs(4);
-        loop {
-            let rev: i64 = futures::executor::block_on(
-                runtime
-                    .service(|services| async move {
-                        Ok(sqlx::query_scalar(
-                            "SELECT content_revision FROM shared_session_cache WHERE viewer_user_id = ? AND share_id = ?",
-                        )
-                        .bind(ACCOUNT)
-                        .bind(SHARE)
-                        .fetch_one(services.db.pool())
-                        .await
-                        .unwrap())
-                    })
-                    .unwrap()
-                    .receive(),
-            )
-            .unwrap();
-            if rev == 2 {
-                break;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "standalone rename auto-publish did not survive switching notes"
-            );
-            std::thread::sleep(Duration::from_millis(25));
-        }
-        drop(publish_mock);
-    }
-
-    #[test]
-    fn confirm_published_summary_id_matches_editor_attachment_with_distinct_source_id() {
-        const ATT_SHARED: &str = "55555555-5555-4555-8555-555555555555";
-        let sha = "a".repeat(64);
-        let published_body = json!({
-            "type": "doc",
-            "content": [
-                {"type": "paragraph", "content": [{"type": "text", "text": "Shared note"}]},
-                {"type": "image", "attrs": {"sharedAttachmentId": ATT_SHARED}}
-            ]
-        });
-        let local_body = json!({
-            "type": "doc",
-            "content": [
-                {"type": "paragraph", "content": [{"type": "text", "text": "Shared note"}]},
-                {"type": "image", "attrs": {"attachmentId": "diagram.png", "alt": "Architecture", "width": 640}}
-            ]
-        });
-        let cache_row = json!({
-            "share_id": "73d1e15a-9117-4260-8c78-5081a0c5012e",
-            "content_revision": 1,
-            "body_json": published_body.to_string(),
-            "attachments_json": json!([{
-                "id": ATT_SHARED,
-                "filename": "diagram.png",
-                "contentType": "image/png",
-                "sizeBytes": 2048,
-                "sha256": sha
-            }]).to_string()
-        });
-        let summary_rows = vec![json!({
-            "id": "sum-1",
-            "body": local_body.to_string(),
-            "body_format": "prosemirror_json"
-        })];
-        let attachment_rows = vec![json!({
-            "id": "att-row-1",
-            "filename": "diagram.png",
-            "content_type": "image/png",
-            "size_bytes": 2048,
-            "sha256": sha,
-            "source_type": "note_upload",
-            "source_id": "diagram.png",
-            "cloud_sync_enabled": 1,
-            "cloud_object_key": "owner/obj.anb1",
-            "local_availability": "present"
-        })];
-
-        assert_eq!(
-            confirm_published_summary_id(
-                &cache_row,
-                None,
-                &summary_rows,
-                &attachment_rows,
-                None,
-                None
-            ),
-            Some(DocumentId("sum-1".into()))
         );
     }
 
@@ -7795,94 +5660,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn title_saves_after_the_note_is_filed_or_its_recording_notes_the_meeting_app(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        cx.executor().allow_parking();
-        cx.update(crate::ui::theme::UiFonts::init);
-        let directory = tempfile::tempdir().unwrap();
-        let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
-            database: directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        futures::executor::block_on(ready.receive()).unwrap();
-        let session = futures::executor::block_on(
-            runtime
-                .create_note("Untitled note".into())
-                .unwrap()
-                .receive(),
-        )
-        .unwrap();
-        let id = session.summary.id.clone();
-        let (note, cx) =
-            cx.add_window_view(|window, cx| NoteView::new(runtime.clone(), window, cx));
-        note.update(cx, |note, cx| note.show(session, cx));
-        let file = |folder: &str| {
-            std::thread::sleep(Duration::from_millis(2));
-            futures::executor::block_on(super::super::folder_picker::move_notes(
-                &runtime,
-                vec![id.clone()].into(),
-                folder.into(),
-                true,
-            ))
-            .unwrap();
-        };
-        let save = |cx: &mut gpui::VisualTestContext, title: &str| {
-            note.update(cx, |note, cx| {
-                note.edit_title_draft(title.into(), cx);
-                note.rename(cx);
-            });
-            settle(cx, |cx| note.read_with(cx, |note, _| !note.is_renaming()));
-            note.read_with(cx, |note, _| {
-                assert!(!note.rename_state.is_failed(), "{}", note.message)
-            });
-        };
-        let stored = || {
-            let row = &execute(
-                &runtime,
-                "SELECT title, folder_path FROM sessions WHERE id = ?",
-                vec![json!(id.0.as_ref())],
-            )[0];
-            (row["title"].clone(), row["folder_path"].clone())
-        };
-
-        file("Clients");
-        save(cx, "Acme kickoff");
-        assert_eq!(stored(), (json!("Acme kickoff"), json!("Clients")));
-
-        file("Clients/Acme");
-        assert_eq!(stored(), (json!("Acme kickoff"), json!("Clients/Acme")));
-        save(cx, "Acme kickoff review");
-        assert_eq!(
-            stored(),
-            (json!("Acme kickoff review"), json!("Clients/Acme"))
-        );
-
-        std::thread::sleep(Duration::from_millis(2));
-        futures::executor::block_on(
-            crate::meeting::automation::apps::record_source_apps(
-                &runtime,
-                id.clone(),
-                vec![crate::meeting::automation::apps::MicApp::new(
-                    "us.zoom.xos",
-                    "zoom.us",
-                )],
-            )
-            .unwrap()
-            .receive(),
-        )
-        .unwrap();
-        save(cx, "Acme kickoff call");
-        assert_eq!(
-            stored(),
-            (json!("Acme kickoff call"), json!("Clients/Acme"))
-        );
-
-        drop(note);
-        futures::executor::block_on(runtime.shutdown()).unwrap();
-    }
-
-    #[gpui::test]
     fn upload_actions_are_not_offered_while_a_batch_job_runs(cx: &mut gpui::TestAppContext) {
         let directory = tempfile::tempdir().unwrap();
         let (runtime, ready) = RuntimeHandle::start(desktop_runtime::Profile {
@@ -7913,5 +5690,30 @@ mod tests {
             })
             .unwrap();
         futures::executor::block_on(runtime.shutdown()).unwrap();
+    }
+}
+
+/// Formats recording time as `m:ss`, or `h:mm:ss` from one hour.
+fn stopwatch(elapsed: std::time::Duration) -> String {
+    let secs = elapsed.as_secs();
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+#[cfg(test)]
+mod stopwatch_tests {
+    use super::stopwatch;
+    use std::time::Duration;
+
+    #[test]
+    fn formats_minutes_and_hours() {
+        assert_eq!(stopwatch(Duration::from_secs(0)), "0:00");
+        assert_eq!(stopwatch(Duration::from_millis(65_900)), "1:05");
+        assert_eq!(stopwatch(Duration::from_secs(59 * 60 + 59)), "59:59");
+        assert_eq!(stopwatch(Duration::from_secs(3600 + 2 * 60 + 3)), "1:02:03");
     }
 }

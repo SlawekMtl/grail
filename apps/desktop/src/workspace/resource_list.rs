@@ -202,13 +202,7 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> gpui::Svg {
         .text_color(color)
 }
 
-pub fn header_height(cx: &gpui::App) -> gpui::Pixels {
-    if cfg!(target_os = "macos") {
-        crate::zoom::title_bar_height(cx)
-    } else {
-        px(46.)
-    }
-}
+const HEADER_HEIGHT: gpui::Pixels = px(46.);
 
 pub fn sidebar_header(
     id: &'static str,
@@ -219,12 +213,12 @@ pub fn sidebar_header(
 ) -> gpui::Div {
     let go_home = crate::i18n::t_resolved("Go home", cx);
     div()
-        .h(header_height(cx))
+        .h(HEADER_HEIGHT)
         .flex_shrink_0()
         .flex()
         .items_center()
         .pr_2()
-        .pl(crate::zoom::window_controls_gutter(cx) - px(4.))
+        .pl(crate::zoom::WINDOW_CONTROLS_GUTTER - px(4.))
         .child(
             div().flex_shrink_0().flex().items_center().child(
                 ghost_icon_button(id, "ArrowLeft02Icon", colors)
@@ -470,10 +464,8 @@ pub fn native_context_menu<T: 'static>(
     ) else {
         return false;
     };
-    let menu = crate::platform::context_menu::NativeMenu::begin(cx);
     cx.spawn_in(window, async move |this, cx| {
         let choice = chosen.await;
-        drop(menu);
         if let Ok(Some(row)) = choice {
             let _ = this.update_in(cx, |this, window, cx| {
                 if !crate::application::lock::is_gated(cx) {

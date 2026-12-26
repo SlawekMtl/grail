@@ -5,13 +5,13 @@ edition = "2024"
 
 [features]
 default = ["onnx", "128"]
-onnx = ["dep:anlg-onnx"]
+onnx = ["dep:grail-onnx"]
 128 = []
 256 = []
 512 = []
 
 [dependencies]
-anlg-onnx = { workspace = true, optional = true }
+grail-onnx = { workspace = true, optional = true }
 
 realfft = { workspace = true }
 
@@ -19,9 +19,9 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-anlg-audacity = { workspace = true }
-anlg-audio-snapshot = { workspace = true }
-anlg-audio-utils = { workspace = true }
+grail-audacity = { workspace = true }
+grail-audio-snapshot = { workspace = true }
+grail-audio-utils = { workspace = true }
 approx = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 criterion = { workspace = true }

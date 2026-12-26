@@ -19,7 +19,7 @@ pub fn record(base: &Path, takeover: &Takeover) -> std::io::Result<bool> {
         "at": takeover.at,
         "bundle": takeover.bundle,
     });
-    anlg_storage::fs::atomic_write(&path, &content.to_string())?;
+    grail_storage::fs::atomic_write(&path, &content.to_string())?;
     Ok(true)
 }
 

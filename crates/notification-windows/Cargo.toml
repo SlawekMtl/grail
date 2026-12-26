@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-notification-interface = { workspace = true }
+grail-notification-interface = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 indexmap = "2.6"

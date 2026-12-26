@@ -1,4 +1,4 @@
-use anlg_audio_chunking::AudioChunk;
+use grail_audio_chunking::AudioChunk;
 use owhisper_interface::batch_sse::BatchSseMessage;
 use owhisper_interface::progress::{InferencePhase, InferenceProgress};
 use std::sync::{Arc, Mutex};

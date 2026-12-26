@@ -1,4 +1,4 @@
-use anlg_onnx::{
+use grail_onnx::{
     ndarray::{self, Array2, Array3, Axis},
     ort::{self, session::Session, value::TensorRef},
 };
@@ -35,7 +35,7 @@ impl EmbeddingExtractor {
     }
 
     pub fn from_model_bytes(model_bytes: &[u8]) -> Result<Self> {
-        let session = anlg_onnx::load_model_from_bytes_accelerated(model_bytes)?;
+        let session = grail_onnx::load_model_from_bytes_accelerated(model_bytes)?;
         Ok(Self {
             session,
             config: EmbeddingConfig::default(),
@@ -349,6 +349,6 @@ Run with UPDATE_SNAPSHOTS=1 to generate baselines.",
 
     #[test]
     fn snapshot_english_1() {
-        run_snapshot_test(anlg_data::english_1::AUDIO, "embedding_english_1");
+        run_snapshot_test(grail_data::english_1::AUDIO, "embedding_english_1");
     }
 }

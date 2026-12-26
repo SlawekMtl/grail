@@ -201,7 +201,7 @@ mod tests {
             r#"{"schema_version":1,"settings":{"api_key":"secret"}}"#,
             r#"{"schema_version":2,"settings":{}}"#,
             r#"{"schema_version":1,"settings":{"audio_retention":"twoWeeks"}}"#,
-            r#"{"schema_version":1,"settings":{"current_stt_provider":"anarlog"}}"#,
+            r#"{"schema_version":1,"settings":{"current_stt_provider":"grail"}}"#,
             r#"{"schema_version":1,"settings":{"current_llm_provider":"openai"}}"#,
             r#"{"schema_version":1,"settings":{"ai_provider:llm:mistral":{"type":"llm","base_url":"https://api.mistral.ai/v1","api_key":"sk-leak"}}}"#,
             r#"{"schema_version":1,"settings":{"ai_provider:llm:mistral":{"type":"llm","base_url":"http://api.mistral.ai/v1","api_key":""}}}"#,
@@ -277,7 +277,7 @@ mod tests {
             .unwrap();
         };
         write(serde_json::json!({ "stt:custom": stt("https://stt.internal.eu/v1") }));
-        let db = anlg_db_core::Db::connect_local_plain(&dir.path().join("app.db"))
+        let db = grail_db_core::Db::connect_local_plain(&dir.path().join("app.db"))
             .await
             .unwrap();
         crate::prepare_schema(&db).await.unwrap();
@@ -326,7 +326,7 @@ mod tests {
             br#"{"schema_version":1,"settings":{"intelligence_disabled":true,"telemetry_consent":false,"cloud_sync_enabled":false,"audio_retention":"none","ai_provider:llm:custom":{"type":"llm","base_url":"https://llm.internal.eu/v1","api_key":""}}}"#,
         )
         .unwrap();
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         assert!(
             sqlx::query("UPDATE app_settings SET value_json='true' WHERE id='telemetry_consent'")
@@ -367,7 +367,7 @@ mod tests {
             .await
             .unwrap();
         db.pool().close().await;
-        let db = anlg_db_core::Db::connect_local_plain(&path).await.unwrap();
+        let db = grail_db_core::Db::connect_local_plain(&path).await.unwrap();
         crate::prepare_schema(&db).await.unwrap();
         let disabled: String = sqlx::query_scalar(
             "SELECT value_json FROM app_settings WHERE id='intelligence_disabled'",

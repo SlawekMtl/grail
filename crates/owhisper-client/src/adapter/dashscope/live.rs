@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ impl RealtimeSttAdapter for DashScopeAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         DashScopeAdapter::is_supported_languages_live(languages)
@@ -106,7 +106,7 @@ impl RealtimeSttAdapter for DashScopeAdapter {
 
         let json = serde_json::to_string(&session_config).ok()?;
         tracing::debug!(
-            anarlog.payload.size_bytes = json.len() as u64,
+            grail.payload.size_bytes = json.len() as u64,
             "dashscope_session_update_payload"
         );
         Some(Message::Text(json.into()))
@@ -125,7 +125,7 @@ impl RealtimeSttAdapter for DashScopeAdapter {
             Err(_e) => {
                 tracing::warn!(
                     error.type = "invalid_provider_payload",
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "dashscope_json_parse_failed"
                 );
                 return vec![];
@@ -161,14 +161,14 @@ impl RealtimeSttAdapter for DashScopeAdapter {
                 transcript, ..
             } => {
                 tracing::debug!(
-                    anarlog.transcript.char_count = transcript.chars().count() as u64,
+                    grail.transcript.char_count = transcript.chars().count() as u64,
                     "dashscope_transcription_completed"
                 );
                 Self::build_transcript_response(&transcript, true, true)
             }
             DashScopeEvent::ConversationItemInputAudioTranscriptionText { text, .. } => {
                 tracing::debug!(
-                    anarlog.transcript.char_count = text.chars().count() as u64,
+                    grail.transcript.char_count = text.chars().count() as u64,
                     "dashscope_transcription_text"
                 );
                 Self::build_transcript_response(&text, false, false)
@@ -191,7 +191,7 @@ impl RealtimeSttAdapter for DashScopeAdapter {
             }
             DashScopeEvent::Unknown => {
                 tracing::debug!(
-                    anarlog.payload.size_bytes = raw.len() as u64,
+                    grail.payload.size_bytes = raw.len() as u64,
                     "dashscope_unknown_event"
                 );
                 vec![]
@@ -346,7 +346,7 @@ impl DashScopeAdapter {
 
 #[cfg(test)]
 mod tests {
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     use super::DashScopeAdapter;
     use crate::test_utils::{UrlTestCase, run_url_test_cases};

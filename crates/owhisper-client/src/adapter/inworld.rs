@@ -2,7 +2,7 @@ use super::{
     LanguageQuality, LanguageSupport, RealtimeSttAdapter,
     segment::{self, SegmentState},
 };
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use owhisper_interface::{ListenParams, stream::StreamResponse};
 use serde_json::{Value, json};
@@ -15,7 +15,7 @@ pub struct InworldAdapter {
 
 impl InworldAdapter {
     pub fn language_support_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> LanguageSupport {
         let supported = languages.iter().all(|lang| {
@@ -45,7 +45,7 @@ impl RealtimeSttAdapter for InworldAdapter {
     }
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()

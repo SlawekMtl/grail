@@ -1,6 +1,6 @@
 use super::*;
 
-async fn device_of(account: &str) -> anlg_db_core::Db {
+async fn device_of(account: &str) -> grail_db_core::Db {
     let db = test_db().await;
     crate::claim_cloudsync_workspace(db.pool(), account)
         .await
@@ -98,8 +98,8 @@ async fn a_moved_note_leaves_other_devices_and_their_later_edits_become_conflict
 type SealedEdit<'a> = (&'a str, &'a str, &'a str, u64, Option<u64>, Value);
 
 async fn seal_into(
-    db: &anlg_db_core::Db,
-    workspace_keys: &HashMap<String, anlg_e2ee::WorkspaceKeyring>,
+    db: &grail_db_core::Db,
+    workspace_keys: &HashMap<String, grail_e2ee::WorkspaceKeyring>,
     edits: &[SealedEdit<'_>],
 ) {
     let key = workspace_keys["account-a"].active();
@@ -130,7 +130,7 @@ async fn seal_into(
 }
 
 async fn kept_values(
-    db: &anlg_db_core::Db,
+    db: &grail_db_core::Db,
     table: &str,
     row_id: &str,
 ) -> Vec<(String, String, String)> {

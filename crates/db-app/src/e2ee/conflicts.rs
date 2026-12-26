@@ -249,7 +249,7 @@ async fn keep_moved_edit(
     versions.sort_unstable();
     let id = match versions.as_slice() {
         [version] => version.clone(),
-        versions => anlg_e2ee::payload_hash(&versions.join("\n")),
+        versions => grail_e2ee::payload_hash(&versions.join("\n")),
     };
     let kept = record_conflict(
         transaction,

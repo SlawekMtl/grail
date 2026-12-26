@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use owhisper_client::{
-    AdapterKind, AmazonBedrockAdapter, AnarlogAdapter, AquaVoiceAdapter, ArgmaxAdapter,
+    AdapterKind, AmazonBedrockAdapter, GrailAdapter, AquaVoiceAdapter, ArgmaxAdapter,
     AssemblyAIAdapter, AwsTranscribeAdapter, AzureSpeechAdapter, BatchSttAdapter, BatchUploadLimit,
     CartesiaAdapter, CohereAdapter, DeepgramAdapter, ElevenLabsAdapter, FireworksAdapter,
     FishAudioAdapter, GladiaAdapter, GoogleCloudAdapter, GoogleGenerativeAiAdapter, GroqAdapter,
@@ -27,7 +27,7 @@ pub(super) const DIRECT_BATCH_TIMEOUT_FLOOR: Duration = Duration::from_secs(15 *
 pub(super) const DIRECT_BATCH_TIMEOUT_CEILING: Duration = Duration::from_secs(6 * 60 * 60);
 const DIRECT_BATCH_TIMEOUT_BUFFER: Duration = Duration::from_secs(5 * 60);
 const DIRECT_BATCH_AUDIO_DURATION_MULTIPLIER: u32 = 2;
-const ANARLOG_PROXY_MAX_AUDIO_BYTES: u64 = 512 * 1024 * 1024;
+const GRAIL_PROXY_MAX_AUDIO_BYTES: u64 = 512 * 1024 * 1024;
 const RATE_LIMIT_MAX_RETRIES: u32 = 3;
 pub(super) const RATE_LIMIT_BASE_DELAY: Duration = Duration::from_secs(15);
 pub(super) const RATE_LIMIT_MAX_DELAY: Duration = Duration::from_secs(90);
@@ -88,8 +88,8 @@ pub(in crate::batch) async fn run_direct_batch_for_adapter_kind(
     params: BatchParams,
     listen_params: owhisper_interface::ListenParams,
 ) -> crate::Result<BatchRunOutput> {
-    if adapter_kind == AdapterKind::Anarlog {
-        return run_anarlog_batch(params, listen_params).await;
+    if adapter_kind == AdapterKind::Grail {
+        return run_grail_batch(params, listen_params).await;
     }
     if adapter_kind == AdapterKind::GoogleCloud {
         return super::google_cloud::run(params, listen_params).await;
@@ -116,7 +116,7 @@ pub(in crate::batch) async fn run_direct_batch_for_adapter_kind(
         Mistral => MistralAdapter,
         ZoomScribe => ZoomScribeAdapter,
         Meta => MetaAdapter,
-        Anarlog => AnarlogAdapter,
+        Grail => GrailAdapter,
         AquaVoice => AquaVoiceAdapter,
         Cohere => CohereAdapter,
         FishAudio => FishAudioAdapter,
@@ -135,15 +135,15 @@ pub(in crate::batch) async fn run_direct_batch_for_adapter_kind(
     }, unsupported: [DashScope, Nari, Inworld, Gradium, Modulate, Alebex, Nvidia])
 }
 
-async fn run_anarlog_batch(
+async fn run_grail_batch(
     mut params: BatchParams,
     listen_params: owhisper_interface::ListenParams,
 ) -> crate::Result<BatchRunOutput> {
     let upload =
-        prepare_anarlog_batch_upload(&params.file_path, ANARLOG_PROXY_MAX_AUDIO_BYTES).await?;
+        prepare_grail_batch_upload(&params.file_path, GRAIL_PROXY_MAX_AUDIO_BYTES).await?;
     params.file_path = upload.path().to_string_lossy().into_owned();
-    run_direct_batch::<AnarlogAdapter>(
-        &AdapterKind::Anarlog.to_string(),
+    run_direct_batch::<GrailAdapter>(
+        &AdapterKind::Grail.to_string(),
         params,
         listen_params,
         None,
@@ -151,7 +151,7 @@ async fn run_anarlog_batch(
     .await
 }
 
-pub(super) async fn prepare_anarlog_batch_upload(
+pub(super) async fn prepare_grail_batch_upload(
     file_path: &str,
     max_bytes: u64,
 ) -> crate::Result<PreparedBatchUpload> {
@@ -167,7 +167,7 @@ pub(super) async fn prepare_anarlog_batch_upload(
         .is_some_and(|extension| extension.eq_ignore_ascii_case("wav"));
     if !is_wav {
         return Err(crate::BatchFailure::DirectRequestFailed {
-            provider: AdapterKind::Anarlog.to_string(),
+            provider: AdapterKind::Grail.to_string(),
             kind: crate::BatchFailureKind::InputTooLarge,
             message:
                 "This recording is too large for cloud transcription. Convert it to MP3 and try again."
@@ -183,7 +183,7 @@ pub(super) async fn prepare_anarlog_batch_upload(
                 "large_batch_audio_temp_dir_failed"
             );
             crate::BatchFailure::DirectRequestFailed {
-                provider: AdapterKind::Anarlog.to_string(),
+                provider: AdapterKind::Grail.to_string(),
                 kind: crate::BatchFailureKind::Internal,
                 message: "Grail couldn't prepare this large recording for transcription."
                     .to_string(),
@@ -192,7 +192,7 @@ pub(super) async fn prepare_anarlog_batch_upload(
     let encoded_path = temp_dir.path().join("audio.mp3");
     let encode_source = source_path.clone();
     let encode_target = encoded_path.clone();
-    tokio::task::spawn_blocking(move || anlg_mp3::encode_wav(&encode_source, &encode_target))
+    tokio::task::spawn_blocking(move || grail_mp3::encode_wav(&encode_source, &encode_target))
         .await
         .map_err(|_error| {
             tracing::warn!(
@@ -200,7 +200,7 @@ pub(super) async fn prepare_anarlog_batch_upload(
                 "large_batch_audio_encode_task_failed"
             );
             crate::BatchFailure::DirectRequestFailed {
-                provider: AdapterKind::Anarlog.to_string(),
+                provider: AdapterKind::Grail.to_string(),
                 kind: crate::BatchFailureKind::Internal,
                 message: "Grail couldn't prepare this large recording for transcription."
                     .to_string(),
@@ -212,7 +212,7 @@ pub(super) async fn prepare_anarlog_batch_upload(
                 "large_batch_audio_encode_failed"
             );
             crate::BatchFailure::DirectRequestFailed {
-                provider: AdapterKind::Anarlog.to_string(),
+                provider: AdapterKind::Grail.to_string(),
                 kind: crate::BatchFailureKind::Internal,
                 message: "Grail couldn't prepare this large recording for transcription."
                     .to_string(),
@@ -222,7 +222,7 @@ pub(super) async fn prepare_anarlog_batch_upload(
     let encoded_size = tokio::fs::metadata(&encoded_path).await?.len();
     if encoded_size > max_bytes {
         return Err(crate::BatchFailure::DirectRequestFailed {
-            provider: AdapterKind::Anarlog.to_string(),
+            provider: AdapterKind::Grail.to_string(),
             kind: crate::BatchFailureKind::InputTooLarge,
             message:
                 "This recording is too large for cloud transcription. Split it into smaller files and try again."
@@ -311,7 +311,7 @@ pub(super) async fn run_channel_split_batch<A: BatchSttAdapter>(
         if is_cancelled() {
             return Err(super::local::LOCAL_BATCH_CANCELLED.to_string());
         }
-        let source = anlg_audio_utils::source_from_path(&source_path).map_err(|e| e.to_string())?;
+        let source = grail_audio_utils::source_from_path(&source_path).map_err(|e| e.to_string())?;
         super::resample_audio_to_channel_files_with(
             &source_path,
             source,
@@ -642,7 +642,7 @@ pub(super) async fn run_direct_batch_with_timeout<A: BatchSttAdapter>(
             .api_base(params.base_url.clone())
             .api_key(params.api_key.clone())
             .params(listen_params.clone())
-            .request_headers(anlg_host::usage_data_headers)
+            .request_headers(grail_host::usage_data_headers)
             .build();
 
         tracing::debug!("transcribing file");
@@ -733,7 +733,7 @@ async fn transcribe_with_compression_retry<A: BatchSttAdapter>(
         .api_base(params.base_url.clone())
         .api_key(params.api_key.clone())
         .params(retry_params)
-        .request_headers(anlg_host::usage_data_headers)
+        .request_headers(grail_host::usage_data_headers)
         .build();
     let mut responses = Vec::with_capacity(compressed.paths().len());
     for path in compressed.paths() {

@@ -44,8 +44,6 @@ import {
   UserGroupIcon,
   UserIcon,
   Video01Icon,
-  VolumeHighIcon,
-  VolumeXIcon,
   XIcon,
 } from "@hugeicons/core-free-icons";
 import { writeFileSync } from "node:fs";
@@ -102,8 +100,6 @@ for (const [name, data] of Object.entries({
   UserGroupIcon,
   UserIcon,
   Video01Icon,
-  VolumeHighIcon,
-  VolumeXIcon,
   XIcon,
 })) {
   const elements = data

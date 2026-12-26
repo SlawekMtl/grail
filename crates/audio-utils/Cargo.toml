@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-audio-interface = { workspace = true }
-anlg-audio-mime = { workspace = true }
-anlg-resampler = { workspace = true }
+grail-audio-interface = { workspace = true }
+grail-audio-mime = { workspace = true }
+grail-resampler = { workspace = true }
 audioadapter-buffers = "2.0"
 bytes = { workspace = true }
 futures-util = { workspace = true }
@@ -19,4 +19,4 @@ rubato = "1.0.1"
 vorbis_rs = { workspace = true }
 
 [dev-dependencies]
-anlg-data = { workspace = true }
+grail-data = { workspace = true }

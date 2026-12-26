@@ -82,7 +82,7 @@ pub fn remove_auth_from_store_json(store_json_path: &Path) -> std::io::Result<()
         return Ok(());
     }
 
-    anlg_storage::fs::atomic_write(
+    grail_storage::fs::atomic_write(
         store_json_path,
         &serde_json::to_string(&store).map_err(invalid_data)?,
     )
@@ -128,8 +128,8 @@ fn migrate_from_store_json(store_json_path: &Path, auth_path: &Path) -> std::io:
 
     let _: HashMap<String, String> = serde_json::from_str(&auth_str).map_err(invalid_data)?;
 
-    anlg_storage::fs::atomic_write(auth_path, &auth_str)?;
-    anlg_storage::fs::atomic_write(
+    grail_storage::fs::atomic_write(auth_path, &auth_str)?;
+    grail_storage::fs::atomic_write(
         store_json_path,
         &serde_json::to_string(&store).map_err(invalid_data)?,
     )?;
@@ -166,23 +166,23 @@ mod test {
         for (channel, current, legacy) in [
             (
                 crate::Channel::Dev,
-                "com.hyprnote.dev/auth.json",
-                "com.hyprnote.dev/auth.json",
+                "com.grail.dev/auth.json",
+                "com.grail.dev/auth.json",
             ),
             (
                 crate::Channel::Staging,
-                "com.hyprnote.staging/auth.json",
-                "com.hyprnote.staging/auth.json",
+                "com.grail.staging/auth.json",
+                "com.grail.staging/auth.json",
             ),
             (
                 crate::Channel::Nightly,
-                "com.hyprnote.nightly/auth.json",
-                "com.hyprnote.nightly/auth.json",
+                "com.grail.nightly/auth.json",
+                "com.grail.nightly/auth.json",
             ),
             (
                 crate::Channel::Stable,
-                "com.hyprnote.stable/auth.json",
-                "anarlog/auth.json",
+                "com.grail.stable/auth.json",
+                "grail/auth.json",
             ),
         ] {
             let locations = Locations::resolve_in(
@@ -199,7 +199,7 @@ mod test {
                 paths.legacy.with_file_name("store.json")
             );
             assert_eq!(
-                anlg_storage::windows_auth::secure_path(&paths.current),
+                grail_storage::windows_auth::secure_path(&paths.current),
                 paths.current.with_file_name("auth.dpapi")
             );
             assert_eq!(
@@ -217,7 +217,7 @@ mod test {
         let new_auth_path = temp
             .path()
             .join("nested")
-            .join("com.hyprnote.stable")
+            .join("com.grail.stable")
             .join(FILENAME);
 
         std::fs::create_dir_all(legacy_auth_path.parent().unwrap()).unwrap();
@@ -237,7 +237,7 @@ mod test {
         let temp = tempdir().unwrap();
         let legacy_auth_path = temp.path().join("hyprnote").join(FILENAME);
         let legacy_store_json_path = temp.path().join("hyprnote").join("store.json");
-        let new_auth_path = temp.path().join("com.hyprnote.stable").join(FILENAME);
+        let new_auth_path = temp.path().join("com.grail.stable").join(FILENAME);
 
         std::fs::create_dir_all(legacy_auth_path.parent().unwrap()).unwrap();
         std::fs::create_dir_all(new_auth_path.parent().unwrap()).unwrap();
@@ -258,7 +258,7 @@ mod test {
         let temp = tempdir().unwrap();
         let legacy_auth_path = temp.path().join("hyprnote").join(FILENAME);
         let legacy_store_json_path = temp.path().join("hyprnote").join("store.json");
-        let new_auth_path = temp.path().join("com.hyprnote.stable").join(FILENAME);
+        let new_auth_path = temp.path().join("com.grail.stable").join(FILENAME);
 
         std::fs::create_dir_all(new_auth_path.parent().unwrap()).unwrap();
         std::fs::create_dir_all(legacy_store_json_path.parent().unwrap()).unwrap();
@@ -278,7 +278,7 @@ mod test {
         let temp = tempdir().unwrap();
         let legacy_auth_path = temp.path().join("hyprnote").join(FILENAME);
         let legacy_store_json_path = temp.path().join("hyprnote").join("store.json");
-        let new_auth_path = temp.path().join("com.hyprnote.stable").join(FILENAME);
+        let new_auth_path = temp.path().join("com.grail.stable").join(FILENAME);
 
         std::fs::create_dir_all(legacy_store_json_path.parent().unwrap()).unwrap();
         std::fs::write(
@@ -311,8 +311,8 @@ mod test {
         let temp = tempdir().unwrap();
         let legacy_auth_path = temp.path().join("hyprnote").join(FILENAME);
         let legacy_store_json_path = temp.path().join("hyprnote").join("store.json");
-        let stable_auth_path = temp.path().join("com.hyprnote.stable").join(FILENAME);
-        let nightly_auth_path = temp.path().join("com.hyprnote.nightly").join(FILENAME);
+        let stable_auth_path = temp.path().join("com.grail.stable").join(FILENAME);
+        let nightly_auth_path = temp.path().join("com.grail.nightly").join(FILENAME);
 
         std::fs::create_dir_all(legacy_auth_path.parent().unwrap()).unwrap();
         std::fs::write(&legacy_auth_path, auth_json("legacy-token")).unwrap();
@@ -339,7 +339,7 @@ mod test {
         let temp = tempdir().unwrap();
         let legacy_auth_path = temp.path().join("hyprnote").join(FILENAME);
         let legacy_store_json_path = temp.path().join("hyprnote").join("store.json");
-        let new_auth_path = temp.path().join("com.hyprnote.stable").join(FILENAME);
+        let new_auth_path = temp.path().join("com.grail.stable").join(FILENAME);
 
         std::fs::create_dir_all(legacy_store_json_path.parent().unwrap()).unwrap();
         std::fs::write(&legacy_store_json_path, "{ invalid json").unwrap();
@@ -360,7 +360,7 @@ mod test {
         let temp = tempdir().unwrap();
         let legacy_auth_path = temp.path().join("hyprnote").join(FILENAME);
         let legacy_store_json_path = temp.path().join("hyprnote").join("store.json");
-        let new_auth_path = temp.path().join("com.hyprnote.stable").join(FILENAME);
+        let new_auth_path = temp.path().join("com.grail.stable").join(FILENAME);
 
         std::fs::create_dir_all(legacy_auth_path.parent().unwrap()).unwrap();
         std::fs::create_dir_all(&new_auth_path).unwrap();
@@ -396,11 +396,11 @@ mod test {
 
     #[test]
     fn cli_fallback_is_distinct_from_legacy_plaintext_auth() {
-        let auth_path = Path::new("/data/com.hyprnote.stable/auth.json");
+        let auth_path = Path::new("/data/com.grail.stable/auth.json");
 
         assert_eq!(
             cli_fallback_path(auth_path),
-            Path::new("/data/com.hyprnote.stable/auth.cli.json")
+            Path::new("/data/com.grail.stable/auth.cli.json")
         );
     }
 

@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use anlg_listener_core::LiveTranscriptSegment;
-use anlg_transcript::{ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment};
+use grail_listener_core::LiveTranscriptSegment;
+use grail_transcript::{ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment};
 use gpui::{
     Context, Entity, EventEmitter, ListAlignment, ListState, Render, SharedString, Subscription,
     Window, div, list, prelude::*, px,
@@ -308,8 +308,8 @@ impl Render for TranscriptView {
 mod tests {
     use std::sync::Arc;
 
-    use anlg_listener_core::LiveTranscriptSegment;
-    use anlg_transcript::{
+    use grail_listener_core::LiveTranscriptSegment;
+    use grail_transcript::{
         ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment, SegmentKey, SegmentWord,
     };
     use gpui::AppContext;

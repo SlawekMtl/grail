@@ -7,11 +7,11 @@ use std::{
     task::{Context, Poll},
 };
 
-use anlg_audio_chunking::{SpeechChunkExt, SpeechChunkingConfig};
-use anlg_audio_interface::AsyncSource;
-use anlg_model_manager::{ModelManager, ModelManagerBuilder};
-use anlg_transcribe_core::TARGET_SAMPLE_RATE;
-use anlg_ws_utils::ConnectionManager;
+use grail_audio_chunking::{SpeechChunkExt, SpeechChunkingConfig};
+use grail_audio_interface::AsyncSource;
+use grail_model_manager::{ModelManager, ModelManagerBuilder};
+use grail_transcribe_core::TARGET_SAMPLE_RATE;
+use grail_ws_utils::ConnectionManager;
 use axum::{
     body::Body,
     extract::{FromRequestParts, ws::WebSocketUpgrade},
@@ -41,7 +41,7 @@ const MAX_WEBSOCKET_CHANNELS: usize = 2;
 #[derive(Clone)]
 pub struct TranscribeService {
     model_path: PathBuf,
-    manager: ModelManager<anlg_whisper_local::LoadedWhisper>,
+    manager: ModelManager<grail_whisper_local::LoadedWhisper>,
     connection_manager: ConnectionManager,
     batch_admission: Arc<Semaphore>,
 }
@@ -249,13 +249,13 @@ async fn handle_websocket(
     params: ListenParams,
     total_channels: usize,
     metadata: owhisper_interface::stream::Metadata,
-    guard: anlg_ws_utils::ConnectionGuard,
-    model: Arc<anlg_whisper_local::LoadedWhisper>,
-    manager: ModelManager<anlg_whisper_local::LoadedWhisper>,
+    guard: grail_ws_utils::ConnectionGuard,
+    model: Arc<grail_whisper_local::LoadedWhisper>,
+    manager: ModelManager<grail_whisper_local::LoadedWhisper>,
 ) {
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let redemption_time = redemption_time(&params);
-    let languages: Vec<anlg_whisper::Language> = params
+    let languages: Vec<grail_whisper::Language> = params
         .languages
         .iter()
         .filter_map(|lang| lang.clone().try_into().ok())
@@ -377,7 +377,7 @@ async fn handle_websocket(
                                         break;
                                     }
                                 } else {
-                                    let mixed = anlg_audio_utils::mix_audio_f32(&ch0, &ch1);
+                                    let mixed = grail_audio_utils::mix_audio_f32(&ch0, &ch1);
                                     channel_audio_durations[0] += mixed.len() as f64 / TARGET_SAMPLE_RATE as f64;
                                     if !mixed.is_empty() && audio_txs[0].send(mixed).await.is_err() {
                                         send_ws_best_effort(
@@ -453,8 +453,8 @@ type TranscriptionStream =
 #[allow(clippy::type_complexity)]
 fn build_transcription_streams(
     total_channels: usize,
-    loaded_model: &anlg_whisper_local::LoadedWhisper,
-    languages: &[anlg_whisper::Language],
+    loaded_model: &grail_whisper_local::LoadedWhisper,
+    languages: &[grail_whisper::Language],
     redemption_time: std::time::Duration,
 ) -> Result<
     (
@@ -526,12 +526,12 @@ impl AsyncSource for ChannelAudioSource {
 struct TranscribeChannelStream<S> {
     channel_idx: usize,
     chunk_stream: S,
-    model: anlg_whisper_local::Whisper,
+    model: grail_whisper_local::Whisper,
     pending: VecDeque<crate::service::Segment>,
 }
 
 impl<S> TranscribeChannelStream<S> {
-    fn new(channel_idx: usize, chunk_stream: S, model: anlg_whisper_local::Whisper) -> Self {
+    fn new(channel_idx: usize, chunk_stream: S, model: grail_whisper_local::Whisper) -> Self {
         Self {
             channel_idx,
             chunk_stream,
@@ -543,7 +543,7 @@ impl<S> TranscribeChannelStream<S> {
 
 impl<S> Stream for TranscribeChannelStream<S>
 where
-    S: Stream<Item = Result<anlg_audio_chunking::AudioChunk, anlg_audio_chunking::Error>> + Unpin,
+    S: Stream<Item = Result<grail_audio_chunking::AudioChunk, grail_audio_chunking::Error>> + Unpin,
 {
     type Item = Result<(usize, crate::service::Segment), crate::Error>;
 

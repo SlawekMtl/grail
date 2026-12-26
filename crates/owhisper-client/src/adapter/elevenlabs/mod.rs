@@ -344,19 +344,19 @@ impl ElevenLabsAdapter {
         parse_speaker_id(resolved).and_then(|id| i32::try_from(id).ok())
     }
 
-    pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_live(languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::min(languages.iter().map(language::single_language_support))
     }
 
-    pub fn language_support_batch(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(languages: &[grail_language::Language]) -> LanguageSupport {
         Self::language_support_live(languages)
     }
 
-    pub fn is_supported_languages_live(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_live(languages: &[grail_language::Language]) -> bool {
         Self::language_support_live(languages).is_supported()
     }
 
-    pub fn is_supported_languages_batch(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_batch(languages: &[grail_language::Language]) -> bool {
         Self::language_support_batch(languages).is_supported()
     }
 

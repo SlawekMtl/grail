@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anlg_aec::AEC;
+use grail_aec::AEC;
 
 use crate::capture::{AecReferenceAligner, build_aec, process_aec};
 
@@ -68,8 +68,8 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use anlg_audio::CaptureEvent;
-    use anlg_audio::meeting::CaptureIdentity;
+    use grail_audio::CaptureEvent;
+    use grail_audio::meeting::CaptureIdentity;
 
     use super::EchoCanceller;
     use crate::native_meeting::convert::Converter;
@@ -80,7 +80,7 @@ mod tests {
 
     const IN_RATE: usize = 48_000;
     const OUT_RATE: usize = 16_000;
-    const AEC_LATENCY: usize = anlg_aec::BLOCK_SIZE - anlg_aec::BLOCK_SHIFT;
+    const AEC_LATENCY: usize = grail_aec::BLOCK_SIZE - grail_aec::BLOCK_SHIFT;
 
     fn speech(path: &str, offset_seconds: usize, seconds: usize, rms_db: f32) -> Vec<f32> {
         let mut reader = hound::WavReader::open(path).unwrap();
@@ -267,9 +267,9 @@ mod tests {
 
     #[test]
     fn a_raw_microphone_on_speakers_has_the_calls_echo_cancelled_on_its_own_clock() {
-        let mut far = speech(anlg_data::english_1::AUDIO_PATH, 15, 14, -20.0);
+        let mut far = speech(grail_data::english_1::AUDIO_PATH, 15, 14, -20.0);
         silence(&mut far, 6.0, 10.0);
-        let mut near = speech(anlg_data::english_2::AUDIO_PATH, 7, 14, -26.0);
+        let mut near = speech(grail_data::english_2::AUDIO_PATH, 7, 14, -26.0);
         silence(&mut near, 0.0, 6.5);
         let echo = room_echo(&far, 48);
         let floor = noise(far.len(), -70.0);
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn a_late_speaker_route_is_cancelled_once_its_lag_locks() {
-        let far = speech(anlg_data::english_1::AUDIO_PATH, 15, 8, -20.0);
+        let far = speech(grail_data::english_1::AUDIO_PATH, 15, 8, -20.0);
         let echo = room_echo(&far, 250);
         let floor = noise(far.len(), -70.0);
         let mic: Vec<f32> = (0..far.len()).map(|n| echo[n] + floor[n]).collect();
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn only_a_raw_microphone_the_listener_wants_cancelled_is_cancelled() {
-        let far = speech(anlg_data::english_1::AUDIO_PATH, 15, 2, -20.0);
+        let far = speech(grail_data::english_1::AUDIO_PATH, 15, 2, -20.0);
         let mic = room_echo(&far, 48);
 
         let wanted = Arc::new(AtomicBool::new(true));

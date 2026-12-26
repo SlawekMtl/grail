@@ -10,9 +10,9 @@ pub(crate) const API_VERSION: &str = "2026-03-01";
 pub struct CartesiaAdapter;
 
 impl CartesiaAdapter {
-    pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_live(languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::min(languages.iter().map(|language| {
-            if language.iso639() == anlg_language::ISO639::En {
+            if language.iso639() == grail_language::ISO639::En {
                 LanguageSupport::Supported {
                     quality: LanguageQuality::NoData,
                 }
@@ -22,7 +22,7 @@ impl CartesiaAdapter {
         }))
     }
 
-    pub fn language_support_batch(languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::min(languages.iter().map(|language| {
             if BATCH_LANGUAGE_CODES.contains(&batch_language_code(language)) {
                 LanguageSupport::Supported {
@@ -34,11 +34,11 @@ impl CartesiaAdapter {
         }))
     }
 
-    pub fn is_supported_languages_batch(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_batch(languages: &[grail_language::Language]) -> bool {
         Self::language_support_batch(languages).is_supported()
     }
 
-    pub fn is_supported_languages_live(languages: &[anlg_language::Language]) -> bool {
+    pub fn is_supported_languages_live(languages: &[grail_language::Language]) -> bool {
         Self::language_support_live(languages).is_supported()
     }
 
@@ -68,9 +68,9 @@ const BATCH_LANGUAGE_CODES: &[&str] = &[
     "vi", "yi", "yo", "zh",
 ];
 
-fn batch_language_code(language: &anlg_language::Language) -> &str {
+fn batch_language_code(language: &grail_language::Language) -> &str {
     match language.iso639() {
-        anlg_language::ISO639::Jv => "jw",
+        grail_language::ISO639::Jv => "jw",
         _ => language.iso639().code(),
     }
 }
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn batch_supports_the_javanese_provider_code() {
-        let javanese = anlg_language::Language::new(anlg_language::ISO639::Jv);
+        let javanese = grail_language::Language::new(grail_language::ISO639::Jv);
 
         assert_eq!(batch_language_code(&javanese), "jw");
         assert!(CartesiaAdapter::is_supported_languages_batch(&[javanese]));

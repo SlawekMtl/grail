@@ -2,7 +2,7 @@ use super::{
     LanguageQuality, LanguageSupport, RealtimeSttAdapter,
     segment::{self, SegmentState},
 };
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use owhisper_interface::{ListenParams, stream::StreamResponse};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
@@ -15,7 +15,7 @@ pub struct ModulateAdapter {
 }
 impl ModulateAdapter {
     pub fn language_support_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         let codes: &[&str] = if model == Some(ENGLISH) {
@@ -47,7 +47,7 @@ impl RealtimeSttAdapter for ModulateAdapter {
     }
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()

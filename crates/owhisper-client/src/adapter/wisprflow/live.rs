@@ -1,4 +1,4 @@
-use anlg_ws_client::client::Message;
+use grail_ws_client::client::Message;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use owhisper_interface::{
     ListenParams,
@@ -30,7 +30,7 @@ impl RealtimeSttAdapter for WisprFlowAdapter {
     fn required_sample_rate(&self) -> Option<u32> {
         Some(16_000)
     }
-    fn is_supported_languages(&self, _: &[anlg_language::Language], _: Option<&str>) -> bool {
+    fn is_supported_languages(&self, _: &[grail_language::Language], _: Option<&str>) -> bool {
         true
     }
     fn supports_native_multichannel(&self) -> bool {

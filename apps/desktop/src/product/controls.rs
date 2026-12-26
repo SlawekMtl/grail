@@ -210,17 +210,6 @@ pub fn lock_banner(text: impl Into<SharedString>, colors: &Theme) -> Stateful<Di
         .child(div().flex_1().min_w_0().child(text))
 }
 
-pub fn nested(colors: &Theme) -> Div {
-    div()
-        .ml_3()
-        .pl_4()
-        .border_l_2()
-        .border_color(colors.muted)
-        .flex()
-        .flex_col()
-        .gap_4()
-}
-
 const DISCLOSURE_ICON_SIZE: f32 = 14.;
 const DISCLOSURE_GAP: f32 = 6.;
 

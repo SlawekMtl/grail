@@ -13,7 +13,7 @@ const DEFAULT_BASE_URL: &str = "https://api.pyannote.ai";
 
 impl PyannoteAdapter {
     pub fn language_support_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         if languages.is_empty() {
@@ -42,7 +42,7 @@ impl PyannoteAdapter {
         }
     }
 
-    pub fn find_model(languages: &[anlg_language::Language]) -> Option<PyannoteTranscriptionModel> {
+    pub fn find_model(languages: &[grail_language::Language]) -> Option<PyannoteTranscriptionModel> {
         TRANSCRIPTION_MODELS
             .iter()
             .find(|model| languages.iter().all(|lang| model.supports_language(lang)))
@@ -71,7 +71,7 @@ impl PyannoteAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_language::{ISO639, Language};
+    use grail_language::{ISO639, Language};
 
     #[test]
     fn test_batch_api_url() {

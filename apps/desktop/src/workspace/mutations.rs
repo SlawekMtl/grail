@@ -1,5 +1,5 @@
-use anlg_db_execute::{DbExecutor, TransactionStatement};
 use desktop_runtime::{Result, ServiceError};
+use grail_db_execute::{DbExecutor, TransactionStatement};
 use serde_json::Value;
 
 pub(super) const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -29,26 +29,9 @@ pub(super) async fn transaction(
         .await
         .map(|_| ())
         .map_err(|error| match error {
-            anlg_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
+            grail_db_execute::Error::UnexpectedRowsAffected { .. } => ServiceError::Conflict,
             error => failure(error),
         })
-}
-
-pub(super) fn cas(base: &Value) -> Result<(String, Vec<Value>)> {
-    let base = base.as_object().ok_or(ServiceError::Conflict)?;
-    let mut clauses = Vec::new();
-    let mut params = Vec::new();
-    for (key, value) in base {
-        if !key
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        {
-            return Err(failure("Invalid stored column"));
-        }
-        clauses.push(format!("{key} IS ?"));
-        params.push(value.clone());
-    }
-    Ok((clauses.join(" AND "), params))
 }
 
 pub fn decode_json_text(text: &str) -> Result<Value> {

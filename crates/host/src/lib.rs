@@ -66,7 +66,7 @@ pub fn set_usage_data_shared(shared: bool) {
 }
 
 pub fn usage_data_header() -> Option<(&'static str, &'static str)> {
-    (!USAGE_DATA_SHARED.load(Ordering::SeqCst)).then_some(("x-anarlog-usage-data", "off"))
+    (!USAGE_DATA_SHARED.load(Ordering::SeqCst)).then_some(("x-grail-usage-data", "off"))
 }
 
 pub fn set_first_party_api(api: &str) {
@@ -131,7 +131,7 @@ mod tests {
     fn usage_data_header_reaches_only_the_configured_api_origin() {
         let headers = |destination: &str| usage_data_headers(&destination.parse().unwrap());
         let off = Some(vec![(
-            "x-anarlog-usage-data".to_string(),
+            "x-grail-usage-data".to_string(),
             "off".to_string(),
         )]);
         set_first_party_api("https://api.anarlog.so");

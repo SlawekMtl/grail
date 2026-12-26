@@ -22,7 +22,7 @@ impl ScalewayAdapter {
                 .is_some_and(|project| uuid::Uuid::try_parse(project).is_ok())
     }
 
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -36,7 +36,7 @@ impl BatchSttAdapter for ScalewayAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -114,8 +114,8 @@ impl ScalewayAdapter {
             let duration = response.metadata["duration"].as_f64();
             #[cfg(feature = "local")]
             let duration = duration.or_else(|| {
-                use anlg_audio_utils::Source;
-                anlg_audio_utils::source_from_path(path)
+                use grail_audio_utils::Source;
+                grail_audio_utils::source_from_path(path)
                     .ok()?
                     .total_duration()
                     .map(|duration| duration.as_secs_f64())
@@ -183,7 +183,7 @@ mod tests {
             &server.uri(),
             "test-key",
             &ListenParams::default(),
-            Path::new(anlg_data::english_1::AUDIO_PATH),
+            Path::new(grail_data::english_1::AUDIO_PATH),
         )
         .await
         .unwrap_err();
@@ -217,7 +217,7 @@ mod tests {
             &server.uri(),
             "test-key",
             &ListenParams::default(),
-            Path::new(anlg_data::english_1::AUDIO_PATH),
+            Path::new(grail_data::english_1::AUDIO_PATH),
         )
         .await
         .unwrap();
@@ -266,7 +266,7 @@ mod tests {
             .await;
         let params = ListenParams {
             model: Some("whisper-large-v3".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             keywords: vec!["Grail".to_string(), "Scaleway".to_string()],
             ..Default::default()
         };
@@ -276,7 +276,7 @@ mod tests {
             &server.uri(),
             "test-key",
             &params,
-            Path::new(anlg_data::english_1::AUDIO_PATH),
+            Path::new(grail_data::english_1::AUDIO_PATH),
         )
         .await
         .unwrap();
@@ -287,7 +287,7 @@ mod tests {
         assert!(body.contains("verbose_json"));
         assert!(!body.contains("name=\"timestamp_granularities[]\""));
         assert!(body.contains("name=\"language\""));
-        assert!(body.contains("name=\"prompt\"\r\n\r\nAnarlog, Scaleway"));
+        assert!(body.contains("name=\"prompt\"\r\n\r\nGrail, Scaleway"));
 
         assert_eq!(
             response.metadata["timing_source"],

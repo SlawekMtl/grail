@@ -116,8 +116,6 @@ impl ServiceView {
                 .unwrap_or(false);
             let interval = match surface {
                 Surface::Permissions | Surface::Models => Some(Duration::from_secs(1)),
-                Surface::CloudSync => Some(Duration::from_secs(10)),
-                Surface::Imports | Surface::Calendar => Some(Duration::from_secs(2)),
                 _ => None,
             };
             if should_poll && let Some(interval) = interval {
@@ -229,13 +227,6 @@ impl ServiceView {
             })
             .collect();
         let submitted = fields.clone();
-        let clears_identity = operation.action.clears_identity();
-        if clears_identity {
-            self.panel = None;
-            self.inputs.clear();
-            self.scope = Scope::default();
-            cx.emit(Scope::default());
-        }
         self.confirmation = None;
         self.status = format!("{}…", operation.label);
         let services = self.services.clone();
@@ -250,12 +241,7 @@ impl ServiceView {
         cx.spawn(async move |this, cx| {
             let result = worker.await;
             let _ = this.update(cx, |this, cx| {
-                let completion_scope = if clears_identity && this.scope == Scope::default() {
-                    &request.scope
-                } else {
-                    &this.scope
-                };
-                if !this.gate.finish(&request, completion_scope) {
+                if !this.gate.finish(&request, &this.scope) {
                     return;
                 }
                 match result {
@@ -269,15 +255,6 @@ impl ServiceView {
                         }
                         match outcome {
                             Outcome::Refresh => this.reload(cx),
-                            Outcome::OpenSession(id) => cx.emit(ProductEvent::OpenSession(id)),
-                            Outcome::IdentityChanged(scope) => {
-                                if clears_identity && scope.account_id.is_some() {
-                                    this.status = "Identity-clearing operation returned an authenticated identity.".into();
-                                    cx.emit(ProductEvent::Failed(ServiceError::Conflict));
-                                } else {
-                                    this.change_scope(scope, cx);
-                                }
-                            }
                         }
                     }
                     Err(error) => {

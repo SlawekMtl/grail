@@ -11,7 +11,7 @@ pub struct GladiaAdapter;
 
 impl GladiaAdapter {
     pub fn language_support_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         if model == Some("solaria-3") {
@@ -22,7 +22,7 @@ impl GladiaAdapter {
     }
 
     pub fn language_support_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> LanguageSupport {
         if model == Some("solaria-3") && languages.len() != 1 {
@@ -39,14 +39,14 @@ impl GladiaAdapter {
     }
 
     pub fn is_supported_languages_live(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_live(languages, model).is_supported()
     }
 
     pub fn is_supported_languages_batch(
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages, model).is_supported()
@@ -105,7 +105,7 @@ pub(super) fn documented_language_codes() -> &'static [&'static str] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_language::ISO639;
+    use grail_language::ISO639;
 
     #[test]
     fn test_build_ws_url_from_base() {
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn javanese_uses_the_provider_language_code() {
-        let javanese = anlg_language::Language::new(ISO639::Jv);
+        let javanese = grail_language::Language::new(ISO639::Jv);
 
         assert_eq!(language::provider_code(&javanese), "jw");
         assert!(GladiaAdapter::is_supported_languages_live(
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn solaria_3_is_batch_only_and_requires_one_supported_language() {
         let supported = [ISO639::En, ISO639::Fr, ISO639::De, ISO639::Es, ISO639::It]
-            .map(anlg_language::Language::new);
+            .map(grail_language::Language::new);
 
         for language in &supported {
             assert!(
@@ -206,7 +206,7 @@ mod tests {
         );
         assert!(
             !GladiaAdapter::language_support_batch(
-                &[anlg_language::Language::new(ISO639::Ja)],
+                &[grail_language::Language::new(ISO639::Ja)],
                 Some("solaria-3"),
             )
             .is_supported()

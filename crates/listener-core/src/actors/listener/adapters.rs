@@ -1,16 +1,15 @@
-use std::str::FromStr;
 use std::time::{Duration, UNIX_EPOCH};
 
 use bytes::Bytes;
 use ractor::{ActorProcessingErr, ActorRef};
 
 use owhisper_client::{
-    AdapterKind, AlebexAdapter, AnarlogAdapter, ArgmaxAdapter, AssemblyAIAdapter, CartesiaAdapter,
+    AdapterKind, AlebexAdapter, ArgmaxAdapter, AssemblyAIAdapter, CartesiaAdapter,
     DashScopeAdapter, DashScopeStreamingAdapter, DeepgramAdapter, DeepgramFluxAdapter,
     ElevenLabsAdapter, FireworksAdapter, GladiaAdapter, GoogleGenerativeAiAdapter, GradiumAdapter,
-    InworldAdapter, MetaAdapter, MistralAdapter, ModulateAdapter, NariAdapter, NvidiaAdapter,
-    OpenAIAdapter, RealtimeSttAdapter, SmallestAIAdapter, SonioxAdapter, WisprFlowAdapter,
-    XaiAdapter, anlg_ws_client,
+    GrailAdapter, InworldAdapter, MetaAdapter, MistralAdapter, ModulateAdapter, NariAdapter,
+    NvidiaAdapter, OpenAIAdapter, RealtimeSttAdapter, SmallestAIAdapter, SonioxAdapter,
+    WisprFlowAdapter, XaiAdapter, grail_ws_client,
 };
 use owhisper_interface::stream::{Extra, StreamResponse};
 use owhisper_interface::{ControlMessage, MixedMessage};
@@ -41,7 +40,7 @@ fn client_build_error(args: &ListenerArgs, error: owhisper_client::Error) -> Act
     }
 }
 
-fn classify_ws_connect_failure(provider: &str, error: &anlg_ws_client::Error) -> DegradedError {
+fn classify_ws_connect_failure(provider: &str, error: &grail_ws_client::Error) -> DegradedError {
     if error.is_auth_error() {
         return DegradedError::AuthenticationFailed {
             provider: provider.to_string(),
@@ -49,8 +48,8 @@ fn classify_ws_connect_failure(provider: &str, error: &anlg_ws_client::Error) ->
     }
 
     match error {
-        anlg_ws_client::Error::InvalidRequest { message }
-        | anlg_ws_client::Error::ConnectFailed {
+        grail_ws_client::Error::InvalidRequest { message }
+        | grail_ws_client::Error::ConnectFailed {
             message,
             status_code: Some(400 | 402 | 404 | 422),
             ..
@@ -64,15 +63,15 @@ fn classify_ws_connect_failure(provider: &str, error: &anlg_ws_client::Error) ->
     }
 }
 
-fn ws_connect_error(args: &ListenerArgs, error: anlg_ws_client::Error) -> ActorProcessingErr {
+fn ws_connect_error(args: &ListenerArgs, error: grail_ws_client::Error) -> ActorProcessingErr {
     let provider =
         AdapterKind::from_url_and_languages(&args.base_url, &args.languages, Some(&args.model))
             .to_string();
     let message = format!("listen_ws_connect_failed: {error:?}");
 
     tracing::warn!(
-        anarlog.session.id = %args.session_id,
-        anarlog.stt.provider.name = %provider,
+        grail.session.id = %args.session_id,
+        grail.stt.provider.name = %provider,
         error.message = ?error,
         "listen_ws_connect_failed"
     );
@@ -105,43 +104,6 @@ pub(super) async fn spawn_rx_task(
         return Err(actor_error(
             "listener_batch_mode: live listener is disabled for batch transcription",
         ));
-    }
-
-    if let Some(model) = soniqo_model_for_args(&args)? {
-        if !model.is_available_on_current_platform() {
-            return Err(actor_error(
-                "unsupported_platform: Soniqo realtime transcription requires macOS Apple Silicon",
-            ));
-        }
-
-        if !model.supports_live() {
-            return Err(actor_error(format!(
-                "provider_batch_only: {} only supports batch transcription",
-                model.as_str()
-            )));
-        }
-
-        if !model.supports_languages(&args.languages) {
-            return Err(actor_error(format!(
-                "unsupported_language: {} does not support all requested spoken languages ({})",
-                model.as_str(),
-                format_languages(&args.languages)
-            )));
-        }
-
-        let result = spawn_soniqo_rx_task(model, args, myself).await?;
-        return Ok((result.0, result.1, result.2, "soniqo".to_string()));
-    }
-
-    if let Some(model) = apple_speech_model_for_args(&args)? {
-        if !model.is_available_on_current_platform() {
-            return Err(actor_error(
-                "unsupported_platform: Apple Speech realtime transcription requires macOS 26",
-            ));
-        }
-
-        let result = spawn_apple_speech_rx_task(args, myself).await?;
-        return Ok((result.0, result.1, result.2, "apple-speech".to_string()));
     }
 
     let adapter_kind =
@@ -215,7 +177,7 @@ pub(super) async fn spawn_rx_task(
         SmallestAI => SmallestAIAdapter,
         WisprFlow => WisprFlowAdapter,
         GoogleGenerativeAi => GoogleGenerativeAiAdapter,
-        Anarlog => AnarlogAdapter,
+        Grail => GrailAdapter,
     }, batch_only: [
         AmazonBedrock,
         AquaVoice,
@@ -237,258 +199,6 @@ pub(super) async fn spawn_rx_task(
     ])?;
 
     Ok((result.0, result.1, result.2, adapter_kind.to_string()))
-}
-
-fn soniqo_model_for_args(
-    args: &ListenerArgs,
-) -> Result<Option<anlg_transcribe_soniqo::SoniqoModel>, ActorProcessingErr> {
-    if let Some(model) =
-        anlg_transcribe_soniqo::local_model_from_request(&args.base_url, &args.model)
-    {
-        return Ok(Some(model));
-    }
-
-    if anlg_transcribe_soniqo::is_local_base_url(&args.base_url) {
-        return anlg_transcribe_soniqo::SoniqoModel::from_str(&args.model)
-            .map(Some)
-            .map_err(|e| actor_error(format!("soniqo_model_invalid: {e}")));
-    }
-
-    Ok(None)
-}
-
-async fn spawn_soniqo_rx_task(
-    model: anlg_transcribe_soniqo::SoniqoModel,
-    args: ListenerArgs,
-    myself: ActorRef<ListenerMsg>,
-) -> Result<
-    (
-        ChannelSender,
-        tokio::task::JoinHandle<Vec<StreamResponse>>,
-        tokio::sync::oneshot::Sender<()>,
-    ),
-    ActorProcessingErr,
-> {
-    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
-    let (session_offset_secs, extra) = build_extra(&args);
-
-    if matches!(args.mode, crate::actors::ChannelMode::MicAndSpeaker) {
-        let (tx, rx) =
-            tokio::sync::mpsc::channel::<MixedMessage<(Bytes, Bytes), ControlMessage>>(32);
-        let outbound = tokio_stream::wrappers::ReceiverStream::new(rx);
-        let client = owhisper_client::LocalSoniqoLiveClient::new(model);
-        let (listen_stream, handle) = match client.from_realtime_audio_dual(outbound).await {
-            Ok(result) => result,
-            Err(error) => {
-                tracing::error!(
-                    anarlog.session.id = %args.session_id,
-                    anarlog.stt.provider.name = "soniqo",
-                    anarlog.stt.model = %model,
-                    error.message = %error,
-                    "soniqo_live_start_failed(dual)"
-                );
-                args.runtime.emit_error(SessionErrorEvent::ConnectionError {
-                    session_id: args.session_id.clone(),
-                    error: format!("soniqo_live_start_failed: {error}"),
-                });
-                return Err(actor_error(format!("soniqo_live_start_failed: {error}")));
-            }
-        };
-
-        let rx_task = tokio::spawn(async move {
-            futures_util::pin_mut!(listen_stream);
-            process_stream(
-                listen_stream,
-                handle,
-                myself,
-                shutdown_rx,
-                session_offset_secs,
-                extra,
-                None,
-            )
-            .await
-        });
-
-        Ok((ChannelSender::Dual(tx), rx_task, shutdown_tx))
-    } else {
-        let source = if matches!(args.mode, crate::actors::ChannelMode::SpeakerOnly) {
-            anlg_transcribe_soniqo::TranscriptSource::System
-        } else {
-            anlg_transcribe_soniqo::TranscriptSource::Microphone
-        };
-
-        let (tx, rx) = tokio::sync::mpsc::channel::<MixedMessage<Bytes, ControlMessage>>(32);
-        let outbound = tokio_stream::wrappers::ReceiverStream::new(rx);
-        let client = owhisper_client::LocalSoniqoLiveClient::new(model);
-        let (listen_stream, handle) =
-            match client.from_realtime_audio_single(outbound, source).await {
-                Ok(result) => result,
-                Err(error) => {
-                    tracing::error!(
-                        anarlog.session.id = %args.session_id,
-                        anarlog.stt.provider.name = "soniqo",
-                        anarlog.stt.model = %model,
-                        error.message = %error,
-                        "soniqo_live_start_failed(single)"
-                    );
-                    args.runtime.emit_error(SessionErrorEvent::ConnectionError {
-                        session_id: args.session_id.clone(),
-                        error: format!("soniqo_live_start_failed: {error}"),
-                    });
-                    return Err(actor_error(format!("soniqo_live_start_failed: {error}")));
-                }
-            };
-
-        let rx_task = tokio::spawn(async move {
-            futures_util::pin_mut!(listen_stream);
-            process_stream(
-                listen_stream,
-                handle,
-                myself,
-                shutdown_rx,
-                session_offset_secs,
-                extra,
-                None,
-            )
-            .await
-        });
-
-        Ok((ChannelSender::Single(tx), rx_task, shutdown_tx))
-    }
-}
-
-fn apple_speech_model_for_args(
-    args: &ListenerArgs,
-) -> Result<Option<anlg_transcribe_speechanalyzer::AppleSpeechModel>, ActorProcessingErr> {
-    if let Some(model) =
-        anlg_transcribe_speechanalyzer::local_model_from_request(&args.base_url, &args.model)
-    {
-        return Ok(Some(model));
-    }
-
-    if anlg_transcribe_speechanalyzer::is_local_base_url(&args.base_url) {
-        return anlg_transcribe_speechanalyzer::AppleSpeechModel::from_str(&args.model)
-            .map(Some)
-            .map_err(|e| actor_error(format!("apple_speech_model_invalid: {e}")));
-    }
-
-    Ok(None)
-}
-
-async fn spawn_apple_speech_rx_task(
-    args: ListenerArgs,
-    myself: ActorRef<ListenerMsg>,
-) -> Result<
-    (
-        ChannelSender,
-        tokio::task::JoinHandle<Vec<StreamResponse>>,
-        tokio::sync::oneshot::Sender<()>,
-    ),
-    ActorProcessingErr,
-> {
-    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
-    let (session_offset_secs, extra) = build_extra(&args);
-    let Some(locale) = anlg_transcribe_speechanalyzer::resolve_session_locale(&args.languages)
-    else {
-        let message = format!(
-            "apple_speech_language_not_enabled: add {} in System Settings > General > Language & Region to transcribe it with Apple Speech",
-            format_languages(&args.languages)
-        );
-        tracing::error!(
-            anarlog.session.id = %args.session_id,
-            error.message = %message,
-            "apple_speech_live_start_failed"
-        );
-        args.runtime.emit_error(SessionErrorEvent::ConnectionError {
-            session_id: args.session_id.clone(),
-            error: message.clone(),
-        });
-        return Err(actor_error(message));
-    };
-
-    if matches!(args.mode, crate::actors::ChannelMode::MicAndSpeaker) {
-        let (tx, rx) =
-            tokio::sync::mpsc::channel::<MixedMessage<(Bytes, Bytes), ControlMessage>>(32);
-        let outbound = tokio_stream::wrappers::ReceiverStream::new(rx);
-        let client = owhisper_client::LocalAppleSpeechLiveClient::new(locale);
-        let (listen_stream, handle) = match client.from_realtime_audio_dual(outbound).await {
-            Ok(result) => result,
-            Err(error) => {
-                tracing::error!(
-                    anarlog.session.id = %args.session_id,
-                    error.message = ?error,
-                    "apple_speech_live_start_failed(dual)"
-                );
-                args.runtime.emit_error(SessionErrorEvent::ConnectionError {
-                    session_id: args.session_id.clone(),
-                    error: format!("apple_speech_live_start_failed: {error}"),
-                });
-                return Err(actor_error(format!(
-                    "apple_speech_live_start_failed: {error}"
-                )));
-            }
-        };
-
-        let rx_task = tokio::spawn(async move {
-            futures_util::pin_mut!(listen_stream);
-            process_stream(
-                listen_stream,
-                handle,
-                myself,
-                shutdown_rx,
-                session_offset_secs,
-                extra,
-                None,
-            )
-            .await
-        });
-
-        Ok((ChannelSender::Dual(tx), rx_task, shutdown_tx))
-    } else {
-        let source = if matches!(args.mode, crate::actors::ChannelMode::SpeakerOnly) {
-            anlg_transcribe_speechanalyzer::TranscriptSource::System
-        } else {
-            anlg_transcribe_speechanalyzer::TranscriptSource::Microphone
-        };
-
-        let (tx, rx) = tokio::sync::mpsc::channel::<MixedMessage<Bytes, ControlMessage>>(32);
-        let outbound = tokio_stream::wrappers::ReceiverStream::new(rx);
-        let client = owhisper_client::LocalAppleSpeechLiveClient::new(locale);
-        let (listen_stream, handle) =
-            match client.from_realtime_audio_single(outbound, source).await {
-                Ok(result) => result,
-                Err(error) => {
-                    tracing::error!(
-                        anarlog.session.id = %args.session_id,
-                        error.message = ?error,
-                        "apple_speech_live_start_failed(single)"
-                    );
-                    args.runtime.emit_error(SessionErrorEvent::ConnectionError {
-                        session_id: args.session_id.clone(),
-                        error: format!("apple_speech_live_start_failed: {error}"),
-                    });
-                    return Err(actor_error(format!(
-                        "apple_speech_live_start_failed: {error}"
-                    )));
-                }
-            };
-
-        let rx_task = tokio::spawn(async move {
-            futures_util::pin_mut!(listen_stream);
-            process_stream(
-                listen_stream,
-                handle,
-                myself,
-                shutdown_rx,
-                session_offset_secs,
-                extra,
-                None,
-            )
-            .await
-        });
-
-        Ok((ChannelSender::Single(tx), rx_task, shutdown_tx))
-    }
 }
 
 fn build_listen_params(args: &ListenerArgs) -> owhisper_interface::ListenParams {
@@ -516,18 +226,6 @@ fn expected_speakers(args: &ListenerArgs) -> Option<u32> {
     crate::expected_speakers_per_channel(&args.participant_human_ids, args.self_human_id.as_deref())
 }
 
-fn format_languages(languages: &[anlg_language::Language]) -> String {
-    if languages.is_empty() {
-        return "none".to_string();
-    }
-
-    languages
-        .iter()
-        .map(anlg_language::Language::bcp47_code)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 fn build_extra(args: &ListenerArgs) -> (f64, Extra) {
     let session_offset_secs = args
         .stream_offset_secs
@@ -546,8 +244,8 @@ fn build_extra(args: &ListenerArgs) -> (f64, Extra) {
     (session_offset_secs, extra)
 }
 
-fn desktop_connect_policy() -> anlg_ws_client::client::WebSocketConnectPolicy {
-    anlg_ws_client::client::WebSocketConnectPolicy {
+fn desktop_connect_policy() -> grail_ws_client::client::WebSocketConnectPolicy {
+    grail_ws_client::client::WebSocketConnectPolicy {
         connect_timeout: Duration::from_secs(4),
         max_attempts: 1,
         retry_delay: Duration::from_secs(1),
@@ -576,7 +274,7 @@ async fn spawn_rx_task_single_with_adapter<A: RealtimeSttAdapter>(
         .api_key(args.api_key.clone())
         .params(build_listen_params(&args))
         .connect_policy(desktop_connect_policy())
-        .request_headers(anlg_host::usage_data_headers)
+        .request_headers(grail_host::usage_data_headers)
         .build_single()
         .await
         .map_err(|error| client_build_error(&args, error))?;
@@ -627,7 +325,7 @@ async fn spawn_rx_task_dual_with_adapter<A: RealtimeSttAdapter>(
         .api_key(args.api_key.clone())
         .params(build_listen_params(&args))
         .connect_policy(desktop_connect_policy())
-        .request_headers(anlg_host::usage_data_headers)
+        .request_headers(grail_host::usage_data_headers)
         .build_dual()
         .await
         .map_err(|error| client_build_error(&args, error))?;
@@ -665,12 +363,12 @@ mod tests {
 
     struct NoopRuntime;
 
-    impl anlg_storage::StorageRuntime for NoopRuntime {
-        fn global_base(&self) -> Result<std::path::PathBuf, anlg_storage::Error> {
+    impl grail_storage::StorageRuntime for NoopRuntime {
+        fn global_base(&self) -> Result<std::path::PathBuf, grail_storage::Error> {
             Ok(std::path::PathBuf::from("/tmp"))
         }
 
-        fn vault_base(&self) -> Result<std::path::PathBuf, anlg_storage::Error> {
+        fn vault_base(&self) -> Result<std::path::PathBuf, grail_storage::Error> {
             Ok(std::path::PathBuf::from("/tmp"))
         }
     }
@@ -688,7 +386,7 @@ mod tests {
     fn listener_args(base_url: &str, model: &str) -> ListenerArgs {
         ListenerArgs {
             runtime: Arc::new(NoopRuntime),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             onboarding: false,
             model: model.to_string(),
             base_url: base_url.to_string(),
@@ -747,7 +445,7 @@ mod tests {
                 Some("self"),
             ),
             (
-                "anarlog proxy",
+                "grail proxy",
                 "https://api.anarlog.so/stt",
                 "cloud",
                 vec!["self", "remote-a", "remote-b"],
@@ -799,7 +497,7 @@ mod tests {
 
     #[test]
     fn websocket_connect_failures_are_classified() {
-        let error = anlg_ws_client::Error::ConnectFailed {
+        let error = grail_ws_client::Error::ConnectFailed {
             attempt: 1,
             max_attempts: 3,
             message: "HTTP 401 Unauthorized".to_string(),
@@ -813,7 +511,7 @@ mod tests {
             DegradedError::AuthenticationFailed { provider } if provider == "deepgram"
         ));
 
-        let error = anlg_ws_client::Error::ConnectFailed {
+        let error = grail_ws_client::Error::ConnectFailed {
             attempt: 1,
             max_attempts: 3,
             message: "HTTP 400 Bad Request".to_string(),
@@ -828,7 +526,7 @@ mod tests {
                 if provider == "deepgram" && message == "HTTP 400 Bad Request"
         ));
 
-        let error = anlg_ws_client::Error::ConnectRetriesExhausted {
+        let error = grail_ws_client::Error::ConnectRetriesExhausted {
             attempts: 3,
             last_error: "HTTP 503 Service Unavailable".to_string(),
             status_code: Some(503),
@@ -842,7 +540,7 @@ mod tests {
 
     #[test]
     fn websocket_retry_after_reaches_the_session_supervisor() {
-        let error = anlg_ws_client::Error::ConnectFailed {
+        let error = grail_ws_client::Error::ConnectFailed {
             attempt: 1,
             max_attempts: 1,
             message: "HTTP 503 Service Unavailable".to_string(),
@@ -858,18 +556,6 @@ mod tests {
             .expect("listener init error");
 
         assert_eq!(error.retry_after, Some(Duration::from_secs(7)));
-    }
-
-    #[test]
-    fn soniqo_model_for_args_matches_only_soniqo_models_on_loopback() {
-        let args = listener_args("http://localhost:50060/v1", "soniqo-parakeet-streaming");
-        assert_eq!(
-            soniqo_model_for_args(&args).unwrap(),
-            Some(anlg_transcribe_soniqo::SoniqoModel::ParakeetStreaming)
-        );
-
-        let args = listener_args("http://localhost:50060/v1", "whisper-small");
-        assert_eq!(soniqo_model_for_args(&args).unwrap(), None);
     }
 
     struct IgnoredListener;

@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::time::Instant;
 use std::{cell::RefCell, rc::Rc};
 
-use anlg_listener_core::{DegradedError, LiveTranscriptSegment};
 use desktop_runtime::{CancellationToken, RuntimeHandle, SessionId};
 use futures::{StreamExt as _, channel::mpsc::UnboundedReceiver, future::poll_fn};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString, Task};
+use grail_listener_core::{DegradedError, LiveTranscriptSegment};
 use serde_json::json;
 
 use super::MeetingServices;
@@ -28,7 +29,7 @@ pub struct NoteSpeakers {
     pub assigned: HashMap<String, (SharedString, bool)>,
     pub microphone_owner: HashMap<String, bool>,
     pub self_name: Option<SharedString>,
-    pub speaker_intervals: Vec<anlg_transcript::SpeakerContextInterval>,
+    pub speaker_intervals: Vec<grail_transcript::SpeakerContextInterval>,
     pub live_started_at: i64,
 }
 
@@ -48,7 +49,7 @@ impl NoteSpeakers {
         let mut microphone_owner = HashMap::new();
         let folded = folded.as_ref().unwrap_or(&transcript);
         for segment in folded.segments.iter().filter(|segment| {
-            segment.key.channel == anlg_transcript::ChannelProfile::DirectMic
+            segment.key.channel == grail_transcript::ChannelProfile::DirectMic
                 && segment.key.speaker_human_id.is_none()
         }) {
             let owner = super::speaker::owns_microphone(segment);
@@ -102,6 +103,8 @@ pub struct LiveMeeting {
     pub paused: Option<SharedString>,
     pub segments: Arc<[Arc<LiveTranscriptSegment>]>,
     pub substituted: Option<super::config::Setup>,
+    /// When this capture started listening, for the recording stopwatch.
+    pub started: Option<Instant>,
 }
 
 impl LiveMeeting {
@@ -115,6 +118,7 @@ impl LiveMeeting {
             paused: None,
             segments: Arc::from([]),
             substituted: None,
+            started: None,
         }
     }
 
@@ -367,6 +371,12 @@ impl LiveState {
                 segments.into()
             }
         };
+        let started = match &self.current {
+            Some(current) if current.session == session && current.started.is_some() => {
+                current.started
+            }
+            _ => (mode == SessionMode::Active).then(Instant::now),
+        };
         let (mic, speaker) = update.amplitude;
         let level = |value: u16| (f32::from(value) / 1000.).clamp(0., 1.);
         let (capture, interrupted) = match &update.transcription {
@@ -384,11 +394,11 @@ impl LiveState {
             amplitude: level(mic).hypot(level(speaker)).min(1.),
             capture,
             warning: capture_warning(&update.health, update.audio_interrupted).map(Into::into),
-            paused: (mode == SessionMode::Active && interrupted).then(|| {
-                paused_message(update.degraded.as_ref(), &update.provider, online()).into()
-            }),
+            paused: (mode == SessionMode::Active && interrupted)
+                .then(|| paused_message(update.degraded.as_ref()).into()),
             segments,
             substituted: self.substituted,
+            started,
         })
     }
 }
@@ -422,57 +432,10 @@ pub fn on_device_notice(setup: super::config::Setup, cx: &App) -> String {
     format!("{} {device}", crate::i18n::t(setup.message(), cx))
 }
 
-const LOCAL_PROVIDERS: [&str; 3] = ["soniqo", "apple_speech", "local_file"];
-
-pub fn online() -> bool {
-    std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|socket| socket.connect("1.1.1.1:53"))
-        .is_ok()
-}
-
-pub fn paused_message(degraded: Option<&DegradedError>, provider: &str, online: bool) -> String {
-    let cloud = provider == "anarlog";
-    let local = LOCAL_PROVIDERS.contains(&provider);
-    let name = crate::product::provider_catalog::STT
-        .iter()
-        .find(|info| info.id == provider)
-        .map(|info| info.name)
-        .unwrap_or("the transcription service");
-    let provider_side = |message: &str| {
-        let lower = message.to_lowercase();
-        lower.contains("provider error")
-            || message.contains("code=Some(4")
-            || message.split_once(": ").is_some_and(|(prefix, _)| {
-                !prefix.is_empty()
-                    && prefix
-                        .chars()
-                        .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
-            })
-    };
+pub fn paused_message(degraded: Option<&DegradedError>) -> String {
     let cause = match degraded {
-        _ if !online && !local => "you're offline".to_owned(),
-        Some(DegradedError::AuthenticationFailed { .. }) if cloud => {
-            "Grail couldn't verify your account".to_owned()
-        }
-        Some(DegradedError::AuthenticationFailed { .. }) => format!("{name} rejected your API key"),
-        Some(DegradedError::ProviderConfiguration { .. }) if cloud => {
-            "our speech-to-text provider rejected the request".to_owned()
-        }
-        Some(DegradedError::ProviderConfiguration { .. }) => {
-            format!("{name} rejected the transcription settings")
-        }
-        Some(DegradedError::StreamError { message }) if provider_side(message) => {
-            if cloud {
-                "our speech-to-text provider is having an outage".to_owned()
-            } else {
-                format!("{name} is having an outage")
-            }
-        }
-        Some(_) if cloud => "Grail's transcription server is having issues".to_owned(),
-        Some(_) if local => "the local transcription model stopped responding".to_owned(),
-        Some(_) => format!("Grail can't reach {name}"),
-        None if cloud => "Grail's transcription server stopped sending words".to_owned(),
-        None => format!("{name} stopped sending words"),
+        Some(_) => "the local transcription model stopped responding",
+        None => "Whisper stopped sending words",
     };
     format!(
         "Live transcript paused because {cause}. Your audio is still being saved, and the missing part will be filled in from the recording."
@@ -482,7 +445,7 @@ pub fn paused_message(degraded: Option<&DegradedError>, provider: &str, online: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anlg_transcript::{ChannelProfile, SegmentKey};
+    use grail_transcript::{ChannelProfile, SegmentKey};
 
     fn update(phase: Phase) -> CaptureUpdate {
         CaptureUpdate {
@@ -498,7 +461,7 @@ mod tests {
             transcription: Transcription::Live,
             degraded: None,
             stalled: false,
-            provider: "deepgram".into(),
+            provider: "local_file".into(),
             audio_stopped_at_ms: None,
         }
     }
@@ -567,7 +530,7 @@ mod tests {
             live.paused
                 .as_deref()
                 .unwrap_or_default()
-                .starts_with("Live transcript paused because Deepgram stopped sending words.")
+                .starts_with("Live transcript paused because Whisper stopped sending words.")
         );
         state.current = Some(live.clone());
 
@@ -600,7 +563,6 @@ mod tests {
                 state.record(&match report {
                     None => CaptureEvent::Started {
                         session: session.clone(),
-                        provider: "deepgram".into(),
                         setup: None,
                         substituted: None,
                     },
@@ -645,11 +607,10 @@ mod tests {
 
     #[test]
     fn the_mirror_says_why_a_recording_is_transcribed_on_this_device() {
-        let setup = super::super::config::Setup::ApiKey;
+        let setup = super::super::config::Setup::Provider;
         let mut state = LiveState::default();
         let started = |session: &str, substituted| CaptureEvent::Started {
             session: SessionId(session.into()),
-            provider: "local_file".into(),
             setup: None,
             substituted,
         };
@@ -694,11 +655,11 @@ mod tests {
         use gpui::BorrowAppContext as _;
 
         struct Vault(std::path::PathBuf);
-        impl anlg_storage::StorageRuntime for Vault {
-            fn global_base(&self) -> std::result::Result<std::path::PathBuf, anlg_storage::Error> {
+        impl grail_storage::StorageRuntime for Vault {
+            fn global_base(&self) -> std::result::Result<std::path::PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
-            fn vault_base(&self) -> std::result::Result<std::path::PathBuf, anlg_storage::Error> {
+            fn vault_base(&self) -> std::result::Result<std::path::PathBuf, grail_storage::Error> {
                 Ok(self.0.clone())
             }
         }
@@ -715,7 +676,7 @@ mod tests {
         let spawn = || {
             CaptureService::spawn(
                 runtime.clone(),
-                Arc::new(anlg_audio_mock::MockAudio::new(1)),
+                Arc::new(grail_audio_mock::MockAudio::new(1)),
                 Arc::new(Vault(directory.path().to_path_buf())),
                 resolver.clone(),
             )
@@ -760,30 +721,12 @@ mod tests {
 
     #[test]
     fn paused_message_names_what_failed() {
-        let outage = DegradedError::StreamError {
-            message: "deepgram: overloaded".into(),
-        };
         assert!(
-            paused_message(Some(&outage), "deepgram", true)
-                .contains("because Deepgram is having an outage.")
-        );
-        let auth = DegradedError::AuthenticationFailed {
-            provider: "anarlog".into(),
-        };
-        assert!(
-            paused_message(Some(&auth), "anarlog", true)
-                .contains("because Grail couldn't verify your account.")
-        );
-        assert!(
-            paused_message(Some(&DegradedError::ConnectionTimeout), "soniqo", true)
+            paused_message(Some(&DegradedError::ConnectionTimeout))
                 .contains("the local transcription model stopped responding")
         );
-        assert!(
-            paused_message(Some(&outage), "deepgram", false)
-                .starts_with("Live transcript paused because you're offline.")
-        );
-        assert!(paused_message(None, "soniqo", false).ends_with(
-            "stopped sending words. Your audio is still being saved, and the missing part will be filled in from the recording."
+        assert!(paused_message(None).ends_with(
+            "Whisper stopped sending words. Your audio is still being saved, and the missing part will be filled in from the recording."
         ));
     }
 }

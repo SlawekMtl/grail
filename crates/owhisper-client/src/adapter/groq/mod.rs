@@ -11,7 +11,7 @@ use crate::adapter::{
 pub struct GroqAdapter;
 
 impl GroqAdapter {
-    pub fn language_support_batch(_languages: &[anlg_language::Language]) -> LanguageSupport {
+    pub fn language_support_batch(_languages: &[grail_language::Language]) -> LanguageSupport {
         LanguageSupport::Supported {
             quality: LanguageQuality::NoData,
         }
@@ -25,7 +25,7 @@ impl BatchSttAdapter for GroqAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         Self::language_support_batch(languages).is_supported()
@@ -93,14 +93,14 @@ mod tests {
                 &server.uri(),
                 "test-key",
                 &params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();
 
         let requests = server.received_requests().await.unwrap();
         let body = String::from_utf8_lossy(&requests[0].body);
-        assert!(body.contains("name=\"prompt\"\r\n\r\nAnarlog, t1, t2,"));
+        assert!(body.contains("name=\"prompt\"\r\n\r\nGrail, t1, t2,"));
         assert!(body.contains("t29\r\n"));
         assert!(!body.contains("t30"));
 
@@ -118,12 +118,12 @@ mod tests {
                 &server.uri(),
                 "test-key",
                 &params,
-                anlg_data::english_1::AUDIO_PATH,
+                grail_data::english_1::AUDIO_PATH,
             )
             .await
             .unwrap();
         let requests = server.received_requests().await.unwrap();
         let body = String::from_utf8_lossy(&requests[1].body);
-        assert!(body.contains("name=\"prompt\"\r\n\r\nAnarlog, CloudSync\r\n"));
+        assert!(body.contains("name=\"prompt\"\r\n\r\nGrail, CloudSync\r\n"));
     }
 }

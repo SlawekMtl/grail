@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anlg-db-change = { workspace = true }
-anlg-db-core = { workspace = true }
-anlg-db-execute = { workspace = true }
+grail-db-change = { workspace = true }
+grail-db-core = { workspace = true }
+grail-db-execute = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
@@ -15,10 +15,10 @@ tokio = { workspace = true, features = ["macros", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
-anlg-cloudsync = { workspace = true }
-anlg-db-app = { workspace = true }
-anlg-db-migrate = { workspace = true }
-anlg-e2ee = { workspace = true }
+grail-cloudsync = { workspace = true }
+grail-db-app = { workspace = true }
+grail-db-migrate = { workspace = true }
+grail-e2ee = { workspace = true }
 
 anyhow = { workspace = true }
 tempfile = { workspace = true }

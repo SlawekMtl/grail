@@ -324,7 +324,7 @@ async fn equal_revision_payloads_converge_and_repair_the_replica() {
         )
         .unwrap();
     let (winner, winner_title, replay) =
-        if anlg_e2ee::payload_hash(&third.payload) > anlg_e2ee::payload_hash(&fourth.payload) {
+        if grail_e2ee::payload_hash(&third.payload) > grail_e2ee::payload_hash(&fourth.payload) {
             (third, "Clone A", fourth)
         } else {
             (fourth, "Clone B", third)

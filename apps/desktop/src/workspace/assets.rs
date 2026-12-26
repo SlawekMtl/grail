@@ -22,6 +22,12 @@ const ICONS: &[(&str, &[u8])] = &[
         include_bytes!("icons/SidebarRightIcon.svg"),
     ),
     ("PinIcon", include_bytes!("icons/PinIcon.svg")),
+    ("Mic01Icon", include_bytes!("icons/Mic01Icon.svg")),
+    ("XIcon", include_bytes!("icons/XIcon.svg")),
+    (
+        "PictureInPictureIcon",
+        include_bytes!("icons/PictureInPictureIcon.svg"),
+    ),
     ("UsersIcon", include_bytes!("icons/UsersIcon.svg")),
     ("Folder01Icon", include_bytes!("icons/Folder01Icon.svg")),
     ("FolderAddIcon", include_bytes!("icons/FolderAddIcon.svg")),
@@ -145,12 +151,6 @@ impl AssetSource for Assets {
         if let Some(bytes) = super::contacts::assets::load(path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }
-        if let Some(bytes) = super::automations::assets::load(path) {
-            return Ok(Some(Cow::Borrowed(bytes)));
-        }
-        if let Some(bytes) = crate::chat::assets::load(path) {
-            return Ok(Some(Cow::Borrowed(bytes)));
-        }
         if let Some(bytes) = crate::editor::icons::load(path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }
@@ -176,11 +176,6 @@ impl AssetSource for Assets {
             MEETING_PLATFORMS
                 .iter()
                 .map(|(name, _)| format!("workspace/meeting-platforms/{name}").into()),
-        );
-        paths.extend(
-            crate::chat::assets::ICONS
-                .iter()
-                .map(|(name, _)| format!("chat/{name}.svg").into()),
         );
         paths.extend(crate::editor::icons::paths().map(Into::into));
         paths.extend(crate::meeting::icons::paths().map(Into::into));

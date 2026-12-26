@@ -3,10 +3,10 @@
 
 Compares builds of Grail with each other and with any other app (macOS Calculator):
 
-  launch_timing.py seed --profile /tmp/anlg-bench Grail.app
-  launch_timing.py measure --profile /tmp/anlg-bench --runs 10 Grail.app
+  launch_timing.py seed --profile /tmp/grail-bench Grail.app
+  launch_timing.py measure --profile /tmp/grail-bench --runs 10 Grail.app
   launch_timing.py measure --runs 10 /System/Applications/Calculator.app
-  launch_timing.py measure --cold --runs 5 --profile /tmp/anlg-bench Grail.app
+  launch_timing.py measure --cold --runs 5 --profile /tmp/grail-bench Grail.app
 
 Each run starts the clock right before the launch request (LaunchServices through 'open' on
 macOS, exec on Linux) and reports, in milliseconds from that point:
@@ -15,7 +15,7 @@ macOS, exec on Linux) and reports, in milliseconds from that point:
   first_frame  Grail's first presented frame of the main window
   ready_frame  Grail's first presented frame with the note list loaded: the usable window
 
-Grail reports its own milestones when ANLG_STARTUP_TIMING names a file (see
+Grail reports its own milestones when GRAIL_STARTUP_TIMING names a file (see
 apps/desktop/src/startup_timing.rs). Builds without that hook report only 'window'.
 Grail always runs with an isolated '--profile'; never point it at real data.
 
@@ -44,7 +44,7 @@ import time
 from pathlib import Path
 
 MACOS = platform.system() == "Darwin"
-MARK_PREFIX = "anarlog-startup "
+MARK_PREFIX = "grail-startup "
 READY = "ready_frame"
 TIMEOUT_S = 60.0
 
@@ -173,14 +173,14 @@ def executable(app: Path) -> Path:
         return app / "Contents" / "MacOS" / plistlib.load(file)["CFBundleExecutable"]
 
 
-def is_anarlog(app: Path) -> bool:
-    """Grail bundles are com.hyprnote.*; a bare executable here is always Grail."""
+def is_grail(app: Path) -> bool:
+    """Grail bundles are com.grail.*; a bare executable here is always Grail."""
     info = app / "Contents" / "Info.plist"
     if not info.is_file():
         return True
     with info.open("rb") as file:
         identifier = plistlib.load(file).get("CFBundleIdentifier", "")
-    return identifier.startswith("com.hyprnote.")
+    return identifier.startswith("com.grail.")
 
 
 def read_marks(path: Path) -> dict[str, int]:
@@ -291,7 +291,7 @@ class Launch:
     def start(self, until: str = READY) -> dict:
         self.marks.unlink(missing_ok=True)
         args = (["--profile", str(self.profile)] if self.profile else []) + self.args
-        env = {"ANLG_STARTUP_TIMING": str(self.marks)} if self.profile else {}
+        env = {"GRAIL_STARTUP_TIMING": str(self.marks)} if self.profile else {}
         before = self.windows.owners() if self.windows else set()
         running = (
             self.windows.processes(executable(self.app))
@@ -472,7 +472,7 @@ def main() -> int:
     if not app.exists():
         parser.error(f"{app} does not exist")
     profile = options.profile.resolve() if options.profile else None
-    if not profile and is_anarlog(app):
+    if not profile and is_grail(app):
         parser.error(
             "Grail needs an isolated --profile; without one it opens real data"
         )

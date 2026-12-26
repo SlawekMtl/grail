@@ -15,12 +15,12 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc as std_mpsc};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallApp, CallPlatform, CallStatus, CaptureEngine, CaptureProvenance, CaptureScope,
     EngineAvailability, MeetingCapture, MeetingCaptureControl, MeetingCaptureEngine,
     MeetingCaptureRequest, NATIVE_SAMPLE_RATE, ScopeRequest,
 };
-use anlg_audio::{CaptureEvent, CaptureStream, Error};
+use grail_audio::{CaptureEvent, CaptureStream, Error};
 use futures_util::future::BoxFuture;
 use futures_util::{FutureExt, Stream};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -30,9 +30,9 @@ use dispatch::{Ack, Dispatcher, Output};
 use echo::EchoCanceller;
 use wire::Message;
 
-pub const HELPER_NAME: &str = "anarlog-meeting-capture";
-pub const HELPER_ENV: &str = "ANARLOG_MEETING_CAPTURE_HELPER";
-pub const MIC_PROCESSING_ENV: &str = "ANARLOG_MEETING_MIC_PROCESSING";
+pub const HELPER_NAME: &str = "grail-meeting-capture";
+pub const HELPER_ENV: &str = "GRAIL_MEETING_CAPTURE_HELPER";
+pub const MIC_PROCESSING_ENV: &str = "GRAIL_MEETING_MIC_PROCESSING";
 const PROTOCOL_VERSION: &str = "1";
 const STREAM_CAPACITY: usize = 64;
 
@@ -428,7 +428,7 @@ struct Reader {
     shared: Arc<Shared>,
     dispatcher: Dispatcher,
     stream: Option<mpsc::Sender<Result<CaptureEvent, Error>>>,
-    events: mpsc::UnboundedSender<anlg_audio::meeting::MeetingCaptureEvent>,
+    events: mpsc::UnboundedSender<grail_audio::meeting::MeetingCaptureEvent>,
     started: Option<std_mpsc::Sender<Result<dispatch::Started, Error>>>,
     finished: watch::Sender<Finished>,
     stderr_tail: Arc<Mutex<String>>,

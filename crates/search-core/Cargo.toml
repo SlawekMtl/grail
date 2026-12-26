@@ -8,7 +8,7 @@ description = "Full-text search core using Tantivy"
 default = []
 
 [dependencies]
-anlg-language = { workspace = true, features = ["detect"] }
+grail-language = { workspace = true, features = ["detect"] }
 serde = { workspace = true, features = ["derive"] }
 tantivy = "0.25"
 thiserror = { workspace = true }

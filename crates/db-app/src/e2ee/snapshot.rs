@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anlg_e2ee::{SnapshotRecord, WorkspaceKeyring, WorkspaceSnapshotPayload};
+use grail_e2ee::{SnapshotRecord, WorkspaceKeyring, WorkspaceSnapshotPayload};
 use sqlx::SqlitePool;
 
 use super::authority::configure_e2ee_cloud_authority;
@@ -20,7 +20,7 @@ pub async fn export_e2ee_workspace_snapshot(
     export_e2ee_workspace_snapshot_with_max_bytes(
         pool,
         workspace_id,
-        anlg_e2ee::MAX_DECOMPRESSED_SNAPSHOT_BYTES,
+        grail_e2ee::MAX_DECOMPRESSED_SNAPSHOT_BYTES,
     )
     .await
 }

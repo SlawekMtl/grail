@@ -11,13 +11,12 @@ mod i18n_native_overlay;
 const LOCALES_DIR: &str = "locales";
 
 fn main() {
-    #[cfg(target_os = "macos")]
-    swift_rs::SwiftLinker::new("14.2")
-        .with_package("local-llm-swift", "swift/local-llm-swift")
-        .link();
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        println!("cargo:rustc-link-arg-bins=-Wl,-exported_symbol,_main");
-        println!("cargo:rustc-link-arg-bins=-Wl,-exported_symbol,__mh_execute_header");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        // Icon resource 1 is what GPUI loads for the window and taskbar.
+        println!("cargo:rerun-if-changed=resources/windows/grail.ico");
+        embed_resource::compile("resources/windows/grail.rc", embed_resource::NONE)
+            .manifest_required()
+            .expect("embed the Windows icon");
     }
     let source = "../../packages/design-system/src/tokens.css";
     println!("cargo:rerun-if-changed={source}");
@@ -81,7 +80,6 @@ fn main() {
         output,
     )
     .expect("generated palette");
-    bundle_changelog();
     bundle_i18n_catalogs();
     emit_git_sha();
 }
@@ -91,7 +89,7 @@ fn main() {
     reason = "runs on the build machine, not in the app"
 )]
 fn emit_git_sha() {
-    println!("cargo:rerun-if-env-changed=ANARLOG_GIT_SHA");
+    println!("cargo:rerun-if-env-changed=GRAIL_GIT_SHA");
     let git = |args: &[&str]| {
         Command::new("git")
             .args(args)
@@ -102,12 +100,12 @@ fn emit_git_sha() {
             .map(|text| text.trim().to_owned())
             .filter(|text| !text.is_empty())
     };
-    let sha = env::var("ANARLOG_GIT_SHA")
+    let sha = env::var("GRAIL_GIT_SHA")
         .ok()
         .filter(|sha| !sha.trim().is_empty())
         .or_else(|| git(&["rev-parse", "--short", "HEAD"]))
         .unwrap_or_else(|| "unknown".into());
-    println!("cargo:rustc-env=ANARLOG_GIT_SHA={sha}");
+    println!("cargo:rustc-env=GRAIL_GIT_SHA={sha}");
     let mut paths = vec![
         git(&["rev-parse", "--git-path", "HEAD"]),
         git(&["rev-parse", "--git-path", "packed-refs"]),
@@ -120,34 +118,6 @@ fn emit_git_sha() {
             println!("cargo:rerun-if-changed={path}");
         }
     }
-}
-
-fn bundle_changelog() {
-    let directory = "../../packages/changelog/content/desktop";
-    println!("cargo:rerun-if-changed={directory}");
-    let latest = fs::read_dir(directory)
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.ok()?.file_name().into_string().ok()?;
-            let version = name.strip_suffix(".md")?.to_owned();
-            let parts = version
-                .split('.')
-                .map(|part| part.parse::<u64>().ok())
-                .collect::<Option<Vec<_>>>()?;
-            (parts.len() == 3).then_some((parts, version))
-        })
-        .max();
-    let (version, content) = latest.map_or_else(Default::default, |(_, version)| {
-        let content = fs::read_to_string(format!("{directory}/{version}.md")).unwrap_or_default();
-        (version, content)
-    });
-    println!("cargo:rustc-env=ANLG_CHANGELOG_VERSION={version}");
-    fs::write(
-        PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR")).join("changelog.md"),
-        content,
-    )
-    .expect("bundled changelog");
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -392,7 +362,7 @@ fn bundle_i18n_catalogs() {
     assert!(catalogs.contains_key("en"), "en catalog");
 
     let mut raw = Vec::new();
-    raw.extend_from_slice(b"ANLG");
+    raw.extend_from_slice(b"GRAL");
     raw.extend_from_slice(&1u32.to_le_bytes());
     raw.extend_from_slice(
         &u32::try_from(msgids.len())

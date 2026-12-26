@@ -15,7 +15,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub use encode::TARGET_SAMPLE_RATE_HZ;
 
 pub fn probe_duration(path: &Path) -> Option<Duration> {
-    use anlg_audio_utils::Source;
+    use grail_audio_utils::Source;
 
     if let Ok(file) = File::open(path)
         && let Ok(decoder) = rodio::Decoder::try_from(file)
@@ -105,7 +105,7 @@ where
             }
             #[cfg(target_os = "macos")]
             {
-                let wav_path = anlg_afconvert::to_wav(source_path)
+                let wav_path = grail_afconvert::to_wav(source_path)
                     .map_err(|e| Error::AfconvertFailed(e.to_string()))?;
                 let result = try_fn(
                     &wav_path,
@@ -149,7 +149,7 @@ fn decode_with_rodio<W: Write>(
 
 #[cfg(test)]
 mod tests {
-    use anlg_audio_utils::Source;
+    use grail_audio_utils::Source;
     use assert_fs::TempDir;
 
     use super::*;
@@ -159,17 +159,17 @@ mod tests {
     #[test]
     fn normalize_file_imports_supported_formats() {
         for (label, path) in [
-            ("wav", anlg_data::english_1::AUDIO_PATH),
-            ("mp3", anlg_data::english_1::AUDIO_MP3_PATH),
-            ("mp4", anlg_data::english_1::AUDIO_MP4_PATH),
-            ("m4a", anlg_data::english_1::AUDIO_M4A_PATH),
-            ("ogg", anlg_data::english_1::AUDIO_OGG_PATH),
-            ("opus", anlg_data::english_1::AUDIO_OPUS_PATH),
-            ("webm", anlg_data::english_1::AUDIO_WEBM_PATH),
-            ("flac", anlg_data::english_1::AUDIO_FLAC_PATH),
-            ("aac", anlg_data::english_1::AUDIO_AAC_PATH),
-            ("aiff", anlg_data::english_1::AUDIO_AIFF_PATH),
-            ("caf", anlg_data::english_1::AUDIO_CAF_PATH),
+            ("wav", grail_data::english_1::AUDIO_PATH),
+            ("mp3", grail_data::english_1::AUDIO_MP3_PATH),
+            ("mp4", grail_data::english_1::AUDIO_MP4_PATH),
+            ("m4a", grail_data::english_1::AUDIO_M4A_PATH),
+            ("ogg", grail_data::english_1::AUDIO_OGG_PATH),
+            ("opus", grail_data::english_1::AUDIO_OPUS_PATH),
+            ("webm", grail_data::english_1::AUDIO_WEBM_PATH),
+            ("flac", grail_data::english_1::AUDIO_FLAC_PATH),
+            ("aac", grail_data::english_1::AUDIO_AAC_PATH),
+            ("aiff", grail_data::english_1::AUDIO_AIFF_PATH),
+            ("caf", grail_data::english_1::AUDIO_CAF_PATH),
         ] {
             let source_path = std::path::Path::new(path);
             let temp = TempDir::new().unwrap();
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn test_import_stereo_mp3() {
-        let source_path = std::path::Path::new(anlg_data::english_10::AUDIO_MP3_PATH);
+        let source_path = std::path::Path::new(grail_data::english_10::AUDIO_MP3_PATH);
         let temp = TempDir::new().unwrap();
         let tmp_path = temp.path().join("tmp.mp3");
         let target_path = temp.path().join("target.mp3");

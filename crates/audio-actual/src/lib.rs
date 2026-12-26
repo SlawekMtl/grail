@@ -10,10 +10,10 @@ pub use speaker::*;
 
 pub use cpal;
 
-pub use anlg_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
-pub use anlg_audio_interface::AsyncSource;
+pub use grail_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
+pub use grail_audio_interface::AsyncSource;
 
-pub const TAP_DEVICE_NAME: &str = "anarlog-audio-tap";
+pub const TAP_DEVICE_NAME: &str = "grail-audio-tap";
 
 pub struct AudioOutput {}
 
@@ -23,7 +23,7 @@ impl AudioOutput {
         let (tx, rx) = std::sync::mpsc::channel();
 
         std::thread::spawn(move || {
-            if let Ok(stream) = anlg_audio_utils::open_default_playback_sink() {
+            if let Ok(stream) = grail_audio_utils::open_default_playback_sink() {
                 let file = std::io::Cursor::new(bytes);
                 if let Ok(source) = Decoder::try_from(file) {
                     let player = Player::connect_new(stream.mixer());
@@ -47,7 +47,7 @@ impl AudioOutput {
         let (tx, rx) = std::sync::mpsc::channel();
 
         std::thread::spawn(move || {
-            if let Ok(stream) = anlg_audio_utils::open_default_playback_sink() {
+            if let Ok(stream) = grail_audio_utils::open_default_playback_sink() {
                 let silence = Zero::new(nz!(2u16), nz!(48_000u32))
                     .take_duration(std::time::Duration::from_secs(1))
                     .repeat_infinite();
@@ -96,6 +96,24 @@ impl AudioProvider for ActualAudio {
         MicInput::list_devices()
     }
 
+    fn mic_volume(&self, device: Option<&str>) -> Result<f32, Error> {
+        use grail_audio_device::AudioDeviceBackend;
+        let backend = grail_audio_device::backend();
+        let id = input_device_id(&backend, device)?;
+        backend
+            .get_device_volume(&id)
+            .map_err(|error| Error::MicVolumeUnavailable(error.to_string()))
+    }
+
+    fn set_mic_volume(&self, device: Option<&str>, volume: f32) -> Result<(), Error> {
+        use grail_audio_device::AudioDeviceBackend;
+        let backend = grail_audio_device::backend();
+        let id = input_device_id(&backend, device)?;
+        backend
+            .set_device_volume(&id, volume)
+            .map_err(|error| Error::MicVolumeUnavailable(error.to_string()))
+    }
+
     fn play_silence(&self) -> std::sync::mpsc::Sender<()> {
         AudioOutput::silence()
     }
@@ -121,11 +139,34 @@ impl AudioProvider for ActualAudio {
 
     fn meeting_engine(
         &self,
-    ) -> Option<std::sync::Arc<dyn anlg_audio::meeting::MeetingCaptureEngine>> {
+    ) -> Option<std::sync::Arc<dyn grail_audio::meeting::MeetingCaptureEngine>> {
         if cfg!(target_os = "macos") {
             Some(native_meeting::shared_engine())
         } else {
             None
         }
+    }
+}
+
+/// The system id of the microphone with this Windows name, or of the default microphone.
+fn input_device_id(
+    backend: &impl grail_audio_device::AudioDeviceBackend,
+    device: Option<&str>,
+) -> Result<grail_audio_device::DeviceId, Error> {
+    let unavailable =
+        |error: grail_audio_device::Error| Error::MicVolumeUnavailable(error.to_string());
+    match device.filter(|name| !name.is_empty()) {
+        Some(name) => backend
+            .list_input_devices()
+            .map_err(unavailable)?
+            .into_iter()
+            .find(|input| input.name == name)
+            .map(|input| input.id)
+            .ok_or_else(|| Error::MicVolumeUnavailable(format!("{name} is not connected"))),
+        None => backend
+            .get_default_input_device()
+            .map_err(unavailable)?
+            .map(|input| input.id)
+            .ok_or(Error::NoInputDevice),
     }
 }

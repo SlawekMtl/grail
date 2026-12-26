@@ -12,7 +12,7 @@ use gpui::{
 
 use super::resource_list::{MenuItem, native_context_menu};
 pub(super) use super::timeline::folder_label;
-use super::timeline::{self, EventWindow, Row, Source, Timeline, local_time};
+use super::timeline::{self, Row, Source, Timeline, local_time};
 use crate::meeting::{
     live::{LiveState, SessionMode},
     widgets::{dancing_sticks, spinner as spinner_icon},
@@ -28,20 +28,15 @@ const BULK_ROWS: usize = 64;
 
 pub struct LibraryView {
     page: Arc<LibraryPage>,
-    events: EventWindow,
     timeline: Timeline,
     keys: Vec<RowKey>,
     selection: Selection,
     active: Option<SessionId>,
     recording: HashSet<SessionId>,
-    opening: Option<Arc<str>>,
     scroll: ListState,
     focus: FocusHandle,
     title_row: Option<(Pixels, Pixels)>,
-    banner: Option<gpui::AnyElement>,
-    banner_shown: bool,
     top_focus: FocusHandle,
-    calendar_focus: FocusHandle,
     scrolling_to_top: Option<(std::time::Instant, Pixels)>,
     menu: Option<NoteMenu>,
     menu_index: usize,
@@ -49,7 +44,6 @@ pub struct LibraryView {
     timezone: Option<Tz>,
     show_folder: bool,
     show_tags: bool,
-    meetings_only: bool,
     centring: Option<(usize, f32, bool)>,
     reveal_active: bool,
     _locale_subscription: gpui::Subscription,
@@ -60,18 +54,11 @@ struct NoteMenu {
     position: gpui::Point<gpui::Pixels>,
     ids: Arc<[SessionId]>,
     bulk: bool,
-    event: Option<(Arc<str>, Arc<str>)>,
     lock: Option<&'static str>,
 }
 
 impl NoteMenu {
     fn labels(&self, cx: &gpui::App) -> Vec<String> {
-        if let Some((_, series)) = &self.event {
-            return super::timeline::event_menu_labels_for(
-                !series.is_empty(),
-                crate::i18n::current_locale(cx),
-            );
-        }
         if self.bulk {
             let count = self.ids.len().to_string();
             vec![crate::i18n::tf(
@@ -82,12 +69,7 @@ impl NoteMenu {
         } else {
             vec![
                 crate::i18n::t("Open in New Window", cx).to_owned(),
-                if cfg!(target_os = "macos") {
-                    crate::i18n::t("Show in Finder", cx)
-                } else {
-                    crate::i18n::t("Show in folder", cx)
-                }
-                .to_owned(),
+                crate::i18n::t("Show in folder", cx).to_owned(),
             ]
             .into_iter()
             .chain(self.lock.map(String::from))
@@ -104,14 +86,6 @@ pub enum OpenNote {
     Reveal(SessionId),
     Delete(Arc<[SessionId]>),
     DeleteSelected(Arc<[SessionId]>),
-    Move {
-        ids: Arc<[SessionId]>,
-        folder: Arc<str>,
-        create: bool,
-    },
-    Event(Arc<str>),
-    Ignore(anlg_db_app::IgnoredCalendarItemKind, Arc<str>),
-    Calendar,
     StopListening(SessionId),
 }
 impl EventEmitter<OpenNote> for LibraryView {}
@@ -158,15 +132,13 @@ impl Selection {
 enum RowKey {
     Heading(Arc<str>),
     Session(SessionId),
-    Event(Arc<str>),
     Section(Arc<str>),
     Upcoming(Vec<RowKey>),
 }
 
-fn row_keys(timeline: &Timeline, page: &LibraryPage, events: &EventWindow) -> Vec<RowKey> {
+fn row_keys(timeline: &Timeline, page: &LibraryPage) -> Vec<RowKey> {
     let item = |item: usize| match timeline.items[item].source {
         Source::Session(index) => RowKey::Session(page.items[index].id.clone()),
-        Source::Event(index) => RowKey::Event(events.events[index].id.clone()),
     };
     timeline
         .rows
@@ -214,20 +186,15 @@ impl LibraryView {
                 offset: 0,
                 has_more: false,
             }),
-            events: EventWindow::default(),
             timeline: Timeline::default(),
             keys: Vec::new(),
             selection: Selection::default(),
             active: None,
             recording: HashSet::new(),
-            opening: None,
             scroll,
             focus: cx.focus_handle(),
             title_row: None,
-            banner: None,
-            banner_shown: false,
             top_focus: cx.focus_handle().tab_stop(true),
-            calendar_focus: cx.focus_handle().tab_stop(true),
             scrolling_to_top: None,
             menu: None,
             menu_index: 0,
@@ -235,7 +202,6 @@ impl LibraryView {
             timezone: None,
             show_folder: true,
             show_tags: false,
-            meetings_only: true,
             centring: None,
             reveal_active: false,
             _locale_subscription: locale_subscription,
@@ -264,27 +230,12 @@ impl LibraryView {
         }
     }
 
-    pub fn set_meetings_only(&mut self, meetings_only: bool, cx: &mut Context<Self>) {
-        if self.meetings_only != meetings_only {
-            self.meetings_only = meetings_only;
-            self.rebuild(false, cx);
-        }
-    }
-
     pub fn set_title_row(&mut self, title_row: Option<(Pixels, Pixels)>, cx: &mut Context<Self>) {
         if self.title_row != title_row {
             self.title_row = title_row;
             self.scroll.remeasure_items(0..self.keys.len().min(1));
             cx.notify();
         }
-    }
-
-    pub(super) fn set_banner(&mut self, banner: Option<gpui::AnyElement>) {
-        if self.banner_shown != banner.is_some() {
-            self.banner_shown = banner.is_some();
-            self.scroll.remeasure_items(0..self.keys.len().min(1));
-        }
-        self.banner = banner;
     }
 
     pub fn set_page(&mut self, page: Arc<LibraryPage>, cx: &mut Context<Self>) {
@@ -296,17 +247,6 @@ impl LibraryView {
         }
         self.page = page;
         self.rebuild(true, cx);
-    }
-
-    pub fn set_events(&mut self, events: EventWindow, cx: &mut Context<Self>) {
-        if self.events != events {
-            self.events = events;
-            self.rebuild(false, cx);
-        }
-    }
-
-    pub fn today(&self) -> chrono::NaiveDate {
-        local_time(Utc::now(), self.timezone).date_naive()
     }
 
     pub fn tick(&mut self, cx: &mut Context<Self>) -> std::time::Duration {
@@ -323,24 +263,20 @@ impl LibraryView {
             .meeting
             .is_some_and(|item| match self.timeline.items[item].source {
                 Source::Session(index) => self.active.as_ref() != Some(&self.page.items[index].id),
-                Source::Event(_) => true,
             })
     }
 
     fn rebuild(&mut self, remeasure: bool, cx: &mut Context<Self>) {
-        let events = self.events.clone();
         let active = self.active.as_ref();
         let recording = &self.recording;
         let timeline = timeline::build_for_locale(
             &self.page.items,
-            &events,
             Utc::now(),
             self.timezone,
             crate::i18n::current_locale(cx),
-            self.meetings_only,
             |id| active == Some(id) || recording.contains(id),
         );
-        let keys = row_keys(&timeline, &self.page, &events);
+        let keys = row_keys(&timeline, &self.page);
         let old = &self.keys;
         let prefix = old.iter().zip(&keys).take_while(|(a, b)| a == b).count();
         let suffix = old[prefix..]
@@ -418,17 +354,6 @@ impl LibraryView {
         }
     }
 
-    pub fn opening(&self) -> bool {
-        self.opening.is_some()
-    }
-
-    pub fn set_opening(&mut self, event: Option<Arc<str>>, cx: &mut Context<Self>) {
-        if self.opening != event {
-            self.opening = event;
-            cx.notify();
-        }
-    }
-
     pub fn set_recording(&mut self, id: SessionId, active: bool, cx: &mut Context<Self>) {
         let changed = if active {
             self.recording.insert(id)
@@ -464,14 +389,7 @@ impl LibraryView {
         let Some(menu) = self.menu.take() else {
             return;
         };
-        if let Some((tracking, series)) = menu.event {
-            use anlg_db_app::IgnoredCalendarItemKind;
-            match index {
-                0 => cx.emit(OpenNote::Ignore(IgnoredCalendarItemKind::Events, tracking)),
-                1 => cx.emit(OpenNote::Ignore(IgnoredCalendarItemKind::Series, series)),
-                _ => {}
-            }
-        } else if !menu.ids.is_empty() {
+        if !menu.ids.is_empty() {
             match (menu.bulk, index) {
                 (false, 0) => cx.emit(OpenNote::Window(menu.ids[0].clone())),
                 (false, 1) => cx.emit(OpenNote::Reveal(menu.ids[0].clone())),
@@ -498,7 +416,6 @@ impl LibraryView {
             .order()
             .filter_map(|item| match self.timeline.items[item].source {
                 Source::Session(index) => Some(self.page.items[index].id.clone()),
-                Source::Event(_) => None,
             })
             .collect()
     }
@@ -593,14 +510,7 @@ impl LibraryView {
             .border_color(colors.border)
             .bg(if dark { colors.muted } else { colors.card });
         if days.is_empty() {
-            let none = crate::i18n::t_resolved(
-                if self.meetings_only {
-                    "No upcoming meetings"
-                } else {
-                    "No upcoming events"
-                },
-                cx,
-            );
+            let none = crate::i18n::t_resolved("No upcoming meetings", cx);
             return card
                 .child(
                     div()
@@ -717,19 +627,9 @@ impl LibraryView {
                 (
                     gpui::SharedString::from(session.id.0.clone()),
                     session.title.clone(),
-                    super::calendar::parse_color(&session.event_color),
+                    parse_color(&session.event_color),
                     session.event_all_day,
                     Some(session.id.clone()),
-                )
-            }
-            Source::Event(index) => {
-                let event = &self.events.events[index];
-                (
-                    gpui::SharedString::from(format!("event-{}", event.id)),
-                    event.title.clone(),
-                    super::calendar::parse_color(&event.color),
-                    event.all_day,
-                    None,
                 )
             }
         };
@@ -740,10 +640,6 @@ impl LibraryView {
             }
             (Some(start), _) => self.clock(start),
             _ => String::new(),
-        };
-        let opening = match entry.source {
-            Source::Event(index) => self.opening.as_ref() == Some(&self.events.events[index].id),
-            Source::Session(_) => false,
         };
         let mode = session
             .as_ref()
@@ -764,7 +660,7 @@ impl LibraryView {
         let selected = session
             .as_ref()
             .is_some_and(|id| self.selection.ids.contains(id) || self.active.as_ref() == Some(id));
-        let spinner = opening || !live && mode == SessionMode::Finalizing;
+        let spinner = !live && mode == SessionMode::Finalizing;
         let lock_glyph = session
             .as_ref()
             .and_then(|id| super::note_lock::glyph(id, colors.muted_foreground, cx));
@@ -903,13 +799,6 @@ impl LibraryView {
     ) -> gpui::Stateful<gpui::Div> {
         let session = match source {
             Source::Session(index) => Some(self.page.items[index].id.clone()),
-            Source::Event(_) => None,
-        };
-        let event_ids = match source {
-            Source::Event(index) => Some(&self.events.events[index])
-                .filter(|event| !event.tracking.is_empty())
-                .map(|event| (event.tracking.clone(), event.series.clone())),
-            Source::Session(_) => None,
         };
         view.when_some(session.clone(), |view, session| {
             view.on_mouse_down(
@@ -926,7 +815,6 @@ impl LibraryView {
                             vec![session.clone()].into()
                         },
                         bulk,
-                        event: None,
                         lock: super::note_lock::menu_row(&session, cx)
                             .filter(|_| !bulk)
                             .map(|(_, label, _)| label),
@@ -942,34 +830,11 @@ impl LibraryView {
                 |drag, _, _, cx| cx.new(|_| drag.clone()),
             )
         })
-        .when_some(event_ids, |view, event_ids| {
-            view.on_mouse_down(
-                gpui::MouseButton::Right,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                    this.focus.focus(window, cx);
-                    let menu = NoteMenu {
-                        position: event.position,
-                        ids: Arc::from([]),
-                        bulk: false,
-                        event: Some(event_ids.clone()),
-                        lock: None,
-                    };
-                    this.open_menu(menu, window, cx);
-                    cx.stop_propagation();
-                }),
-            )
-        })
         .on_click(
             cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                 this.focus.focus(window, cx);
                 let id = match source {
                     Source::Session(index) => this.page.items[index].id.clone(),
-                    Source::Event(index) => {
-                        if event.click_count() == 1 {
-                            cx.emit(OpenNote::Event(this.events.events[index].id.clone()));
-                        }
-                        return;
-                    }
                 };
                 let modifiers = event.modifiers();
                 let visible = this.visible_sessions();
@@ -1012,7 +877,6 @@ impl LibraryView {
         let today = local_time(now, self.timezone).date_naive();
         let all_day = match entry.source {
             Source::Session(index) => self.page.items[index].event_all_day,
-            Source::Event(index) => self.events.events[index].all_day,
         };
         let time = timeline::item_time(
             &entry,
@@ -1021,10 +885,6 @@ impl LibraryView {
             today.year(),
             self.use_24_hour_time,
         );
-        let event_opening = match entry.source {
-            Source::Event(index) => self.opening.as_ref() == Some(&self.events.events[index].id),
-            Source::Session(_) => false,
-        };
         let (id, title, folder, tags, session) = match entry.source {
             Source::Session(index) => {
                 let session = &self.page.items[index];
@@ -1042,16 +902,6 @@ impl LibraryView {
                         Arc::default()
                     },
                     Some(session.id.clone()),
-                )
-            }
-            Source::Event(index) => {
-                let event = &self.events.events[index];
-                (
-                    gpui::SharedString::from(format!("event-{}", event.id)),
-                    event.title.clone(),
-                    String::new(),
-                    Arc::default(),
-                    None,
                 )
             }
         };
@@ -1074,11 +924,12 @@ impl LibraryView {
         let selected = session
             .as_ref()
             .is_some_and(|id| self.selection.ids.contains(id) || self.active.as_ref() == Some(id));
-        let spinner = event_opening || !selected && !live && mode == SessionMode::Finalizing;
+        let spinner = !selected && !live && mode == SessionMode::Finalizing;
         let lock_glyph = session
             .as_ref()
             .and_then(|id| super::note_lock::glyph(id, colors.muted_foreground, cx));
         let lock_right = if live { 40. } else { 12. } + if spinner { 22. } else { 0. };
+        let deletable = session.is_some() && !live && !spinner && lock_glyph.is_none();
         let extra_rows = usize::from(!folder.is_empty()) + usize::from(!tags.is_empty());
         let untitled = crate::i18n::t("Untitled", cx);
         let locked_note = crate::i18n::t("Locked note", cx);
@@ -1115,7 +966,7 @@ impl LibraryView {
             .gap(px(2.))
             .px_3()
             .py_2()
-            .when(live, |view| view.pr_10())
+            .when(live || deletable, |view| view.pr_10())
             .when(lock_glyph.is_some(), |view| view.pr(px(lock_right + 22.)))
             .cursor_pointer()
             .rounded(radius::LG)
@@ -1220,6 +1071,52 @@ impl LibraryView {
                         )),
                 )
             })
+            .when_some(session.clone().filter(|_| deletable), |view, session| {
+                let delete = crate::i18n::t_resolved("Delete", cx);
+                let muted = colors.muted_foreground;
+                let destructive = colors.destructive;
+                view.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_3()
+                        .flex()
+                        .items_center()
+                        .child(
+                            div()
+                                .id(gpui::SharedString::from(format!(
+                                    "note-delete-{}",
+                                    session.0
+                                )))
+                                .debug_selector(|| "note-delete".to_string())
+                                .a11y_button(delete.text)
+                                .a11y_language(delete.locale)
+                                .tooltip(crate::ui::components::tooltip(delete.text))
+                                .size_7()
+                                .rounded(radius::MD)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_color(muted)
+                                .hover(move |style| {
+                                    style.bg(destructive.opacity(0.15)).text_color(destructive)
+                                })
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(OpenNote::Delete(vec![session.clone()].into()));
+                                }))
+                                .child(
+                                    svg()
+                                        .path("editor/TrashIcon.svg")
+                                        .size(px(15.))
+                                        .text_color(muted)
+                                        .hover(move |style| style.text_color(destructive)),
+                                ),
+                        ),
+                )
+            })
             .when_some(session.clone().filter(|_| live), |view, session| {
                 let white = gpui::white();
                 let stop_listening = crate::i18n::t_resolved("Stop listening", cx);
@@ -1282,11 +1179,7 @@ impl LibraryView {
     }
 
     fn list_top(&self) -> Pixels {
-        if self.banner_shown {
-            px(0.)
-        } else {
-            self.header_height()
-        }
+        self.header_height()
     }
 
     fn label_row(&self, label: Arc<str>, row: usize, colors: Theme) -> gpui::Div {
@@ -1319,10 +1212,7 @@ impl LibraryView {
         let mut next = self.timeline.label_after(index);
         while let Some((index, text)) = next {
             let Some(incoming) = line(index) else { break };
-            if self.banner_shown && incoming > px(0.) {
-                break;
-            }
-            if !self.banner_shown && incoming > pin {
+            if incoming > pin {
                 y = y.min(incoming - height);
                 fade = fade.min(((incoming - height) / px(FADE_HEIGHT)).clamp(0., 1.));
                 if incoming < height {
@@ -1393,50 +1283,29 @@ impl LibraryView {
     ) -> (gpui::Div, f32) {
         let height = self.header_height();
         let scroll_top = self.shows_scroll_top();
-        let (id, text, icon, focus, hidden) = if scroll_top {
-            (
-                "timeline-scroll-top",
-                "Scroll to top",
-                "workspace/ArrowUp02Icon.svg",
-                &self.top_focus,
-                &self.calendar_focus,
-            )
-        } else {
-            (
-                "open-calendar",
-                "Open calendar",
-                "workspace/Calendar03Icon.svg",
-                &self.calendar_focus,
-                &self.top_focus,
-            )
-        };
-        if hidden.is_focused(window) {
+        if !scroll_top && self.top_focus.is_focused(window) {
             self.focus.focus(window, cx);
         }
-        let label = crate::i18n::t_resolved(text, cx);
-        let button = Button::new(id, ButtonVariant::Outline, &colors)
-            .max_w_full()
-            .a11y_button(label.text)
-            .child(div().min_w_0().truncate().child(label.text))
-            .a11y_language(label.locale)
-            .track_focus(focus)
-            .when(focus.is_focused(window), |button| {
-                button.border_color(colors.ring)
-            })
-            .block_mouse_except_scroll()
-            .child(
-                svg()
-                    .path(icon)
-                    .size(px(14.))
-                    .text_color(colors.muted_foreground),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if scroll_top {
-                    this.scroll_to_top(window, cx);
-                } else {
-                    cx.emit(OpenNote::Calendar);
-                }
-            }));
+        let button = scroll_top.then(|| {
+            let label = crate::i18n::t_resolved("Scroll to top", cx);
+            Button::new("timeline-scroll-top", ButtonVariant::Outline, &colors)
+                .max_w_full()
+                .a11y_button(label.text)
+                .child(div().min_w_0().truncate().child(label.text))
+                .a11y_language(label.locale)
+                .track_focus(&self.top_focus)
+                .when(self.top_focus.is_focused(window), |button| {
+                    button.border_color(colors.ring)
+                })
+                .block_mouse_except_scroll()
+                .child(
+                    svg()
+                        .path("workspace/ArrowUp02Icon.svg")
+                        .size(px(14.))
+                        .text_color(colors.muted_foreground),
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.scroll_to_top(window, cx)))
+        });
         let (heading, opacity) = self.sticky_heading(height, colors);
         let band = div()
             .absolute()
@@ -1457,9 +1326,9 @@ impl LibraryView {
                             .child(crate::platform::windows::title_area().absolute().inset_0())
                     })
                     .child(heading)
-                    .child(button),
+                    .children(button),
             )
-            .when(opacity > 0. && !self.banner_shown, |band| {
+            .when(opacity > 0., |band| {
                 band.child(fade(colors.card, true).opacity(opacity))
             });
         (band, opacity)
@@ -1481,11 +1350,10 @@ impl LibraryView {
         {
             return;
         }
-        let header = if self.shows_scroll_top() {
-            &self.top_focus
-        } else {
-            &self.calendar_focus
-        };
+        if !self.shows_scroll_top() {
+            return;
+        }
+        let header = &self.top_focus;
         let next = if header.is_focused(window) {
             &self.focus
         } else if self.focus.is_focused(window) {
@@ -1545,8 +1413,7 @@ impl Render for LibraryView {
         self.step_scroll_to_top(window, cx);
         let colors = theme(window);
         let remaining = self.remaining_scroll();
-        let (band, edge) = self.title_band(colors, window, cx);
-        let banner = self.banner.take();
+        let (band, _) = self.title_band(colors, window, cx);
         let timeline = div()
             .id("timeline")
             .a11y_group(gpui::Role::List, "Timeline")
@@ -1630,16 +1497,6 @@ impl Render for LibraryView {
                 )
                 .size_full(),
             )
-            .when(self.banner_shown && edge > 0., |view| {
-                view.child(
-                    fade(colors.card, true)
-                        .opacity(edge)
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .right_0(),
-                )
-            })
             .when(remaining > px(12.), |view| {
                 view.child(
                     fade(colors.card, false)
@@ -1705,13 +1562,21 @@ impl Render for LibraryView {
             .flex()
             .flex_col()
             .on_key_down(cx.listener(Self::tab_to_header))
-            .when_some(banner, |view, banner| {
-                view.child(div().h(self.header_height()).flex_shrink_0())
-                    .child(div().pt_2().flex_shrink_0().child(banner))
-            })
             .child(timeline)
             .child(band)
     }
+}
+
+fn parse_color(value: &str) -> Option<Hsla> {
+    let hex = value.trim().strip_prefix('#')?;
+    let expanded = match hex.len() {
+        3 => hex.chars().flat_map(|c| [c, c]).collect::<String>(),
+        6 | 8 => hex[..6].to_owned(),
+        _ => return None,
+    };
+    u32::from_str_radix(&expanded, 16)
+        .ok()
+        .map(|value| gpui::rgb(value).into())
 }
 
 #[cfg(test)]
@@ -1964,21 +1829,17 @@ mod tests {
             offset: 0,
             has_more: false,
         });
+        let mut standup = session("standup", "Standup", now, "");
         let tomorrow = now + chrono::Duration::days(1);
-        let events = EventWindow {
-            events: Arc::from([super::timeline::TimelineEvent {
-                id: "ev-tomorrow".into(),
-                title: "Standup".into(),
-                start: tomorrow,
-                end: Some(tomorrow + chrono::Duration::minutes(30)),
-                all_day: false,
-                tracking: "".into(),
-                series: "".into(),
-                color: "".into(),
-                meeting: true,
-            }]),
-            connected: false,
-        };
+        standup.event_start = tomorrow.to_rfc3339().into();
+        standup.event_end = (tomorrow + chrono::Duration::minutes(30))
+            .to_rfc3339()
+            .into();
+        let page = Arc::new(LibraryPage {
+            items: page.items.iter().cloned().chain([standup]).collect(),
+            offset: 0,
+            has_more: false,
+        });
 
         let window = crate::ui::a11y::TestA11yWindow::open(
             gpui::size(px(280.), px(480.)),
@@ -1987,7 +1848,6 @@ mod tests {
                 let library = cx.new(LibraryView::new);
                 library.update(cx, |library, cx| {
                     library.set_clock(false, Some(tz), cx);
-                    library.set_events(events, cx);
                     library.set_page(page, cx);
                 });
                 Host { library }
@@ -2038,21 +1898,11 @@ mod tests {
         }
     }
 
-    fn standup(start: chrono::DateTime<Utc>, connected: bool) -> EventWindow {
-        EventWindow {
-            events: Arc::from([super::timeline::TimelineEvent {
-                id: "ev".into(),
-                title: "Standup".into(),
-                start,
-                end: Some(start + chrono::Duration::minutes(30)),
-                all_day: false,
-                tracking: "".into(),
-                series: "".into(),
-                color: "".into(),
-                meeting: true,
-            }]),
-            connected,
-        }
+    fn standup(start: chrono::DateTime<Utc>) -> desktop_runtime::SessionSummary {
+        let mut standup = note("Standup", start - chrono::Duration::days(1));
+        standup.event_start = start.to_rfc3339().into();
+        standup.event_end = (start + chrono::Duration::minutes(30)).to_rfc3339().into();
+        standup
     }
 
     #[gpui::test]
@@ -2070,23 +1920,17 @@ mod tests {
         let now = Utc::now();
         let library = cx.new(LibraryView::new);
         library.update(cx, |library, cx| {
-            library.set_events(standup(now + chrono::Duration::days(6), false), cx);
             library.set_page(
                 page(vec![note("Later", now + chrono::Duration::days(6))]),
                 cx,
             );
             assert!(
                 library.is_empty(),
-                "a meeting and a note past Upcoming's last day are left to Calendar"
+                "a note past Upcoming's last day is not shown"
             );
-            library.set_events(standup(now + chrono::Duration::days(6), true), cx);
-            assert!(
-                !library.is_empty(),
-                "a connected calendar keeps Upcoming, empty or not"
-            );
-            library.set_events(standup(now + chrono::Duration::days(2), false), cx);
+            library.set_page(page(vec![standup(now + chrono::Duration::days(2))]), cx);
             assert!(!library.is_empty());
-            library.set_events(EventWindow::default(), cx);
+            library.set_page(page(vec![]), cx);
             assert!(library.is_empty());
             library.set_page(
                 page(vec![note("Earlier", now - chrono::Duration::hours(1))]),
@@ -2110,7 +1954,6 @@ mod tests {
         });
         let (library, cx) = cx.add_window_view(|_, cx| {
             let mut library = LibraryView::new(cx);
-            library.set_events(standup(now + chrono::Duration::hours(1), true), cx);
             library.set_page(page, cx);
             library
         });
@@ -2213,11 +2056,7 @@ mod tests {
             focus.focus(window, cx);
             window.draw(cx).clear(cx);
         });
-        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
-            "cmd-a"
-        } else {
-            "ctrl-a"
-        });
+        cx.simulate_keystrokes("ctrl-a");
         cx.simulate_keystrokes("backspace");
         let batches = deleted.lock().unwrap();
         assert_eq!(batches.len(), 1);

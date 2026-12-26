@@ -1,64 +1,25 @@
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering},
-    mpsc,
-};
+use std::sync::Mutex;
 
-use desktop_runtime::{Profile, Result};
-use futures::{channel::oneshot, future::BoxFuture};
-use gpui::{Role, px, size};
+use desktop_runtime::{Profile, Result, RuntimeHandle, ServiceError};
+use futures::future::BoxFuture;
+use gpui::{AppContext as _, Role, px, size};
 
 use super::*;
 use crate::{
-    platform::permissions::{ACCESSIBILITY_PANE, NOT_REQUESTED, accessibility_pane},
-    product::{
-        local::PERMISSION_ALLOWED,
-        services::{Panel, Row},
-    },
+    meeting::config::{OnDeviceStatus, ProviderServices},
+    product::{providers::TranscriptionModel, services::Panel},
     ui::a11y::TestA11yWindow,
 };
 
-struct Permissions {
-    grants: Mutex<HashSet<Permission>>,
-    settings: mpsc::Sender<Arc<str>>,
-    busy: AtomicBool,
-    microphone_prompt: Mutex<Option<oneshot::Receiver<()>>>,
-}
+const DEFAULT_MODEL: &str = "whisper-small";
+const DEFAULT_LABEL: &str = "Whisper Small (Multilingual)";
 
-impl ProductServices for Permissions {
-    fn load(&self, surface: Surface, request: Request) -> BoxFuture<'static, Result<Panel>> {
-        assert_eq!(surface, Surface::Permissions);
-        if self.busy.load(Ordering::Relaxed) {
-            return Box::pin(async { Err(ServiceError::Busy) });
-        }
-        let grants = self.grants.lock().unwrap();
-        let rows = [
-            Permission::Microphone,
-            Permission::SystemAudio,
-            Permission::Accessibility,
-        ]
-        .map(|permission| Row {
-            id: permission.id().into(),
-            title: permission.id().into(),
-            detail: if grants.contains(&permission) {
-                PERMISSION_ALLOWED
-            } else if permission == Permission::Microphone {
-                NOT_REQUESTED
-            } else {
-                "Denied in System Settings"
-            }
-            .into(),
-        });
-        Box::pin(async move {
-            Ok(Panel {
-                scope: request.scope,
-                status: "".into(),
-                rows: rows.into(),
-                fields: Arc::from([]),
-                operations: Arc::from([]),
-                permissions_ready: false,
-            })
-        })
+/// Answers onboarding completion with the queued results, in order.
+struct Completion(Mutex<Vec<Result<Outcome>>>);
+
+impl ProductServices for Completion {
+    fn load(&self, surface: Surface, _: Request) -> BoxFuture<'static, Result<Panel>> {
+        panic!("onboarding loaded {surface:?}")
     }
 
     fn perform(
@@ -67,142 +28,273 @@ impl ProductServices for Permissions {
         _: Request,
         mutation: Mutation,
     ) -> BoxFuture<'static, Result<Outcome>> {
-        assert_eq!(surface, Surface::Permissions);
-        let target = mutation.operation.target_id.unwrap();
-        match mutation.operation.action {
-            Action::RequestPermission if &*target == "microphone" => {
-                let prompt = self.microphone_prompt.lock().unwrap().take().unwrap();
-                Box::pin(async move {
-                    prompt.await.unwrap();
-                    Ok(Outcome::Refresh)
-                })
-            }
-            Action::RequestPermission => {
-                assert_eq!(&*target, "accessibility");
-                if self.busy.load(Ordering::Relaxed) {
-                    return Box::pin(async { Err(ServiceError::Busy) });
-                }
-                Box::pin(async { Err(ServiceError::Failed("Not trusted".into())) })
-            }
-            Action::OpenPermissionSettings => {
-                self.settings.send(target).unwrap();
-                Box::pin(async { Ok(Outcome::Refresh) })
-            }
-            action => panic!("unexpected permission action: {action:?}"),
-        }
+        assert_eq!(surface, Surface::Onboarding);
+        assert_eq!(mutation.operation.action, Action::CompleteOnboarding);
+        let result = self.0.lock().unwrap().remove(0);
+        Box::pin(async move { result })
     }
 }
 
-#[test]
-fn meeting_activity_retries_name_the_running_macos_privacy_pane() {
-    for (version, pane) in [
-        ("26.4", "Accessibility"),
-        ("27.2.1", "Device Control and Data Access"),
-        ("27.3", "System & App Protection Override"),
-    ] {
-        assert_eq!(
-            sections::settings_label(accessibility_pane(version), "en").0,
-            format!("Open {pane} in System Settings")
-        );
-    }
+struct Fixture {
+    window: TestA11yWindow<OnboardingView>,
+    on_device: Arc<Mutex<OnDeviceStatus>>,
+    downloads: Arc<Mutex<Vec<String>>>,
+    events: Arc<Mutex<Vec<ProductEvent>>>,
+    runtime: RuntimeHandle,
+    _directory: tempfile::TempDir,
 }
 
-#[test]
-fn settings_retry_keeps_the_pane_in_the_fallback_language() {
-    let (label, locale) = sections::settings_label("Microphone", "es");
-    assert!(label.contains(crate::i18n::t_static(locale, "Microphone")));
-}
-
-#[test]
-fn untrusted_accessibility_opens_settings_and_advances_when_granted() {
+fn fixture(completion: Vec<Result<Outcome>>, installed: &[&str]) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let (runtime, ready) = RuntimeHandle::start(Profile {
         database: directory.path().join("library.sqlite"),
     })
     .unwrap();
     futures::executor::block_on(ready.receive()).unwrap();
-    let (settings, opened) = mpsc::channel();
-    let (allow, prompt) = oneshot::channel();
-    let services = Arc::new(Permissions {
-        grants: Mutex::default(),
-        settings,
-        busy: AtomicBool::new(false),
-        microphone_prompt: Mutex::new(Some(prompt)),
-    });
+    let on_device = Arc::new(Mutex::new(OnDeviceStatus {
+        installed_stt_models: installed.iter().map(|model| (*model).into()).collect(),
+        ..Default::default()
+    }));
+    let providers = ProviderServices {
+        runtime: runtime.clone(),
+        local: Arc::new(|_| Box::pin(async { Err(ServiceError::Closed) })),
+        on_device: Arc::new({
+            let on_device = on_device.clone();
+            move || {
+                let status = on_device.lock().unwrap().clone();
+                Box::pin(async move { status })
+            }
+        }),
+    };
+    let services: Arc<dyn ProductServices> = Arc::new(Completion(Mutex::new(completion)));
+    let downloads = Arc::new(Mutex::new(Vec::new()));
     let window = TestA11yWindow::open(
-        size(px(910.), px(600.)),
-        |cx| {
-            cx.set_global(crate::i18n::LocaleState::default());
-            cx.set_global(OnboardingPreview::default());
-        },
+        size(px(910.), px(900.)),
+        |cx| cx.set_global(crate::i18n::LocaleState::default()),
         {
-            let services = services.clone();
-            let runtime = runtime.clone();
-            move |window, cx| OnboardingView::new(services, None, runtime, window, cx)
+            let downloads = downloads.clone();
+            move |window, cx| {
+                let transcription = cx.new(|cx| ProviderView::new(providers.clone(), cx));
+                let summaries = cx.new(|cx| ProviderView::new(providers, cx));
+                cx.subscribe(
+                    &transcription,
+                    move |_, _, crate::product::providers::DownloadModel(model), _| {
+                        downloads.lock().unwrap().push(model.clone())
+                    },
+                )
+                .detach();
+                let mut view = OnboardingView::new(services, transcription, summaries, window, cx);
+                view.claude_installed = || false;
+                view.check_claude(cx);
+                view
+            }
         },
     );
-    window.update_view(|view, _, cx| {
-        view.steps = steps(true);
-        view.current = Step::Permissions;
-        view.live = true;
-        view.refresh_permissions(cx);
+    let view = window.update_view(|_, _, cx| cx.entity());
+    let events = Arc::new(Mutex::new(Vec::new()));
+    window.app.update(|cx| {
+        let events = events.clone();
+        cx.subscribe(&view, move |_, event: &ProductEvent, _| {
+            events.lock().unwrap().push(event.clone())
+        })
+        .detach()
     });
-    let poll = || {
-        window.platform.dispatcher.advance_clock(PERMISSION_POLL);
-        window.platform.dispatcher.run_until_parked();
+    let fixture = Fixture {
+        window,
+        on_device,
+        downloads,
+        events,
+        runtime,
+        _directory: directory,
     };
-    let press = |name| window.press(window.draw_tree().find(Role::Button, name).id);
-    let skip = "Continue without Accessibility";
-    assert!(window.draw_tree().try_find(Role::Button, skip).is_none());
-    press("Open System Audio in System Settings");
-    assert_eq!(&*opened.try_recv().unwrap(), "system_audio");
-    services
-        .grants
-        .lock()
-        .unwrap()
-        .insert(Permission::SystemAudio);
-    let microphone = "Help Grail listen to you";
-    press(microphone);
-    poll();
-    window.draw_tree().find(Role::Button, microphone);
-    assert!(window.draw_tree().try_find(Role::Button, skip).is_none());
-    services
-        .grants
-        .lock()
-        .unwrap()
-        .insert(Permission::Microphone);
-    allow.send(()).unwrap();
-    window.platform.dispatcher.run_until_parked();
-    let audio_only = window.draw_tree();
-    audio_only.find(Role::Heading, "Start with permissions");
-    assert!(audio_only.try_find(Role::Button, skip).is_none());
-    let accessibility = "Help Grail read meeting activity";
-    services.busy.store(true, Ordering::Relaxed);
-    press(accessibility);
-    assert!(opened.try_recv().is_err());
-    services.busy.store(false, Ordering::Relaxed);
-    poll();
-    press(accessibility);
-    assert_eq!(&*opened.try_recv().unwrap(), "accessibility");
-    let retry = format!("Open {} in System Settings", *ACCESSIBILITY_PANE);
-    press(&retry);
-    assert_eq!(&*opened.try_recv().unwrap(), "accessibility");
+    fixture.settle();
+    fixture
+}
+
+impl Fixture {
+    fn model(&self) -> TranscriptionModel {
+        self.window
+            .update_view(|view, _, cx| view.transcription.read(cx).transcription_model())
+    }
+
+    fn settle(&self) {
+        for _ in 0..400 {
+            self.window.platform.dispatcher.run_until_parked();
+            if self.model() != TranscriptionModel::Loading {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("the transcription model did not load");
+    }
+
+    fn press(&self, name: &str) {
+        self.window
+            .press(self.window.draw_tree().find(Role::Button, name).id);
+    }
+
+    fn shutdown(self) {
+        futures::executor::block_on(self.runtime.shutdown()).unwrap();
+    }
+}
+
+#[test]
+fn a_downloaded_default_model_is_ready() {
+    let fixture = fixture(Vec::new(), &[DEFAULT_MODEL]);
+    assert_eq!(
+        fixture.model(),
+        TranscriptionModel::Ready {
+            label: DEFAULT_LABEL.into()
+        }
+    );
+    let tree = fixture.window.draw_tree();
+    tree.find(Role::Heading, "Transcription");
+    tree.find(
+        Role::Status,
+        &format!("{DEFAULT_LABEL} is downloaded and ready."),
+    );
     assert!(
-        window
-            .draw_tree()
-            .try_find(Role::Heading, "Create account")
+        tree.try_find(Role::Button, &format!("Download {DEFAULT_LABEL}"))
             .is_none()
     );
-    services.busy.store(true, Ordering::Relaxed);
-    poll();
-    services.busy.store(false, Ordering::Relaxed);
-    services
-        .grants
+    fixture.shutdown();
+}
+
+#[test]
+fn a_missing_default_model_downloads_then_becomes_ready() {
+    use grail_model_downloader::DownloadStatus;
+
+    let fixture = fixture(Vec::new(), &[]);
+    assert_eq!(
+        fixture.model(),
+        TranscriptionModel::NotDownloaded {
+            model: DEFAULT_MODEL.into(),
+            label: DEFAULT_LABEL.into()
+        }
+    );
+    assert!(
+        fixture
+            .window
+            .draw_tree()
+            .try_find(
+                Role::Status,
+                &format!("{DEFAULT_LABEL} is downloaded and ready.")
+            )
+            .is_none()
+    );
+    fixture.press(&format!("Download {DEFAULT_LABEL}"));
+    assert_eq!(*fixture.downloads.lock().unwrap(), [DEFAULT_MODEL]);
+
+    fixture
+        .on_device
         .lock()
         .unwrap()
-        .insert(Permission::Accessibility);
-    poll();
-    window.draw_tree().find(Role::Heading, "Create account");
+        .stt_downloads
+        .insert(DEFAULT_MODEL.into(), DownloadStatus::Downloading(42));
+    fixture
+        .window
+        .platform
+        .dispatcher
+        .advance_clock(std::time::Duration::from_secs(1));
+    fixture.settle();
+    let tree = fixture.window.draw_tree();
+    tree.find(Role::Status, &format!("Downloading {DEFAULT_LABEL}: 42%"));
+    assert!(
+        tree.try_find(Role::Button, &format!("Download {DEFAULT_LABEL}"))
+            .is_none()
+    );
 
-    futures::executor::block_on(runtime.shutdown()).unwrap();
+    {
+        let mut on_device = fixture.on_device.lock().unwrap();
+        on_device
+            .stt_downloads
+            .insert(DEFAULT_MODEL.into(), DownloadStatus::Completed);
+        on_device.installed_stt_models.insert(DEFAULT_MODEL.into());
+    }
+    fixture
+        .window
+        .platform
+        .dispatcher
+        .advance_clock(std::time::Duration::from_secs(1));
+    for _ in 0..400 {
+        fixture.settle();
+        if matches!(fixture.model(), TranscriptionModel::Ready { .. }) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    fixture.window.draw_tree().find(
+        Role::Status,
+        &format!("{DEFAULT_LABEL} is downloaded and ready."),
+    );
+    fixture.shutdown();
+}
+
+#[test]
+fn missing_claude_code_explains_the_install_and_checks_again() {
+    let fixture = fixture(Vec::new(), &[DEFAULT_MODEL]);
+    let tree = fixture.window.draw_tree();
+    tree.find(Role::Heading, "Summaries");
+    tree.find(Role::Status, claude_code::NOT_INSTALLED);
+    assert_eq!(
+        tree.root().items(Role::ComboBox).len(),
+        1,
+        "only the transcription model picker shows"
+    );
+
+    fixture.press("Check again");
+    fixture
+        .window
+        .draw_tree()
+        .find(Role::Status, claude_code::NOT_INSTALLED);
+
+    fixture
+        .window
+        .update_view(|view, _, _| view.claude_installed = || true);
+    fixture.press("Check again");
+    let tree = fixture.window.draw_tree();
+    tree.find(Role::Status, "Claude Code is installed and ready.");
+    assert!(
+        tree.try_find(Role::Status, claude_code::NOT_INSTALLED)
+            .is_none()
+    );
+    assert!(tree.try_find(Role::Button, "Check again").is_none());
+    assert_eq!(
+        tree.root().items(Role::ComboBox).len(),
+        2,
+        "the Claude model picker shows"
+    );
+    fixture.shutdown();
+}
+
+#[test]
+fn finishing_opens_the_meeting_list_without_claude_code() {
+    let fixture = fixture(
+        vec![
+            Err(ServiceError::Failed("disk full".into())),
+            Ok(Outcome::Refresh),
+        ],
+        &[],
+    );
+    fixture.press("Open Grail");
+    fixture
+        .window
+        .draw_tree()
+        .find(Role::Alert, "Couldn't open Grail. Please try again.");
+    assert!(fixture.events.lock().unwrap().is_empty());
+
+    fixture.press("Open Grail");
+    let events = fixture.events.lock().unwrap().clone();
+    assert!(matches!(
+        events.as_slice(),
+        [ProductEvent::NavigateWorkspace]
+    ));
+    assert!(
+        fixture
+            .window
+            .draw_tree()
+            .try_find(Role::Alert, "Couldn't open Grail. Please try again.")
+            .is_none()
+    );
+    fixture.shutdown();
 }

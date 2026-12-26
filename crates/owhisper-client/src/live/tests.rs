@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anlg_ws_client::client::{IntoClientRequest, Message, WebSocketIO};
+use grail_ws_client::client::{IntoClientRequest, Message, WebSocketIO};
 use bytes::Bytes;
 
 use super::{
@@ -23,7 +23,7 @@ impl RealtimeSttAdapter for TestAdapter {
 
     fn is_supported_languages(
         &self,
-        _languages: &[anlg_language::Language],
+        _languages: &[grail_language::Language],
         _model: Option<&str>,
     ) -> bool {
         true
@@ -422,7 +422,7 @@ async fn build_single_normalizes_languages_before_initial_message() {
             languages: vec![
                 "en-US".parse().unwrap(),
                 "en-GB".parse().unwrap(),
-                anlg_language::ISO639::En.into(),
+                grail_language::ISO639::En.into(),
                 "ko-KR".parse().unwrap(),
             ],
             ..Default::default()
@@ -451,7 +451,7 @@ async fn test_proxy_deepgram_single() {
         .api_base(&format!("http://{}", proxy_base()))
         .params(owhisper_interface::ListenParams {
             model: Some("nova-3".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         })
         .build_single()
@@ -469,7 +469,7 @@ async fn test_proxy_deepgram_dual() {
         .api_base(&format!("http://{}", proxy_base()))
         .params(owhisper_interface::ListenParams {
             model: Some("nova-3".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         })
         .build_dual()
@@ -487,7 +487,7 @@ async fn test_proxy_soniox_single() {
         .api_base(&format!("http://{}", proxy_base()))
         .params(owhisper_interface::ListenParams {
             model: Some("stt-v3".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         })
         .build_single()
@@ -505,7 +505,7 @@ async fn test_proxy_soniox_dual() {
         .api_base(&format!("http://{}", proxy_base()))
         .params(owhisper_interface::ListenParams {
             model: Some("stt-v3".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         })
         .build_dual()
@@ -523,7 +523,7 @@ async fn test_proxy_assemblyai_single() {
         .api_base(&format!("http://{}", proxy_base()))
         .params(owhisper_interface::ListenParams {
             model: Some("u3-rt-pro".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         })
         .build_single()
@@ -541,7 +541,7 @@ async fn test_proxy_assemblyai_dual() {
         .api_base(&format!("http://{}", proxy_base()))
         .params(owhisper_interface::ListenParams {
             model: Some("u3-rt-pro".to_string()),
-            languages: vec![anlg_language::ISO639::En.into()],
+            languages: vec![grail_language::ISO639::En.into()],
             ..Default::default()
         })
         .build_dual()
@@ -748,7 +748,7 @@ async fn request_headers_follow_consent_revoked_before_a_handshake_retry() {
                         seen.lock().unwrap().push(
                             request
                                 .headers()
-                                .get("x-anarlog-usage-data")
+                                .get("x-grail-usage-data")
                                 .map(|value| value.to_str().unwrap().to_owned()),
                         );
                         if attempt == 0 {
@@ -770,7 +770,7 @@ async fn request_headers_follow_consent_revoked_before_a_handshake_retry() {
     let client = ListenClient::builder()
         .adapter::<TestAdapter>()
         .api_base(base)
-        .connect_policy(anlg_ws_client::client::WebSocketConnectPolicy {
+        .connect_policy(grail_ws_client::client::WebSocketConnectPolicy {
             connect_timeout: Duration::from_secs(1),
             max_attempts: 2,
             retry_delay: Duration::from_millis(10),
@@ -779,7 +779,7 @@ async fn request_headers_follow_consent_revoked_before_a_handshake_retry() {
             if consent.load(Ordering::SeqCst) {
                 return Some(Vec::new());
             }
-            Some(vec![("x-anarlog-usage-data".into(), "off".into())])
+            Some(vec![("x-grail-usage-data".into(), "off".into())])
         })
         .build_single()
         .await

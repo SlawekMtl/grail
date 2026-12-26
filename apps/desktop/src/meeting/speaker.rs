@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use anlg_transcript::{
+use grail_transcript::{
     ChannelProfile, ProvisionalSpeakerLabel, RenderTranscriptHuman, RenderTranscriptInput,
     RenderTranscriptRequest, RenderedTranscriptSegment, SpeakerContext, SpeakerResolutionReason,
 };
@@ -519,7 +519,7 @@ fn render_group_segments(
 
     if !default_direct_mic_self {
         request.self_human_id = None;
-        let mut segments = anlg_transcript::render_transcript_segments(request);
+        let mut segments = grail_transcript::render_transcript_segments(request);
         format_unnamed_explicit_self_assignments(
             &mut segments,
             unnamed_explicit_self_id.as_deref(),
@@ -553,7 +553,7 @@ fn render_group_segments(
         .unwrap_or(DEFAULT_SELF_LABEL)
         .to_owned();
 
-    let mut segments = anlg_transcript::render_transcript_segments(request);
+    let mut segments = grail_transcript::render_transcript_segments(request);
     format_unnamed_explicit_self_assignments(&mut segments, unnamed_explicit_self_id.as_deref());
 
     let has_intervals = speaker_context
@@ -743,7 +743,7 @@ pub fn render_session_transcript(
     } else {
         None
     };
-    anlg_transcript::sort_rendered_transcript_segments(&all_transcripts, &mut combined);
+    grail_transcript::sort_rendered_transcript_segments(&all_transcripts, &mut combined);
     renumber_unknown_speakers(&mut combined);
     (combined, remote)
 }
@@ -766,7 +766,7 @@ pub fn render_transcript_segments(
 
 #[cfg(test)]
 mod tests {
-    use anlg_transcript::{
+    use grail_transcript::{
         IdentityAssignment, IdentityScope, RenderTranscriptInput, RenderTranscriptWordInput,
         SpeakerContextInterval,
     };
@@ -1158,7 +1158,7 @@ mod tests {
                     end_ms: start_ms + 200,
                     channel,
                     speaker_index: None,
-                    synthetic_timing: Some(anlg_transcript::SyntheticTiming {
+                    synthetic_timing: Some(grail_transcript::SyntheticTiming {
                         chunk_start_ms: chunk,
                     }),
                 }
@@ -1181,7 +1181,7 @@ mod tests {
         };
 
         let expected_order: Vec<Vec<Option<String>>> =
-            anlg_transcript::render_transcript_segments(RenderTranscriptRequest {
+            grail_transcript::render_transcript_segments(RenderTranscriptRequest {
                 speaker_context: None,
                 preview: None,
                 transcripts: vec![chunked_imported.clone(), resumed.clone()],

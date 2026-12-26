@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use anlg_audio::meeting::{
+use grail_audio::meeting::{
     CallPlatform, CaptureEndReason, CaptureIdentity, CaptureInstant, CaptureScope, ConfirmedCall,
     MeetingCaptureEvent, MicProcessing, NATIVE_SAMPLE_RATE, ObservationSource, ObservedParticipant,
     SpeakerObservation, SpeakingCue, TrackKind, TrackStatus,
 };
-use anlg_audio::{CaptureChannel, CaptureEvent, Error};
+use grail_audio::{CaptureChannel, CaptureEvent, Error};
 
 use super::convert::{Chunk, Converter};
 use super::echo::EchoCanceller;

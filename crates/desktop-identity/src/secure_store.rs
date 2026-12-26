@@ -2,23 +2,12 @@ pub use crate::chunked::SecretSlot;
 use crate::chunked::{self, ChunkedError};
 
 const SECURE_STORE_SUFFIX: &str = "secure-store";
-#[cfg(target_os = "macos")]
-const MACOS_KEYCHAIN_ACCESS_ERROR_PREFIX: &str = "macOS couldn't access your login Keychain.";
-#[cfg(target_os = "linux")]
-const LINUX_SECRET_SERVICE_ACCESS_ERROR: &str =
-    "Linux couldn't access Secret Service. Unlock your login keyring, then try again.";
-#[cfg(target_os = "linux")]
-const LINUX_SECRET_SERVICE_UNAVAILABLE_ERROR: &str =
-    "Linux Secret Service is unavailable. Start your desktop keyring service, then try again.";
-
-#[cfg(target_os = "macos")]
-const ERR_SEC_AUTH_FAILED: i32 = -25293;
 
 pub fn service(identifier: &str) -> String {
     let identifier = match identifier {
-        "com.hyprnote.dev" => "com.anarlog.dev",
-        "com.hyprnote.staging" => "com.anarlog.staging",
-        "com.hyprnote.stable" | "com.hyprnote.Hyprnote" => "com.anarlog.stable",
+        "com.grail.dev" => "com.grail.dev",
+        "com.grail.staging" => "com.grail.staging",
+        "com.grail.stable" | "com.hyprnote.Hyprnote" => "com.grail.stable",
         identifier => identifier,
     };
 
@@ -27,7 +16,7 @@ pub fn service(identifier: &str) -> String {
 
 pub fn account(identifier: &str, scope: &str, key: &str) -> String {
     let account = format!("{scope}:{key}");
-    if identifier == "com.hyprnote.dev" {
+    if identifier == "com.grail.dev" {
         format!("v2:{account}")
     } else {
         account
@@ -52,37 +41,7 @@ pub fn legacy_locations(identifier: &str, scope: &str, key: &str) -> Vec<(String
 }
 
 pub fn error_message(error: keyring::Error) -> String {
-    #[cfg(target_os = "macos")]
-    if keychain_error_code(&error) == Some(ERR_SEC_AUTH_FAILED) {
-        return format!(
-            "{MACOS_KEYCHAIN_ACCESS_ERROR_PREFIX} Use “Repair Keychain Access” below, then try again."
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    match error {
-        keyring::Error::NoStorageAccess(_) => {
-            return LINUX_SECRET_SERVICE_ACCESS_ERROR.to_string();
-        }
-        keyring::Error::PlatformFailure(_) => {
-            return LINUX_SECRET_SERVICE_UNAVAILABLE_ERROR.to_string();
-        }
-        _ => {}
-    }
-
     error.to_string()
-}
-
-#[cfg(target_os = "macos")]
-fn keychain_error_code(error: &keyring::Error) -> Option<i32> {
-    let source = match error {
-        keyring::Error::PlatformFailure(source) | keyring::Error::NoStorageAccess(source) => source,
-        _ => return None,
-    };
-
-    source
-        .downcast_ref::<security_framework::base::Error>()
-        .map(|error| error.code())
 }
 
 fn chunked_error(error: ChunkedError) -> String {
@@ -219,10 +178,10 @@ mod tests {
     #[test]
     fn maps_bundle_identifiers_to_secure_store_services() {
         for (identifier, expected) in [
-            ("com.hyprnote.dev", "com.anarlog.dev.secure-store"),
-            ("com.hyprnote.staging", "com.anarlog.staging.secure-store"),
-            ("com.hyprnote.stable", "com.anarlog.stable.secure-store"),
-            ("com.hyprnote.Hyprnote", "com.anarlog.stable.secure-store"),
+            ("com.grail.dev", "com.grail.dev.secure-store"),
+            ("com.grail.staging", "com.grail.staging.secure-store"),
+            ("com.grail.stable", "com.grail.stable.secure-store"),
+            ("com.hyprnote.Hyprnote", "com.grail.stable.secure-store"),
             ("com.example.app", "com.example.app.secure-store"),
         ] {
             assert_eq!(
@@ -236,11 +195,11 @@ mod tests {
     #[test]
     fn versions_dev_accounts_across_signing_changes() {
         assert_eq!(
-            account("com.hyprnote.dev", "provider", "deepgram"),
+            account("com.grail.dev", "provider", "deepgram"),
             "v2:provider:deepgram"
         );
         assert_eq!(
-            account("com.hyprnote.stable", "provider", "deepgram"),
+            account("com.grail.stable", "provider", "deepgram"),
             "provider:deepgram"
         );
     }
@@ -249,17 +208,11 @@ mod tests {
     fn lists_legacy_secret_locations_without_duplicates() {
         for (identifier, expected) in [
             (
-                "com.hyprnote.dev",
-                vec![
-                    (
-                        "com.anarlog.dev.secure-store".to_string(),
-                        "provider:deepgram".to_string(),
-                    ),
-                    (
-                        "com.hyprnote.dev.secure-store".to_string(),
-                        "provider:deepgram".to_string(),
-                    ),
-                ],
+                "com.grail.dev",
+                vec![(
+                    "com.grail.dev.secure-store".to_string(),
+                    "provider:deepgram".to_string(),
+                )],
             ),
             ("com.example.app", vec![]),
         ] {
@@ -281,47 +234,35 @@ mod tests {
     fn identifier_keychain_golden() {
         for (identifier, expected_service, expected_account, expected_legacy) in [
             (
-                "com.hyprnote.dev",
-                "com.anarlog.dev.secure-store",
+                "com.grail.dev",
+                "com.grail.dev.secure-store",
                 "v2:ai-provider-api-keys:llm:openai",
-                &[
-                    (
-                        "com.anarlog.dev.secure-store",
-                        "ai-provider-api-keys:llm:openai",
-                    ),
-                    (
-                        "com.hyprnote.dev.secure-store",
-                        "ai-provider-api-keys:llm:openai",
-                    ),
-                ][..],
-            ),
-            (
-                "com.hyprnote.staging",
-                "com.anarlog.staging.secure-store",
-                "ai-provider-api-keys:llm:openai",
                 &[(
-                    "com.hyprnote.staging.secure-store",
+                    "com.grail.dev.secure-store",
                     "ai-provider-api-keys:llm:openai",
                 )][..],
             ),
             (
-                "com.hyprnote.nightly",
-                "com.hyprnote.nightly.secure-store",
+                "com.grail.staging",
+                "com.grail.staging.secure-store",
                 "ai-provider-api-keys:llm:openai",
                 &[][..],
             ),
             (
-                "com.hyprnote.stable",
-                "com.anarlog.stable.secure-store",
+                "com.grail.nightly",
+                "com.grail.nightly.secure-store",
                 "ai-provider-api-keys:llm:openai",
-                &[(
-                    "com.hyprnote.stable.secure-store",
-                    "ai-provider-api-keys:llm:openai",
-                )][..],
+                &[][..],
+            ),
+            (
+                "com.grail.stable",
+                "com.grail.stable.secure-store",
+                "ai-provider-api-keys:llm:openai",
+                &[][..],
             ),
             (
                 "com.hyprnote.Hyprnote",
-                "com.anarlog.stable.secure-store",
+                "com.grail.stable.secure-store",
                 "ai-provider-api-keys:llm:openai",
                 &[(
                     "com.hyprnote.Hyprnote.secure-store",
@@ -329,14 +270,14 @@ mod tests {
                 )][..],
             ),
             (
-                "com.hyprnote.desktop",
-                "com.hyprnote.desktop.secure-store",
+                "com.grail.desktop",
+                "com.grail.desktop.secure-store",
                 "ai-provider-api-keys:llm:openai",
                 &[][..],
             ),
             (
-                "so.anarlog.Grail",
-                "so.anarlog.Grail.secure-store",
+                "com.grail.Grail",
+                "com.grail.Grail.secure-store",
                 "ai-provider-api-keys:llm:openai",
                 &[][..],
             ),
@@ -417,12 +358,12 @@ mod tests {
         let keychain = Rc::new(Keychain::default());
         keychain.items.borrow_mut().insert(
             item(
-                "com.hyprnote.stable.secure-store",
+                "com.grail.stable.secure-store",
                 "e2ee:account:a:recovery-v1",
             ),
             "code".to_string(),
         );
-        let store = store("com.hyprnote.stable", &keychain);
+        let store = store("com.grail.stable", &keychain);
 
         assert_eq!(
             store.read("e2ee", "account:a:recovery-v1").unwrap(),
@@ -431,7 +372,7 @@ mod tests {
         assert_eq!(
             keychain.items.borrow().keys().cloned().collect::<Vec<_>>(),
             vec![item(
-                "com.anarlog.stable.secure-store",
+                "com.grail.stable.secure-store",
                 "e2ee:account:a:recovery-v1"
             )]
         );
@@ -442,19 +383,19 @@ mod tests {
     fn writes_and_deletes_clear_legacy_locations() {
         let keychain = Rc::new(Keychain::default());
         for (service, account) in [
-            ("com.anarlog.dev.secure-store", "provider:deepgram"),
-            ("com.hyprnote.dev.secure-store", "provider:deepgram"),
+            ("com.grail.dev.secure-store", "provider:deepgram"),
+            ("com.grail.dev.secure-store", "provider:deepgram"),
         ] {
             let mut items = keychain.items.borrow_mut();
             items.insert(item(service, account), "old".to_string());
         }
-        let store = store("com.hyprnote.dev", &keychain);
+        let store = store("com.grail.dev", &keychain);
 
         store.write("provider", "deepgram", "new").unwrap();
         assert_eq!(
             keychain.items.borrow().clone(),
             BTreeMap::from([(
-                item("com.anarlog.dev.secure-store", "v2:provider:deepgram"),
+                item("com.grail.dev.secure-store", "v2:provider:deepgram"),
                 "new".to_string()
             )])
         );
@@ -467,17 +408,17 @@ mod tests {
     #[test]
     fn chunk_layout_golden() {
         let keychain = Rc::new(Keychain::default());
-        let store = store("com.hyprnote.stable", &keychain);
+        let store = store("com.grail.stable", &keychain);
         let secret = "x".repeat(3000);
         store
             .write("ai-provider-api-keys", "llm:openai", &secret)
             .unwrap();
 
         let items = keychain.items.borrow().clone();
-        let service = "com.anarlog.stable.secure-store";
+        let service = "com.grail.stable.secure-store";
         let primary = &items[&item(service, "ai-provider-api-keys:llm:openai")];
         let manifest = primary
-            .strip_prefix("anarlog-secure-store-chunks:v1:")
+            .strip_prefix("grail-secure-store-chunks:v1:")
             .unwrap();
         let (generation, count) = manifest.split_once(':').unwrap();
         assert_eq!(count, "3");

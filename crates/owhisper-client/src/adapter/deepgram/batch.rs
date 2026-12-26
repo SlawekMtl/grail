@@ -23,7 +23,7 @@ impl BatchSttAdapter for DeepgramAdapter {
 
     fn is_supported_languages(
         &self,
-        languages: &[anlg_language::Language],
+        languages: &[grail_language::Language],
         model: Option<&str>,
     ) -> bool {
         DeepgramAdapter::is_supported_languages_batch(languages, model)
@@ -262,12 +262,12 @@ mod tests {
         for (model, languages, expected) in [
             (
                 None,
-                vec![anlg_language::ISO639::En, anlg_language::ISO639::Pl],
+                vec![grail_language::ISO639::En, grail_language::ISO639::Pl],
                 vec!["detect_language=en", "detect_language=pl"],
             ),
             (
                 Some("nova-3"),
-                vec![anlg_language::ISO639::En, anlg_language::ISO639::De],
+                vec![grail_language::ISO639::En, grail_language::ISO639::De],
                 vec!["detect_language=en", "detect_language=de"],
             ),
         ] {

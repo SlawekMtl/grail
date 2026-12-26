@@ -20,23 +20,23 @@ fn direct_synced_legacy_defaults_and_corruption_follow_shipping_precedence() {
         ),
         row(
             LEGACY_MAIN,
-            json!({"export_directory": "/legacy", "spoken_languages": "en, ja, "}),
+            json!({"microphone_device": "/legacy", "spoken_languages": "en, ja, "}),
             0,
         ),
         row("theme", json!("light"), 0),
         row("theme", json!("system"), 1),
-        row("export_directory", json!(""), 0),
+        row("microphone_device", json!(""), 0),
         json!({"id": "ai_language", "value_json": "{broken", "source_rank": 0}),
     ];
     let snapshot = decode(&rows).unwrap();
     assert_eq!(snapshot["theme"].value, "system");
     assert_eq!(snapshot["theme"].source, "Synced");
-    assert_eq!(snapshot["export_directory"].value, "");
+    assert_eq!(snapshot["microphone_device"].value, "");
     assert_eq!(snapshot["ai_language"].value, "");
     assert_eq!(snapshot["ai_language"].source, "Legacy");
     assert_eq!(snapshot["audio_retention"].value, "none");
     assert_eq!(snapshot["spoken_languages"].value, r#"["en","ja"]"#);
-    assert_eq!(snapshot["automatic_updates"].value, true);
+    assert_eq!(snapshot["show_tray_icon"].value, true);
     assert!(Arc::ptr_eq(
         &snapshot["theme"].revision.context,
         &snapshot["ai_language"].revision.context
@@ -61,9 +61,9 @@ fn synced_rows_override_only_synced_preferences_that_are_not_managed() {
     let snapshot = decode(&[
         row("current_llm_provider", json!("local"), 0),
         row("current_llm_provider", json!("custom"), 1),
-        row("telemetry_consent", json!(false), 0),
-        row("telemetry_consent", json!(true), 1),
-        managed("telemetry_consent"),
+        row("lock_app", json!(false), 0),
+        row("lock_app", json!(true), 1),
+        managed("lock_app"),
         row("theme", json!("light"), 0),
         row("theme", json!("dark"), 1),
         managed("theme"),
@@ -73,8 +73,8 @@ fn synced_rows_override_only_synced_preferences_that_are_not_managed() {
     .unwrap();
     assert_eq!(snapshot["current_llm_provider"].value, "local");
     assert_eq!(snapshot["current_llm_provider"].source, "Device");
-    assert_eq!(snapshot["telemetry_consent"].value, false);
-    assert_eq!(snapshot["telemetry_consent"].source, "Managed");
+    assert_eq!(snapshot["lock_app"].value, false);
+    assert_eq!(snapshot["lock_app"].source, "Managed");
     assert_eq!(snapshot["theme"].value, "light");
     assert_eq!(snapshot["theme"].source, "Managed");
     assert_eq!(snapshot["week_start"].value, "monday");
@@ -97,7 +97,7 @@ fn normalization_retains_empty_choices_and_rejects_invalid_direct_values() {
     assert_eq!(normalize(def, json!(true), true), Some(json!("forever")));
     assert_eq!(normalize(def, json!("unknown"), true), None);
     assert_eq!(
-        normalize(definition("export_directory").unwrap(), json!(""), true),
+        normalize(definition("microphone_device").unwrap(), json!(""), true),
         Some(json!(""))
     );
     assert_eq!(
@@ -108,37 +108,37 @@ fn normalization_retains_empty_choices_and_rejects_invalid_direct_values() {
 
 #[test]
 fn drafts_survive_snapshots_and_keep_original_conflict_revision() {
-    let initial = decode(&[row("export_directory", json!("/old"), 0)]).unwrap();
-    let changed = decode(&[row("export_directory", json!("/remote"), 0)]).unwrap();
-    let mut draft = Draft::new(initial["export_directory"].clone());
+    let initial = decode(&[row("microphone_device", json!("/old"), 0)]).unwrap();
+    let changed = decode(&[row("microphone_device", json!("/remote"), 0)]).unwrap();
+    let mut draft = Draft::new(initial["microphone_device"].clone());
     draft.dirty = true;
     draft.text = "/my-edit".into();
-    draft.observe(changed["export_directory"].clone());
+    draft.observe(changed["microphone_device"].clone());
     assert_eq!(draft.text, "/my-edit");
-    assert_eq!(draft.base, initial["export_directory"]);
+    assert_eq!(draft.base, initial["microphone_device"]);
     draft.dirty = false;
     draft.saving = true;
-    draft.observe(changed["export_directory"].clone());
+    draft.observe(changed["microphone_device"].clone());
     assert_eq!(draft.text, "/my-edit");
     draft.saving = false;
-    draft.observe(changed["export_directory"].clone());
+    draft.observe(changed["microphone_device"].clone());
     assert_eq!(draft.text, "/remote");
 }
 
 #[test]
 fn restore_uses_latest_snapshot_and_save_ack_keeps_edits_typed_while_pending() {
-    let original = decode(&[row("export_directory", json!("/original"), 0)]).unwrap();
-    let saved = decode(&[row("export_directory", json!("/submitted"), 0)]).unwrap();
-    let remote = decode(&[row("export_directory", json!("/remote"), 0)]).unwrap();
-    let mut draft = Draft::new(original["export_directory"].clone());
+    let original = decode(&[row("microphone_device", json!("/original"), 0)]).unwrap();
+    let saved = decode(&[row("microphone_device", json!("/submitted"), 0)]).unwrap();
+    let remote = decode(&[row("microphone_device", json!("/remote"), 0)]).unwrap();
+    let mut draft = Draft::new(original["microphone_device"].clone());
     draft.dirty = true;
     draft.saving = true;
     draft.text = "/typed-while-saving".into();
-    draft.observe(remote["export_directory"].clone());
-    draft.saved(saved["export_directory"].clone(), "/submitted");
+    draft.observe(remote["microphone_device"].clone());
+    draft.saved(saved["microphone_device"].clone(), "/submitted");
     assert!(draft.dirty);
     assert!(!draft.saving);
-    assert_eq!(draft.base, saved["export_directory"]);
+    assert_eq!(draft.base, saved["microphone_device"]);
     assert_eq!(draft.text, "/typed-while-saving");
     draft.restore();
     assert!(!draft.dirty);
@@ -148,7 +148,7 @@ fn restore_uses_latest_snapshot_and_save_ack_keeps_edits_typed_while_pending() {
 #[test]
 fn oversized_values_are_errors_not_empty_successes() {
     assert!(matches!(
-        decode(&[json!({"id": "export_directory", "oversized": 1})]),
+        decode(&[json!({"id": "microphone_device", "oversized": 1})]),
         Err(ServiceError::Unsupported(_))
     ));
 }
@@ -234,8 +234,8 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         let original = fixture.snapshot().await;
         let updated = save(
             &fixture.runtime,
-            "export_directory".into(),
-            original["export_directory"].clone(),
+            "microphone_device".into(),
+            original["microphone_device"].clone(),
             json!("/notes"),
         )
         .unwrap()
@@ -246,8 +246,8 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         assert!(matches!(
             save(
                 &fixture.runtime,
-                "export_directory".into(),
-                original["export_directory"].clone(),
+                "microphone_device".into(),
+                original["microphone_device"].clone(),
                 json!("/overwrite")
             )
             .unwrap()
@@ -266,13 +266,13 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         .await
         .unwrap();
         let current = fixture.snapshot().await;
-        assert_eq!(current["export_directory"].value, "/notes");
+        assert_eq!(current["microphone_device"].value, "/notes");
         assert_eq!(current["live_caption_position"].value, "bottomCenter");
         drop(
             save(
                 &fixture.runtime,
-                "export_directory".into(),
-                current["export_directory"].clone(),
+                "microphone_device".into(),
+                current["microphone_device"].clone(),
                 json!("/admitted-write"),
             )
             .unwrap(),
@@ -285,35 +285,8 @@ fn canonical_database_writes_are_durable_independent_and_conflict_checked() {
         ready.receive().await.unwrap();
         fixture.runtime = runtime;
         let reopened = fixture.snapshot().await;
-        assert_eq!(reopened["export_directory"].value, "/admitted-write");
+        assert_eq!(reopened["microphone_device"].value, "/admitted-write");
         assert_eq!(reopened["live_caption_position"].value, "bottomCenter");
-    });
-}
-
-#[test]
-fn upcoming_meetings_filter_defaults_on_and_keeps_the_all_events_choice_after_restart() {
-    block_on(async {
-        let mut fixture = Fixture::start().await;
-        let original = fixture.snapshot().await;
-        assert!(Timeline::new(&original).upcoming_meetings_only);
-        save(
-            &fixture.runtime,
-            "home_upcoming_meetings_only".into(),
-            original["home_upcoming_meetings_only"].clone(),
-            json!(false),
-        )
-        .unwrap()
-        .receive()
-        .await
-        .unwrap();
-        fixture.runtime.shutdown().await.unwrap();
-        let (runtime, ready) = RuntimeHandle::start(Profile {
-            database: fixture.directory.path().join("library.sqlite"),
-        })
-        .unwrap();
-        ready.receive().await.unwrap();
-        fixture.runtime = runtime;
-        assert!(!Timeline::new(&fixture.snapshot().await).upcoming_meetings_only);
     });
 }
 
@@ -437,7 +410,7 @@ fn settings_locked_by_managed_settings_report_a_managed_source() {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(
             directory.path().join("managed_settings.json"),
-            br#"{"schema_version":1,"settings":{"telemetry_consent":false,"model_catalog_updates":false}}"#,
+            br#"{"schema_version":1,"settings":{"intelligence_disabled":true,"save_recordings":false}}"#,
         )
         .unwrap();
         let (runtime, ready) = RuntimeHandle::start(Profile {
@@ -447,11 +420,11 @@ fn settings_locked_by_managed_settings_report_a_managed_source() {
         ready.receive().await.unwrap();
         let fixture = Fixture { directory, runtime };
         let snapshot = fixture.snapshot().await;
-        assert_eq!(snapshot["telemetry_consent"].value, false);
-        assert_eq!(snapshot["telemetry_consent"].source, "Managed");
-        assert_eq!(snapshot["model_catalog_updates"].value, false);
-        assert_eq!(snapshot["model_catalog_updates"].source, "Managed");
-        assert_eq!(snapshot["crash_reporting_consent"].source, "Default");
+        assert_eq!(snapshot["intelligence_disabled"].value, true);
+        assert_eq!(snapshot["intelligence_disabled"].source, "Managed");
+        assert_eq!(snapshot["save_recordings"].value, false);
+        assert_eq!(snapshot["save_recordings"].source, "Managed");
+        assert_eq!(snapshot["theme"].source, "Default");
     });
 }
 
@@ -480,12 +453,12 @@ fn settings_watch_omits_unrelated_and_secret_rows() {
             .insert("provider_secret", json!("fixture-not-a-real-secret"), false)
             .await;
         fixture
-            .insert("export_directory", json!("/fixture"), false)
+            .insert("microphone_device", json!("/fixture"), false)
             .await;
         let watch = watch(&fixture.runtime).unwrap().receive().await.unwrap();
         let rows = watch.snapshots.borrow().rows.clone();
         assert_eq!(rows.len(), 1, "{rows:?}");
-        assert_eq!(rows[0]["id"], "export_directory");
+        assert_eq!(rows[0]["id"], "microphone_device");
         watch.unsubscribe().await.unwrap();
     });
 }
@@ -578,7 +551,7 @@ fn apply_stored_preferences_waits_for_starting_runtime(cx: &mut gpui::TestAppCon
 
     let recorded = Arc::new(RecordedEffects(Mutex::new(Vec::new())));
     let held =
-        std::fs::File::create(directory.path().join("com.hyprnote.staging.running.lock")).unwrap();
+        std::fs::File::create(directory.path().join("com.grail.staging.running.lock")).unwrap();
     held.try_lock().unwrap();
     let (runtime, _ready) = RuntimeHandle::start_with(
         profile,
@@ -586,7 +559,7 @@ fn apply_stored_preferences_waits_for_starting_runtime(cx: &mut gpui::TestAppCon
             lock_wait: std::time::Duration::from_secs(30),
             ..desktop_runtime::Startup::shipping(
                 directory.path().to_path_buf(),
-                "com.hyprnote.staging",
+                "com.grail.staging",
             )
         },
     )
@@ -621,13 +594,6 @@ fn apply_stored_preferences_waits_for_starting_runtime(cx: &mut gpui::TestAppCon
     assert!(
         effects.contains(&Effect::LaunchAtLogin(true)),
         "stored autostart side effect was not applied: {effects:?}"
-    );
-    #[cfg(target_os = "macos")]
-    assert!(
-        effects.contains(&crate::platform::system_settings::dock_icon(
-            "default", "dark", false
-        )),
-        "stored dark theme did not configure dark dock icon: {effects:?}"
     );
     block_on(runtime.shutdown()).unwrap();
 }

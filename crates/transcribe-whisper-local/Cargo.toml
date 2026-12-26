@@ -5,16 +5,16 @@ edition = "2024"
 
 [features]
 default = []
-coreml = ["anlg-whisper-local/coreml"]
-cuda = ["anlg-whisper-local/cuda"]
-hipblas = ["anlg-whisper-local/hipblas"]
-openblas = ["anlg-whisper-local/openblas"]
-metal = ["anlg-whisper-local/metal"]
-vulkan = ["anlg-whisper-local/vulkan"]
-openmp = ["anlg-whisper-local/openmp"]
+coreml = ["grail-whisper-local/coreml"]
+cuda = ["grail-whisper-local/cuda"]
+hipblas = ["grail-whisper-local/hipblas"]
+openblas = ["grail-whisper-local/openblas"]
+metal = ["grail-whisper-local/metal"]
+vulkan = ["grail-whisper-local/vulkan"]
+openmp = ["grail-whisper-local/openmp"]
 [dev-dependencies]
-anlg-data = { workspace = true }
-anlg-transcribe-core = { workspace = true, features = ["conformance"] }
+grail-data = { workspace = true }
+grail-transcribe-core = { workspace = true, features = ["conformance"] }
 bytes = { workspace = true }
 futures-util = { workspace = true }
 reqwest = { workspace = true, features = ["json", "stream"] }
@@ -22,14 +22,14 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-tungstenite = { workspace = true }
 
 [dependencies]
-anlg-audio-chunking = { workspace = true }
-anlg-audio-interface = { workspace = true }
-anlg-audio-utils = { workspace = true }
-anlg-model-manager = { workspace = true, features = ["whisper-local"] }
-anlg-transcribe-core = { workspace = true }
-anlg-whisper = { workspace = true }
-anlg-whisper-local = { workspace = true }
-anlg-ws-utils = { workspace = true }
+grail-audio-chunking = { workspace = true }
+grail-audio-interface = { workspace = true }
+grail-audio-utils = { workspace = true }
+grail-model-manager = { workspace = true, features = ["whisper-local"] }
+grail-transcribe-core = { workspace = true }
+grail-whisper = { workspace = true }
+grail-whisper-local = { workspace = true }
+grail-ws-utils = { workspace = true }
 owhisper-interface = { workspace = true }
 
 bytes = { workspace = true }

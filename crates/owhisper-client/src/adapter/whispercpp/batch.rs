@@ -121,8 +121,8 @@ fn load_audio_metadata(path: &Path) -> Result<(String, f64), Error> {
 }
 
 fn audio_duration_secs(path: &Path) -> f64 {
-    use anlg_audio_utils::Source;
-    let Ok(source) = anlg_audio_utils::source_from_path(path) else {
+    use grail_audio_utils::Source;
+    let Ok(source) = grail_audio_utils::source_from_path(path) else {
         return 0.0;
     };
     if let Some(d) = source.total_duration() {
@@ -312,7 +312,7 @@ impl<S> SseParserState<S> {
                     Err(_error) => {
                         tracing::warn!(
                             error.type = "invalid_provider_payload",
-                            anarlog.payload.size_bytes = data.len() as u64,
+                            grail.payload.size_bytes = data.len() as u64,
                             "whispercpp_batch_event_parse_failed"
                         );
                         return None;
@@ -335,7 +335,7 @@ impl<S> SseParserState<S> {
                     Err(_error) => {
                         tracing::warn!(
                             error.type = "invalid_provider_payload",
-                            anarlog.payload.size_bytes = data.len() as u64,
+                            grail.payload.size_bytes = data.len() as u64,
                             "whispercpp_progress_event_parse_failed"
                         );
                         return None;
@@ -349,7 +349,7 @@ impl<S> SseParserState<S> {
                     Err(_error) => {
                         tracing::warn!(
                             error.type = "invalid_provider_payload",
-                            anarlog.payload.size_bytes = data.len() as u64,
+                            grail.payload.size_bytes = data.len() as u64,
                             "whispercpp_segment_event_parse_failed"
                         );
                         return None;
@@ -364,7 +364,7 @@ impl<S> SseParserState<S> {
                         Err(error) => {
                             tracing::error!(
                                 error.type = "invalid_provider_payload",
-                                anarlog.payload.size_bytes = data.len() as u64,
+                                grail.payload.size_bytes = data.len() as u64,
                                 "whispercpp_result_event_parse_failed"
                             );
                             return Some(Err(Error::WebSocket(format!(
@@ -482,7 +482,7 @@ mod tests {
         let result = WhisperCppAdapter::transcribe_file_streaming(
             "/models/ggml-base.en.bin",
             &ListenParams::default(),
-            anlg_data::english_1::AUDIO_PATH,
+            grail_data::english_1::AUDIO_PATH,
         )
         .await;
 
